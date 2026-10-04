@@ -7,9 +7,9 @@
 
 ## Install
 
-The package declares R 3.5.0 or newer. It does not require `gsl` or `sphunif` for installation. CI installs and smoke-tests it with R 3.5.3 on Linux, and separately compiles and smoke-tests the C++ backend on Windows with archived `Rcpp` 1.0.11. It also checks R 4.4.0 and 4.4.2 on Windows, macOS, and Linux with the dependencies in [`renv.lock`](renv.lock), and performs fresh-install checks with current dependencies. Full installation on Windows or macOS with R 3.5 and versions R 3.6–4.3 have not been tested.
+The package declares R 3.5.0 or newer. CI installs and smoke-tests it with R 3.5.3 on Linux using archived `gsl` 2.1-7, and separately compiles and smoke-tests the C++ backend on Windows with archived `Rcpp` 1.0.11. It checks R 4.4.0 and 4.4.2 on Windows, macOS, and Linux with the dependencies in [`renv.lock`](renv.lock). Full installation on Windows or macOS with R 3.5 and versions R 3.6–4.3 have not been tested.
 
-Install the development version from GitHub:
+For a fresh install with current CRAN dependencies, use R 4.5 or newer: the current `gsl` version, required indirectly through `sphunif`, needs R 4.5. An ordinary install does not restore historical dependencies. Install the development version from GitHub:
 
 ``` r
 install.packages("remotes")

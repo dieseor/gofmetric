@@ -325,19 +325,9 @@ mvnormal_quadform_one_auto <- function(q, canonical, settings) {
 mvnormal_quadform_one_explicit <- function(q, canonical, settings) {
   method <- settings$method
   if (identical(method, "hbe")) {
-    weights <- canonical$lambda
-    dfs <- canonical$h
-    ncps <- canonical$delta
-    if (length(weights) == 1L) {
-      probability <- stats::pchisq(q / weights, df = dfs, ncp = ncps)
-    } else {
-      kappa1 <- sum(weights * (dfs + ncps))
-      kappa2 <- 2 * sum(weights^2 * (dfs + 2 * ncps))
-      kappa3 <- 8 * sum(weights^3 * (dfs + 3 * ncps))
-      nu <- 8 * kappa2^3 / kappa3^2
-      z <- sqrt(2 * nu / kappa2) * (q - kappa1) + nu
-      probability <- stats::pgamma(z, shape = nu / 2, scale = 2)
-    }
+    probability <- sphunif::p_wschisq(
+      x = q, weights = canonical$lambda, dfs = canonical$h, ncps = canonical$delta, method = "HBE"
+    )
     if (!is.finite(probability) || probability < 0 || probability > 1) {
       stop("Explicit HBE returned an invalid probability.")
     }

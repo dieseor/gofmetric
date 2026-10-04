@@ -20,9 +20,12 @@ jobs:
         with:
           r-version: '3.5.3'
           use-public-rspm: false
+      - name: Install GSL system library
+        run: sudo apt-get update && sudo apt-get install --yes libgsl-dev
       - name: Install compatible dependencies
         run: |
-          Rscript -e 'install.packages(c("Rcpp", "movMF", "pracma", "rotasym", "mvtnorm", "gbutils", "CompQuadForm"), repos = "https://cloud.r-project.org", dependencies = c("Depends", "Imports", "LinkingTo"))'
+          Rscript -e 'install.packages("https://cran.r-project.org/src/contrib/Archive/gsl/gsl_2.1-7.tar.gz", repos = NULL, type = "source")'
+          Rscript -e 'install.packages(c("Rcpp", "movMF", "sphunif", "pracma", "rotasym", "mvtnorm", "gbutils", "CompQuadForm"), repos = "https://cloud.r-project.org", dependencies = c("Depends", "Imports", "LinkingTo"))'
       - name: Build, install, and smoke test
         run: |
           R CMD build .

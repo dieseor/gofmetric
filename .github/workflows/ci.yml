@@ -135,9 +135,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         r: [release, oldrel]
-        include:
-          - os: windows-latest
-            r: '4.4.2'
     env:
       RENV_CONFIG_AUTOLOADER_ENABLED: "FALSE"
     steps:
@@ -146,6 +143,9 @@ jobs:
         with:
           r-version: ${{ matrix.r }}
           use-public-rspm: true
+      - name: Install system GSL on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes libgsl-dev
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           packages: deps::.

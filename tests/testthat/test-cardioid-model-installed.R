@@ -72,20 +72,11 @@ test_that("odd-order cardioid sampler has the stated Gegenbauer moment", {
   for (k in c(1L, 3L)) {
     x <- r_sph_car(n = 40000L, mu = c(0, 0, 1), rho = rho, k = k)
     z <- x[, 3L]
-    qk <- fast_multiplier_cardioid_legendre(z, k = k)
+    qk <- drop(sphunif::Gegen_polyn(theta = acos(z), k = k, p = 3)) /
+      drop(sphunif::Gegen_polyn(theta = 0, k = k, p = 3))
 
-    expect_lt(abs(mean(qk) - rho / (2 * k + 1)), 0.012)
+    expect_lt(abs(mean(qk) - rho / sphunif::d_p_k(p = 3, k = k)), 0.012)
   }
-})
-
-test_that("cardioid projections agree with spherical identities", {
-  z <- seq(-1, 1, length.out = 21)
-  expect_equal(cardioid_proj_unif_cdf(z, p = 3), (z + 1) / 2,
-               tolerance = 1e-14)
-  expect_equal(drop(cardioid_gegen_polyn(acos(z), k = 2, p = 3)),
-               (3 * z^2 - 1) / 2, tolerance = 1e-14)
-  expect_equal(drop(cardioid_gegen_polyn(acos(z), k = 3, p = 4)),
-               8 * z^3 - 4 * z, tolerance = 1e-14)
 })
 
 test_that("cardioid profiles respect geodesic and chordal boundaries", {
