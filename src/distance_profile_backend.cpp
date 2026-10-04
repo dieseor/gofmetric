@@ -6,6 +6,10 @@
 #include <vector>
 #include <limits>
 
+#ifndef FCONE
+#define FCONE
+#endif
+
 // [[Rcpp::plugins(cpp11)]]
 
 #if defined(__clang__)
