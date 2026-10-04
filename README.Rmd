@@ -7,13 +7,16 @@ output:
 # gofmetric
 
 [![R CI](https://github.com/dieseor/gofmetric/actions/workflows/ci.yml/badge.svg)](https://github.com/dieseor/gofmetric/actions/workflows/ci.yml)
+[![R 3.5 compatibility](https://github.com/dieseor/gofmetric/actions/workflows/r35-compat.yml/badge.svg)](https://github.com/dieseor/gofmetric/actions/workflows/r35-compat.yml)
 [![Coverage](https://codecov.io/gh/dieseor/gofmetric/branch/main/graph/badge.svg)](https://app.codecov.io/gh/dieseor/gofmetric)
 
-`gofmetric` implements distance-profile Kolmogorov--Smirnov and Cramér--von Mises goodness-of-fit tests for distributions on metric spaces. It accompanies [*Goodness-of-fit for distributions on metric spaces*](https://arxiv.org/abs/2609.38158). The badges become informative when this branch and its CI workflow are published under the new repository name.
+`gofmetric` implements distance-profile Kolmogorov--Smirnov and Cramér--von Mises goodness-of-fit tests for distributions on metric spaces. It accompanies [*Goodness-of-fit for distributions on metric spaces*](https://arxiv.org/abs/2609.38158).
 
 ## Install
 
-The package declares R 4.1.0 or newer. CI has verified R 4.4.0 and 4.4.2 on Windows, macOS, and Linux with the dependencies in [`renv.lock`](renv.lock); R 4.1--4.3 have not been tested. For a fresh install with current CRAN dependencies, use R 4.5 or newer: the current `gsl` version, required indirectly through `sphunif`, needs R 4.5. An ordinary install does not restore the historical dependencies. Install the development version from GitHub:
+The package declares R 3.5.0 or newer. CI installs and smoke-tests it with R 3.5.3 on Linux using archived `gsl` 2.1-7, and separately compiles and smoke-tests the C++ backend on Windows with archived `Rcpp` 1.0.11. It checks R 4.4.0 and 4.4.2 on Windows, macOS, and Linux with the dependencies in [`renv.lock`](renv.lock). Full installation on Windows or macOS with R 3.5 and versions R 3.6--4.3 have not been tested.
+
+For a fresh install with current CRAN dependencies, use R 4.5 or newer: the current `gsl` version, required indirectly through `sphunif`, needs R 4.5. An ordinary install does not restore historical dependencies. Install the development version from GitHub:
 
 ```{r eval=FALSE}
 install.packages("remotes")

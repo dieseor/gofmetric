@@ -1,0 +1,51 @@
+name: R 3.5 compatibility
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    env:
+      RENV_CONFIG_AUTOLOADER_ENABLED: "FALSE"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '3.5.3'
+          use-public-rspm: false
+      - name: Install GSL system library
+        run: sudo apt-get update && sudo apt-get install --yes libgsl-dev
+      - name: Install compatible dependencies
+        run: |
+          Rscript -e 'install.packages("https://cran.r-project.org/src/contrib/Archive/gsl/gsl_2.1-7.tar.gz", repos = NULL, type = "source")'
+          Rscript -e 'install.packages(c("Rcpp", "movMF", "sphunif", "pracma", "rotasym", "mvtnorm", "gbutils", "CompQuadForm"), repos = "https://cloud.r-project.org", dependencies = c("Depends", "Imports", "LinkingTo"))'
+      - name: Build, install, and smoke test
+        run: |
+          R CMD build .
+          R CMD INSTALL gofmetric_*.tar.gz
+          Rscript paper/check_package.R
+
+  windows-cpp:
+    runs-on: windows-latest
+    env:
+      RENV_CONFIG_AUTOLOADER_ENABLED: "FALSE"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '3.5.3'
+      - name: Compile and smoke test the C++ backend
+        shell: bash
+        run: |
+          Rscript -e "install.packages('https://cran.r-project.org/src/contrib/Archive/Rcpp/Rcpp_1.0.11.tar.gz', repos = NULL, type = 'source'); stopifnot(requireNamespace('Rcpp', quietly = TRUE))"
+          rcpp_include=$(Rscript -e "cat(system.file('include', package = 'Rcpp'))")
+          cd src
+          PKG_CPPFLAGS="-I${rcpp_include}" R CMD SHLIB -o gofmetric.dll RcppExports.cpp distance_profile_backend.cpp
+          Rscript -e "library(Rcpp); dyn.load('gofmetric.dll'); x <- .Call('_gofmetric_cpp_dp_legendre_matrix', c(0, 1), 2L); stopifnot(all(x[, 1L] == 1))"

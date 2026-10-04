@@ -6,7 +6,11 @@
 #include <vector>
 #include <limits>
 
-// [[Rcpp::plugins(cpp17)]]
+#ifndef FCONE
+#define FCONE
+#endif
+
+// [[Rcpp::plugins(cpp11)]]
 
 #if defined(__clang__)
 #pragma clang fp contract(off)
