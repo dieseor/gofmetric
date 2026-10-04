@@ -45,3 +45,7 @@ cpp_sunspots_joint_profile_block_sorted <- function(radii, rho, center_s, time_n
     .Call(`_gofmetric_cpp_sunspots_joint_profile_block_sorted`, radii, rho, center_s, time_nodes, time_weights, coefficients)
 }
 
+cpp_gegen_polyn <- function(theta, k, p) {
+    .Call(`_gofmetric_cpp_gegen_polyn`, theta, k, p)
+}
+

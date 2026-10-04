@@ -176,6 +176,19 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cpp_gegen_polyn
+Rcpp::NumericMatrix cpp_gegen_polyn(Rcpp::NumericVector theta, Rcpp::IntegerVector k, const int p);
+RcppExport SEXP _gofmetric_cpp_gegen_polyn(SEXP thetaSEXP, SEXP kSEXP, SEXP pSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type theta(thetaSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type k(kSEXP);
+    Rcpp::traits::input_parameter< const int >::type p(pSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_gegen_polyn(theta, k, p));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_gofmetric_cpp_dp_legendre_matrix", (DL_FUNC) &_gofmetric_cpp_dp_legendre_matrix, 2},
@@ -189,6 +202,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double", (DL_FUNC) &_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double, 8},
     {"_gofmetric_cpp_sunspots_joint_profile_block", (DL_FUNC) &_gofmetric_cpp_sunspots_joint_profile_block, 6},
     {"_gofmetric_cpp_sunspots_joint_profile_block_sorted", (DL_FUNC) &_gofmetric_cpp_sunspots_joint_profile_block_sorted, 6},
+    {"_gofmetric_cpp_gegen_polyn", (DL_FUNC) &_gofmetric_cpp_gegen_polyn, 3},
     {NULL, NULL, 0}
 };
 

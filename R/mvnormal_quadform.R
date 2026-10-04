@@ -322,11 +322,24 @@ mvnormal_quadform_one_auto <- function(q, canonical, settings) {
   }
   list(probability = NA_real_, status = "needs_mc", attempts = attempts, pre_screen = pre_screen)
 }
+# Hall-Buckley-Eagleson: match the first three cumulants of a positive
+# weighted noncentral chi-square sum to a shifted, scaled chi-square law.
+mvnormal_quadform_hbe <- function(x, weights, dfs, ncps = 0) {
+  if (length(weights) == 1L) {
+    return(stats::pchisq(x / weights[[1L]], df = sum(dfs), ncp = sum(ncps)))
+  }
+  kappa1 <- sum(weights * (dfs + ncps))
+  kappa2 <- 2 * sum(weights^2 * (dfs + 2 * ncps))
+  kappa3 <- 8 * sum(weights^3 * (dfs + 3 * ncps))
+  nu <- 8 * kappa2^3 / kappa3^2
+  stats::pgamma(nu + sqrt(2 * nu / kappa2) * (x - kappa1),
+                shape = nu / 2, scale = 2)
+}
 mvnormal_quadform_one_explicit <- function(q, canonical, settings) {
   method <- settings$method
   if (identical(method, "hbe")) {
-    probability <- sphunif::p_wschisq(
-      x = q, weights = canonical$lambda, dfs = canonical$h, ncps = canonical$delta, method = "HBE"
+    probability <- mvnormal_quadform_hbe(
+      x = q, weights = canonical$lambda, dfs = canonical$h, ncps = canonical$delta
     )
     if (!is.finite(probability) || probability < 0 || probability > 1) {
       stop("Explicit HBE returned an invalid probability.")

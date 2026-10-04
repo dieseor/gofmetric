@@ -86,3 +86,9 @@ real_data/wind/risoe_m_concurent.nc
 
 # Kept locally for now
 CITATION.cff
+
+# Version the replacement diagnostics; keep other local diagnostics private.
+!/local_diagnostics/
+/local_diagnostics/*
+!/local_diagnostics/check_sphunif_replacements.R
+!/local_diagnostics/test-sphunif-compat.R

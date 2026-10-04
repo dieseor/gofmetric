@@ -18,3 +18,8 @@
 ^CITATION\.cff$
 ^README\.Rmd$
 ^utils\.R$
+^benchmarks(/|$)
+^TRUE(/|$)
+(^|/)__pycache__(/|$)
+^Rplots\.pdf$
+^timing_raw_outputs\.zip$

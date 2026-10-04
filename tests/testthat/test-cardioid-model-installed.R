@@ -72,10 +72,10 @@ test_that("odd-order cardioid sampler has the stated Gegenbauer moment", {
   for (k in c(1L, 3L)) {
     x <- r_sph_car(n = 40000L, mu = c(0, 0, 1), rho = rho, k = k)
     z <- x[, 3L]
-    qk <- drop(sphunif::Gegen_polyn(theta = acos(z), k = k, p = 3)) /
-      drop(sphunif::Gegen_polyn(theta = 0, k = k, p = 3))
+    qk <- drop(Gegen_polyn(theta = acos(z), k = k, p = 3)) /
+      drop(Gegen_polyn(theta = 0, k = k, p = 3))
 
-    expect_lt(abs(mean(qk) - rho / sphunif::d_p_k(p = 3, k = k)), 0.012)
+    expect_lt(abs(mean(qk) - rho / (2 * k + 1)), 0.012)
   }
 })
 
