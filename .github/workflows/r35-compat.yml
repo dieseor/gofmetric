@@ -45,4 +45,7 @@ jobs:
         shell: bash
         run: |
           Rscript -e "install.packages('https://cran.r-project.org/src/contrib/Archive/Rcpp/Rcpp_1.0.11.tar.gz', repos = NULL, type = 'source'); stopifnot(requireNamespace('Rcpp', quietly = TRUE))"
-          Rscript -e "Rcpp::sourceCpp('src/distance_profile_backend.cpp'); stopifnot(all(cpp_dp_legendre_matrix(c(0, 1), 2L)[, 1L] == 1))"
+          rcpp_include=$(Rscript -e "cat(system.file('include', package = 'Rcpp'))")
+          cd src
+          PKG_CPPFLAGS="-I${rcpp_include}" R CMD SHLIB -o gofmetric.dll RcppExports.cpp distance_profile_backend.cpp
+          Rscript -e "library(Rcpp); dyn.load('gofmetric.dll'); x <- .Call('_gofmetric_cpp_dp_legendre_matrix', c(0, 1), 2L); stopifnot(all(x[, 1L] == 1))"
