@@ -44,5 +44,5 @@ jobs:
       - name: Compile and smoke test the C++ backend
         shell: bash
         run: |
-          Rscript -e "install.packages('https://cran.r-project.org/src/contrib/Archive/Rcpp/Rcpp_1.0.14.tar.gz', repos = NULL, type = 'source')"
+          Rscript -e "mv <- tempfile(); writeLines('CXX_STD = CXX11', mv); Sys.setenv(R_MAKEVARS_USER = mv); install.packages('https://cran.r-project.org/src/contrib/Archive/Rcpp/Rcpp_1.0.14.tar.gz', repos = NULL, type = 'source'); stopifnot(requireNamespace('Rcpp', quietly = TRUE))"
           Rscript -e "Rcpp::sourceCpp('src/distance_profile_backend.cpp'); stopifnot(all(cpp_dp_legendre_matrix(c(0, 1), 2L)[, 1L] == 1))"
