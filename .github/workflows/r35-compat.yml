@@ -31,3 +31,17 @@ jobs:
           R CMD build .
           R CMD INSTALL gofmetric_*.tar.gz
           Rscript paper/check_package.R
+
+  windows-cpp:
+    runs-on: windows-latest
+    env:
+      RENV_CONFIG_AUTOLOADER_ENABLED: "FALSE"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '3.5.3'
+      - name: Compile and smoke test the C++ backend
+        run: |
+          Rscript -e 'install.packages("Rcpp", repos = "https://cloud.r-project.org")'
+          Rscript -e 'Rcpp::sourceCpp("src/distance_profile_backend.cpp"); stopifnot(all(cpp_dp_legendre_matrix(c(0, 1), 2L)[, 1L] == 1))'
