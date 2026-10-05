@@ -46,19 +46,16 @@ fit$inference$cvm$p_value
 
 See `?gof_test` for supported models and options.
 
-## Reproduce the paper
+## Paper reproducibility
 
-From the repository root, restore the paper environment in [`renv.lock`](renv.lock) and run:
+Simulation code, real-data analyses, figure and table generation, and saved
+results are being separated from this package. They will live in
+[goodness_of_fit_metric_spaces](https://github.com/dieseor/goodness_of_fit_metric_spaces).
+Until that repository is published, the historical URL redirects to this package.
 
-```sh
-Rscript -e 'renv::restore()'
-R CMD INSTALL .
-bash paper/run_simulations.sh   # long cluster campaign
-bash paper/run_real_data.sh
-sh paper/rebuild_figures.sh paper/rendered
-```
-
-The simulation campaign is computationally expensive. For exact package versions, consult each saved run’s `sessionInfo.txt`.
+The reproducibility repository will record the final CRAN-accepted gofmetric
+0.1.0 release tag and its exact commit SHA. The paper environment and research
+scripts are not required to install or check gofmetric.
 
 ## Citation
 
