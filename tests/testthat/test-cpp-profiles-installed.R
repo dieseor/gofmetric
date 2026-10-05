@@ -1,3 +1,28 @@
+test_that("the C++ backend rejects loading outside the installed namespace", {
+  package_state <- get(".distance_profile_cpp_state", asNamespace("gofmetric"))
+  original_state <- as.list(package_state, all.names = TRUE)
+  original_environment <- environment(ensure_distance_profile_cpp_loaded)
+
+  standalone_environment <- new.env(parent = baseenv())
+  standalone_state <- new.env(parent = emptyenv())
+  standalone_state$loaded <- FALSE
+  standalone_state$exports <- new.env(parent = emptyenv())
+  standalone_environment$.distance_profile_cpp_state <- standalone_state
+  standalone <- ensure_distance_profile_cpp_loaded
+  environment(standalone) <- standalone_environment
+  standalone_environment$ensure_distance_profile_cpp_loaded <- standalone
+
+  expect_false(isNamespace(topenv(environment(standalone))))
+  expect_error(
+    standalone(),
+    "The C++ distance-profile backend requires the installed gofmetric package namespace.",
+    fixed = TRUE
+  )
+  expect_false(standalone_state$loaded)
+  expect_identical(as.list(package_state, all.names = TRUE), original_state)
+  expect_identical(environment(ensure_distance_profile_cpp_loaded), original_environment)
+})
+
 test_that("distance-profile backend selection normalizes and validates inputs", {
   expect_identical(normalize_distance_profile_backend(), "r")
   expect_identical(normalize_distance_profile_backend("CPP"), "cpp")
