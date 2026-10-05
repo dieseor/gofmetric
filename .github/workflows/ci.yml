@@ -46,6 +46,7 @@ jobs:
           extra-packages: |
             any::rcmdcheck
             any::V8
+            any::xml2
       - name: Build and check package
         run: |
           R CMD build .
