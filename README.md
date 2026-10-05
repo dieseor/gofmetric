@@ -39,16 +39,9 @@ fit$inference$cvm$p_value
 
 See `?gof_test` for supported models and options.
 
-## Paper reproducibility
+## Replicability
 
-Simulation code, real-data analyses, figure and table generation, and saved
-results are being separated from this package. They will live in
-[goodness_of_fit_metric_spaces](https://github.com/dieseor/goodness_of_fit_metric_spaces).
-Until that repository is published, the historical URL redirects to this package.
-
-The reproducibility repository will record the final CRAN-accepted gofmetric
-0.1.0 release tag and its exact commit SHA. The paper environment and research
-scripts are not required to install or check gofmetric.
+The code and materials to reproduce the numerical experiments and real-data applications in the paper and its Supplementary Material are available in [goodness_of_fit_metric_spaces](https://github.com/dieseor/goodness_of_fit_metric_spaces).
 
 ## Citation
 
