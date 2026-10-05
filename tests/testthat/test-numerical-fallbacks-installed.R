@@ -1,3 +1,23 @@
+test_that("one-node Gauss-Jacobi quadrature integrates linear polynomials", {
+  rule <- beta_mixture2_gauss_jacobi(1L, alpha = 1, beta = 2)
+  expect_equal(rule$nodes, 1 / 5, tolerance = 1e-14)
+  expect_equal(rule$weights, 4 / 3, tolerance = 1e-14)
+  expect_equal(rule$total_mass, 4 / 3, tolerance = 1e-14)
+})
+
+test_that("Gauss-Jacobi quadrature rejects invalid inputs", {
+  for (n in list(0L, -1L, NA_integer_, integer(), c(1L, 2L))) {
+    expect_error(beta_mixture2_gauss_jacobi(n, 0, 0),
+                 "`n` must be a strictly positive integer", fixed = TRUE)
+  }
+  for (shape in list(-1, Inf, NA_real_, numeric(), c(0, 1))) {
+    expect_error(beta_mixture2_gauss_jacobi(1L, shape, 0),
+                 "finite and greater than -1", fixed = TRUE)
+    expect_error(beta_mixture2_gauss_jacobi(1L, 0, shape),
+                 "finite and greater than -1", fixed = TRUE)
+  }
+})
+
 test_that("weighted sample profiles respect each center's distance order", {
   order <- rbind(1:3, 3:1)
   rank_index <- matrix(c(1L, 2L, 4L, 5L, 7L, 8L), nrow = 2L)
