@@ -44,5 +44,5 @@ jobs:
           Rscript -e "install.packages('https://cran.r-project.org/src/contrib/Archive/Rcpp/Rcpp_1.0.11.tar.gz', repos = NULL, type = 'source'); stopifnot(requireNamespace('Rcpp', quietly = TRUE))"
           rcpp_include=$(Rscript -e "cat(system.file('include', package = 'Rcpp'))")
           cd src
-          PKG_CPPFLAGS="-I${rcpp_include}" R CMD SHLIB -o gofmetric.dll RcppExports.cpp distance_profile_backend.cpp gegenbauer.cpp
+          PKG_CPPFLAGS="-I${rcpp_include}" PKG_CXXFLAGS="-std=gnu++11" R CMD SHLIB -o gofmetric.dll RcppExports.cpp distance_profile_backend.cpp gegenbauer.cpp
           Rscript -e "library(Rcpp); dyn.load('gofmetric.dll'); x <- .Call('_gofmetric_cpp_dp_legendre_matrix', c(0, 1), 2L); g <- .Call('_gofmetric_cpp_gegen_polyn', c(0, pi), as.integer(0:2), 3L); stopifnot(all(x[, 1L] == 1), identical(dim(g), c(3L, 2L)), abs(g[3L, 2L] - 1) < 1e-14)"
