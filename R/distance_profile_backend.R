@@ -1,27 +1,13 @@
 # Optional compiled kernels for distance-profile evaluation.
 #
-# When gofmetric is installed the kernels come from the package namespace. Research
-# scripts that source R/ directly compile src/distance_profile_backend.cpp
-# lazily with Rcpp::sourceCpp(). Nothing is compiled when the default R
-# backend is used.
+# Compiled kernels are provided by the installed gofmetric namespace.
+# The R backend remains the default.
 
 .distance_profile_cpp_state <- new.env(parent = emptyenv())
 .distance_profile_cpp_state$loaded <- FALSE
 .distance_profile_cpp_state$exports <- new.env(parent = emptyenv())
 .distance_profile_cpp_state$active_backend <- "r"
 
-resolve_distance_profile_backend_path <- function(...) {
-  candidates <- c(
-    file.path(...),
-    file.path("..", ...),
-    file.path("..", "..", ...)
-  )
-  matched <- candidates[file.exists(candidates)]
-  if (length(matched) == 0L) {
-    stop(sprintf("Could not resolve distance-profile backend path: %s", file.path(...)))
-  }
-  normalizePath(matched[[1L]], winslash = "/", mustWork = TRUE)
-}
 normalize_distance_profile_backend <- function(backend = c("r", "cpp")) {
   backend <- tolower(as.character(backend))
   if (length(backend) > 1L) {
@@ -40,38 +26,6 @@ distance_profile_backend_from_control <- function(control = list()) {
 distance_profile_backend_current <- function() {
   .distance_profile_cpp_state$active_backend
 }
-with_distance_profile_cpp_cache_lock <- function(cache_dir, code,
-                                                 timeout_seconds = 1200,
-                                                 stale_seconds = 900) {
-  lock_dir <- file.path(cache_dir, ".distance_profile_sourcecpp.lock")
-  deadline <- Sys.time() + timeout_seconds
-  acquired <- FALSE
-  repeat {
-    if (isTRUE(dir.create(lock_dir, showWarnings = FALSE))) {
-      acquired <- TRUE
-      break
-    }
-    lock_info <- suppressWarnings(file.info(lock_dir))
-    lock_age <- as.numeric(difftime(
-      Sys.time(), lock_info$mtime[[1L]], units = "secs"
-    ))
-    if (is.finite(lock_age) && lock_age > stale_seconds) {
-      unlink(lock_dir, recursive = TRUE, force = TRUE)
-      next
-    }
-    if (Sys.time() >= deadline) {
-      stop(sprintf(
-        "Timed out after %d seconds waiting for the C++ distance-profile cache lock.",
-        timeout_seconds
-      ), call. = FALSE)
-    }
-    Sys.sleep(0.05)
-  }
-  on.exit({
-    if (acquired) unlink(lock_dir, recursive = TRUE, force = TRUE)
-  }, add = TRUE)
-  force(code)
-}
 with_distance_profile_backend <- function(backend, expr) {
   backend <- normalize_distance_profile_backend(backend)
   previous <- .distance_profile_cpp_state$active_backend
@@ -89,88 +43,13 @@ ensure_distance_profile_cpp_loaded <- function() {
     return(invisible(.distance_profile_cpp_state$exports))
   }
   home <- topenv(environment(ensure_distance_profile_cpp_loaded))
-  .distance_profile_cpp_state$exports <- if (isNamespace(home)) {
-    home
-  } else {
-    source_distance_profile_cpp()
+  if (!isNamespace(home)) {
+    stop("The C++ distance-profile backend requires the installed gofmetric package namespace.",
+         call. = FALSE)
   }
+  .distance_profile_cpp_state$exports <- home
   .distance_profile_cpp_state$loaded <- TRUE
   invisible(.distance_profile_cpp_state$exports)
-}
-
-# Rcpp::sourceCpp() uses a cache directory shared by independent R sessions.
-# Serialise compilation/loading: without a lock, two sessions can observe the
-# cache while its shared object is being replaced.
-source_distance_profile_cpp <- function() {
-  if (!requireNamespace("Rcpp", quietly = TRUE)) {
-    stop("The C++ distance-profile backend requires the Rcpp package.")
-  }
-  source_file <- resolve_distance_profile_backend_path(
-    "src",
-    "distance_profile_backend.cpp"
-  )
-  cache_dir <- file.path(
-    tools::R_user_dir("gofmetric", which = "cache"),
-    "sourceCpp"
-  )
-  suppressWarnings(
-    dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
-  )
-  cache_probe <- if (dir.exists(cache_dir)) {
-    tempfile("write-probe-", tmpdir = cache_dir)
-  } else {
-    NA_character_
-  }
-  cache_writable <- !is.na(cache_probe) &&
-    suppressWarnings(file.create(cache_probe))
-  if (isTRUE(cache_writable)) {
-    unlink(cache_probe)
-  } else {
-    cache_dir <- file.path(
-      tempdir(),
-      "gofmetric",
-      "sourceCpp"
-    )
-    dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
-  }
-
-  exports <- new.env(parent = globalenv())
-  source_cpp <- function(rebuild) {
-    if (.Platform$OS.type == "windows") {
-      previous_pkg_libs <- Sys.getenv("PKG_LIBS", unset = NA_character_)
-      on.exit({
-        if (is.na(previous_pkg_libs)) Sys.unsetenv("PKG_LIBS")
-        else Sys.setenv(PKG_LIBS = previous_pkg_libs)
-      }, add = TRUE)
-      Sys.setenv(PKG_LIBS = paste(Sys.getenv("PKG_LIBS"), "$(BLAS_LIBS) $(FLIBS)"))
-    }
-    Rcpp::sourceCpp(
-      file = source_file,
-      env = exports,
-      cacheDir = cache_dir,
-      rebuild = rebuild,
-      showOutput = FALSE,
-      verbose = FALSE
-    )
-  }
-  with_distance_profile_cpp_cache_lock(cache_dir, {
-    first_attempt <- tryCatch(
-      source_cpp(rebuild = FALSE),
-      error = function(error) error
-    )
-    if (inherits(first_attempt, "error")) {
-      tryCatch(
-        source_cpp(rebuild = TRUE),
-        error = function(error) {
-          stop(sprintf(
-            "Failed to compile or load the C++ distance-profile backend: %s",
-            conditionMessage(error)
-          ), call. = FALSE)
-        }
-      )
-    }
-  })
-  exports
 }
 
 distance_profile_cpp_is_loaded <- function() {
@@ -215,10 +94,6 @@ make_distance_profile_backend_wrapper <- function(implementation,
     args <- as.list(call)[-1L]
     args$backend <- NULL
     args <- lapply(args, eval, envir = parent.frame())
-    if (!backend_was_supplied &&
-        !exists("distance_profile_backend_current", mode = "function", inherits = TRUE)) {
-      return(do.call(.distance_profile_implementation, args))
-    }
     backend_value <- if (backend_was_supplied) backend else distance_profile_backend_current()
     backend_value <- normalize_distance_profile_backend(backend_value)
     if (backend_was_supplied && identical(backend_value, "cpp") &&

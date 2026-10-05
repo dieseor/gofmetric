@@ -1,19 +1,3 @@
-test_that("C++ cache lock releases an obsolete compilation lock", {
-  cache_dir <- tempfile("distance-profile-cache-lock-")
-  dir.create(cache_dir)
-  lock_dir <- file.path(cache_dir, ".distance_profile_sourcecpp.lock")
-  dir.create(lock_dir)
-  Sys.setFileTime(lock_dir, Sys.time() - 2)
-
-  expect_true(with_distance_profile_cpp_cache_lock(
-    cache_dir,
-    TRUE,
-    timeout_seconds = 1,
-    stale_seconds = 0.1
-  ))
-  expect_false(dir.exists(lock_dir))
-})
-
 test_that("C++ tensor lookup is exact on its local polynomial space", {
   t_grid <- seq(0, 1, length.out = 7L)
   geometry_grid <- seq(-1, 1, length.out = 8L)
