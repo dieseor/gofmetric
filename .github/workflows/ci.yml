@@ -79,11 +79,12 @@ jobs:
 
       - name: Upload coverage to Codecov
         if: runner.os == 'Linux' && matrix.r == '4.4.2'
+        continue-on-error: true
         uses: codecov/codecov-action@v5
         with:
           files: coverage.xml
           use_oidc: true
-          fail_ci_if_error: true
+          fail_ci_if_error: false
 
   cran-check:
     name: CRAN check (R ${{ matrix.r }})
