@@ -23,16 +23,30 @@ install.packages("remotes")
 remotes::install_github("dieseor/gofmetric")
 ```
 
-## Example
+## Examples
+
+A 3-dimensional multivariate normal sample:
 
 ```{r eval=FALSE}
 library(gofmetric)
 set.seed(1)
-x <- rnorm(100)
-fit <- gof_test(x, h0 = "normal", B = 999)
+x <- matrix(rnorm(100 * 3), ncol = 3)
+fit <- gof_test(x, h0 = "mvnormal", B = 999, seed = 1, n_cores = 3)
 fit$inference$ks$p_value
 fit$inference$cvm$p_value
 ```
+
+A von Mises--Fisher sample on S² (unit vectors in R³):
+
+```{r eval=FALSE}
+set.seed(1)
+x <- rotasym::r_vMF(100, mu = c(0, 0, 1), kappa = 3)
+fit <- gof_test(x, h0 = "vmf", B = 999, seed = 1, n_cores = 3)
+fit$inference$ks$p_value
+fit$inference$cvm$p_value
+```
+
+`n_cores` sets the number of parallel workers; use `n_cores = 1` to run serially.
 
 The `h0` argument chooses among twelve distribution families and the joint sunspots time-and-location model. See `?gof_test` for their names and each wrapper's help page for its data format and parameters. For `mvnormal`, pass a matrix even for one-dimensional data: `matrix(x, ncol = 1)`. The joint sunspots model accepts a list with `x` (unit-sphere positions) and `s` (times in `(0, 1)`), or a four-column matrix. It currently supports a fitted composite null with the fast bootstrap.
 
