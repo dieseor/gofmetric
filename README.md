@@ -37,8 +37,6 @@ fit$inference$ks$p_value
 fit$inference$cvm$p_value
 ```
 
-`n_cores` sets the number of parallel workers; use `n_cores = 1` to run serially.
-
 See `?gof_test` for supported models and options.
 
 ## Reproduce the paper
