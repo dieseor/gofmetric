@@ -44,3 +44,27 @@ test_that("fixed-kappa vMF fast multiplier stays on the requested fused C++ path
   expect_identical(fit$diagnostics$fast_multiplier_cpp_kernel_effective, "contiguous_double")
   expect_true(isTRUE(fit$diagnostics$fast_multiplier_fuse_ks_cvm_effective))
 })
+
+
+test_that("simple fixed-kappa vMF uses the external concentration", {
+  set.seed(1404)
+  x <- rotasym::r_vMF(12L, mu = c(1, 0, 0), kappa = 2)
+  run <- function(theta) multiplier_bootstrap_vmf_fixed_kappa(
+    x, kappa = 2, null = list(type = "simple", theta = theta),
+    B = 5L, seed = 1405L,
+    keep = list(observed_process = FALSE, bootstrap_statistics = TRUE, bootstrap_thetas = FALSE)
+  )
+  simple <- run(list(mu = c(1, 0, 0)))
+  redundant <- run(list(mu = c(1, 0, 0), kappa = 2))
+  expect_equal(simple$diagnostics$fixed_kappa, 2)
+  expect_identical(simple$diagnostics$effective_bootstrap_method, "reestimated")
+  expect_true(is.finite(simple$inference$ks$p_value))
+  expect_identical(simple$observed, redundant$observed)
+  expect_identical(simple$bootstrap, redundant$bootstrap)
+  expect_identical(simple$inference, redundant$inference)
+  near <- run(list(mu = c(1, 0, 0), kappa = 2 + 1e-13))
+  expect_identical(simple$observed, near$observed)
+  expect_identical(simple$inference, near$inference)
+  expect_error(run(list(mu = c(1, 0, 0), kappa = 3)),
+               "theta\\$kappa.*inconsistent.*argument `kappa`")
+})

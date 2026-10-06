@@ -1,7 +1,7 @@
 \name{multiplier_bootstrap_logistic_gaussian_ar1}
 \alias{multiplier_bootstrap_logistic_gaussian_ar1}
-\title{Multiplier bootstrap: logistic gaussian ar1}
-\description{Run distance-profile goodness-of-fit tests for the logistic gaussian ar1 model.}
+\title{Logistic Gaussian test with AR(1) covariance}
+\description{Tests a logistic Gaussian model with AR(1) covariance in ilr coordinates.}
 \usage{
 multiplier_bootstrap_logistic_gaussian_ar1(data, null, statistics = c("ks", "cvm"),
   ks_grid = NULL, B = 5000L, alpha = 0.05, multipliers = NULL, n_cores = 1L,
@@ -14,10 +14,10 @@ multiplier_bootstrap_logistic_gaussian_ar1(data, null, statistics = c("ks", "cvm
 }
 \arguments{
   \item{data}{
-Observed sample: a numeric vector for the univariate normal wrapper, or a numeric matrix with observations in rows for multivariate models.
+A numeric matrix of positive compositions in rows, with at least two components and row sums equal to 1 up to numerical tolerance.
 }
   \item{null}{
-Use \code{list(type = "simple", theta = ...)} for fixed model parameters or \code{list(type = "composite")} to estimate parameters from the sample. The required fields of \code{theta} depend on the model.
+Use \code{list(type = "simple", theta = list(mu_ilr = ..., rho = ...))} for a fixed ilr mean \code{mu_ilr} and correlation \code{rho} in \eqn{(-1,1)}. \code{list(type = "composite")} estimates both. A composite null requires at least three components (ilr dimension at least two).
 }
   \item{statistics}{
 One or both of \code{"ks"} and \code{"cvm"} (Cramer--von Mises).
@@ -26,31 +26,31 @@ One or both of \code{"ks"} and \code{"cvm"} (Cramer--von Mises).
 Optional KS evaluation grid. \code{NULL} selects the model default.
 }
   \item{B}{
-Positive number of multiplier bootstrap replications. Monte Carlo p-values have resolution \code{1 / (B + 1)}.
+Positive integer number of bootstrap replicates. Monte Carlo p-values have resolution \code{1 / (B + 1)}.
 }
   \item{alpha}{
 Nominal level used for the rejection decision.
 }
   \item{multipliers}{
-Optional multiplier weights; \code{NULL} generates them internally.
+\code{NULL} uses Exp(1) multipliers. A custom specification is a list with a \code{generator} function, \code{mean}, \code{sd} and optional \code{name}.
 }
   \item{n_cores}{
 Number of parallel workers. \code{1} runs serially.
 }
   \item{seed}{
-Optional seed for reproducible bootstrap weights and model simulation.
+Optional random seed for reproducibility.
 }
   \item{bootstrap_method}{
-\code{"reestimated"} refits the model in each bootstrap replicate; \code{"fast_multiplier"} uses the linear correction when supported.
+\code{"reestimated"} re-estimates parameters in each multiplier replicate under a composite null; under a simple null the parameters remain fixed. \code{"fast_multiplier"} uses a linear correction for composite nulls when supported.
 }
   \item{keep}{
 A list with logical fields \code{observed_process}, \code{bootstrap_statistics}, and \code{bootstrap_thetas}.
 }
   \item{control}{
-List of numerical controls passed to the model specification, including derivative and integration settings where applicable.
+Simplex tolerances, AR(1) fitting bounds and numerical controls for Gaussian profiles.
 }
   \item{distance_profile_backend}{
-\code{"r"} or \code{"cpp"} for distance-profile evaluation where supported. This is separate from the fast-multiplier kernel backend.
+Distance profiles currently use \code{"r"}; \code{"cpp"} is not supported for this model.
 }
   \item{fast_multiplier_backend}{
 \code{"cpp"} or \code{"r"} for the fast-multiplier calculation.
@@ -66,4 +66,3 @@ Compute KS and CvM together when supported.
 }
 }
 \value{A list with \code{observed}, \code{bootstrap}, \code{inference}, \code{grid}, and \code{diagnostics}. Each requested statistic has a p-value, critical value, and rejection flag under \code{inference}.}
-\details{Each row is a positive composition. A simple null specifies \code{mu_ilr} and the AR(1) correlation \code{rho} in isometric log-ratio coordinates. Logistic Gaussian simplex model with AR(1) covariance structure. For the shared bootstrap arguments and result structure, see \code{\link{multiplier_bootstrap_gof}}. This model has less empirical validation in the associated article.}

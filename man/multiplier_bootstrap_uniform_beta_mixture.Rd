@@ -1,7 +1,7 @@
 \name{multiplier_bootstrap_uniform_beta_mixture}
 \alias{multiplier_bootstrap_uniform_beta_mixture}
-\title{Multiplier bootstrap: uniform beta mixture}
-\description{Run distance-profile goodness-of-fit tests for the uniform beta mixture model.}
+\title{Uniform--beta mixture goodness-of-fit test}
+\description{The directional model mixes a uniform sphere distribution with a beta projection law.}
 \usage{
 multiplier_bootstrap_uniform_beta_mixture(data, null, statistics = c("ks", "cvm"),
   ks_grid = NULL, B = 5000, alpha = 0.05, multipliers = NULL, n_cores = 1,
@@ -12,10 +12,10 @@ multiplier_bootstrap_uniform_beta_mixture(data, null, statistics = c("ks", "cvm"
 }
 \arguments{
   \item{data}{
-Observed sample: a numeric vector for the univariate normal wrapper, or a numeric matrix with observations in rows for multivariate models.
+A numeric matrix of observations on \eqn{S^2}, with exactly three coordinates per row; nonzero rows are normalized internally.
 }
   \item{null}{
-Use \code{list(type = "simple", theta = ...)} for fixed model parameters or \code{list(type = "composite")} to estimate parameters from the sample. The required fields of \code{theta} depend on the model.
+Use \code{list(type = "simple", theta = list(mu = ..., weight_uniform = ..., alpha = ..., beta = ...))} for axis \code{mu}, uniform weight \code{weight_uniform} in \eqn{(0,1)} and strictly positive beta shapes \code{alpha} and \code{beta}. \code{list(type = "composite")} estimates these parameters.
 }
   \item{statistics}{
 One or both of \code{"ks"} and \code{"cvm"} (Cramer--von Mises).
@@ -24,35 +24,34 @@ One or both of \code{"ks"} and \code{"cvm"} (Cramer--von Mises).
 Optional KS evaluation grid. \code{NULL} selects the model default.
 }
   \item{B}{
-Positive number of multiplier bootstrap replications. Monte Carlo p-values have resolution \code{1 / (B + 1)}.
+Positive integer number of bootstrap replicates. Monte Carlo p-values have resolution \code{1 / (B + 1)}.
 }
   \item{alpha}{
 Nominal level used for the rejection decision.
 }
   \item{multipliers}{
-Optional multiplier weights; \code{NULL} generates them internally.
+\code{NULL} uses Exp(1) multipliers. A custom specification is a list with a \code{generator} function, \code{mean}, \code{sd} and optional \code{name}.
 }
   \item{n_cores}{
 Number of parallel workers. \code{1} runs serially.
 }
   \item{seed}{
-Optional seed for reproducible bootstrap weights and model simulation.
+Optional random seed for reproducibility.
 }
   \item{bootstrap_method}{
-\code{"reestimated"} refits the model in each bootstrap replicate; \code{"fast_multiplier"} uses the linear correction when supported.
+\code{"reestimated"} re-estimates parameters in each multiplier replicate under a composite null; under a simple null the parameters remain fixed. \code{"fast_multiplier"} uses a linear correction for composite nulls when supported.
 }
   \item{keep}{
 A list with logical fields \code{observed_process}, \code{bootstrap_statistics}, and \code{bootstrap_thetas}.
 }
   \item{control}{
-List of numerical controls passed to the model specification, including derivative and integration settings where applicable.
+Mixture-fitting bounds, optimizer settings and Legendre-series or quadrature controls.
 }
   \item{distance_type}{
-Choose \code{"chordal"} or \code{"geodesic"} distance where both are implemented.
+\code{"chordal"} or \code{"geodesic"} distance.
 }
   \item{distance_profile_backend}{
-\code{"r"} or \code{"cpp"} for distance-profile evaluation where supported. This is separate from the fast-multiplier kernel backend.
+Distance profiles currently use \code{"r"}; \code{"cpp"} is not supported for this model.
 }
 }
 \value{A list with \code{observed}, \code{bootstrap}, \code{inference}, \code{grid}, and \code{diagnostics}. Each requested statistic has a p-value, critical value, and rejection flag under \code{inference}.}
-\details{Data are unit-vector rows on the sphere. A simple null supplies axis \code{mu}, uniform-mixture weight \code{weight_uniform}, and beta shapes \code{alpha} and \code{beta}. Directional mixture of a uniform law and a beta projection law. For the shared bootstrap arguments and result structure, see \code{\link{multiplier_bootstrap_gof}}. This model has less empirical validation in the associated article.}

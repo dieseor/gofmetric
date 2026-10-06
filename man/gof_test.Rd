@@ -7,13 +7,13 @@ gof_test(data, h0, theta = NULL, bootstrap = c("fast", "reestimated"), B = 1000,
          statistics = c("ks", "cvm"), seed = NULL, n_cores = 1, ...)
 }
 \arguments{
-  \item{data}{The sample. Use a vector for \code{normal}, a matrix with observations in rows for \code{mvnormal} (including dimension one), and a list \code{list(x = positions, s = times)} or a four-column matrix for \code{sunspots_joint_time_space}. See each model's help page.}
+  \item{data}{A vector for univariate normal data; matrices with observations in rows for Euclidean, directional, hyperbolic or compositional models. Joint sunspots data use \code{list(x = positions, s = times)} or a four-column matrix. See the model-specific help for dimensions and other input restrictions.}
   \item{h0}{One of \code{"normal"}, \code{"mvnormal"}, \code{"restricted_spiked_normal"}, \code{"normal_sigma_Id"}, \code{"vmf"}, \code{"vmf_fixed_kappa"}, \code{"hvmf"}, \code{"logistic_gaussian"}, \code{"logistic_gaussian_ar1"}, \code{"cardioid"}, \code{"small_circle"}, \code{"uniform_beta_mixture"}, or \code{"sunspots_joint_time_space"}.}
-  \item{theta}{\code{NULL} (default) estimates the parameters from the sample. Otherwise, a list with the parameters of a fully specified null. The joint sunspots model currently requires \code{theta = NULL}.}
-  \item{bootstrap}{\code{"fast"} (default) or \code{"reestimated"}, which refits the model in each bootstrap replicate and is much slower. Only \code{"fast"} is available for the joint sunspots model.}
-  \item{B}{Number of bootstrap replicates.}
+  \item{theta}{\code{NULL} (default) defines a composite null whose parameters are estimated from the sample. Supplying a parameter list defines a simple null with fixed parameters. The joint sunspots model currently requires \code{theta = NULL}.}
+  \item{bootstrap}{For composite nulls, defaults to \code{"fast"}; \code{"reestimated"} refits the model in each bootstrap replicate. For simple nulls, defaults to \code{"reestimated"}, the standard multiplier bootstrap with fixed parameters. Explicit \code{"fast"} is rejected for simple nulls. Only \code{"fast"} is available for the joint sunspots model.}
+  \item{B}{Positive integer number of bootstrap replicates.}
   \item{statistics}{\code{"ks"}, \code{"cvm"} or both.}
-  \item{seed}{Optional seed.}
+  \item{seed}{Optional random seed for reproducibility.}
   \item{n_cores}{Number of cores.}
   \item{\dots}{Further arguments for the model, passed to the corresponding \code{multiplier_bootstrap_*} function (for example \code{k} for the cardioid or \code{distance_type}).}
 }

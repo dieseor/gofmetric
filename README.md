@@ -27,6 +27,15 @@ fit$inference$ks$p_value
 fit$inference$cvm$p_value
 ```
 
+Omitting `theta` defines a composite null; supplying `theta` defines a simple null with fixed parameters.
+
+For the same sample, test the simple null N₃(0, I):
+
+``` r
+fit_simple <- gof_test(x, h0 = "mvnormal", theta = list(mu = rep(0, 3), Sigma = diag(3)),
+                       B = 999, seed = 1, n_cores = 3)
+```
+
 A von Mises–Fisher sample on the two-dimensional sphere:
 
 ``` r

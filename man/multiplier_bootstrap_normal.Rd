@@ -1,7 +1,7 @@
 \name{multiplier_bootstrap_normal}
 \alias{multiplier_bootstrap_normal}
-\title{Multiplier bootstrap: normal}
-\description{Run distance-profile goodness-of-fit tests for the normal model.}
+\title{Univariate normal goodness-of-fit test}
+\description{A distance-profile test for a univariate normal null with fixed or estimated parameters.}
 \usage{
 multiplier_bootstrap_normal(data, null, statistics = c("ks", "cvm"), ks_grid = NULL,
   B = 5000, alpha = 0.05, multipliers = NULL, n_cores = 1, seed = NULL,
@@ -12,10 +12,10 @@ multiplier_bootstrap_normal(data, null, statistics = c("ks", "cvm"), ks_grid = N
 }
 \arguments{
   \item{data}{
-Observed sample: a numeric vector for the univariate normal wrapper, or a numeric matrix with observations in rows for multivariate models.
+A numeric vector or a one-column numeric matrix or data frame.
 }
   \item{null}{
-Use \code{list(type = "simple", theta = ...)} for fixed model parameters or \code{list(type = "composite")} to estimate parameters from the sample. The required fields of \code{theta} depend on the model.
+For a simple null, use \code{list(type = "simple", theta = list(mu = ..., sigma = ...))}, with mean \code{mu} and strictly positive standard deviation \code{sigma}. A composite null uses \code{list(type = "composite")} and \code{unknown_param}.
 }
   \item{statistics}{
 One or both of \code{"ks"} and \code{"cvm"} (Cramer--von Mises).
@@ -24,38 +24,37 @@ One or both of \code{"ks"} and \code{"cvm"} (Cramer--von Mises).
 Optional KS evaluation grid. \code{NULL} selects the model default.
 }
   \item{B}{
-Positive number of multiplier bootstrap replications. Monte Carlo p-values have resolution \code{1 / (B + 1)}.
+Positive integer number of bootstrap replicates. Monte Carlo p-values have resolution \code{1 / (B + 1)}.
 }
   \item{alpha}{
 Nominal level used for the rejection decision.
 }
   \item{multipliers}{
-Optional multiplier weights; \code{NULL} generates them internally.
+\code{NULL} uses Exp(1) multipliers. A custom specification is a list with a \code{generator} function, \code{mean}, \code{sd} and optional \code{name}.
 }
   \item{n_cores}{
 Number of parallel workers. \code{1} runs serially.
 }
   \item{seed}{
-Optional seed for reproducible bootstrap weights and model simulation.
+Optional random seed for reproducibility.
 }
   \item{bootstrap_method}{
-\code{"reestimated"} refits the model in each bootstrap replicate; \code{"fast_multiplier"} uses the linear correction when supported.
+\code{"reestimated"} re-estimates parameters in each multiplier replicate under a composite null; under a simple null the parameters remain fixed. \code{"fast_multiplier"} uses a linear correction for composite nulls when supported.
 }
   \item{keep}{
 A list with logical fields \code{observed_process}, \code{bootstrap_statistics}, and \code{bootstrap_thetas}.
 }
   \item{control}{
-List of numerical controls passed to the model specification, including derivative and integration settings where applicable.
+Numerical controls for bootstrap evaluation and fast-bootstrap derivatives.
 }
   \item{unknown_param}{
-Parameters estimated under the null.
+\code{"mu"}, \code{"sigma"} or \code{"both"} under a composite null. Partial estimation requires the other component in \code{null$fixed} (\code{sigma} or \code{mu}). Must be supplied for a composite null.
 }
   \item{distance_profile_backend}{
-\code{"r"} or \code{"cpp"} for distance-profile evaluation where supported. This is separate from the fast-multiplier kernel backend.
+\code{"r"} and \code{"cpp"} are available for distance profiles.
 }
 }
 \value{A list with \code{observed}, \code{bootstrap}, \code{inference}, \code{grid}, and \code{diagnostics}. Each requested statistic has a p-value, critical value, and rejection flag under \code{inference}.}
-\details{Univariate normal data. For a simple null, use \code{theta = list(mu = ..., sigma = ...)}. For the shared bootstrap arguments and result structure, see \code{\link{multiplier_bootstrap_gof}}.}
 \examples{
 set.seed(1)
 x <- rnorm(12)

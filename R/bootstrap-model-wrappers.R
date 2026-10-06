@@ -456,7 +456,7 @@ multiplier_bootstrap_cardioid <- function(data,
                                           distance_profile_backend = c("r", "cpp")) {
   distance_type <- match.arg(distance_type)
   spec <- make_cardioid_spec(
-    k = as.integer(k),
+    k = k,
     distance_type = distance_type,
     unknown_param = unknown_param
   )

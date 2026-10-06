@@ -12,18 +12,18 @@ multiplier_bootstrap_sunspots_joint_time_space(data, null,
   distance_profile_backend = "cpp")
 }
 \arguments{
-  \item{data}{A list with \code{x}, an \eqn{n \times 3} matrix of unit sphere positions, and \code{s}, \eqn{n} times in \eqn{(0,1)}; or a four-column matrix with positions followed by times.}
+  \item{data}{A list with \code{x}, an \eqn{n \times 3} matrix of sphere positions, and \code{s}, \eqn{n} times in \eqn{(0,1)}; or a four-column matrix with positions followed by times. Nonzero position rows are normalized internally.}
   \item{null}{\code{list(type = "composite")} to fit both components. The current fast implementation does not support a simple null.}
   \item{statistics}{\code{"ks"}, \code{"cvm"}, or both.}
   \item{ks_grid}{Optional evaluation grid; \code{NULL} uses unique sample distances.}
-  \item{B}{Positive number of bootstrap replicates.}
+  \item{B}{Positive integer number of bootstrap replicates.}
   \item{alpha}{Nominal test level.}
-  \item{multipliers}{Optional supplied multiplier weights.}
+  \item{multipliers}{\code{NULL} uses Exp(1) multipliers. A custom specification is a list with a \code{generator} function, \code{mean}, \code{sd} and optional \code{name}.}
   \item{n_cores}{Number of workers.}
-  \item{seed}{Optional random seed.}
+  \item{seed}{Optional random seed for reproducibility.}
   \item{bootstrap_method}{Only \code{"fast_multiplier"} is implemented. Re-estimation raises an error.}
   \item{keep}{Logical retention flags for the observed process, bootstrap statistics and bootstrap parameter estimates.}
-  \item{control}{Numerical controls. \code{hemisphere_regression} must be \code{"shared"}.}
+  \item{control}{Fitting and integration controls for the temporal and spatial components. \code{hemisphere_regression} must be \code{"shared"}.}
   \item{distance_profile_backend}{\code{"cpp"} (default) or \code{"r"}.}
 }
 \details{The temporal and conditional spatial components are fitted separately, but the test concerns their joint distribution. The spatial model uses a common linear time regression for the two hemispheres.}

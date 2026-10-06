@@ -258,3 +258,37 @@ test_that("joint fast KS and CvM use the shared fused C++ path", {
     "sample_points_unique_distances_sorted_rows"
   )
 })
+
+
+test_that("simple cardioid nulls use the external order", {
+  set.seed(814)
+  x <- r_sph_car(12L, mu = c(0, 0, 1), rho = 0.35, k = 2L)
+  run <- function(theta) multiplier_bootstrap_cardioid(
+    x, k = 2L, null = list(type = "simple", theta = theta), B = 5L, seed = 93L,
+    keep = list(observed_process = FALSE, bootstrap_statistics = TRUE, bootstrap_thetas = FALSE)
+  )
+  theta <- list(mu = c(0, 0, 1), rho = 0.35)
+  simple <- run(theta)
+  redundant <- run(c(theta, list(k = 2)))
+  expect_true(is.finite(simple$inference$ks$p_value))
+  expect_identical(simple$observed, redundant$observed)
+  expect_identical(simple$bootstrap, redundant$bootstrap)
+  expect_identical(simple$inference, redundant$inference)
+  expect_error(run(c(theta, list(k = 3L))), "theta\\$k.*inconsistent.*argument `k`")
+})
+
+test_that("cardioid starting values respect the external order", {
+  x <- normalize_cardioid_data(rbind(c(0, 0, 1), c(0.1, 0, 1), c(0, 0.1, 1)))
+  start <- list(mu = c(0, 0, 1), rho = 0.25)
+  fit <- mle_sph_car_weighted(x, k = 1L, theta_start = start)
+  expect_identical(fit, mle_sph_car_weighted(x, k = 1L, theta_start = c(start, list(k = 1))))
+  bad <- c(start, list(k = 2L))
+  expect_error(mle_sph_car_weighted(x, k = 1L, theta_start = bad), "theta\\$k.*inconsistent")
+  spec <- make_cardioid_spec(k = 1L)
+  expect_identical(spec$fit_theta(x, null = list(type = "composite", theta_start = start)),
+                   c(fit, list(weighted_mle = TRUE)))
+  expect_error(spec$fit_theta(x, null = list(type = "composite", theta_start = bad)),
+               "theta\\$k.*inconsistent")
+  expect_error(spec$fit_theta(x, null = list(type = "composite"), control = list(theta_start = bad)),
+               "theta\\$k.*inconsistent")
+})

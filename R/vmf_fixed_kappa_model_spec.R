@@ -188,7 +188,13 @@ make_vmf_fixed_kappa_spec <- function(kappa,
   new_model_spec(
     name = sprintf("vmf_fixed_kappa_%s", distance_type),
     fit_theta = function(data, weights = NULL, null, control = list()) {
-      if (identical(null$type, "composite")) null$kappa <- kappa
+      if (identical(null$type, "simple") && is.list(null$theta) && !is.null(null$theta$kappa)) {
+        theta_kappa <- vmf_fixed_kappa_validate(null$theta$kappa)
+        if (abs(theta_kappa - kappa) > 1e-12 * max(1, kappa)) {
+          stop("`theta$kappa` is inconsistent with the fixed concentration argument `kappa`.", call. = FALSE)
+        }
+      }
+      null$kappa <- kappa
       fit_vmf_fixed_kappa_theta(data, weights = weights, null = null, control = control)
     },
     distance_matrix = base_spec$distance_matrix,
@@ -248,7 +254,7 @@ multiplier_bootstrap_vmf_fixed_kappa <- function(data,
   control$fast_multiplier_fuse_ks_cvm <- fuse_ks_cvm
   control$fast_multiplier_cache_corrections <- cache_block_corrections
   null$type <- null$type %||% "composite"
-  if (identical(null$type, "composite")) null$kappa <- kappa
+  null$kappa <- kappa
 
   result <- multiplier_bootstrap_gof(
     data = data, spec = make_vmf_fixed_kappa_spec(kappa, distance_type), null = null,

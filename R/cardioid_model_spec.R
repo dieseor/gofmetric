@@ -76,7 +76,10 @@ normalize_cardioid_theta <- function(theta,
     stop("Cardioid theta must be a list containing `mu` and `rho`.")
   }
 
-  theta_k <- theta$k %||% k
+  if (!is.null(k) && !is.null(theta$k) && !isTRUE(theta$k == k)) {
+    stop("`theta$k` is inconsistent with the cardioid argument `k`.", call. = FALSE)
+  }
+  theta_k <- k %||% theta$k
 
   if (is.null(theta_k)) {
     stop("Cardioid theta requires `k`.")
@@ -435,10 +438,10 @@ make_cardioid_spec <- function(k,
                                distance_type = c("geodesic", "chordal"),
                                unknown_param = "both") {
   distance_type <- match.arg(distance_type)
-  k <- as.integer(k)
-  if (length(k) != 1L || !is.finite(k) || k < 1L) {
+  if (length(k) != 1L || !is.finite(k) || k < 1L || k != floor(k)) {
     stop("`k` must be a positive integer.")
   }
+  k <- as.integer(k)
 
   new_model_spec(
     name = sprintf("cardioid_k%d_%s", k, distance_type),

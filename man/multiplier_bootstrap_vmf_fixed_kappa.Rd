@@ -1,7 +1,7 @@
 \name{multiplier_bootstrap_vmf_fixed_kappa}
 \alias{multiplier_bootstrap_vmf_fixed_kappa}
-\title{Multiplier bootstrap: vmf fixed kappa}
-\description{Run distance-profile goodness-of-fit tests for the vmf fixed kappa model.}
+\title{von Mises--Fisher test with fixed concentration}
+\description{Concentration is held at \code{kappa} while the direction is either fixed or estimated.}
 \usage{
 multiplier_bootstrap_vmf_fixed_kappa(data, kappa, null = list(type = "composite"),
   statistics = c("ks", "cvm"), ks_grid = NULL, B = 5000L, alpha = 0.05,
@@ -15,13 +15,13 @@ multiplier_bootstrap_vmf_fixed_kappa(data, kappa, null = list(type = "composite"
 }
 \arguments{
   \item{data}{
-Observed sample: a numeric vector for the univariate normal wrapper, or a numeric matrix with observations in rows for multivariate models.
+A numeric matrix of directional observations with at least two coordinates per row. Nonzero rows are normalized internally.
 }
   \item{kappa}{
-See the model-specific fast-multiplier implementation.
+Fixed concentration parameter: a strictly positive finite scalar, used for both simple and composite nulls.
 }
   \item{null}{
-Use \code{list(type = "simple", theta = ...)} for fixed model parameters or \code{list(type = "composite")} to estimate parameters from the sample. The required fields of \code{theta} depend on the model.
+Use \code{list(type = "simple", theta = list(mu = ...))} for a fixed direction, or \code{list(type = "composite")} to estimate the direction from the sample. In both cases the concentration comes from \code{kappa}. If \code{theta$kappa} is supplied redundantly, it must agree with the function argument \code{kappa}.
 }
   \item{statistics}{
 One or both of \code{"ks"} and \code{"cvm"} (Cramer--von Mises).
@@ -30,34 +30,34 @@ One or both of \code{"ks"} and \code{"cvm"} (Cramer--von Mises).
 Optional KS evaluation grid. \code{NULL} selects the model default.
 }
   \item{B}{
-Positive number of multiplier bootstrap replications. Monte Carlo p-values have resolution \code{1 / (B + 1)}.
+Positive integer number of bootstrap replicates. Monte Carlo p-values have resolution \code{1 / (B + 1)}.
 }
   \item{alpha}{
 Nominal level used for the rejection decision.
 }
   \item{multipliers}{
-Optional multiplier weights; \code{NULL} generates them internally.
+\code{NULL} uses Exp(1) multipliers. A custom specification is a list with a \code{generator} function, \code{mean}, \code{sd} and optional \code{name}.
 }
   \item{n_cores}{
 Number of parallel workers. \code{1} runs serially.
 }
   \item{seed}{
-Optional seed for reproducible bootstrap weights and model simulation.
+Optional random seed for reproducibility.
 }
   \item{bootstrap_method}{
-\code{"reestimated"} refits the model in each bootstrap replicate; \code{"fast_multiplier"} uses the linear correction when supported.
+\code{"reestimated"} re-estimates the direction for composite nulls and keeps it fixed for simple nulls. \code{"fast_multiplier"} uses the linear correction for composite nulls.
 }
   \item{keep}{
 A list with logical fields \code{observed_process}, \code{bootstrap_statistics}, and \code{bootstrap_thetas}.
 }
   \item{control}{
-List of numerical controls passed to the model specification, including derivative and integration settings where applicable.
+Quadrature grids and numerical controls for spherical distance-profile evaluation.
 }
   \item{distance_type}{
-Choose \code{"chordal"} or \code{"geodesic"} distance where both are implemented.
+\code{"chordal"} or \code{"geodesic"} distance.
 }
   \item{distance_profile_backend}{
-\code{"r"} or \code{"cpp"} for distance-profile evaluation where supported. This is separate from the fast-multiplier kernel backend.
+Distance profiles currently use \code{"r"}; \code{"cpp"} is not supported for this model.
 }
   \item{fast_multiplier_backend}{
 \code{"cpp"} or \code{"r"} for the fast-multiplier calculation.
@@ -73,4 +73,3 @@ Compute KS and CvM together when supported.
 }
 }
 \value{A list with \code{observed}, \code{bootstrap}, \code{inference}, \code{grid}, and \code{diagnostics}. Each requested statistic has a p-value, critical value, and rejection flag under \code{inference}.}
-\details{Supply the fixed concentration through \code{kappa}; the null direction is the unit vector \code{mu}. von Mises--Fisher data on the sphere with concentration supplied in \code{kappa}. For the shared bootstrap arguments and result structure, see \code{\link{multiplier_bootstrap_gof}}. This model has less empirical validation in the associated article.}

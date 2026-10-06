@@ -18,7 +18,16 @@ gof_test <- function(data,
   if (missing(h0) || length(h0) != 1L || !h0 %in% families) {
     stop("`h0` must be one of: ", paste(sort(families), collapse = ", "), ".", call. = FALSE)
   }
+  if (!is.null(theta)) {
+    if (h0 == "sunspots_joint_time_space") {
+      stop("The joint sunspots test currently requires a composite null (`theta = NULL`).", call. = FALSE)
+    }
+    if (missing(bootstrap)) bootstrap <- "reestimated"
+  }
   bootstrap <- match.arg(bootstrap)
+  if (!is.null(theta) && bootstrap == "fast") {
+    stop("The fast bootstrap is only implemented for composite nulls; a simple null uses the standard multiplier bootstrap (bootstrap = \"reestimated\").", call. = FALSE)
+  }
   wrapper <- get(paste0("multiplier_bootstrap_", h0), mode = "function")
   extra <- list(...)
 
