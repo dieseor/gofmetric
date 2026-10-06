@@ -38,6 +38,7 @@ jobs:
       - name: Install manual and HTML validation tools
         if: runner.os == 'Linux' && matrix.r != 'oldrel'
         run: |
+          tlmgr update --self
           tlmgr install courier makeindex
           sudo apt-get update
           sudo apt-get install --yes tidy
