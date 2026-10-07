@@ -4,15 +4,13 @@ output:
     pandoc_args: ["--wrap=none"]
 ---
 
-<img src="man/figures/logo.png" alt="gofmetric logo" align="right" width="160" style="padding: 0 15px; float: right;"/>
-
 # gofmetric
 
 [![R CI](https://github.com/dieseor/gofmetric/actions/workflows/ci.yml/badge.svg)](https://github.com/dieseor/gofmetric/actions/workflows/ci.yml)
 [![R 3.5 compatibility](https://github.com/dieseor/gofmetric/actions/workflows/r35-compat.yml/badge.svg)](https://github.com/dieseor/gofmetric/actions/workflows/r35-compat.yml)
-[![Coverage](https://codecov.io/gh/dieseor/gofmetric/branch/main/graph/badge.svg)](https://app.codecov.io/gh/dieseor/gofmetric)<br clear="right"/>
+[![Coverage](https://codecov.io/gh/dieseor/gofmetric/branch/main/graph/badge.svg)](https://app.codecov.io/gh/dieseor/gofmetric)
 
-## Overview
+<img src="man/figures/logo.png" alt="gofmetric logo" align="right" width="360" style="padding: 0 0 15px 15px; float: right;"/>
 
 `gofmetric` implements distance-profile Kolmogorov--Smirnov and Cramér--von Mises goodness-of-fit tests for distributions on metric spaces. It accompanies [*Goodness-of-fit for distributions on metric spaces*](https://arxiv.org/abs/2609.38158).
 
