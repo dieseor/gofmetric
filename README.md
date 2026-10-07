@@ -1,7 +1,6 @@
+<img src="man/figures/logo.png" alt="gofmetric logo" align="right" width="160" style="padding: 0 15px; float: right;"/>
 
 # gofmetric
-
-<img src="man/figures/logo.png" alt="gofmetric logo" align="right" width="160" style="padding: 0 15px; float: right;"/>
 
 [![R CI](https://github.com/dieseor/gofmetric/actions/workflows/ci.yml/badge.svg)](https://github.com/dieseor/gofmetric/actions/workflows/ci.yml) [![R 3.5 compatibility](https://github.com/dieseor/gofmetric/actions/workflows/r35-compat.yml/badge.svg)](https://github.com/dieseor/gofmetric/actions/workflows/r35-compat.yml) [![Coverage](https://codecov.io/gh/dieseor/gofmetric/branch/main/graph/badge.svg)](https://app.codecov.io/gh/dieseor/gofmetric)<br clear="right"/>
 

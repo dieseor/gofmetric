@@ -4,9 +4,9 @@ output:
     pandoc_args: ["--wrap=none"]
 ---
 
-# gofmetric
-
 <img src="man/figures/logo.png" alt="gofmetric logo" align="right" width="160" style="padding: 0 15px; float: right;"/>
+
+# gofmetric
 
 [![R CI](https://github.com/dieseor/gofmetric/actions/workflows/ci.yml/badge.svg)](https://github.com/dieseor/gofmetric/actions/workflows/ci.yml)
 [![R 3.5 compatibility](https://github.com/dieseor/gofmetric/actions/workflows/r35-compat.yml/badge.svg)](https://github.com/dieseor/gofmetric/actions/workflows/r35-compat.yml)
