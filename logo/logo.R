@@ -4,7 +4,8 @@
 # It is not an exact copy: the final logo was refined with a generative model to achieve a better visual result.
 #
 # The logo is constructed entirely from SVG geometry. No raster artwork is embedded.
-# Running this script writes logo/logo.svg and, when rsvg is available, also renders logo/logo.png.
+# Running this script writes logo/logo-reproduction.svg and, when rsvg is available,
+# also renders logo/logo-reproduction.png.
 
 dir.create("logo", showWarnings = FALSE, recursive = TRUE)
 
@@ -150,10 +151,11 @@ logo_svg <- c(
   "</svg>"
 )
 
-writeLines(logo_svg, "logo/logo.svg", useBytes = TRUE)
+writeLines(logo_svg, "logo/logo-reproduction.svg", useBytes = TRUE)
 
 if (requireNamespace("rsvg", quietly = TRUE)) {
-  rsvg::rsvg_png("logo/logo.svg", "logo/logo.png", width = 2172, height = 724)
+  rsvg::rsvg_png("logo/logo-reproduction.svg", "logo/logo-reproduction.png",
+                 width = 2172, height = 724)
 } else {
   message("Package 'rsvg' is not installed: wrote logo/logo.svg only.")
 }
