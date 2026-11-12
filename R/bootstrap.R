@@ -356,6 +356,48 @@ multiplier_bootstrap_gof_impl <- function(data,
 }
 
 
+#' @title Distance-profile multiplier bootstrap for a model specification
+#'
+#' @description Engine behind \code{\link{gof_test}} and the
+#' \code{multiplier_bootstrap_*()} model wrappers.
+#'
+#' @param data observed sample, in the representation expected by
+#' \code{spec}.
+#' @param spec model specification built by a \code{make_*_spec()} function.
+#' @param null \code{list(type = "simple", theta = ...)} for fixed parameters,
+#' or \code{list(type = "composite")} to estimate them. The fields of
+#' \code{theta} depend on the model.
+#' @param statistics \code{"ks"}, \code{"cvm"}, or both.
+#' @param ks_grid KS evaluation grid. \code{NULL} selects the model default.
+#' @param B number of bootstrap replicates. Monte Carlo p-values have
+#' resolution \code{1 / (B + 1)}.
+#' @param alpha nominal level for the rejection decision.
+#' @param multipliers \code{NULL} for Exp(1) multipliers, or a list with a
+#' \code{generator} function, \code{mean}, \code{sd}, and optional
+#' \code{name}.
+#' @param n_cores number of parallel workers. \code{1} runs serially.
+#' @param seed random seed. If given, the user's RNG state is restored on
+#' exit.
+#' @param observed_theta_hat previously fitted parameters. \code{NULL} fits
+#' them on \code{data}.
+#' @param bootstrap_method \code{"reestimated"} refits the parameters in each
+#' replicate under a composite null; \code{"fast_multiplier"} uses a linear
+#' correction when the model supports it.
+#' @param keep list with logical fields \code{observed_process},
+#' \code{bootstrap_statistics}, and \code{bootstrap_thetas}.
+#' @param control numerical controls for the model and the engine.
+#' @param distance_profile_backend \code{"r"}, or \code{"cpp"} for the normal
+#' and joint sunspots profiles only.
+#' @return A list with \code{observed}, \code{bootstrap}, \code{inference},
+#' \code{grid}, and \code{diagnostics}. Each statistic in \code{inference} has
+#' a p-value, critical value, and rejection flag.
+#' @details Several wrappers also take \code{fast_multiplier_backend}
+#' (\code{"cpp"} or \code{"r"}), \code{fast_multiplier_cpp_kernel}
+#' (\code{"contiguous_double"} or \code{"legacy"}), \code{fuse_ks_cvm}
+#' (compute KS and CvM together), and \code{cache_block_corrections}
+#' (\code{"auto"}, \code{"true"}, or \code{"false"}), which they pass on
+#' through \code{control}.
+#' @noRd
 multiplier_bootstrap_gof <- function(data,
                                      spec,
                                      null,

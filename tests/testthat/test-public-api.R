@@ -1,13 +1,14 @@
 library(gofmetric)
 
-test_that("the public model list is explicit", {
+test_that("gof_test() is the only export and dispatches to every model", {
   models <- c("normal", "mvnormal", "restricted_spiked_normal", "normal_sigma_Id",
               "vmf", "vmf_fixed_kappa", "hvmf", "logistic_gaussian",
               "logistic_gaussian_ar1", "cardioid", "small_circle",
               "uniform_beta_mixture", "sunspots_joint_time_space")
-  expect_true(all(paste0("multiplier_bootstrap_", models) %in%
-                    getNamespaceExports("gofmetric")))
-  expect_false(any(grepl("watson|_jp$|spherical_cauchy", getNamespaceExports("gofmetric"))))
+  expect_identical(getNamespaceExports("gofmetric"), "gof_test")
+  expect_setequal(gof_test_families(), models)
+  expect_true(all(sapply(paste0("multiplier_bootstrap_", models), exists,
+                         envir = asNamespace("gofmetric"))))
 })
 
 test_that("the software citation follows DESCRIPTION", {
