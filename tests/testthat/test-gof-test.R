@@ -1,6 +1,5 @@
-library(gofmetric)
-
 set.seed(41)
+
 x <- rnorm(30)
 
 test_that("gof_test gives the same result as the model wrapper", {
@@ -65,4 +64,37 @@ test_that("gof_test reports which bootstrap was used", {
   expect_identical(forced$bootstrap$used, "reestimated")
   expect_true(forced$bootstrap$fallback)
   expect_identical(forced$bootstrap$fallback_reason, "cardioid_rho_zero_nonidentification")
+})
+
+test_that("gof_test() is the only export and dispatches to every model", {
+  models <- c("normal", "mvnormal", "restricted_spiked_normal", "normal_sigma_Id",
+              "vmf", "vmf_fixed_kappa", "hvmf", "logistic_gaussian",
+              "logistic_gaussian_ar1", "cardioid", "small_circle",
+              "uniform_beta_mixture", "sunspots_joint_time_space")
+  expect_identical(getNamespaceExports("gofmetric"), "gof_test")
+  expect_setequal(gof_test_families(), models)
+  expect_true(all(sapply(paste0("multiplier_bootstrap_", models), exists,
+                         envir = asNamespace("gofmetric"))))
+})
+
+test_that("the software citation follows DESCRIPTION", {
+  entries <- citation("gofmetric")
+  expect_length(entries, 2L)
+  expect_match(entries[[1L]]$note, as.character(packageVersion("gofmetric")),
+               fixed = TRUE)
+  expect_length(entries[[2L]]$author, 3L)
+})
+
+test_that("normal and one-dimensional mvnormal agree on a simple null", {
+  x <- c(-1.3, -0.8, -0.1, 0.2, 0.5, 0.9, 1.4, 1.7)
+  normal <- gof_test(x, "normal", theta = list(mu = 0, sigma = 1),
+                     bootstrap = "reestimated", statistics = "ks", B = 9, seed = 12)
+  mvnormal <- gof_test(matrix(x, ncol = 1), "mvnormal",
+                       theta = list(mu = 0, Sigma = matrix(1, 1, 1)),
+                       bootstrap = "reestimated", statistics = "ks", B = 9, seed = 12)
+  expect_equal(normal$observed$ks$statistic, mvnormal$observed$ks$statistic,
+               tolerance = 1e-7)
+  expect_true(is.finite(normal$inference$ks$p_value))
+  expect_true(is.finite(mvnormal$inference$ks$p_value))
+  expect_equal(normal$inference$ks$p_value, mvnormal$inference$ks$p_value)
 })

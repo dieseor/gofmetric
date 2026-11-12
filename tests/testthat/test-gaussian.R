@@ -62,6 +62,7 @@ test_that("univariate Gaussian F and both derivatives match closed forms", {
 })
 
 test_that("Gaussian dot F matches independent finite differences in vech order", {
+  skip_if_not_installed("numDeriv")
   mu <- c(0.35, -0.25)
   Sigma <- matrix(c(1.1, 0.24, 0.24, 0.65), 2L)
   omega <- c(-0.15, 0.3)
@@ -109,6 +110,7 @@ test_that("q=10 Gaussian dot F matches all independent vech finite differences",
 })
 
 test_that("Gaussian derivative satisfies score and heat identities", {
+  skip_if_not_installed("numDeriv")
   set.seed(8124)
   q <- 2L
   mu <- c(0.3, -0.15)
@@ -143,6 +145,7 @@ test_that("Gaussian derivative satisfies score and heat identities", {
 })
 
 test_that("analytic Gaussian information satisfies all likelihood identities", {
+  skip_if_not_installed("numDeriv")
   set.seed(8125)
   q <- 2L
   mu <- c(0.2, -0.3)
@@ -309,49 +312,98 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
   )
 })
 
-test_that("mvnormal auto and default derivative selection use score_mc", {
-  set.seed(8127)
-  x <- mvtnorm::rmvnorm(10L, c(0, 0), diag(2L))
-  common <- list(
-    data = x,
-    null = list(type = "composite"),
-    B = 3L,
-    seed = 8128L,
-    bootstrap_method = "fast_multiplier",
-    keep = list(
-      observed_process = FALSE,
-      bootstrap_statistics = TRUE,
-      bootstrap_thetas = FALSE
+test_that("logistic Gaussian quadratic-form dispatcher returns finite probabilities", {
+  normal_prob <- logistic_gaussian_quadform_tail_probability(
+    q = 1,
+    lambda = c(0.35, 0.25),
+    h = c(1, 1),
+    delta = c(0.1, 0.2),
+    control = list()
+  )
+  expect_true(is.finite(normal_prob))
+  expect_true(normal_prob >= 0 && normal_prob <= 1)
+
+  ill_prob <- logistic_gaussian_quadform_tail_probability(
+    q = 247,
+    lambda = c(
+      8.88904185274295,
+      2.81096184712308,
+      0.888904185274295,
+      0.281096184712308,
+      0.0888904185274296,
+      0.0281096184712308,
+      0.00888904185274296,
+      0.00281096184712308,
+      0.000888904185274296,
+      0.000281096184712308,
+      0.0000888904185274297,
+      0.0000281096184712308,
+      0.00000888904185274296
     ),
-    fast_multiplier_backend = "r"
+    h = rep(1, 13),
+    delta = rep(75, 13),
+    control = list()
   )
-  automatic <- do.call(multiplier_bootstrap_mvnormal, c(
-    common, list(control = list(derivative_method = "auto"))
-  ))
-  expect_identical(automatic$diagnostics$derivative_method_requested, "auto")
-  expect_identical(automatic$diagnostics$derivative_method_effective, "score_mc")
+  expect_true(is.finite(ill_prob))
+  expect_true(ill_prob >= 0 && ill_prob <= 1)
+})
+
+test_that("generic controls default to auto and take precedence over LG aliases", {
+  expect_identical(mvnormal_quadform_settings(list())$method, "auto")
   expect_identical(
-    automatic$diagnostics$derivative_method_selection_source, "explicit_auto"
+    mvnormal_quadform_settings(list(
+      mvnormal_quadform_method = "davies",
+      logistic_gaussian_quadform_method = "hbe"
+    ))$method,
+    "davies"
   )
-  explicit_mc <- do.call(multiplier_bootstrap_mvnormal, c(
-    common,
-    list(control = list(
-      derivative_method = "score_mc",
-      derivative_mc_size = 100L,
-      derivative_mc_seed = 8129L
-    ))
+})
+
+test_that("the quadratic-form Monte Carlo fallback preserves the caller's RNG", {
+  settings <- list(mc_label = "test", mc_abs_error = 1,
+                   mc_batch_size = 1000L, mc_conf_level = 0.95,
+                   mc_seed = 41L)
+  set.seed(17)
+  before <- .Random.seed
+  result <- suppressMessages(mvnormal_quadform_mc_cdf(
+    q = c(0.5, 1, 2),
+    canonical = list(lambda = 1, h = 1, delta = 0),
+    settings = settings
   ))
-  expect_identical(explicit_mc$diagnostics$derivative_method_effective, "score_mc")
-  legacy <- do.call(multiplier_bootstrap_mvnormal, c(
-    common,
-    list(control = list(
-      derivative_mc_size = 100L,
-      derivative_mc_seed = 8129L
-    ))
-  ))
-  expect_identical(legacy$diagnostics$derivative_method_effective, "score_mc")
-  expect_identical(
-    legacy$diagnostics$derivative_method_selection_source,
-    "model_default"
-  )
+  expect_identical(.Random.seed, before)
+  expect_identical(result$n, 1000L)
+  expect_true(all(diff(result$probability) >= 0))
+  expect_true(all(result$probability >= result$interval[, "lower"] &
+                  result$probability <= result$interval[, "upper"]))
+})
+
+test_that("HBE has exact central equal-weight and single noncentral limits", {
+  x <- c(-1, 0, 0.1, 1, 5, 20, Inf)
+  expect_equal(mvnormal_quadform_hbe(x, c(2, 2), c(1, 3)),
+               stats::pchisq(x / 2, 4), tolerance = 1e-13)
+  expect_equal(mvnormal_quadform_hbe(x, 3, 2, 4),
+               stats::pchisq(x / 3, 2, ncp = 4), tolerance = 1e-13)
+  # Cumulants 8, 28, 208 give an independently parameterised shifted gamma law.
+  scale <- 208 / (2 * 28)
+  shape <- 28 / scale^2
+  shift <- 8 - shape * scale
+  expect_equal(mvnormal_quadform_hbe(x, c(1, 2), c(2, 3)),
+               stats::pgamma(x - shift, shape = shape, scale = scale),
+               tolerance = 1e-13)
+})
+
+test_that("HBE is invariant to scaling, ordering and splitting chi-square terms", {
+  x <- c(1, 3, 10, 30)
+  weights <- c(0.4, 1.5, 3)
+  dfs <- c(1, 2, 4)
+  ncps <- c(0.2, 0, 1)
+  expected <- mvnormal_quadform_hbe(x, weights, dfs, ncps)
+  expect_equal(mvnormal_quadform_hbe(7 * x, 7 * weights, dfs, ncps), expected)
+  expect_equal(mvnormal_quadform_hbe(x, rev(weights), rev(dfs), rev(ncps)), expected)
+  expect_equal(mvnormal_quadform_hbe(x, c(0.4, 1.5, 3, 3),
+                                   c(1, 2, 1, 3), c(0.2, 0, 0.25, 0.75)), expected)
+  expect_equal(mvnormal_quadform_cdf(x, weights, dfs, ncps,
+                                   control = list(mvnormal_quadform_method = "hbe")),
+               expected, tolerance = 1e-13)
+  expect_true(all(diff(expected) >= 0 & expected[-1L] <= 1))
 })

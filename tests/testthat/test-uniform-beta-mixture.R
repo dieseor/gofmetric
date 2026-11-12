@@ -1,3 +1,52 @@
+test_that("uniform_beta_mixture fast multiplier falls back to slow outside the regular shape region", {
+  x <- r_sph_uniform_beta_mixture(
+    n = 20,
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 0.9,
+    beta = 2.4
+  )
+  spec <- make_uniform_beta_mixture_spec(distance_type = "geodesic")
+  theta_hat <- list(
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 0.95,
+    beta = 1.4
+  )
+
+  prep <- spec_fast_multiplier_prepare(
+    spec = spec,
+    data = x,
+    theta_hat = theta_hat,
+    ks_prep = NULL,
+    cvm_prep = NULL,
+    control = list(uniform_beta_mixture_fast_shape_regular_eps = 0)
+  )
+
+  expect_true(isTRUE(prep$fallback_to_reestimated))
+  expect_identical(prep$fallback_reason, "uniform_beta_mixture_shape_nonregular")
+})
+
+test_that("one-node Gauss-Jacobi quadrature integrates linear polynomials", {
+  rule <- beta_mixture2_gauss_jacobi(1L, alpha = 1, beta = 2)
+  expect_equal(rule$nodes, 1 / 5, tolerance = 1e-14)
+  expect_equal(rule$weights, 4 / 3, tolerance = 1e-14)
+  expect_equal(rule$total_mass, 4 / 3, tolerance = 1e-14)
+})
+
+test_that("Gauss-Jacobi quadrature rejects invalid inputs", {
+  for (n in list(0L, -1L, NA_integer_, integer(), c(1L, 2L))) {
+    expect_error(beta_mixture2_gauss_jacobi(n, 0, 0),
+                 "`n` must be a strictly positive integer", fixed = TRUE)
+  }
+  for (shape in list(-1, Inf, NA_real_, numeric(), c(0, 1))) {
+    expect_error(beta_mixture2_gauss_jacobi(1L, shape, 0),
+                 "finite and greater than -1", fixed = TRUE)
+    expect_error(beta_mixture2_gauss_jacobi(1L, 0, shape),
+                 "finite and greater than -1", fixed = TRUE)
+  }
+})
+
 test_that("rotational uniform-beta-mixture coefficients and special profiles are correct", {
   theta <- uniform_beta_mixture_normalize_theta(list(
     mu = c(0, 0, 1),
@@ -60,7 +109,6 @@ test_that("rotational uniform-beta-mixture coefficients and special profiles are
   expect_true(all(profile_mu >= -1e-12 & profile_mu <= 1 + 1e-12))
 })
 
-
 test_that("rotational uniform-beta-mixture sampler and weighted MLE behave coherently", {
   set.seed(20260602)
   theta <- uniform_beta_mixture_normalize_theta(list(
@@ -110,7 +158,6 @@ test_that("rotational uniform-beta-mixture sampler and weighted MLE behave coher
   expect_lt(max(abs(ecdf_y(grid) - fitted_cdf)), 0.12)
 })
 
-
 test_that("rotational uniform-beta-mixture density is numerically stable at y endpoints", {
   log_density <- uniform_beta_mixture_density_y(
     y = c(0, 1),
@@ -134,7 +181,6 @@ test_that("rotational uniform-beta-mixture density is numerically stable at y en
 
   expect_true(all(is.finite(log_s2)))
 })
-
 
 test_that("rotational uniform-beta-mixture bootstrap supports simple and composite nulls", {
   set.seed(202606031)
