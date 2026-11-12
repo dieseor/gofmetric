@@ -1,19 +1,4 @@
 
-resolve_sunspots_joint_spec_path <- function(...) {
-  candidates <- c(
-    file.path(...),
-    file.path("..", ...),
-    file.path("..", "..", ...)
-  )
-
-  for (candidate in candidates) {
-    if (file.exists(candidate) || dir.exists(candidate)) {
-      return(candidate)
-    }
-  }
-
-  stop(sprintf("Could not resolve path: %s", file.path(...)))
-}
 require_sunspots_joint_spec_dependencies <- function() {
   required <- c(
     "sunspots_joint_validate_data",

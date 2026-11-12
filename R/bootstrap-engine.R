@@ -1,21 +1,21 @@
-multiplier_bootstrap_gof <- function(data,
-                                     spec,
-                                     null,
-                                     statistics = c("ks", "cvm"),
-                                     ks_grid = NULL,
-                                     B = 5000,
-                                     alpha = 0.05,
-                                     multipliers = NULL,
-                                     n_cores = 1,
-                                     seed = NULL,
-                                     observed_theta_hat = NULL,
-                                     bootstrap_method = c("reestimated", "fast_multiplier"),
-                                     keep = list(
-                                       observed_process = TRUE,
-                                       bootstrap_statistics = TRUE,
-                                       bootstrap_thetas = FALSE
-                                     ),
-                                     control = list()) {
+multiplier_bootstrap_gof_impl <- function(data,
+                                          spec,
+                                          null,
+                                          statistics = c("ks", "cvm"),
+                                          ks_grid = NULL,
+                                          B = 5000,
+                                          alpha = 0.05,
+                                          multipliers = NULL,
+                                          n_cores = 1,
+                                          seed = NULL,
+                                          observed_theta_hat = NULL,
+                                          bootstrap_method = c("reestimated", "fast_multiplier"),
+                                          keep = list(
+                                            observed_process = TRUE,
+                                            bootstrap_statistics = TRUE,
+                                            bootstrap_thetas = FALSE
+                                          ),
+                                          control = list()) {
   validate_model_spec(spec)
   null <- validate_null_object(null)
   statistics <- normalize_requested_statistics(statistics)
@@ -344,7 +344,6 @@ multiplier_bootstrap_gof <- function(data,
   class(result) <- c("multiplier_bootstrap_gof_result", "list")
   result
 }
-.multiplier_bootstrap_gof_backend_implementation <- multiplier_bootstrap_gof
 multiplier_bootstrap_gof <- function(data,
                                      spec,
                                      null,
@@ -371,7 +370,7 @@ multiplier_bootstrap_gof <- function(data,
   control$distance_profile_backend <- backend
   result <- with_distance_profile_backend(
     backend,
-    .multiplier_bootstrap_gof_backend_implementation(
+    multiplier_bootstrap_gof_impl(
       data = data,
       spec = spec,
       null = null,

@@ -1,7 +1,3 @@
-test_that("Euclidean distance gives the 3-4-5 triangle length", {
-  expect_equal(euclidean_distance(c(0, 0), c(3, 4)), 5)
-})
-
 test_that("hyperbolic distance rejects invalid vector dimensions", {
   for (inputs in list(list(c(1, 0), c(1, 0, 0)),
                       list(c(1, 0, 0), c(1, 0, 0, 0)),

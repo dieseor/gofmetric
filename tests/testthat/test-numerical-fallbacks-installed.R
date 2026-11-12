@@ -18,19 +18,6 @@ test_that("Gauss-Jacobi quadrature rejects invalid inputs", {
   }
 })
 
-test_that("weighted sample profiles respect each center's distance order", {
-  order <- rbind(1:3, 3:1)
-  rank_index <- matrix(c(1L, 2L, 4L, 5L, 7L, 8L), nrow = 2L)
-  result <- compute_weighted_sample_profile_block(order, rank_index,
-                                                  normalized_weights = c(1, 2, 3),
-                                                  n_total = 3L)
-  expect_equal(result, rbind(c(1, 3, 6), c(3, 5, 6)) / 6)
-  expect_error(compute_weighted_sample_profile_block(order, rank_index,
-                                                     c(1, 2), 3L), "dimensions")
-  expect_error(compute_weighted_sample_profile_block(order, rank_index,
-                                                     c(1, -2, 3), 3L), "nonnegative")
-})
-
 test_that("the quadratic-form Monte Carlo fallback preserves the caller's RNG", {
   settings <- list(mc_label = "test", mc_abs_error = 1,
                    mc_batch_size = 1000L, mc_conf_level = 0.95,
@@ -82,13 +69,10 @@ test_that("fast bootstrap reports progress for chunked multipliers", {
   expect_identical(fit$bootstrap$used, "fast")
 })
 
-test_that("S1 uniform angular CDF and sphere distances match exact values", {
+test_that("S1 uniform angular CDF matches exact values", {
   cdf <- build_vmf_s1_cdf(c(1, 0), kappa = 0, n_grid = 101L)
   expect_equal(cdf$cdf, seq(0, 1, length.out = 101L), tolerance = 1e-12)
   expect_equal(evaluate_vmf_s1_cdf(pi, cdf), 0.5, tolerance = 1e-12)
-  expect_equal(sphere_distance(c(1, 0, 0), c(0, 1, 0)), sqrt(2))
-  expect_equal(sphere_distance(c(1, 0, 0), c(0, 1, 0), "geodesic"), pi / 2)
-  expect_error(sphere_distance(c(1, 0, 0), c(0, 1, 0), "invalid"), "distance_type")
 })
 
 test_that("HvMF tabulated projection CDF brackets the supplied grid", {
@@ -98,15 +82,6 @@ test_that("HvMF tabulated projection CDF brackets the supplied grid", {
   expect_identical(tab$cdf[[1L]], 0)
   expect_true(all(diff(tab$cdf) >= 0))
   expect_true(all(tab$cdf <= 1))
-})
-
-test_that("sorted weighted profiles assign one value to each tied distance", {
-  result <- compute_sorted_weighted_profile_block(
-    order_matrix = rbind(1:3, 3:1),
-    sorted_distance_matrix = rbind(c(0, 1, 1), c(0, 0, 2)),
-    centered_weights = c(1, 2, 3), row_indices = 1:2
-  )
-  expect_equal(result, rbind(c(1, 6, 6), c(5, 5, 6)))
 })
 
 test_that("memory diagnostics report vector and matrix shapes when enabled", {

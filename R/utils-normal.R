@@ -1,14 +1,15 @@
 # Mathematical and numerical helpers: normal.
 
-theoretical_distance_profile_normal <- function(omega, mu, sigma, t_values) {
+theoretical_distance_profile_normal <- function(omega, mu, sigma, t_values,
+                                                backend = distance_profile_backend_current()) {
+  backend <- normalize_distance_profile_backend(backend)
   n <- max(length(omega), length(t_values))
   omega <- rep(omega, length.out = n)
   t_values <- rep(t_values, length.out = n)
   result <- numeric(n)
   valid_t <- t_values > 0
   if (any(valid_t)) {
-    if (exists("distance_profile_backend_current", mode = "function") &&
-        identical(distance_profile_backend_current(), "cpp") &&
+    if (identical(backend, "cpp") &&
         length(mu) == 1L && length(sigma) == 1L) {
       return(distance_profile_cpp_call(
         "cpp_dp_normal_profile",
@@ -23,14 +24,6 @@ theoretical_distance_profile_normal <- function(omega, mu, sigma, t_values) {
     result[valid_t] <- pnorm(upper_bound) - pnorm(lower_bound)
   }
   return(result)
-}
-dotF_mu_normal <- function(omega, mu, sigma, t) {
-  -(1/sigma) * dnorm((omega - mu + t)/sigma) +
-    (1/sigma) * dnorm((omega - mu - t)/sigma)
-}
-dotF_sigma_normal <- function(omega, mu, sigma, t) {
-  -(omega - mu + t)/sigma^2 * dnorm((omega - mu + t)/sigma) +
-    (omega - mu - t)/sigma^2 * dnorm((omega - mu - t)/sigma)
 }
 beta_mixture2_gauss_jacobi <- function(n, alpha, beta) {
   n <- as.integer(n)

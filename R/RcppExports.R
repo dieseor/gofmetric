@@ -25,10 +25,6 @@ cpp_dp_weighted_sample_profile_linear <- function(order_matrix, rank_linear_inde
     .Call(`_gofmetric_cpp_dp_weighted_sample_profile_linear`, order_matrix, rank_linear_index, normalized_weights)
 }
 
-cpp_profile_lookup_tensor_local_polynomial <- function(values, t_grid, geometry_grid, kappa_grid, t_query, geometry_query, kappa_query, stencil_size = 6L) {
-    .Call(`_gofmetric_cpp_profile_lookup_tensor_local_polynomial`, values, t_grid, geometry_grid, kappa_grid, t_query, geometry_query, kappa_query, stencil_size)
-}
-
 cpp_fast_sample_ks_cvm_stats <- function(centered_weights, score_block, obs_order_matrix, tie_end_matrix, correction_matrix, scale_factor, compute_ks = TRUE, compute_cvm = TRUE) {
     .Call(`_gofmetric_cpp_fast_sample_ks_cvm_stats`, centered_weights, score_block, obs_order_matrix, tie_end_matrix, correction_matrix, scale_factor, compute_ks, compute_cvm)
 }

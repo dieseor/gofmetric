@@ -1,26 +1,4 @@
 
-resolve_bootstrap_path <- function(...) {
-  candidates <- c(
-    file.path(...),
-    file.path("..", ...),
-    file.path("..", "..", ...)
-  )
-
-  for (candidate in candidates) {
-    if (file.exists(candidate) || dir.exists(candidate)) {
-      return(candidate)
-    }
-  }
-
-  stop(sprintf("Could not resolve path: %s", file.path(...)))
-}
-safe_source_text <- function(path, envir = parent.frame()) {
-  expr <- parse(text = readLines(path, warn = FALSE))
-  for (node in expr) {
-    eval(node, envir = envir)
-  }
-  invisible(TRUE)
-}
 `%||%` <- function(lhs, rhs) {
   if (is.null(lhs)) {
     rhs

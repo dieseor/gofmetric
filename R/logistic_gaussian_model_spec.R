@@ -87,9 +87,6 @@ normalize_logistic_gaussian_data <- function(data, control = list()) {
     class = c("logistic_gaussian_simplex_data", "list")
   )
 }
-logistic_gaussian_simplex_matrix <- function(data, control = list()) {
-  normalize_logistic_gaussian_data(data, control)$simplex
-}
 logistic_gaussian_ilr_matrix <- function(data, control = list()) {
   normalize_logistic_gaussian_data(data, control)$ilr
 }

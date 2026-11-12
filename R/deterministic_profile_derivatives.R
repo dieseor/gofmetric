@@ -640,9 +640,6 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
   if (any(finite_positive)) {
     scale <- max(lambda); a <- lambda / scale
     y <- t_values[finite_positive]^2 / scale
-    if (!exists("mvnormal_quadform_cdf", mode = "function")) {
-      stop("Gaussian quadrature requires the shared MVN quadratic-form CDF engine.")
-    }
     F_value[finite_positive] <- mvnormal_quadform_cdf(
       q = t_values[finite_positive]^2,
       lambda = lambda,
