@@ -848,10 +848,6 @@ s1_interval_to_segments <- function(start, end, tol = 1e-12) {
 
 
 compute_mle_xi <- function(data) {
-  # Require movMF package for MLE
-  if (!requireNamespace('movMF', quietly = TRUE)) {
-    stop('movMF package is required to compute vMF MLE. Please install movMF.')
-  }
   # movMF expects rows as observations; it returns theta matrix with estimated parameters
   fit <- movMF::movMF(data, k = 1)
   xi_hat <- as.vector(fit$theta[1, ])

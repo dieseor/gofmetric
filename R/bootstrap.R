@@ -17,6 +17,15 @@ multiplier_bootstrap_gof_impl <- function(data,
                                             bootstrap_thetas = FALSE
                                           ),
                                           control = list()) {
+  # Do not pollute the user's RNG state with the internal seeds
+  if (!is.null(seed)) {
+    if (exists(".Random.seed", envir = .GlobalEnv)) {
+      old_seed <- .GlobalEnv$.Random.seed
+      on.exit(assign(".Random.seed", old_seed, envir = .GlobalEnv), add = TRUE)
+    } else {
+      on.exit(rm(".Random.seed", envir = .GlobalEnv), add = TRUE)
+    }
+  }
   validate_model_spec(spec)
   null <- validate_null_object(null)
   statistics <- normalize_requested_statistics(statistics)
@@ -1131,7 +1140,7 @@ run_reestimated_bootstrap_chunks <- function(weight_matrix,
 
   cl <- parallel::makeCluster(n_cores_effective)
   on.exit(parallel::stopCluster(cl), add = TRUE)
-  parallel::clusterEvalQ(cl, { library(gofmetric); NULL })
+  parallel::clusterEvalQ(cl, { loadNamespace("gofmetric"); NULL })
 
   worker_symbols <- c(
     "spec",

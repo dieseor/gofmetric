@@ -674,9 +674,6 @@ hvmf_radial_density <- function(u, q, kappa, chi, log = FALSE) {
   if (length(chi) != 1L || !is.finite(chi) || chi < 0) {
     stop("`chi` must be a finite nonnegative scalar.")
   }
-  if (!requireNamespace("rotasym", quietly = TRUE)) {
-    stop("Package 'rotasym' is required for the HvMF radial density.")
-  }
 
   u <- as.numeric(u)
   log_density <- rep.int(-Inf, length(u))
@@ -777,9 +774,6 @@ hvmf_build_radial_quantile_table <- function(q,
   }
   if (length(upper) != 1L || !is.finite(upper) || upper <= 0) {
     stop("`upper` must be a strictly positive finite scalar.")
-  }
-  if (!requireNamespace("gbutils", quietly = TRUE)) {
-    stop("Package 'gbutils' is required for the polar HvMF sampler.")
   }
 
   cdf_u <- function(upper_bounds) {
@@ -905,9 +899,6 @@ hvmf_polar_sample_core <- local({
     }
     if (length(upper) != 1L || !is.finite(upper) || upper <= 0) {
       stop("`upper` must be a strictly positive finite scalar.")
-    }
-    if (!requireNamespace("rotasym", quietly = TRUE)) {
-      stop("Package 'rotasym' is required for the polar HvMF sampler.")
     }
 
     spatial_norm <- sqrt(sum(mu[-1L]^2))

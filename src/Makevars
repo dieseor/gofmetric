@@ -1,0 +1,2 @@
+## Set PKG_LIBS
+PKG_LIBS = $(BLAS_LIBS) $(FLIBS)

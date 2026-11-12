@@ -1,3 +1,4 @@
+#define USE_FC_LEN_T
 #include <Rcpp.h>
 #include <Rmath.h>
 #include <R_ext/BLAS.h>
@@ -9,8 +10,6 @@
 #ifndef FCONE
 #define FCONE
 #endif
-
-// [[Rcpp::plugins(cpp11)]]
 
 #if defined(__clang__)
 #pragma clang fp contract(off)

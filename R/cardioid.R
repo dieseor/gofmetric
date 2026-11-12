@@ -13,7 +13,7 @@ d_sph_car <- function(x, mu, rho, k, log = FALSE) {
   C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
   log_dens <-
     log1p(rho * Gegen_polyn(theta = acos(x %*% mu), k = k, p = p) / C1) -
-    w_p(p = p, log = TRUE)
+    rotasym::w_p(p = p, log = TRUE)
   if (log) {
 
     return(log_dens)
@@ -32,7 +32,7 @@ r_sph_car <- function(n, mu, rho, k, odd_trick = TRUE, cubic = TRUE) {
   p <- length(mu)
   if (odd_trick && k %% 2 == 1) {
 
-    r_U <- function(n) r_unif_sphere(n = n, p = p - 1)
+    r_U <- function(n) rotasym::r_unif_sphere(n = n, p = p - 1)
     r_V <- function(n) {
 
       # Draw from the symmetric base density
@@ -48,11 +48,11 @@ r_sph_car <- function(n, mu, rho, k, odd_trick = TRUE, cubic = TRUE) {
       return(s * r)
 
     }
-    samp <- r_tang_norm(n = n, theta = mu, r_U = r_U, r_V = r_V)
+    samp <- rotasym::r_tang_norm(n = n, theta = mu, r_U = r_U, r_V = r_V)
 
   } else if (cubic && p == 3 && k == 2 && rho > 0) {
 
-    r_U <- function(n) r_unif_sphere(n = n, p = p - 1)
+    r_U <- function(n) rotasym::r_unif_sphere(n = n, p = p - 1)
     r_V <- function(n) {
 
       u <- runif(n)
@@ -65,7 +65,7 @@ r_sph_car <- function(n, mu, rho, k, odd_trick = TRUE, cubic = TRUE) {
                sign(sqrt_2) * abs(sqrt_2)^(1 / 3))
 
     }
-    samp <- r_tang_norm(n = n, theta = mu, r_U = r_U, r_V = r_V)
+    samp <- rotasym::r_tang_norm(n = n, theta = mu, r_U = r_U, r_V = r_V)
 
   } else {
 
@@ -106,7 +106,7 @@ p_proj_car_gamma <- function(x, rho, k, p, mu, gamma) {
   gamma_mu <- max(min(sum(gamma * mu), 1), -1)
   C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
   cdf_1 <- drop(p_proj_unif(x = x, p = p))
-  lambda_k <- rho * w_p(p = p - 1) / w_p(p = p) *
+  lambda_k <- rho * rotasym::w_p(p = p - 1) / rotasym::w_p(p = p) *
     drop(Gegen_polyn(theta = acos(gamma_mu), k = k, p = p)) / C1^2
   if (p == 2) {
 
