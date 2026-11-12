@@ -17,7 +17,7 @@ Description: Implements Kolmogorov-Smirnov and Cramer-von Mises goodness-of-fit
     composite null hypotheses are calibrated by multiplier bootstrap, with
     fast and re-estimated procedures where supported. Companion package to
     Serrano et al. (2026) <doi:10.48550/arXiv.2609.38158>.
-License: MIT + file LICENSE
+License: GPL-3
 Depends:
     R (>= 3.5.0)
 Imports:
