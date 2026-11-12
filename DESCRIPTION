@@ -1,28 +1,41 @@
 Package: gofmetric
+Type: Package
 Title: Goodness-of-Fit Tests for Distributions on Metric Spaces
 Version: 0.1.0
+Date: 2026-11-12
 Authors@R: c(
-    person("Diego", "Serrano",
-           role = c("aut", "cre"),
+    person(given = "Diego", family = "Serrano", role = c("aut", "cre"),
            email = "dieserra@est-econ.uc3m.es"),
-    person("Eduardo", "García-Portugués",
-           role = "ctb",
-           comment = "Contributed cardioid distribution routines")
+    person(given = "Eduardo", family = "García-Portugués", role = "ctb",
+           email = "edgarcia@est-econ.uc3m.es",
+           comment = c(ORCID = "0000-0002-9224-4111",
+                       "Contributed cardioid distribution routines"))
     )
 Description: Implements Kolmogorov-Smirnov and Cramer-von Mises goodness-of-fit
     tests built from distance profiles on Euclidean, spherical, hyperbolic,
-    compositional, and product spaces. Simple and composite null hypotheses
-    are calibrated by multiplier bootstrap, with fast and re-estimated
-    procedures where supported.
+    compositional, and product spaces, through gof_test(). Simple and
+    composite null hypotheses are calibrated by multiplier bootstrap, with
+    fast and re-estimated procedures where supported. Companion package to
+    Serrano et al. (2026) <doi:10.48550/arXiv.2609.38158>.
 License: MIT + file LICENSE
+Depends:
+    R (>= 3.5.0)
+Imports:
+    CompQuadForm,
+    gbutils,
+    movMF,
+    mvtnorm,
+    parallel,
+    Rcpp,
+    rotasym,
+    stats,
+    utils
+Suggests:
+    numDeriv,
+    testthat
+LinkingTo: Rcpp
 URL: https://github.com/dieseor/gofmetric
 BugReports: https://github.com/dieseor/gofmetric/issues
 Encoding: UTF-8
-Depends: R (>= 3.5.0)
-Imports: Rcpp, stats, utils, parallel, movMF, rotasym,
-    mvtnorm, gbutils, CompQuadForm
-Suggests: testthat, numDeriv
-LinkingTo: Rcpp
-NeedsCompilation: yes
-Config/testthat/edition: 3
 RoxygenNote: 7.3.3
+Config/testthat/edition: 3
