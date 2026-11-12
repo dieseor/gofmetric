@@ -1,4 +1,179 @@
 
+# Cardioid routines by Eduardo García-Portugués, adapted with permission.
+# Retained only where used by the distance-profile GOF implementation.
+
+d_sph_car <- function(x, mu, rho, k, log = FALSE) {
+
+  # Checks
+  p <- length(mu)
+  stopifnot(length(mu) == ncol(rbind(x)))
+  stopifnot(-1 <= rho && rho <= 1)
+  stopifnot(k >= 1)
+
+  C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
+  log_dens <-
+    log1p(rho * Gegen_polyn(theta = acos(x %*% mu), k = k, p = p) / C1) -
+    w_p(p = p, log = TRUE)
+  if (log) {
+
+    return(log_dens)
+
+  } else {
+
+    return(exp(log_dens))
+
+  }
+
+}
+
+
+r_sph_car <- function(n, mu, rho, k, odd_trick = TRUE, cubic = TRUE) {
+
+  p <- length(mu)
+  if (odd_trick && k %% 2 == 1) {
+
+    r_U <- function(n) r_unif_sphere(n = n, p = p - 1)
+    r_V <- function(n) {
+
+      # Draw from the symmetric base density
+      x <- r_proj_unif(n = n, p = p)
+      r <- abs(x)
+
+      # Sign-selection probability
+      q  <- drop(Gegen_polyn(theta = acos(r), k = k, p = p)) /
+        drop(Gegen_polyn(theta = 0, k = k, p = p))
+      p_plus <- (1 + rho * q) / 2
+      p_plus <- pmin(pmax(p_plus, 0), 1)
+      s <- ifelse(runif(n) <= p_plus, 1, -1)
+      return(s * r)
+
+    }
+    samp <- r_tang_norm(n = n, theta = mu, r_U = r_U, r_V = r_V)
+
+  } else if (cubic && p == 3 && k == 2 && rho > 0) {
+
+    r_U <- function(n) r_unif_sphere(n = n, p = p - 1)
+    r_V <- function(n) {
+
+      u <- runif(n)
+      q3 <- 2 * (1 - 2 * u) / rho
+      p3 <- (2 - rho) / rho
+      delta <- (q3 / 2)^2 + (p3 / 3)^3
+      sqrt_1 <- -q3 / 2 + sqrt(delta)
+      sqrt_2 <- -q3 / 2 - sqrt(delta)
+      return(sign(sqrt_1) * abs(sqrt_1)^(1 / 3) +
+               sign(sqrt_2) * abs(sqrt_2)^(1 / 3))
+
+    }
+    samp <- r_tang_norm(n = n, theta = mu, r_U = r_U, r_V = r_V)
+
+  } else {
+
+    M <- 1 + abs(rho)
+    X <- rotasym::r_unif_sphere(n = ceiling(1.25 * M * n + 10), p = p)
+    U <- runif(ceiling(1.25 * M * n + 10))
+    C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
+    dens <-
+      (1 + rho * drop(Gegen_polyn(theta = acos(X %*% mu), k = k, p = p)) / C1)
+    accept <- U <= dens / M
+    samp <- X[accept, , drop = FALSE]
+    samp <- samp[seq_len(min(n, nrow(samp))), , drop = FALSE]
+    if (nrow(samp) < n) {
+
+      message(paste("Rejection sampling: only",
+                    nrow(samp), "samples generated out of", n,
+                    "required. Generating extra samples."))
+      samp_extra <- r_sph_car(n = n - nrow(samp), mu = mu, rho = rho,
+                              k = k, odd_trick = odd_trick, cubic = cubic)
+      samp <- rbind(samp, samp_extra)
+
+    }
+
+  }
+  return(samp)
+
+}
+
+
+p_proj_car_gamma <- function(x, rho, k, p, mu, gamma) {
+
+  # Checks
+  stopifnot(-1 <= rho && rho <= 1)
+  stopifnot(k >= 1)
+  stopifnot(p >= 2)
+  stopifnot(length(mu) == length(gamma))
+
+  gamma_mu <- max(min(sum(gamma * mu), 1), -1)
+  C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
+  cdf_1 <- drop(p_proj_unif(x = x, p = p))
+  lambda_k <- rho * w_p(p = p - 1) / w_p(p = p) *
+    drop(Gegen_polyn(theta = acos(gamma_mu), k = k, p = p)) / C1^2
+  if (p == 2) {
+
+    G_k <- sin(k * acos(x)) / k
+
+  } else {
+
+    G_k <- (p - 2) / (k * (k + p - 2)) *
+      drop(Gegen_polyn(theta = acos(x), k = k - 1, p = p + 2)) *
+      (1 - x^2)^((p - 1) / 2)
+
+  }
+  pmax(pmin(cdf_1 - lambda_k * G_k, 1), 0)
+
+}
+
+
+# These internal interfaces follow sphunif's cardioid helpers. Unlike
+# sphunif::Gegen_polyn(), which uses GSL, the polynomial uses an independent
+# standard three-term Gegenbauer recurrence in src/gegenbauer.cpp.
+Gegen_polyn <- function(theta, k, p) {
+  stopifnot(length(p) == 1L, is.finite(p), p >= 2,
+            length(k) > 0L, all(is.finite(k)), all(k >= 0),
+            all(k == as.integer(k)), length(theta) > 0L,
+            all(is.finite(theta)), all(0 <= theta & theta <= pi))
+  p <- as.integer(p)
+  result <- cpp_gegen_polyn(as.numeric(theta), as.integer(k), p)
+  if (!is.null(dim(theta))) {
+    if (p == 2L) {
+      theta_names <- dimnames(theta)
+      if (is.null(theta_names)) theta_names <- rep(list(NULL), length(dim(theta)))
+      output_names <- c(list(names(k)), theta_names)
+      if (all(vapply(output_names, is.null, logical(1)))) output_names <- NULL
+      return(array(result, dim = c(length(k), dim(theta)),
+                   dimnames = output_names))
+    }
+    if (length(k) == 1L && is.matrix(theta)) {
+      return(matrix(result, nrow(theta), ncol(theta), dimnames = dimnames(theta)))
+    }
+  }
+  if (p == 2L && (!is.null(names(k)) || !is.null(names(theta)))) {
+    dimnames(result) <- list(names(k), names(theta))
+  }
+  result
+}
+
+
+# The projection of uniform measure on S^(p-1) is 2 Beta(a, a) - 1,
+# a = (p - 1) / 2. Keep sphunif's column-matrix CDF and vector draws.
+p_proj_unif <- function(x, p) {
+  if (length(p) != 1L || !is.finite(p) || p < 2) stop("p must be >= 2.")
+  p <- as.integer(p)
+  a <- (p - 1) / 2
+  cdf <- stats::pbeta((as.numeric(x) + 1) / 2, a, a)
+  if (p <= 5L) cdf[is.na(cdf)] <- 0 # sphunif's low-dimensional edge case
+  matrix(cdf, ncol = 1L)
+}
+
+
+r_proj_unif <- function(n, p) {
+  if (length(p) != 1L || !is.finite(p) || p < 2) stop("p must be >= 2.")
+  # Affine transform of the symmetric beta law; seeded draws need not match
+  # the previous magnitude-and-sign sampler.
+  2 * stats::rbeta(n, (p - 1) / 2, (p - 1) / 2) - 1
+}
+
+
 cardioid_rho_bounds <- function(k) {
   k_numeric <- as.numeric(k)
   if (length(k_numeric) != 1L || !is.finite(k_numeric) ||
@@ -8,6 +183,8 @@ cardioid_rho_bounds <- function(k) {
 
   c(lower = if (as.integer(k_numeric) %% 2L == 0L) -1 else 0, upper = 1)
 }
+
+
 fast_multiplier_cardioid_legendre <- function(z, k) {
   z <- as.numeric(z)
   switch(
@@ -19,6 +196,8 @@ fast_multiplier_cardioid_legendre <- function(z, k) {
     stop("Fast cardioid support currently covers only k = 1, 2, 3, 4.")
   )
 }
+
+
 fast_multiplier_cardioid_legendre_prime <- function(z, k) {
   z <- as.numeric(z)
   switch(
@@ -30,9 +209,13 @@ fast_multiplier_cardioid_legendre_prime <- function(z, k) {
     stop("Fast cardioid support currently covers only k = 1, 2, 3, 4.")
   )
 }
+
+
 clip_cardioid_dot_products <- function(dot_products) {
   pmax(pmin(dot_products, 1), -1)
 }
+
+
 normalize_cardioid_data <- function(data, control = list()) {
   if (is.vector(data)) {
     data <- matrix(as.numeric(data), nrow = 1L)
@@ -54,6 +237,8 @@ normalize_cardioid_data <- function(data, control = list()) {
 
   data / norms
 }
+
+
 normalize_cardioid_theta <- function(theta,
                                      k = NULL,
                                      ambient_dim = NULL) {
@@ -100,6 +285,8 @@ normalize_cardioid_theta <- function(theta,
     p = length(mu)
   )
 }
+
+
 weighted_cardioid_resultant <- function(X, weights = NULL) {
   if (is.null(weights)) {
     return(colMeans(X))
@@ -108,6 +295,8 @@ weighted_cardioid_resultant <- function(X, weights = NULL) {
   prob_weights <- normalize_probability_weights(weights, n_expected = nrow(X))
   colSums(X * prob_weights)
 }
+
+
 weighted_cardioid_k2_moment_start <- function(X, scaled_weights) {
   p <- ncol(X)
   probability_weights <- scaled_weights / sum(scaled_weights)
@@ -123,6 +312,8 @@ weighted_cardioid_k2_moment_start <- function(X, scaled_weights) {
     rho = (p + 2) / 2 * (p * eig$values[[selected_index]] - 1)
   )
 }
+
+
 normalize_cardioid_mle_weights <- function(weights, n_expected) {
   if (is.null(weights)) {
     return(rep.int(1, n_expected))
@@ -146,6 +337,8 @@ normalize_cardioid_mle_weights <- function(weights, n_expected) {
 
   weights / weight_mean
 }
+
+
 cardioid_distance_threshold <- function(t_values, distance_type = c("geodesic", "chordal")) {
   distance_type <- match.arg(distance_type)
   t_values <- as.numeric(t_values)
@@ -156,6 +349,8 @@ cardioid_distance_threshold <- function(t_values, distance_type = c("geodesic", 
 
   1 - (t_values^2) / 2
 }
+
+
 theoretical_distance_profile_cardioid <- function(omega,
                                                   mu,
                                                   rho,
@@ -201,6 +396,8 @@ theoretical_distance_profile_cardioid <- function(omega,
 
   output
 }
+
+
 mle_sph_car_weighted <- function(X,
                                  k,
                                  weights = NULL,
@@ -304,6 +501,8 @@ mle_sph_car_weighted <- function(X,
     opt = opt
   )
 }
+
+
 fit_cardioid_theta <- function(data,
                                k,
                                weights = NULL,
@@ -343,6 +542,8 @@ fit_cardioid_theta <- function(data,
 
   c(fit, list(weighted_mle = TRUE))
 }
+
+
 prepare_cardioid_fast_multiplier <- function(spec,
                                              data,
                                              theta_hat,
@@ -419,6 +620,8 @@ prepare_cardioid_fast_multiplier <- function(spec,
     sample_fn = sample_fn
   )
 }
+
+
 make_cardioid_spec <- function(k,
                                distance_type = c("geodesic", "chordal"),
                                unknown_param = "both") {
