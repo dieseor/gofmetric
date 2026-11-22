@@ -1,5 +1,6 @@
 \name{multiplier_bootstrap_vmf_fixed_kappa}
 \alias{multiplier_bootstrap_vmf_fixed_kappa}
+\keyword{internal}
 \title{von Mises--Fisher test with fixed concentration}
 \description{Concentration is held at \code{kappa} while the direction is either fixed or estimated.}
 \usage{

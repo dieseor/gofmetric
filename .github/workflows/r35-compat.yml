@@ -21,7 +21,7 @@ jobs:
           use-public-rspm: false
       - name: Install compatible dependencies
         run: |
-          Rscript -e 'install.packages(c("Rcpp", "movMF", "pracma", "rotasym", "mvtnorm", "gbutils", "CompQuadForm"), repos = "https://cloud.r-project.org", dependencies = c("Depends", "Imports", "LinkingTo"))'
+          Rscript -e 'install.packages(c("Rcpp", "movMF", "rotasym", "mvtnorm", "gbutils", "CompQuadForm"), repos = "https://cloud.r-project.org", dependencies = c("Depends", "Imports", "LinkingTo"))'
       - name: Build, install, and smoke test
         run: |
           R CMD build .

@@ -1,5 +1,6 @@
 \name{multiplier_bootstrap_logistic_gaussian}
 \alias{multiplier_bootstrap_logistic_gaussian}
+\keyword{internal}
 \title{Logistic Gaussian goodness-of-fit test}
 \description{Gaussian goodness-of-fit in isometric log-ratio (ilr) coordinates of compositions.}
 \usage{

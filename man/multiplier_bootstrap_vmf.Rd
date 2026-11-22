@@ -1,5 +1,6 @@
 \name{multiplier_bootstrap_vmf}
 \alias{multiplier_bootstrap_vmf}
+\keyword{internal}
 \title{von Mises--Fisher goodness-of-fit test}
 \description{Tests a von Mises--Fisher distribution on a sphere.}
 \usage{

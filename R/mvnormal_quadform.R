@@ -248,15 +248,17 @@ mvnormal_quadform_mc_cdf <- function(q, canonical, settings) {
 
   had_rng <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
   if (had_rng) old_rng <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  old_kind <- RNGkind()[[1L]]
   on.exit({
+    RNGkind(old_kind)
     if (had_rng) {
       assign(".Random.seed", old_rng, envir = .GlobalEnv)
     } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
       rm(".Random.seed", envir = .GlobalEnv)
     }
-  }, add = TRUE)
+  }, add = TRUE, after = FALSE)
   if (is.na(settings$mc_seed)) stop("`mvnormal_quadform_mc_seed` must be a finite integer.")
-  set.seed(settings$mc_seed)
+  set.seed(settings$mc_seed, kind = "Mersenne-Twister")
 
   repeat {
     batch <- settings$mc_batch_size

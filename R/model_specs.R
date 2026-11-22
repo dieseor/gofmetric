@@ -786,6 +786,8 @@ prepare_fast_multiplier_score_model <- function(spec,
   }
 
   if (!is.null(derivative_control$derivative_mc_seed)) {
+    restore_rng <- save_rng_state()
+    on.exit(restore_rng(), add = TRUE)
     set.seed(derivative_control$derivative_mc_seed)
   }
   aux_sample <- sample_fn(derivative_control$derivative_mc_size, par0)

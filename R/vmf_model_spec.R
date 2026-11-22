@@ -314,6 +314,8 @@ prepare_vmf_fast_multiplier <- function(data,
   }
 
   if (!is.null(derivative_control$derivative_mc_seed)) {
+    restore_rng <- save_rng_state()
+    on.exit(restore_rng(), add = TRUE)
     set.seed(derivative_control$derivative_mc_seed)
   }
   aux_sample <- rotasym::r_vMF(

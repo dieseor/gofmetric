@@ -1,5 +1,6 @@
 \name{multiplier_bootstrap_normal}
 \alias{multiplier_bootstrap_normal}
+\keyword{internal}
 \title{Univariate normal goodness-of-fit test}
 \description{A distance-profile test for a univariate normal null with fixed or estimated parameters.}
 \usage{
@@ -58,7 +59,7 @@ Numerical controls for bootstrap evaluation and fast-bootstrap derivatives.
 \examples{
 set.seed(1)
 x <- rnorm(12)
-fit <- multiplier_bootstrap_normal(x, null = list(type = "simple",
-  theta = list(mu = 0, sigma = 1)), statistics = "ks", B = 19)
+fit <- gof_test(x, "normal", theta = list(mu = 0, sigma = 1),
+                statistics = "ks", B = 19)
 fit$inference$ks$p_value
 }

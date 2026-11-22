@@ -1,5 +1,6 @@
 \name{multiplier_bootstrap_mvnormal}
 \alias{multiplier_bootstrap_mvnormal}
+\keyword{internal}
 \title{Multivariate normal goodness-of-fit test}
 \description{Multivariate normal goodness-of-fit with a general covariance matrix.}
 \usage{

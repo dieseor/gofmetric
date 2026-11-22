@@ -1,5 +1,6 @@
 \name{multiplier_bootstrap_cardioid}
 \alias{multiplier_bootstrap_cardioid}
+\keyword{internal}
 \title{Spherical cardioid goodness-of-fit test}
 \description{Tests a spherical cardioid distribution of fixed order \code{k}.}
 \usage{

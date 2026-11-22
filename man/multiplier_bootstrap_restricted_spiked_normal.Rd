@@ -1,5 +1,6 @@
 \name{multiplier_bootstrap_restricted_spiked_normal}
 \alias{multiplier_bootstrap_restricted_spiked_normal}
+\keyword{internal}
 \title{Goodness-of-fit test for a restricted spiked normal model}
 \description{The covariance spike is constrained to the direction of the nonzero center in this multivariate normal model.}
 \usage{

@@ -1,5 +1,6 @@
 \name{multiplier_bootstrap_logistic_gaussian_ar1}
 \alias{multiplier_bootstrap_logistic_gaussian_ar1}
+\keyword{internal}
 \title{Logistic Gaussian test with AR(1) covariance}
 \description{Tests a logistic Gaussian model with AR(1) covariance in ilr coordinates.}
 \usage{

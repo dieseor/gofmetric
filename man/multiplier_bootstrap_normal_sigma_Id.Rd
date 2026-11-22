@@ -1,5 +1,6 @@
 \name{multiplier_bootstrap_normal_sigma_Id}
 \alias{multiplier_bootstrap_normal_sigma_Id}
+\keyword{internal}
 \title{Normal goodness-of-fit test with isotropic covariance}
 \description{The normal covariance is a scalar multiple of the identity; mean and scale can be fixed or estimated.}
 \usage{

@@ -5,9 +5,10 @@ test_that("the public model list is explicit", {
               "vmf", "vmf_fixed_kappa", "hvmf", "logistic_gaussian",
               "logistic_gaussian_ar1", "cardioid", "small_circle",
               "uniform_beta_mixture", "sunspots_joint_time_space")
-  expect_true(all(paste0("multiplier_bootstrap_", models) %in%
-                    getNamespaceExports("gofmetric")))
-  expect_false(any(grepl("watson|_jp$|spherical_cauchy", getNamespaceExports("gofmetric"))))
+  expect_identical(getNamespaceExports("gofmetric"), "gof_test")
+  expect_identical(gof_test_families(), models)
+  expect_true(all(vapply(paste0("multiplier_bootstrap_", models), exists, logical(1),
+                         envir = asNamespace("gofmetric"), mode = "function", inherits = FALSE)))
 })
 
 test_that("the software citation follows DESCRIPTION", {
@@ -37,8 +38,8 @@ test_that("the joint shared model rejects unavailable re-estimation", {
              c(0.2, 0.5, 0.8))
   expect_error(gof_test(x, "sunspots_joint_time_space", bootstrap = "reestimated"),
                "only.*fast_multiplier")
-  expect_error(multiplier_bootstrap_sunspots_joint_time_space(
-    x, list(type = "composite"), control = list(hemisphere_regression = "asymmetric")),
+  expect_error(gof_test(
+    x, "sunspots_joint_time_space", control = list(hemisphere_regression = "asymmetric")),
     "requires.*shared")
   expect_error(gof_test(x, "sunspots_joint_time_space", theta = list()),
                "requires.*composite")

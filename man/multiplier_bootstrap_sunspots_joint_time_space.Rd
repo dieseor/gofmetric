@@ -1,5 +1,6 @@
 \name{multiplier_bootstrap_sunspots_joint_time_space}
 \alias{multiplier_bootstrap_sunspots_joint_time_space}
+\keyword{internal}
 \title{Joint time and location goodness-of-fit test for sunspots}
 \description{Test the joint model with a two-component beta mixture for time and a time-varying symmetric small-circle mixture for location.}
 \usage{

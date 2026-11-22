@@ -1,5 +1,6 @@
 \name{multiplier_bootstrap_hvmf}
 \alias{multiplier_bootstrap_hvmf}
+\keyword{internal}
 \title{Hyperbolic von Mises--Fisher goodness-of-fit test}
 \description{Goodness-of-fit for hyperbolic directional data under a hyperbolic von Mises--Fisher null.}
 \usage{

@@ -11,13 +11,21 @@ test_that("gof_test gives the same result as the model wrapper", {
     keep = list(observed_process = FALSE, bootstrap_statistics = TRUE, bootstrap_thetas = FALSE)
   )
   expect_identical(fast$inference, direct$inference)
+  expect_identical(fast$bootstrap[names(direct$bootstrap)], direct$bootstrap)
 
-  slow <- gof_test(x, h0 = "normal", bootstrap = "reestimated", B = 19, seed = 7)
+  keep <- list(bootstrap_thetas = TRUE)
+  multipliers <- list(generator = function(n) rgamma(n, shape = 2),
+                      mean = 2, sd = sqrt(2), name = "Gamma(2, 1)")
+  slow <- gof_test(x, h0 = "normal", bootstrap = "reestimated", B = 19, seed = 7,
+                   keep = keep, multipliers = multipliers)
   direct <- multiplier_bootstrap_normal(
     x, null = list(type = "composite"), unknown_param = "both", B = 19, seed = 7,
-    bootstrap_method = "reestimated"
+    bootstrap_method = "reestimated", keep = keep, multipliers = multipliers
   )
   expect_identical(slow$inference, direct$inference)
+  expect_identical(slow$bootstrap[names(direct$bootstrap)], direct$bootstrap)
+  expect_length(slow$bootstrap$theta_star, 19)
+  expect_identical(slow$bootstrap$multiplier$name, "Gamma(2, 1)")
 })
 
 test_that("gof_test uses theta for a simple null and passes model arguments on", {
@@ -28,6 +36,7 @@ test_that("gof_test uses theta for a simple null and passes model arguments on",
   )
   expect_identical(simple$observed, direct$observed)
   expect_identical(simple$inference, direct$inference)
+  expect_identical(simple$bootstrap[names(direct$bootstrap)], direct$bootstrap)
   expect_identical(simple$bootstrap$requested, "reestimated")
   expect_identical(simple$bootstrap$used, "reestimated")
   expect_false(simple$bootstrap$fallback)
@@ -38,6 +47,42 @@ test_that("gof_test uses theta for a simple null and passes model arguments on",
   mu_only <- gof_test(x, h0 = "normal", unknown_param = "mu",
                       null = list(type = "composite", fixed = list(sigma = 1)), B = 19, seed = 3)
   expect_true(is.finite(mu_only$inference$ks$p_value))
+})
+
+test_that("gof_test resolves the advanced null and method before applying defaults", {
+  theta <- list(mu = 0, sigma = 1)
+  null <- list(type = "simple", theta = theta)
+  simple <- gof_test(x, "normal", theta = theta, B = 3, seed = 7)
+  advanced <- gof_test(x, "normal", null = null, B = 3, seed = 7)
+  expect_identical(advanced$inference, simple$inference)
+  expect_identical(advanced$bootstrap, simple$bootstrap)
+
+  slow <- gof_test(x, "normal", bootstrap_method = "reestimated", B = 3, seed = 7)
+  public <- gof_test(x, "normal", bootstrap = "reestimated", B = 3, seed = 7)
+  expect_identical(slow$observed, public$observed)
+  expect_identical(slow$bootstrap, public$bootstrap)
+  expect_identical(slow$bootstrap$requested, "reestimated")
+  expect_false(slow$bootstrap$fallback)
+  discarded <- gof_test(x, "normal", B = 3, seed = 7,
+                        keep = list(observed_process = FALSE, bootstrap_statistics = FALSE))
+  expect_null(discarded$bootstrap$statistics)
+
+  fast <- gof_test(x, "normal", bootstrap = "fast", bootstrap_method = "fast_multiplier",
+                   B = 3, seed = 7)
+  expect_identical(fast$bootstrap$used, "fast")
+  expect_identical(gof_test(x, "normal", bootstrap_method = "fast_multiplier",
+                            B = 3, seed = 7)$bootstrap, fast$bootstrap)
+  expect_error(gof_test(x, "normal", theta = theta, null = null), "either.*theta.*null")
+  expect_error(gof_test(x, "normal", null = null, null = list(type = "composite")),
+               "at most once")
+  expect_error(gof_test(x, "normal", bootstrap_method = "fast_multiplier",
+                        bootstrap_method = "reestimated"), "at most once")
+  expect_error(gof_test(x, "normal", bootstrap = "fast", bootstrap_method = "reestimated"),
+               "specify different methods")
+  expect_error(gof_test(x, "normal", bootstrap = "reestimated", bootstrap_method = "fast_multiplier"),
+               "specify different methods")
+  expect_error(gof_test(x, "normal", null = null, bootstrap_method = "fast_multiplier"),
+               "only implemented for composite nulls")
 })
 
 test_that("gof_test rejects unknown null families", {
@@ -65,4 +110,11 @@ test_that("gof_test reports which bootstrap was used", {
   expect_identical(forced$bootstrap$used, "reestimated")
   expect_true(forced$bootstrap$fallback)
   expect_identical(forced$bootstrap$fallback_reason, "cardioid_rho_zero_nonidentification")
+  direct <- multiplier_bootstrap_cardioid(
+    y, null = list(type = "composite"), k = 2, B = 9, seed = 7,
+    bootstrap_method = "fast_multiplier", control = list(cardioid_fast_boundary_eps = 1),
+    keep = list(observed_process = FALSE, bootstrap_statistics = TRUE, bootstrap_thetas = FALSE)
+  )
+  expect_identical(forced$inference, direct$inference)
+  expect_identical(forced$bootstrap[names(direct$bootstrap)], direct$bootstrap)
 })

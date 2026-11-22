@@ -146,8 +146,23 @@ resolve_multiplier_spec <- function(multipliers = NULL) {
     sd = sd_value
   )
 }
+save_rng_state <- function() {
+  had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  if (had_seed) {
+    old_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  }
+  function() {
+    if (had_seed) {
+      assign(".Random.seed", old_seed, envir = .GlobalEnv)
+    } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+      rm(".Random.seed", envir = .GlobalEnv)
+    }
+  }
+}
 generate_multiplier_matrix <- function(B, n, multiplier_spec, seed = NULL) {
   if (!is.null(seed)) {
+    restore_rng <- save_rng_state()
+    on.exit(restore_rng(), add = TRUE)
     set.seed(seed)
   }
 

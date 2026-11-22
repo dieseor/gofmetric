@@ -18,51 +18,74 @@ gof_test <- function(data,
   if (missing(h0) || length(h0) != 1L || !h0 %in% families) {
     stop("`h0` must be one of: ", paste(sort(families), collapse = ", "), ".", call. = FALSE)
   }
-  if (!is.null(theta)) {
-    if (h0 == "sunspots_joint_time_space") {
-      stop("The joint sunspots test currently requires a composite null (`theta = NULL`).", call. = FALSE)
+  extra <- list(...)
+  advanced_names <- names(extra)[names(extra) %in% c("null", "bootstrap_method")]
+  if (anyDuplicated(advanced_names)) {
+    stop("Supply `null` and `bootstrap_method` at most once each.", call. = FALSE)
+  }
+  null <- extra[["null"]]
+  extra$null <- NULL
+  if (!is.null(null) && !is.null(theta)) {
+    stop("Supply either `theta` or `null` to specify the null hypothesis.", call. = FALSE)
+  }
+  if (is.null(null)) {
+    null <- if (is.null(theta)) list(type = "composite") else list(type = "simple", theta = theta)
+  }
+  if (h0 == "vmf_fixed_kappa" && is.list(null) && is.null(null$type)) {
+    null$type <- "composite"
+  }
+  simple_null <- identical(validate_null_object(null)$type, "simple")
+  if (simple_null && h0 == "sunspots_joint_time_space") {
+    stop("The joint sunspots test requires a composite null.", call. = FALSE)
+  }
+
+  if ("bootstrap_method" %in% names(extra)) {
+    method <- match.arg(extra[["bootstrap_method"]], c("reestimated", "fast_multiplier"))
+    requested <- if (method == "fast_multiplier") "fast" else "reestimated"
+    if (!missing(bootstrap) && match.arg(bootstrap) != requested) {
+      stop("`bootstrap` and `bootstrap_method` specify different methods.", call. = FALSE)
     }
-    if (missing(bootstrap)) bootstrap <- "reestimated"
+    bootstrap <- requested
+    extra$bootstrap_method <- NULL
+  } else if (missing(bootstrap) && simple_null) {
+    bootstrap <- "reestimated"
   }
   bootstrap <- match.arg(bootstrap)
-  if (!is.null(theta) && bootstrap == "fast") {
+  if (simple_null && bootstrap == "fast") {
     stop("The fast bootstrap is only implemented for composite nulls; a simple null uses the standard multiplier bootstrap (bootstrap = \"reestimated\").", call. = FALSE)
   }
   wrapper <- get(paste0("multiplier_bootstrap_", h0), mode = "function")
-  extra <- list(...)
-
   args <- list(
     data = data,
-    null = if (is.null(theta)) list(type = "composite") else list(type = "simple", theta = theta),
+    null = null,
     statistics = statistics,
     B = B,
     seed = seed,
-    n_cores = n_cores
+    n_cores = n_cores,
+    bootstrap_method = if (bootstrap == "fast") "fast_multiplier" else "reestimated"
   )
-  if ("bootstrap_method" %in% names(formals(wrapper))) {
-    args$bootstrap_method <- if (bootstrap == "fast") "fast_multiplier" else "reestimated"
-  } else if (bootstrap == "fast") {
-    stop("The fast bootstrap is not available for h0 = \"", h0,
-         "\"; use bootstrap = \"reestimated\".", call. = FALSE)
-  }
-  # The fast bootstrap evaluates KS and CvM together and does not keep the
-  # observed process.
+  # Joint fast KS and CvM require lightweight preparation.
   if (bootstrap == "fast" && is.null(extra$keep)) {
     args$keep <- list(observed_process = FALSE, bootstrap_statistics = TRUE, bootstrap_thetas = FALSE)
   }
   # Under a composite normal null, estimate both the mean and the variance.
-  if (h0 == "normal" && is.null(theta) && is.null(extra$unknown_param)) {
+  if (h0 == "normal" && !simple_null && is.null(extra$unknown_param)) {
     args$unknown_param <- "both"
   }
   args[names(extra)] <- extra
   result <- do.call(wrapper, args)
 
-  used <- result$diagnostics$effective_bootstrap_method %||% args$bootstrap_method %||% "reestimated"
-  used <- if (identical(used, "fast_multiplier")) "fast" else "reestimated"
-  fallback <- bootstrap == "fast" && used == "reestimated"
+  used <- if (identical(result$diagnostics$effective_bootstrap_method, "fast_multiplier")) {
+    "fast"
+  } else {
+    "reestimated"
+  }
+  fallback <- isTRUE(result$diagnostics$fallback_to_reestimated)
   reason <- result$diagnostics$fallback_reason %||% NA_character_
-  result$bootstrap <- list(requested = bootstrap, used = used, fallback = fallback,
-                           fallback_reason = if (fallback) reason else NA_character_)
+  result$bootstrap <- c(result$bootstrap, list(
+    requested = bootstrap, used = used, fallback = fallback,
+    fallback_reason = if (fallback) reason else NA_character_
+  ))
   if (fallback) {
     warning("The fast bootstrap could not be used",
             if (!is.na(reason)) paste0(" (", reason, ")"),

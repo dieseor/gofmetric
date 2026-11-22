@@ -55,4 +55,4 @@ The code and materials to reproduce the numerical experiments and real-data appl
 
 ## Citation
 
-Run `citation("gofmetric")` to cite the software and article. Licensed under MIT.
+Run `citation("gofmetric")` to cite the software and article. Licensed under GPL-3.

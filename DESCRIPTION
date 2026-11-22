@@ -14,12 +14,12 @@ Description: Implements Kolmogorov-Smirnov and Cramer-von Mises goodness-of-fit
     compositional, and product spaces. Simple and composite null hypotheses
     are calibrated by multiplier bootstrap, with fast and re-estimated
     procedures where supported.
-License: MIT + file LICENSE
+License: GPL-3
 URL: https://github.com/dieseor/gofmetric
 BugReports: https://github.com/dieseor/gofmetric/issues
 Encoding: UTF-8
 Depends: R (>= 3.5.0)
-Imports: Rcpp, stats, utils, parallel, movMF, pracma, rotasym,
+Imports: Rcpp, stats, utils, parallel, movMF, rotasym,
     mvtnorm, gbutils, CompQuadForm
 Suggests: testthat, numDeriv
 LinkingTo: Rcpp

@@ -16,6 +16,10 @@ multiplier_bootstrap_gof <- function(data,
                                        bootstrap_thetas = FALSE
                                      ),
                                      control = list()) {
+  if (!is.null(seed)) {
+    restore_rng <- save_rng_state()
+    on.exit(restore_rng(), add = TRUE)
+  }
   validate_model_spec(spec)
   null <- validate_null_object(null)
   statistics <- normalize_requested_statistics(statistics)
@@ -128,11 +132,14 @@ multiplier_bootstrap_gof <- function(data,
     )
   } else FALSE
 
+  # An unseeded auxiliary sample continues the stream used for the weights.
+  if (!is.null(seed)) {
+    set.seed(seed)
+  }
   raw_multiplier_matrix <- generate_multiplier_matrix(
     B = B,
     n = n,
-    multiplier_spec = multiplier_spec,
-    seed = seed
+    multiplier_spec = multiplier_spec
   )
   normalized_multiplier_matrix <- raw_multiplier_matrix / rowMeans(raw_multiplier_matrix)
   common_observed_seconds <- proc.time()[["elapsed"]] - common_observed_start

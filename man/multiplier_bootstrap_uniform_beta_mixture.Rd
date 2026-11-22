@@ -1,5 +1,6 @@
 \name{multiplier_bootstrap_uniform_beta_mixture}
 \alias{multiplier_bootstrap_uniform_beta_mixture}
+\keyword{internal}
 \title{Uniform--beta mixture goodness-of-fit test}
 \description{The directional model mixes a uniform sphere distribution with a beta projection law.}
 \usage{

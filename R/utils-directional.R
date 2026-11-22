@@ -1832,7 +1832,11 @@ validate_vmf_s2_grid_profile <- function(n_checks = 200,
                                          n_u = 4097L,
                                          distance_type = "geodesic",
                                          seed = 1) {
-  set.seed(seed)
+  if (!is.null(seed)) {
+    restore_rng <- save_rng_state()
+    on.exit(restore_rng(), add = TRUE)
+    set.seed(seed)
+  }
   errors <- numeric(0)
 
   for (kappa in kappa_values) {

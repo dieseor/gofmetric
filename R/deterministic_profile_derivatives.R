@@ -466,11 +466,19 @@ gaussian_joint_contrast_trapezoid <- function(upper, step, y, a, delta,
        nodes = number_steps + 1L,
        step = step, upper = upper)
 }
-gaussian_joint_contrast_quadinf <- function(fun, target) {
-  if (!requireNamespace("pracma", quietly = TRUE)) {
-    stop("Joint Gaussian infinite-interval quadrature requires `pracma`.")
+tanh_sinh_rule <- function() {
+  # Start with the full grid, then add only the odd points at each refinement.
+  t_k <- function(k) {
+    if (k == 1L) seq(3, 0, by = -0.5) else
+      rev(seq(0.5 / 2^(k - 1), 3, by = 0.5 / 2^(k - 2)))
   }
-  rule <- getFromNamespace(".quadinf_pre", "pracma")()
+  t <- lapply(1:7, t_k)
+  list(nodes = lapply(t, function(t) tanh(pi / 2 * sinh(t))),
+       weights = lapply(t, function(t)
+         pi / 2 * cosh(t) / cosh(pi / 2 * sinh(t))^2))
+}
+gaussian_joint_contrast_quadinf <- function(fun, target) {
+  rule <- tanh_sinh_rule()
   transformed <- function(node) {
     z <- (node + 1) / 2
     u <- z / (1 - z)

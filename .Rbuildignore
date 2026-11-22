@@ -4,6 +4,7 @@
 ^\.Rproj\.user$
 ^\.migration-local$
 ^local_diagnostics$
+^logo$
 ^LICENSE\.md$
 ^CITATION\.cff$
 ^README\.Rmd$

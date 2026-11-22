@@ -1,5 +1,6 @@
 \name{multiplier_bootstrap_small_circle}
 \alias{multiplier_bootstrap_small_circle}
+\keyword{internal}
 \title{Small-circle goodness-of-fit test}
 \description{Tests a small-circle directional model on \eqn{S^2}.}
 \usage{
