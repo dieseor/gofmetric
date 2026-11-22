@@ -274,3 +274,45 @@ test_that("parallel and sequential C++ execution preserve exact results", {
   expect_identical(strip_backend_timings(cpp_parallel), strip_backend_timings(r_parallel))
   expect_identical(strip_backend_timings(cpp_parallel), strip_backend_timings(cpp_sequential))
 })
+
+test_that("nested profile calls force inputs before switching and restore on error", {
+  axis <- c(0, 0, 1)
+  contexts <- character()
+  record <- function(value) {
+    contexts <<- c(contexts, distance_profile_backend_current())
+    value
+  }
+  density <- function(z) record(rep(0.5, length(z)))
+  previous <- distance_profile_backend_current()
+  with_distance_profile_backend("cpp", {
+    rotational_distance_profile_integral(axis, record(0.7), axis, density,
+                                         quad_n = 16L, backend = "r")
+    rotational_distance_profile_integral(axis, 0.7, axis, density, quad_n = 16L)
+    expect_identical(contexts, c("cpp", "r", "cpp"))
+    expect_error(rotational_distance_profile_integral(axis, 0, axis, density,
+                                                       quad_n = stop("forced")),
+                 "forced")
+    expect_error(rotational_distance_profile_integral(axis, 0.7, axis,
+      function(z) stop(distance_profile_backend_current()), backend = "r"), "^r$")
+    expect_identical(distance_profile_backend_current(), "cpp")
+    expect_error(rotational_distance_profile_integral(axis, 0, axis, density,
+      backend = "cpp"), "not retained for 'rotational_distance_profile_integral'")
+  })
+  expect_identical(distance_profile_backend_current(), previous)
+})
+
+test_that("static profile interfaces preserve defaults and quoted calls", {
+  ns <- asNamespace("gofmetric")
+  profiles <- Filter(function(name) {
+    fun <- ns[[name]]
+    is.function(fun) && "call_profile_backend" %in% all.names(body(fun))
+  }, ls(ns))
+  expect_length(profiles, 22L)
+  for (name in profiles) {
+    impl <- ns[[paste0(".", name, "_impl")]]
+    expect_identical(as.list(formals(ns[[name]])),
+                     c(formals(impl), alist(backend = c("r", "cpp"))))
+  }
+  expect_identical(theoretical_distance_profile_normal(0, 0, 1, quote(0.4 + 0.6)),
+                   theoretical_distance_profile_normal(0, 0, 1, 1))
+})

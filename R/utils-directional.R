@@ -702,7 +702,15 @@ hvmf_distance_matrix <- function(omega_grid, data, tol = 1e-12) {
   inner_products <- omega_matrix %*% t(minkowski_weighted_data)
   acosh(pmax(-inner_products, 1))
 }
-theoretical_distance_profile_hvmf <- function(omega, mu, kappa, t_values) {
+theoretical_distance_profile_hvmf <- function(omega, mu, kappa, t_values,
+                                              backend = c("r", "cpp")) {
+  call_profile_backend(
+    .theoretical_distance_profile_hvmf_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "theoretical_distance_profile_hvmf"
+  )
+}
+.theoretical_distance_profile_hvmf_impl <- function(omega, mu, kappa, t_values) {
   omega <- as.numeric(omega)
   mu <- as.numeric(mu)
   t_values <- as.numeric(t_values)
@@ -1090,12 +1098,21 @@ vmf_s1_segments_probability <- function(segments, cdf_object) {
       evaluate_vmf_s1_cdf(segments[i, 1], cdf_object)
   }, numeric(1)))
 }
-theoretical_distance_profile_vmf_s1_chordal <- function(omega,
-                                                        mu,
-                                                        kappa,
-                                                        t_values,
-                                                        cdf_object = NULL,
-                                                        cdf_grid_size = 16385) {
+theoretical_distance_profile_vmf_s1_chordal <- function(omega, mu, kappa, t_values,
+                                                        cdf_object = NULL, cdf_grid_size = 16385,
+                                                        backend = c("r", "cpp")) {
+  call_profile_backend(
+    .theoretical_distance_profile_vmf_s1_chordal_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "theoretical_distance_profile_vmf_s1_chordal"
+  )
+}
+.theoretical_distance_profile_vmf_s1_chordal_impl <- function(omega,
+                                                              mu,
+                                                              kappa,
+                                                              t_values,
+                                                              cdf_object = NULL,
+                                                              cdf_grid_size = 16385) {
   if (is.matrix(omega)) {
     n <- nrow(omega)
     if (length(t_values) == 1) t_values <- rep(t_values, n)
@@ -1170,14 +1187,24 @@ vmf_s2_projected_density <- function(u, omega, mu, kappa, log = FALSE) {
   out[valid] <- if (log) log_density else exp(log_density)
   out
 }
-distance_profile_vmf_s2_integral <- function(omega,
-                                             mu,
-                                             kappa,
-                                             t_values,
-                                             distance_type = "chordal",
-                                             rel.tol = 1e-8,
-                                             abs.tol = 1e-10,
-                                             subdivisions = 200L) {
+distance_profile_vmf_s2_integral <- function(omega, mu, kappa, t_values,
+                                             distance_type = "chordal", rel.tol = 1e-8,
+                                             abs.tol = 1e-10, subdivisions = 200L,
+                                             backend = c("r", "cpp")) {
+  call_profile_backend(
+    .distance_profile_vmf_s2_integral_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "distance_profile_vmf_s2_integral"
+  )
+}
+.distance_profile_vmf_s2_integral_impl <- function(omega,
+                                                   mu,
+                                                   kappa,
+                                                   t_values,
+                                                   distance_type = "chordal",
+                                                   rel.tol = 1e-8,
+                                                   abs.tol = 1e-10,
+                                                   subdivisions = 200L) {
   omega <- as.numeric(omega)
   mu <- as.numeric(mu)
   if (length(omega) != 3 || length(mu) != 3) {
@@ -1347,7 +1374,16 @@ vmf_projected_density_canonical <- function(s,
     q = q
   )
 }
-theoretical_distance_profile_vmf <- function(omega, mu, kappa, t_values, distance_type = "chordal") {
+theoretical_distance_profile_vmf <- function(omega, mu, kappa, t_values,
+                                             distance_type = "chordal",
+                                             backend = c("r", "cpp")) {
+  call_profile_backend(
+    .theoretical_distance_profile_vmf_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "theoretical_distance_profile_vmf"
+  )
+}
+.theoretical_distance_profile_vmf_impl <- function(omega, mu, kappa, t_values, distance_type = "chordal") {
   # If omega is a matrix, vectorize over rows
   if (is.matrix(omega)) {
     n <- nrow(omega)
@@ -1399,13 +1435,22 @@ theoretical_distance_profile_vmf <- function(omega, mu, kappa, t_values, distanc
     return(1 - cdf_at_threshold)
   })
 }
-theoretical_distance_profile_vmf_s2_fast <- function(omega,
-                                                     mu,
-                                                     kappa,
-                                                     t_values,
-                                                     distance_type = "chordal",
-                                                     rel.tol = 1e-8,
-                                                     abs.tol = 1e-10) {
+theoretical_distance_profile_vmf_s2_fast <- function(omega, mu, kappa, t_values,
+                                                     distance_type = "chordal", rel.tol = 1e-8,
+                                                     abs.tol = 1e-10, backend = c("r", "cpp")) {
+  call_profile_backend(
+    .theoretical_distance_profile_vmf_s2_fast_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "theoretical_distance_profile_vmf_s2_fast"
+  )
+}
+.theoretical_distance_profile_vmf_s2_fast_impl <- function(omega,
+                                                           mu,
+                                                           kappa,
+                                                           t_values,
+                                                           distance_type = "chordal",
+                                                           rel.tol = 1e-8,
+                                                           abs.tol = 1e-10) {
   omega <- as.numeric(omega)
   mu <- as.numeric(mu)
   if (length(omega) != 3L || length(mu) != 3L) {
@@ -1560,12 +1605,21 @@ interpolate_vmf_s2_upper_tail <- function(cdf_values,
   cdf_at_a[a_values >= 1] <- 1
   1 - cdf_at_a
 }
-distance_profile_vmf_s2_grid <- function(omega_grid,
-                                         mu,
-                                         kappa,
-                                         t_grid,
-                                         distance_type = "geodesic",
-                                         n_u = 4097L) {
+distance_profile_vmf_s2_grid <- function(omega_grid, mu, kappa, t_grid,
+                                         distance_type = "geodesic", n_u = 4097L,
+                                         backend = c("r", "cpp")) {
+  call_profile_backend(
+    .distance_profile_vmf_s2_grid_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "distance_profile_vmf_s2_grid"
+  )
+}
+.distance_profile_vmf_s2_grid_impl <- function(omega_grid,
+                                               mu,
+                                               kappa,
+                                               t_grid,
+                                               distance_type = "geodesic",
+                                               n_u = 4097L) {
   omega_grid <- as.matrix(omega_grid)
   mu <- as.numeric(mu)
 
@@ -1680,13 +1734,22 @@ select_vmf_s2_legendre_l_max <- function(kappa,
 
   max_l
 }
-distance_profile_vmf_s2_legendre <- function(omega,
-                                             mu,
-                                             kappa,
-                                             t_values,
-                                             distance_type = "geodesic",
-                                             l_max = NULL,
-                                             tail_tol = 1e-10) {
+distance_profile_vmf_s2_legendre <- function(omega, mu, kappa, t_values,
+                                             distance_type = "geodesic", l_max = NULL,
+                                             tail_tol = 1e-10, backend = c("r", "cpp")) {
+  call_profile_backend(
+    .distance_profile_vmf_s2_legendre_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "distance_profile_vmf_s2_legendre"
+  )
+}
+.distance_profile_vmf_s2_legendre_impl <- function(omega,
+                                                   mu,
+                                                   kappa,
+                                                   t_values,
+                                                   distance_type = "geodesic",
+                                                   l_max = NULL,
+                                                   tail_tol = 1e-10) {
   omega <- as.numeric(omega)
   mu <- as.numeric(mu)
   if (length(omega) != 3L || length(mu) != 3L) {
@@ -1710,13 +1773,22 @@ distance_profile_vmf_s2_legendre <- function(omega,
     distance_type = distance_type
   )
 }
-distance_profile_vmf_s2_legendre_grid <- function(omega_grid,
-                                                  mu,
-                                                  kappa,
-                                                  t_grid,
-                                                  distance_type = "geodesic",
-                                                  l_max = NULL,
-                                                  tail_tol = 1e-10) {
+distance_profile_vmf_s2_legendre_grid <- function(omega_grid, mu, kappa, t_grid,
+                                                  distance_type = "geodesic", l_max = NULL,
+                                                  tail_tol = 1e-10, backend = c("r", "cpp")) {
+  call_profile_backend(
+    .distance_profile_vmf_s2_legendre_grid_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "distance_profile_vmf_s2_legendre_grid"
+  )
+}
+.distance_profile_vmf_s2_legendre_grid_impl <- function(omega_grid,
+                                                        mu,
+                                                        kappa,
+                                                        t_grid,
+                                                        distance_type = "geodesic",
+                                                        l_max = NULL,
+                                                        tail_tol = 1e-10) {
   omega_grid <- as.matrix(omega_grid)
   mu <- as.numeric(mu)
   if (ncol(omega_grid) != 3L || length(mu) != 3L) {
@@ -1744,11 +1816,20 @@ distance_profile_vmf_s2_legendre_grid <- function(omega_grid,
     distance_type = distance_type
   )
 }
-distance_profile_vmf_s2_legendre_cvm_grid <- function(X,
-                                                      mu,
-                                                      kappa,
-                                                      l_max = NULL,
-                                                      tail_tol = 1e-10) {
+distance_profile_vmf_s2_legendre_cvm_grid <- function(X, mu, kappa, l_max = NULL,
+                                                      tail_tol = 1e-10,
+                                                      backend = c("r", "cpp")) {
+  call_profile_backend(
+    .distance_profile_vmf_s2_legendre_cvm_grid_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "distance_profile_vmf_s2_legendre_cvm_grid"
+  )
+}
+.distance_profile_vmf_s2_legendre_cvm_grid_impl <- function(X,
+                                                            mu,
+                                                            kappa,
+                                                            l_max = NULL,
+                                                            tail_tol = 1e-10) {
   X <- as.matrix(X)
   mu <- as.numeric(mu)
 
@@ -1775,10 +1856,18 @@ distance_profile_vmf_s2_legendre_cvm_grid <- function(X,
     coefficients = coeffs
   )
 }
-distance_profile_vmf_s2_cvm_grid <- function(X,
-                                             mu,
-                                             kappa,
-                                             n_u = 4097L) {
+distance_profile_vmf_s2_cvm_grid <- function(X, mu, kappa, n_u = 4097L,
+                                             backend = c("r", "cpp")) {
+  call_profile_backend(
+    .distance_profile_vmf_s2_cvm_grid_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "distance_profile_vmf_s2_cvm_grid"
+  )
+}
+.distance_profile_vmf_s2_cvm_grid_impl <- function(X,
+                                                   mu,
+                                                   kappa,
+                                                   n_u = 4097L) {
   X <- as.matrix(X)
   mu <- as.numeric(mu)
 
@@ -2221,13 +2310,22 @@ small_circle_projection_kernel <- function(c_thresholds, z_nodes, r) {
 
   kernel
 }
-small_circle_distance_profile_integral <- function(omega,
-                                                   t_values,
-                                                   mu,
-                                                   kappa,
-                                                   nu,
+small_circle_distance_profile_integral <- function(omega, t_values, mu, kappa, nu,
                                                    distance_type = c("geodesic", "chordal"),
-                                                   quad_n = 1000L) {
+                                                   quad_n = 1000L, backend = c("r", "cpp")) {
+  call_profile_backend(
+    .small_circle_distance_profile_integral_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "small_circle_distance_profile_integral"
+  )
+}
+.small_circle_distance_profile_integral_impl <- function(omega,
+                                                         t_values,
+                                                         mu,
+                                                         kappa,
+                                                         nu,
+                                                         distance_type = c("geodesic", "chordal"),
+                                                         quad_n = 1000L) {
   distance_type <- match.arg(distance_type)
   params <- small_circle_validate_parameters(mu = mu, kappa = kappa, nu = nu)
   omega <- jp_normalize_unit_vector(omega, arg_name = "`omega`", min_length = 3L)
@@ -2366,18 +2464,30 @@ small_circle_sample_profile_matrix_legendre <- function(X,
   }
   out
 }
-distance_profile_small_circle <- function(omega,
-                                          t_values,
-                                          mu,
-                                          kappa,
-                                          nu,
+distance_profile_small_circle <- function(omega, t_values, mu, kappa, nu,
                                           distance_type = c("geodesic", "chordal"),
-                                          method = c("legendre", "integral"),
-                                          l_max = 150L,
-                                          quad_n = 1000L,
-                                          tol = 1e-10,
+                                          method = c("legendre", "integral"), l_max = 150L,
+                                          quad_n = 1000L, tol = 1e-10,
                                           validate_against_integral = FALSE,
-                                          validation_tol = 5e-6) {
+                                          validation_tol = 5e-6, backend = c("r", "cpp")) {
+  call_profile_backend(
+    .distance_profile_small_circle_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "distance_profile_small_circle"
+  )
+}
+.distance_profile_small_circle_impl <- function(omega,
+                                                t_values,
+                                                mu,
+                                                kappa,
+                                                nu,
+                                                distance_type = c("geodesic", "chordal"),
+                                                method = c("legendre", "integral"),
+                                                l_max = 150L,
+                                                quad_n = 1000L,
+                                                tol = 1e-10,
+                                                validate_against_integral = FALSE,
+                                                validation_tol = 5e-6) {
   distance_type <- match.arg(distance_type)
   method <- match.arg(method)
   params <- small_circle_validate_parameters(mu = mu, kappa = kappa, nu = nu)
@@ -2482,16 +2592,27 @@ distance_profile_small_circle <- function(omega,
 
   out
 }
-distance_profile_small_circle_grid <- function(omega_grid,
-                                               mu,
-                                               kappa,
-                                               nu,
-                                               t_grid,
+distance_profile_small_circle_grid <- function(omega_grid, mu, kappa, nu, t_grid,
                                                distance_type = c("geodesic", "chordal"),
-                                               method = c("legendre", "integral"),
-                                               l_max = 150L,
-                                               quad_n = 1000L,
-                                               tol = 1e-10) {
+                                               method = c("legendre", "integral"), l_max = 150L,
+                                               quad_n = 1000L, tol = 1e-10,
+                                               backend = c("r", "cpp")) {
+  call_profile_backend(
+    .distance_profile_small_circle_grid_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "distance_profile_small_circle_grid"
+  )
+}
+.distance_profile_small_circle_grid_impl <- function(omega_grid,
+                                                     mu,
+                                                     kappa,
+                                                     nu,
+                                                     t_grid,
+                                                     distance_type = c("geodesic", "chordal"),
+                                                     method = c("legendre", "integral"),
+                                                     l_max = 150L,
+                                                     quad_n = 1000L,
+                                                     tol = 1e-10) {
   distance_type <- match.arg(distance_type)
   method <- match.arg(method)
   params <- small_circle_validate_parameters(mu = mu, kappa = kappa, nu = nu)
@@ -2559,14 +2680,24 @@ distance_profile_small_circle_grid <- function(omega_grid,
     distance_type = distance_type
   )
 }
-distance_profile_small_circle_cvm_grid <- function(X,
-                                                   mu,
-                                                   kappa,
-                                                   nu,
+distance_profile_small_circle_cvm_grid <- function(X, mu, kappa, nu,
                                                    method = c("legendre", "integral"),
-                                                   l_max = 150L,
-                                                   quad_n = 1000L,
-                                                   tol = 1e-10) {
+                                                   l_max = 150L, quad_n = 1000L, tol = 1e-10,
+                                                   backend = c("r", "cpp")) {
+  call_profile_backend(
+    .distance_profile_small_circle_cvm_grid_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "distance_profile_small_circle_cvm_grid"
+  )
+}
+.distance_profile_small_circle_cvm_grid_impl <- function(X,
+                                                         mu,
+                                                         kappa,
+                                                         nu,
+                                                         method = c("legendre", "integral"),
+                                                         l_max = 150L,
+                                                         quad_n = 1000L,
+                                                         tol = 1e-10) {
   method <- match.arg(method)
   X <- jp_normalize_unit_matrix(X, arg_name = "`X`", min_ncol = 3L)
   params <- small_circle_validate_parameters(mu = mu, kappa = kappa, nu = nu)
@@ -3061,12 +3192,21 @@ rotational_profile_matrix_legendre <- function(t_grid,
   }
   out
 }
-rotational_distance_profile_integral <- function(omega,
-                                                 t_values,
-                                                 mu,
-                                                 density_gz,
+rotational_distance_profile_integral <- function(omega, t_values, mu, density_gz,
                                                  distance_type = c("geodesic", "chordal"),
-                                                 quad_n = 1000L) {
+                                                 quad_n = 1000L, backend = c("r", "cpp")) {
+  call_profile_backend(
+    .rotational_distance_profile_integral_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "rotational_distance_profile_integral"
+  )
+}
+.rotational_distance_profile_integral_impl <- function(omega,
+                                                       t_values,
+                                                       mu,
+                                                       density_gz,
+                                                       distance_type = c("geodesic", "chordal"),
+                                                       quad_n = 1000L) {
   distance_type <- match.arg(distance_type)
   omega <- jp_normalize_unit_vector(omega, arg_name = "`omega`", min_length = 3L)
   mu <- jp_normalize_unit_vector(mu, arg_name = "`mu`", min_length = length(omega))

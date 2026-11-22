@@ -1,6 +1,13 @@
 # Mathematical and numerical helpers: normal.
 
-theoretical_distance_profile_normal <- function(omega, mu, sigma, t_values) {
+theoretical_distance_profile_normal <- function(omega, mu, sigma, t_values,
+                                                backend = c("r", "cpp")) {
+  call_profile_backend(
+    .theoretical_distance_profile_normal_impl, match.call(), parent.frame(),
+    backend, missing(backend)
+  )
+}
+.theoretical_distance_profile_normal_impl <- function(omega, mu, sigma, t_values) {
   n <- max(length(omega), length(t_values))
   omega <- rep(omega, length.out = n)
   t_values <- rep(t_values, length.out = n)
