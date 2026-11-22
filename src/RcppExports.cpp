@@ -90,24 +90,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// cpp_profile_lookup_tensor_local_polynomial
-Rcpp::NumericMatrix cpp_profile_lookup_tensor_local_polynomial(Rcpp::NumericMatrix values, Rcpp::NumericVector t_grid, Rcpp::NumericVector geometry_grid, Rcpp::NumericVector kappa_grid, Rcpp::NumericVector t_query, Rcpp::NumericVector geometry_query, Rcpp::NumericVector kappa_query, const int stencil_size);
-RcppExport SEXP _gofmetric_cpp_profile_lookup_tensor_local_polynomial(SEXP valuesSEXP, SEXP t_gridSEXP, SEXP geometry_gridSEXP, SEXP kappa_gridSEXP, SEXP t_querySEXP, SEXP geometry_querySEXP, SEXP kappa_querySEXP, SEXP stencil_sizeSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type values(valuesSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type t_grid(t_gridSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type geometry_grid(geometry_gridSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type kappa_grid(kappa_gridSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type t_query(t_querySEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type geometry_query(geometry_querySEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type kappa_query(kappa_querySEXP);
-    Rcpp::traits::input_parameter< const int >::type stencil_size(stencil_sizeSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_profile_lookup_tensor_local_polynomial(values, t_grid, geometry_grid, kappa_grid, t_query, geometry_query, kappa_query, stencil_size));
-    return rcpp_result_gen;
-END_RCPP
-}
 // cpp_fast_sample_ks_cvm_stats
 Rcpp::List cpp_fast_sample_ks_cvm_stats(Rcpp::NumericMatrix centered_weights, Rcpp::NumericMatrix score_block, Rcpp::IntegerMatrix obs_order_matrix, Rcpp::IntegerMatrix tie_end_matrix, Rcpp::NumericMatrix correction_matrix, const double scale_factor, const bool compute_ks, const bool compute_cvm);
 RcppExport SEXP _gofmetric_cpp_fast_sample_ks_cvm_stats(SEXP centered_weightsSEXP, SEXP score_blockSEXP, SEXP obs_order_matrixSEXP, SEXP tie_end_matrixSEXP, SEXP correction_matrixSEXP, SEXP scale_factorSEXP, SEXP compute_ksSEXP, SEXP compute_cvmSEXP) {
@@ -197,7 +179,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_gofmetric_cpp_dp_normal_profile_matrix", (DL_FUNC) &_gofmetric_cpp_dp_normal_profile_matrix, 4},
     {"_gofmetric_cpp_dp_weighted_sample_profile_rows", (DL_FUNC) &_gofmetric_cpp_dp_weighted_sample_profile_rows, 3},
     {"_gofmetric_cpp_dp_weighted_sample_profile_linear", (DL_FUNC) &_gofmetric_cpp_dp_weighted_sample_profile_linear, 3},
-    {"_gofmetric_cpp_profile_lookup_tensor_local_polynomial", (DL_FUNC) &_gofmetric_cpp_profile_lookup_tensor_local_polynomial, 8},
     {"_gofmetric_cpp_fast_sample_ks_cvm_stats", (DL_FUNC) &_gofmetric_cpp_fast_sample_ks_cvm_stats, 8},
     {"_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double", (DL_FUNC) &_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double, 8},
     {"_gofmetric_cpp_sunspots_joint_profile_block", (DL_FUNC) &_gofmetric_cpp_sunspots_joint_profile_block, 6},
