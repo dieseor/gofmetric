@@ -1,18 +1,5 @@
 # Mathematical and numerical helpers: directional.
 
-sphere_distance <- function(omega1, omega2, distance_type = "chordal") {
-  omega1 <- omega1 / sqrt(sum(omega1^2))
-  omega2 <- omega2 / sqrt(sum(omega2^2))
-  dot_product <- sum(omega1 * omega2)
-  dot_product <- pmax(pmin(dot_product, 1), -1)
-  if (distance_type == "chordal") {
-    return(sqrt(2 * (1 - dot_product)))
-  } else if (distance_type == "geodesic") {
-    return(acos(dot_product))
-  } else {
-    stop("distance_type must be 'chordal' or 'geodesic'")
-  }
-}
 normalize_hvmf_h2_data <- function(data, tol = 1e-10) {
   if (is.vector(data)) {
     data <- matrix(as.numeric(data), nrow = 1L)
@@ -868,9 +855,6 @@ hvmf_tabulate_projection_cdf_h2 <- function(alpha,
     y = y_grid,
     cdf = cdf_values
   )
-}
-hvmf_eval_projection_cdf_tabulated <- function(y, cdf_table) {
-  hvmf_eval_projection_cdf_tabulated_spline(y = y, cdf_table = cdf_table)
 }
 hvmf_prepare_projection_cdf_interpolator <- function(cdf_table) {
   if (!is.data.frame(cdf_table) || !all(c("y", "cdf") %in% names(cdf_table))) {
@@ -1875,14 +1859,6 @@ validate_vmf_s2_grid_profile <- function(n_checks = 200,
     q95_error = unname(stats::quantile(errors, probs = 0.95, names = FALSE, type = 8))
   )
 }
-sphere_surface_area <- function(q) {
-  q <- as.integer(q)
-  if (length(q) != 1L || !is.finite(q) || q < 0L) {
-    stop("`q` must be a nonnegative integer.")
-  }
-
-  2 * pi^((q + 1) / 2) / gamma((q + 1) / 2)
-}
 jp_normalize_unit_vector <- function(x, arg_name = "`x`", min_length = 3L) {
   x <- as.numeric(x)
   if (length(x) < min_length) {
@@ -2008,9 +1984,6 @@ small_circle_log_norm_constant <- function(kappa, nu) {
   erf_sum <- small_circle_erf(root_kappa * (1 - nu)) +
     small_circle_erf(root_kappa * (1 + nu))
   log(sqrt(pi) / (4 * root_kappa)) + log(erf_sum)
-}
-small_circle_norm_constant <- function(kappa, nu) {
-  exp(small_circle_log_norm_constant(kappa = kappa, nu = nu))
 }
 small_circle_axis_density <- function(z, kappa, nu, log = FALSE) {
   params <- small_circle_validate_parameters(mu = c(0, 0, 1), kappa = kappa, nu = nu)
