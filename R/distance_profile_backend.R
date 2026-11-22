@@ -79,59 +79,21 @@ distance_profile_cpp_call <- function(name, ...) {
   }
   get(name, envir = exports, inherits = FALSE)(...)
 }
-make_distance_profile_backend_wrapper <- function(implementation,
-                                                  cpp_supported = TRUE,
-                                                  public_name = NULL) {
-  stopifnot(is.function(implementation))
-  wrapper_env <- new.env(parent = environment(implementation))
-  wrapper_env$.distance_profile_implementation <- implementation
-  wrapper_env$.distance_profile_cpp_supported <- isTRUE(cpp_supported)
-  wrapper_env$.distance_profile_public_name <- public_name
-
-  wrapper <- function() {
-    backend_was_supplied <- !missing(backend)
-    call <- match.call(expand.dots = TRUE)
-    args <- as.list(call)[-1L]
-    args$backend <- NULL
-    args <- lapply(args, eval, envir = parent.frame())
-    backend_value <- if (backend_was_supplied) backend else distance_profile_backend_current()
-    backend_value <- normalize_distance_profile_backend(backend_value)
-    if (backend_was_supplied && identical(backend_value, "cpp") &&
-        !.distance_profile_cpp_supported) {
-      stop(sprintf(
-        "The C++ distance-profile backend was not retained for '%s' because it did not pass the exactness and end-to-end performance gates.",
-        .distance_profile_public_name
-      ), call. = FALSE)
-    }
-    with_distance_profile_backend(
-      backend_value,
-      do.call(.distance_profile_implementation, args)
-    )
+call_profile_backend <- function(implementation, call, caller, backend, inherit_backend,
+                                 r_only = NULL) {
+  force(inherit_backend)
+  args <- as.list(call)[-1L]
+  args$backend <- NULL
+  # Supplied expressions see the caller's backend. Defaults and callbacks run below.
+  args <- lapply(args, eval, envir = caller)
+  selected <- if (inherit_backend) distance_profile_backend_current() else backend
+  selected <- normalize_distance_profile_backend(selected)
+  if (!inherit_backend && identical(selected, "cpp") && !is.null(r_only)) {
+    stop(sprintf(
+      "The C++ distance-profile backend was not retained for '%s' because it did not pass the exactness and end-to-end performance gates.",
+      r_only
+    ), call. = FALSE)
   }
-  formals(wrapper) <- c(
-    formals(implementation),
-    alist(backend = c("r", "cpp"))
-  )
-  environment(wrapper) <- wrapper_env
-  attr(wrapper, "distance_profile_backend_wrapper") <- TRUE
-  wrapper
-}
-install_distance_profile_backend_wrappers <- function(function_names,
-                                                       envir = globalenv(),
-                                                       cpp_supported = TRUE) {
-  for (name in function_names) {
-    if (!exists(name, envir = envir, mode = "function", inherits = FALSE)) next
-    implementation <- get(name, envir = envir, inherits = FALSE)
-    if (isTRUE(attr(implementation, "distance_profile_backend_wrapper"))) next
-    assign(
-      name,
-      make_distance_profile_backend_wrapper(
-        implementation = implementation,
-        cpp_supported = cpp_supported,
-        public_name = name
-      ),
-      envir = envir
-    )
-  }
-  invisible(NULL)
+  profile_frame <- parent.frame()
+  with_distance_profile_backend(selected, do.call(implementation, args, envir = profile_frame))
 }

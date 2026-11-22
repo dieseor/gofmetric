@@ -30,20 +30,33 @@ s1_event_segments_chordal <- function(omega, t, tol = 1e-12) {
   delta <- s1_chordal_half_width(t)
   s1_interval_to_segments(theta - delta, theta + delta, tol = tol)
 }
-distance_profile_uniform_beta_mixture <- function(omega,
-                                                  t_values,
-                                                  mu,
-                                                  weight_uniform,
-                                                  alpha,
-                                                  beta,
-                                                  distance_type = c("geodesic", "chordal"),
+distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_uniform, alpha,
+                                                  beta, distance_type = c("geodesic", "chordal"),
                                                   method = c("legendre", "integral"),
-                                                  l_max = 150L,
-                                                  quad_n = 1000L,
-                                                  tol = 1e-10,
-                                                  eps = 1e-12,
-                                                  validate_against_integral = FALSE,
-                                                  validation_tol = 5e-6) {
+                                                  l_max = 150L, quad_n = 1000L, tol = 1e-10,
+                                                  eps = 1e-12, validate_against_integral = FALSE,
+                                                  validation_tol = 5e-6,
+                                                  backend = c("r", "cpp")) {
+  call_profile_backend(
+    .distance_profile_uniform_beta_mixture_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "distance_profile_uniform_beta_mixture"
+  )
+}
+.distance_profile_uniform_beta_mixture_impl <- function(omega,
+                                                        t_values,
+                                                        mu,
+                                                        weight_uniform,
+                                                        alpha,
+                                                        beta,
+                                                        distance_type = c("geodesic", "chordal"),
+                                                        method = c("legendre", "integral"),
+                                                        l_max = 150L,
+                                                        quad_n = 1000L,
+                                                        tol = 1e-10,
+                                                        eps = 1e-12,
+                                                        validate_against_integral = FALSE,
+                                                        validation_tol = 5e-6) {
   distance_type <- match.arg(distance_type)
   method <- match.arg(method)
   theta <- uniform_beta_mixture_validate_parameters(
@@ -174,18 +187,30 @@ distance_profile_uniform_beta_mixture <- function(omega,
 
   out
 }
-distance_profile_uniform_beta_mixture_grid <- function(omega_grid,
-                                                       mu,
-                                                       weight_uniform,
-                                                       alpha,
-                                                       beta,
-                                                       t_grid,
+distance_profile_uniform_beta_mixture_grid <- function(omega_grid, mu, weight_uniform, alpha,
+                                                       beta, t_grid,
                                                        distance_type = c("geodesic", "chordal"),
                                                        method = c("legendre", "integral"),
-                                                       l_max = 150L,
-                                                       quad_n = 1000L,
-                                                       tol = 1e-10,
-                                                       eps = 1e-12) {
+                                                       l_max = 150L, quad_n = 1000L, tol = 1e-10,
+                                                       eps = 1e-12, backend = c("r", "cpp")) {
+  call_profile_backend(
+    .distance_profile_uniform_beta_mixture_grid_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "distance_profile_uniform_beta_mixture_grid"
+  )
+}
+.distance_profile_uniform_beta_mixture_grid_impl <- function(omega_grid,
+                                                             mu,
+                                                             weight_uniform,
+                                                             alpha,
+                                                             beta,
+                                                             t_grid,
+                                                             distance_type = c("geodesic", "chordal"),
+                                                             method = c("legendre", "integral"),
+                                                             l_max = 150L,
+                                                             quad_n = 1000L,
+                                                             tol = 1e-10,
+                                                             eps = 1e-12) {
   distance_type <- match.arg(distance_type)
   method <- match.arg(method)
   theta <- uniform_beta_mixture_validate_parameters(
@@ -251,17 +276,29 @@ distance_profile_uniform_beta_mixture_grid <- function(omega_grid,
     distance_type = distance_type
   )
 }
-distance_profile_uniform_beta_mixture_cvm_grid <- function(X,
-                                                           mu,
-                                                           weight_uniform,
-                                                           alpha,
-                                                           beta,
+distance_profile_uniform_beta_mixture_cvm_grid <- function(X, mu, weight_uniform, alpha, beta,
                                                            distance_matrix = NULL,
                                                            method = c("legendre", "integral"),
-                                                           l_max = 150L,
-                                                           quad_n = 1000L,
-                                                           tol = 1e-10,
-                                                           eps = 1e-12) {
+                                                           l_max = 150L, quad_n = 1000L,
+                                                           tol = 1e-10, eps = 1e-12,
+                                                           backend = c("r", "cpp")) {
+  call_profile_backend(
+    .distance_profile_uniform_beta_mixture_cvm_grid_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "distance_profile_uniform_beta_mixture_cvm_grid"
+  )
+}
+.distance_profile_uniform_beta_mixture_cvm_grid_impl <- function(X,
+                                                                 mu,
+                                                                 weight_uniform,
+                                                                 alpha,
+                                                                 beta,
+                                                                 distance_matrix = NULL,
+                                                                 method = c("legendre", "integral"),
+                                                                 l_max = 150L,
+                                                                 quad_n = 1000L,
+                                                                 tol = 1e-10,
+                                                                 eps = 1e-12) {
   method <- match.arg(method)
   theta <- uniform_beta_mixture_validate_parameters(
     mu = mu,

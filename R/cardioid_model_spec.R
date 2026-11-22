@@ -156,12 +156,21 @@ cardioid_distance_threshold <- function(t_values, distance_type = c("geodesic", 
 
   1 - (t_values^2) / 2
 }
-theoretical_distance_profile_cardioid <- function(omega,
-                                                  mu,
-                                                  rho,
-                                                  k,
-                                                  t_values,
-                                                  distance_type = c("geodesic", "chordal")) {
+theoretical_distance_profile_cardioid <- function(omega, mu, rho, k, t_values,
+                                                  distance_type = c("geodesic", "chordal"),
+                                                  backend = c("r", "cpp")) {
+  call_profile_backend(
+    .theoretical_distance_profile_cardioid_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "theoretical_distance_profile_cardioid"
+  )
+}
+.theoretical_distance_profile_cardioid_impl <- function(omega,
+                                                        mu,
+                                                        rho,
+                                                        k,
+                                                        t_values,
+                                                        distance_type = c("geodesic", "chordal")) {
   distance_type <- match.arg(distance_type)
   omega <- normalize_cardioid_data(omega)
   theta <- normalize_cardioid_theta(

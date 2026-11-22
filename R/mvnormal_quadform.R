@@ -406,9 +406,18 @@ logistic_gaussian_quadform_tail_probability <- function(q, lambda, h, delta, con
   probabilities <- mvnormal_quadform_cdf(q, lambda, h, delta, control)
   if (length(probabilities) == 1L) probabilities[[1L]] else probabilities
 }
-evaluate_mvnorm_distance_profile <- function(shift, t_values, eigenvalues_full,
-                                             eigenvectors_full, positive_idx,
-                                             tol = 1e-12, control = list()) {
+evaluate_mvnorm_distance_profile <- function(shift, t_values, eigenvalues_full, eigenvectors_full,
+                                             positive_idx, tol = 1e-12, control = list(),
+                                             backend = c("r", "cpp")) {
+  call_profile_backend(
+    .evaluate_mvnorm_distance_profile_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "evaluate_mvnorm_distance_profile"
+  )
+}
+.evaluate_mvnorm_distance_profile_impl <- function(shift, t_values, eigenvalues_full,
+                                                   eigenvectors_full, positive_idx,
+                                                   tol = 1e-12, control = list()) {
   shift <- as.numeric(shift)
   t_values <- as.numeric(t_values)
   if (any(!is.finite(shift)) || any(!is.finite(t_values))) stop("`shift` and `t_values` must be finite.")
@@ -429,10 +438,19 @@ evaluate_mvnorm_distance_profile <- function(shift, t_values, eigenvalues_full,
   }
   pmin(pmax(output, 0), 1)
 }
-evaluate_mvnorm_distance_profile_matrix <- function(shift_matrix, t_matrix,
-                                                    eigenvalues_full, eigenvectors_full,
-                                                    positive_idx, tol = 1e-12,
-                                                    control = list()) {
+evaluate_mvnorm_distance_profile_matrix <- function(shift_matrix, t_matrix, eigenvalues_full,
+                                                    eigenvectors_full, positive_idx, tol = 1e-12,
+                                                    control = list(), backend = c("r", "cpp")) {
+  call_profile_backend(
+    .evaluate_mvnorm_distance_profile_matrix_impl, match.call(), parent.frame(),
+    backend, missing(backend),
+    r_only = "evaluate_mvnorm_distance_profile_matrix"
+  )
+}
+.evaluate_mvnorm_distance_profile_matrix_impl <- function(shift_matrix, t_matrix,
+                                                          eigenvalues_full, eigenvectors_full,
+                                                          positive_idx, tol = 1e-12,
+                                                          control = list()) {
   shift_matrix <- as.matrix(shift_matrix)
   t_matrix <- as.matrix(t_matrix)
   if (nrow(shift_matrix) == 0L || ncol(shift_matrix) == 0L || nrow(t_matrix) != nrow(shift_matrix) ||
