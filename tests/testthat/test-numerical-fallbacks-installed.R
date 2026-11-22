@@ -86,9 +86,11 @@ test_that("S1 uniform angular CDF and sphere distances match exact values", {
   cdf <- build_vmf_s1_cdf(c(1, 0), kappa = 0, n_grid = 101L)
   expect_equal(cdf$cdf, seq(0, 1, length.out = 101L), tolerance = 1e-12)
   expect_equal(evaluate_vmf_s1_cdf(pi, cdf), 0.5, tolerance = 1e-12)
-  expect_equal(sphere_distance(c(1, 0, 0), c(0, 1, 0)), sqrt(2))
-  expect_equal(sphere_distance(c(1, 0, 0), c(0, 1, 0), "geodesic"), pi / 2)
-  expect_error(sphere_distance(c(1, 0, 0), c(0, 1, 0), "invalid"), "distance_type")
+  x <- c(2, 0, 0)
+  y <- c(0, 3, 0)
+  expect_equal(as.numeric(make_vmf_spec("chordal")$distance_matrix(x, y)), sqrt(2))
+  expect_equal(as.numeric(make_vmf_spec("geodesic")$distance_matrix(x, y)), pi / 2)
+  expect_error(make_vmf_spec("invalid"), "chordal")
 })
 
 test_that("HvMF tabulated projection CDF brackets the supplied grid", {
