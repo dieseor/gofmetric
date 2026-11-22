@@ -1,19 +1,4 @@
 
-resolve_cardioid_model_spec_path <- function(...) {
-  candidates <- c(
-    file.path(...),
-    file.path("..", ...),
-    file.path("..", "..", ...)
-  )
-
-  for (candidate in candidates) {
-    if (file.exists(candidate) || dir.exists(candidate)) {
-      return(candidate)
-    }
-  }
-
-  stop(sprintf("Could not resolve path: %s", file.path(...)))
-}
 cardioid_rho_bounds <- function(k) {
   k_numeric <- as.numeric(k)
   if (length(k_numeric) != 1L || !is.finite(k_numeric) ||

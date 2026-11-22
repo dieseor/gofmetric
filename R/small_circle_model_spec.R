@@ -1,19 +1,4 @@
 
-resolve_small_circle_model_spec_path <- function(...) {
-  candidates <- c(
-    file.path(...),
-    file.path("..", ...),
-    file.path("..", "..", ...)
-  )
-
-  for (candidate in candidates) {
-    if (file.exists(candidate) || dir.exists(candidate)) {
-      return(candidate)
-    }
-  }
-
-  stop(sprintf("Could not resolve path: %s", file.path(...)))
-}
 fast_multiplier_small_circle_norm_constant <- function(kappa, nu) {
   root_kappa <- sqrt(as.numeric(kappa))
   (sqrt(pi) / (2 * root_kappa)) * (
