@@ -1,19 +1,4 @@
 
-resolve_multiplier_bootstrap_path <- function(...) {
-  candidates <- c(
-    file.path(...),
-    file.path("..", ...),
-    file.path("..", "..", ...)
-  )
-
-  for (candidate in candidates) {
-    if (file.exists(candidate) || dir.exists(candidate)) {
-      return(candidate)
-    }
-  }
-
-  stop(sprintf("Could not resolve path: %s", file.path(...)))
-}
 normalize_requested_statistics <- function(statistics) {
   statistics <- unique(tolower(as.character(statistics)))
   valid_statistics <- c("ks", "cvm")
