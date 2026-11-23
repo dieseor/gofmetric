@@ -86,7 +86,7 @@ gof_test <- function(data,
     requested = bootstrap, used = used, fallback = fallback,
     fallback_reason = if (fallback) reason else NA_character_
   ))
-  if (fallback) {
+  if (fallback && is.null(result$diagnostics$bootstrap_fit_warnings)) {
     warning("The fast bootstrap could not be used",
             if (!is.na(reason)) paste0(" (", reason, ")"),
             "; the re-estimated bootstrap was used instead.", call. = FALSE)

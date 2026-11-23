@@ -92,6 +92,7 @@ fit_small_circle_theta <- function(data,
     control = control
   )
 
+  if (!is.null(weights)) warn_bootstrap_optim(fit$opt)
   normalize_small_circle_theta(fit, ambient_dim = ncol(x))
 }
 prepare_small_circle_fast_multiplier <- function(spec,

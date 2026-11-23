@@ -204,6 +204,18 @@ multiplier_bootstrap_gof <- function(data,
     observed_statistics$cvm <- cvm_prep$statistic
   }
 
+  for (stat in statistics) {
+    values <- bootstrap_statistics_internal[[stat]]
+    if (length(values) != B) {
+      stop(sprintf("%s bootstrap %s: expected %d statistics, received %d.",
+                   spec$name, stat, B, length(values)), call. = FALSE)
+    }
+    invalid <- which(!is.finite(values))
+    if (length(invalid)) {
+      stop(sprintf("%s bootstrap replicate %d (%s statistic): non-finite value.",
+                   spec$name, invalid[[1L]], stat), call. = FALSE)
+    }
+  }
   inference <- compute_inference_summary(
     observed_statistics = observed_statistics,
     bootstrap_statistics = bootstrap_statistics_internal,
@@ -348,6 +360,28 @@ multiplier_bootstrap_gof <- function(data,
     )
   )
 
+  issues <- do.call(rbind, lapply(chunk_results, `[[`, "fit_warnings"))
+  if (NROW(issues)) {
+    result$diagnostics$bootstrap_fit_warnings <- issues
+    groups <- split(issues$replicate, issues$message)
+    shown <- utils::head(names(sort(lengths(groups), decreasing = TRUE)), 3L)
+    details <- vapply(shown, function(msg) {
+      ids <- groups[[msg]]
+      label <- if (nchar(msg) > 160L) paste0(substr(msg, 1L, 157L), "...") else msg
+      sprintf("%s (%d occurrences; e.g. replicates %s)", label, length(ids),
+              paste(utils::head(unique(ids), 5L), collapse = ", "))
+    }, character(1))
+    omitted <- length(groups) - length(shown)
+    if (omitted > 0L) {
+      details <- c(details, sprintf("%d more distinct messages (see diagnostics)", omitted))
+    }
+    fallback_note <- if (fallback_to_reestimated) {
+      sprintf("The fast bootstrap could not be used (%s); ", fallback_reason)
+    } else ""
+    warning(sprintf("%s%s reestimated bootstrap: %d/%d replicates affected, %d warnings. %s",
+                    fallback_note, spec$name, length(unique(issues$replicate)), B,
+                    nrow(issues), paste(details, collapse = " | ")), call. = FALSE)
+  }
   class(result) <- c("multiplier_bootstrap_gof_result", "list")
   result
 }
