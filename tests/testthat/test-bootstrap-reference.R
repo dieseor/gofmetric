@@ -1,0 +1,90 @@
+test_that("normal KS and CvM agree with direct multiplier calculations", {
+  x <- c(-1, -0.5, 0, 0.5, 2)
+  weights <- rbind(
+    c(4, 1, 2, 1, 2),
+    c(1, 1, 1, 1, 6),
+    c(1, 1, 6, 1, 1),
+    c(1, 2, 1, 4, 2),
+    c(6, 1, 1, 1, 1)
+  )
+  n <- length(x)
+  B <- nrow(weights)
+  radii <- abs(outer(x, x, "-"))
+  balls <- lapply(seq_along(x), function(i) outer(radii[i, ], radii[i, ], "<="))
+  empirical <- function(probabilities) {
+    t(vapply(balls, function(ball) drop(probabilities %*% ball), numeric(n)))
+  }
+  normal_profile <- function(mu) pnorm(x + radii - mu) - pnorm(x - radii - mu)
+  statistics <- function(process) c(ks = max(abs(process)), cvm = mean(process^2))
+  empirical_observed <- empirical(rep(1 / n, n))
+
+  set.seed(173L)
+  aux <- rnorm(64L, mean(x), 1)
+  score <- aux - mean(x)
+  # Empirical derivative divided by the auxiliary score second moment.
+  correction <- t(vapply(seq_along(x), function(i) {
+    inside <- outer(abs(aux - x[i]), radii[i, ], "<=")
+    colSums(inside * score) / sum(score^2)
+  }, numeric(n)))
+
+  for (scenario in c("simple", "reestimated", "fast")) {
+    simple <- scenario == "simple"
+    method <- if (simple) "reestimated" else scenario
+    mu <- if (simple) 0 else mean(x)
+    profile <- normal_profile(mu)
+    observed_process <- sqrt(n) * (empirical_observed - profile)
+    observed <- statistics(observed_process)
+    replicates <- t(apply(weights, 1L, function(w) {
+      probabilities <- w / sum(w)
+      mu_star <- sum(probabilities * x)
+      shift <- switch(scenario,
+        simple = 0,
+        reestimated = normal_profile(mu_star) - profile,
+        fast = correction * (mu_star - mu)
+      )
+      statistics(sqrt(n) * (empirical(probabilities) - empirical_observed - shift))
+    }))
+
+    draw <- 0L
+    fit <- gof_test(
+      x, "normal", bootstrap = method, B = B, alpha = 0.5, seed = 41L,
+      null = if (simple) list(type = "simple", theta = list(mu = 0, sigma = 1))
+             else list(type = "composite", fixed = list(sigma = 1)),
+      unknown_param = "mu",
+      multipliers = list(mean = 1, sd = 1, generator = function(n) {
+        draw <<- draw + 1L
+        weights[draw, ]
+      }),
+      control = list(derivative_mc_size = 64L, derivative_mc_seed = 173L),
+      keep = list(observed_process = method == "reestimated",
+                  bootstrap_statistics = TRUE)
+    )
+
+    expect_identical(fit$bootstrap$used, method)
+    if (method == "reestimated") {
+      expect_lt(max(abs(fit$observed$cvm$process_matrix - observed_process)), 1e-12)
+    }
+    for (stat in names(observed)) {
+      expect_lt(abs(fit$observed[[stat]]$statistic - observed[[stat]]), 1e-12)
+      actual <- fit$bootstrap$statistics[[stat]]
+      expect_length(actual, B)
+      expect_lt(max(abs(actual - replicates[, stat])), 1e-12)
+      p <- (1 + sum(replicates[, stat] >= observed[[stat]])) / (B + 1)
+      expect_identical(fit$inference[[stat]]$p_value, p)
+      expect_identical(fit$inference[[stat]]$reject, p <= 0.5)
+    }
+  }
+})
+
+test_that("bootstrap inference counts ties and rejects at the inclusive cutoff", {
+  inference <- compute_inference_summary(
+    c(ks = 1, cvm = 2),
+    list(ks = c(0.5, 1, 1.5), cvm = c(0.5, 1, 1.5)),
+    alpha = 1 / 4
+  )
+
+  expect_identical(inference$ks$p_value, 3 / 4)
+  expect_false(inference$ks$reject)
+  expect_identical(inference$cvm$p_value, 1 / 4)
+  expect_true(inference$cvm$reject)
+})

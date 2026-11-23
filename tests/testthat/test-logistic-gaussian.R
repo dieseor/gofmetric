@@ -144,3 +144,97 @@ test_that("logistic Gaussian quadratic-form dispatcher returns finite probabilit
   expect_true(is.finite(ill_prob))
   expect_true(ill_prob >= 0 && ill_prob <= 1)
 })
+
+test_that("logistic Gaussian fast preparation uses Gaussian MLE influence correction", {
+  set.seed(1101)
+  x <- rlogistic_gaussian_simplex(
+    n = 12,
+    mu_ilr = c(0.25, -0.35),
+    Sigma_ilr = matrix(c(0.45, 0.08, 0.08, 0.30), nrow = 2L)
+  )
+  spec <- make_logistic_gaussian_spec(unknown_param = "both")
+  theta_hat <- spec$fit_theta(
+    data = x,
+    weights = NULL,
+    null = list(type = "composite"),
+    control = list()
+  )
+  ks_grid <- list(
+    omega_grid = x[1:4, , drop = FALSE],
+    t_grid = c(0.35, 0.8)
+  )
+  ks_prep <- prepare_ks_observed_data(x, spec, theta_hat, ks_grid)
+  cvm_prep <- prepare_cvm_observed_data(x, spec, theta_hat, control = list())
+  prep <- spec_fast_multiplier_prepare(
+    spec = spec,
+    data = x,
+    theta_hat = theta_hat,
+    ks_prep = ks_prep,
+    cvm_prep = cvm_prep,
+    control = list(
+      derivative_mc_size = 700L,
+      derivative_mc_seed = 1102L,
+      fast_multiplier_store_paper_quantities = TRUE
+    )
+  )
+
+  d <- length(theta_hat$mu_ilr)
+  p_sigma <- d * (d + 1L) / 2L
+  centered_obs <- sweep(logistic_gaussian_ilr_matrix(x), 2L, theta_hat$mu_ilr, FUN = "-")
+  expected_if <- cbind(
+    centered_obs,
+    t(vapply(seq_len(nrow(centered_obs)), function(i) {
+      rr <- centered_obs[i, , drop = FALSE]
+      fast_multiplier_vech(crossprod(rr) - theta_hat$Sigma_ilr)
+    }, numeric(p_sigma)))
+  )
+
+  expect_identical(prep$vhat_method, "fitted_gaussian_influence_reparameterization")
+  expect_identical(prep$paper_Vhat_method, "analytic_expected_score_jacobian")
+  expect_equal(dim(prep$S_obs), c(nrow(x), d + p_sigma))
+  expect_equal(dim(prep$Psi_aux), c(700, d + p_sigma))
+  expect_equal(dim(prep$Vhat), c(d + p_sigma, d + p_sigma))
+  expect_equal(dim(prep$D_ks), c(nrow(ks_grid$omega_grid) * length(ks_grid$t_grid), d + p_sigma))
+  expect_equal(dim(prep$D_cvm), c(nrow(x) * nrow(x), d + p_sigma))
+  expect_equal(prep$S_obs, expected_if, tolerance = 1e-12)
+  expect_equal(prep$Vhat, diag(d + p_sigma), tolerance = 1e-12)
+  expect_equal(
+    prep$paper_influence_obs,
+    -prep$paper_score_obs %*% t(solve(prep$paper_Vhat)),
+    tolerance = 1e-10
+  )
+  expect_lt(prep$vhat_diagnostics$score_mean_aux_norm, 0.35)
+})
+
+test_that("logistic Gaussian fast multiplier runs without Monte Carlo Vhat inversion", {
+  set.seed(1103)
+  x <- rlogistic_gaussian_simplex(
+    n = 16,
+    mu_ilr = c(0.2, -0.25),
+    Sigma_ilr = matrix(c(0.35, 0.05, 0.05, 0.28), nrow = 2L)
+  )
+  ks_grid <- make_sample_unique_distance_ks_grid()
+  result <- multiplier_bootstrap_logistic_gaussian(
+    data = x,
+    null = list(type = "composite"),
+    statistics = c("ks", "cvm"),
+    ks_grid = ks_grid,
+    B = 4,
+    seed = 1104,
+    n_cores = 1,
+    unknown_param = "both",
+    bootstrap_method = "fast_multiplier",
+    keep = list(observed_process = FALSE),
+    control = list(
+      derivative_mc_size = 800L,
+      derivative_mc_seed = 1105L,
+      fast_multiplier_cvm_block_size = 16L
+    )
+  )
+
+  expect_identical(result$diagnostics$bootstrap_method, "fast_multiplier")
+  expect_identical(result$diagnostics$effective_bootstrap_method, "fast_multiplier")
+  expect_identical(result$diagnostics$vhat_method, "fitted_gaussian_influence_reparameterization")
+  expect_true(all(is.finite(result$bootstrap$statistics$ks)))
+  expect_true(all(is.finite(result$bootstrap$statistics$cvm)))
+})

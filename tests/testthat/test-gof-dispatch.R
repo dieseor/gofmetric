@@ -118,3 +118,37 @@ test_that("gof_test reports which bootstrap was used", {
   expect_identical(forced$inference, direct$inference)
   expect_identical(forced$bootstrap[names(direct$bootstrap)], direct$bootstrap)
 })
+
+test_that("parallel reestimated bootstrap reports chunk progress", {
+  skip_on_os("windows")
+  x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
+  progress <- capture.output(
+    fit <- gof_test(
+      x, "normal", theta = list(mu = 0, sigma = 1),
+      bootstrap = "reestimated", statistics = "ks", B = 4,
+      n_cores = 2, seed = 23,
+      control = list(progress_bar = TRUE, progress_label = "reestimated test",
+                     reestimated_bootstrap_chunk_size = 1L)
+    ),
+    type = "message"
+  )
+  expect_match(paste(progress, collapse = "\n"), "[reestimated test]", fixed = TRUE)
+  expect_true(is.finite(fit$inference$ks$p_value))
+  expect_identical(fit$bootstrap$used, "reestimated")
+})
+
+test_that("fast bootstrap reports chunk progress", {
+  x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
+  progress <- capture.output(
+    fit <- gof_test(
+      x, "normal", bootstrap = "fast", statistics = "ks", B = 2,
+      seed = 24,
+      control = list(progress_bar = TRUE, progress_label = "fast test",
+                     fast_bootstrap_chunk_size = 1L)
+    ),
+    type = "message"
+  )
+  expect_match(paste(progress, collapse = "\n"), "[fast test]", fixed = TRUE)
+  expect_true(is.finite(fit$inference$ks$p_value))
+  expect_identical(fit$bootstrap$used, "fast")
+})
