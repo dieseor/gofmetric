@@ -204,3 +204,158 @@ test_that("rotational uniform-beta-mixture bootstrap supports simple and composi
   expect_true(composite_result$inference$cvm$p_value >= 0 && composite_result$inference$cvm$p_value <= 1)
   expect_length(composite_result$bootstrap$theta_star, 1)
 })
+
+test_that("uniform_beta_mixture fast multiplier falls back to slow outside the regular shape region", {
+  x <- r_sph_uniform_beta_mixture(
+    n = 20,
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 0.9,
+    beta = 2.4
+  )
+  spec <- make_uniform_beta_mixture_spec(distance_type = "geodesic")
+  theta_hat <- list(
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 0.95,
+    beta = 1.4
+  )
+
+  prep <- spec_fast_multiplier_prepare(
+    spec = spec,
+    data = x,
+    theta_hat = theta_hat,
+    ks_prep = NULL,
+    cvm_prep = NULL,
+    control = list(uniform_beta_mixture_fast_shape_regular_eps = 0)
+  )
+
+  expect_true(isTRUE(prep$fallback_to_reestimated))
+  expect_identical(prep$fallback_reason, "uniform_beta_mixture_shape_nonregular")
+})
+
+test_that("uniform_beta_mixture fallback reestimated path is stable across n_cores", {
+  x <- r_sph_uniform_beta_mixture(
+    n = 12,
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 12,
+    beta = 0.8
+  )
+  spec <- make_uniform_beta_mixture_spec(distance_type = "geodesic")
+  theta_hat <- list(
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 12,
+    beta = 0.8
+  )
+  ks_grid <- list(
+    omega_grid = generate_canonical_lattice(4L, dim = 3),
+    t_grid = c(0.4, 0.8)
+  )
+
+  result_1 <- multiplier_bootstrap_gof(
+    data = x,
+    spec = spec,
+    null = list(type = "composite"),
+    statistics = "ks",
+    ks_grid = ks_grid,
+    B = 6L,
+    seed = 1L,
+    n_cores = 1L,
+    bootstrap_method = "fast_multiplier",
+    control = list(uniform_beta_mixture_fast_shape_regular_eps = 0),
+    observed_theta_hat = theta_hat
+  )
+
+  result_2 <- multiplier_bootstrap_gof(
+    data = x,
+    spec = spec,
+    null = list(type = "composite"),
+    statistics = "ks",
+    ks_grid = ks_grid,
+    B = 6L,
+    seed = 1L,
+    n_cores = 2L,
+    bootstrap_method = "fast_multiplier",
+    control = list(uniform_beta_mixture_fast_shape_regular_eps = 0),
+    observed_theta_hat = theta_hat
+  )
+
+  expect_identical(result_1$diagnostics$effective_bootstrap_method, "reestimated")
+  expect_identical(result_2$diagnostics$effective_bootstrap_method, "reestimated")
+  expect_identical(result_1$diagnostics$fallback_reason, "uniform_beta_mixture_shape_nonregular")
+  expect_identical(result_2$diagnostics$fallback_reason, "uniform_beta_mixture_shape_nonregular")
+  expect_equal(result_1$observed$ks$statistic, result_2$observed$ks$statistic, tolerance = 1e-12)
+  expect_equal(result_1$inference$ks$p_value, result_2$inference$ks$p_value, tolerance = 1e-12)
+})
+
+test_that("fallback from fast multiplier rebuilds lightweight precomputations before reestimated bootstrap", {
+  x <- r_sph_uniform_beta_mixture(
+    n = 12,
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 12,
+    beta = 0.8
+  )
+  spec <- make_uniform_beta_mixture_spec(distance_type = "geodesic")
+  theta_hat <- list(
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 12,
+    beta = 0.8
+  )
+
+  result_1 <- multiplier_bootstrap_gof(
+    data = x,
+    spec = spec,
+    null = list(type = "composite"),
+    statistics = c("ks", "cvm"),
+    ks_grid = NULL,
+    B = 4L,
+    seed = 11L,
+    n_cores = 1L,
+    bootstrap_method = "fast_multiplier",
+    keep = list(
+      observed_process = FALSE,
+      bootstrap_statistics = TRUE,
+      bootstrap_thetas = FALSE
+    ),
+    control = list(uniform_beta_mixture_fast_shape_regular_eps = 0),
+    observed_theta_hat = theta_hat
+  )
+
+  result_2 <- multiplier_bootstrap_gof(
+    data = x,
+    spec = spec,
+    null = list(type = "composite"),
+    statistics = c("ks", "cvm"),
+    ks_grid = NULL,
+    B = 4L,
+    seed = 11L,
+    n_cores = 2L,
+    bootstrap_method = "fast_multiplier",
+    keep = list(
+      observed_process = FALSE,
+      bootstrap_statistics = TRUE,
+      bootstrap_thetas = FALSE
+    ),
+    control = list(uniform_beta_mixture_fast_shape_regular_eps = 0),
+    observed_theta_hat = theta_hat
+  )
+
+  expect_identical(result_1$diagnostics$effective_bootstrap_method, "reestimated")
+  expect_identical(result_2$diagnostics$effective_bootstrap_method, "reestimated")
+  expect_identical(result_1$diagnostics$fallback_reason, "uniform_beta_mixture_shape_nonregular")
+  expect_identical(result_2$diagnostics$fallback_reason, "uniform_beta_mixture_shape_nonregular")
+  expect_length(result_1$bootstrap$statistics$ks, 4L)
+  expect_length(result_1$bootstrap$statistics$cvm, 4L)
+  expect_length(result_2$bootstrap$statistics$ks, 4L)
+  expect_length(result_2$bootstrap$statistics$cvm, 4L)
+  expect_true(all(is.finite(result_1$bootstrap$statistics$ks)))
+  expect_true(all(is.finite(result_1$bootstrap$statistics$cvm)))
+  expect_true(all(is.finite(result_2$bootstrap$statistics$ks)))
+  expect_true(all(is.finite(result_2$bootstrap$statistics$cvm)))
+  expect_equal(result_1$inference$ks$p_value, result_2$inference$ks$p_value, tolerance = 1e-12)
+  expect_equal(result_1$inference$cvm$p_value, result_2$inference$cvm$p_value, tolerance = 1e-12)
+})

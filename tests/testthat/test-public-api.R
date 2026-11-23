@@ -45,21 +45,34 @@ test_that("the joint shared model rejects unavailable re-estimation", {
                "requires.*composite")
 })
 
-test_that("the installed joint model runs for list and matrix data", {
+test_that("joint sunspots KS and CvM agree for list and matrix inputs", {
   set.seed(1)
   x <- matrix(rnorm(36), ncol = 3)
   x <- x / sqrt(rowSums(x * x))
   data <- list(x = x, s = seq(0.1, 0.9, length.out = 12))
   control <- list(profile_l_max = 4L, profile_quad_n = 16L,
                   time_quad_n = 3L, derivative_mc_size = 10L,
-                  time_beta_n_starts = 1L,
+                  derivative_mc_seed = 13L, time_beta_n_starts = 1L,
                   time_beta_nelder_mead_control = list(maxit = 10L),
                   optim_control = list(maxit = 10L))
-  a <- gof_test(data, "sunspots_joint_time_space", statistics = "ks",
-                B = 1, seed = 7, control = control)
-  b <- gof_test(cbind(data$x, data$s), "sunspots_joint_time_space",
-                statistics = "ks", B = 1, seed = 7, control = control)
-  expect_true(is.finite(a$inference$ks$p_value))
-  expect_equal(a$inference$ks$p_value, b$inference$ks$p_value)
-  expect_equal(a$bootstrap$used, "fast")
+  run <- function(data) {
+    gof_test(data, "sunspots_joint_time_space", B = 3L, seed = 7L, control = control)
+  }
+  from_list <- run(data)
+  from_matrix <- run(cbind(data$x, data$s))
+
+  expect_identical(from_list$bootstrap$used, "fast")
+  expect_identical(from_matrix$bootstrap$used, "fast")
+  for (stat in c("ks", "cvm")) {
+    a <- from_list$bootstrap$statistics[[stat]]
+    b <- from_matrix$bootstrap$statistics[[stat]]
+    expect_length(a, 3L)
+    expect_length(b, 3L)
+    expect_true(all(is.finite(c(a, b))))
+    expect_lt(max(abs(a - b)), 1e-12)
+    expect_lt(abs(from_list$observed[[stat]]$statistic -
+                  from_matrix$observed[[stat]]$statistic), 1e-12)
+    expect_identical(from_list$inference[[stat]]$p_value,
+                     from_matrix$inference[[stat]]$p_value)
+  }
 })

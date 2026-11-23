@@ -26,3 +26,21 @@ test_that("the shared evaluator is used by both MVN and logistic-Gaussian adapte
   )
   expect_equal(lg_probability, stats::pchisq(1, df = 1), tolerance = 1e-12)
 })
+
+test_that("the quadratic-form Monte Carlo fallback preserves the caller's RNG", {
+  settings <- list(mc_label = "test", mc_abs_error = 1,
+                   mc_batch_size = 1000L, mc_conf_level = 0.95,
+                   mc_seed = 41L)
+  set.seed(17)
+  before <- .Random.seed
+  result <- suppressMessages(mvnormal_quadform_mc_cdf(
+    q = c(0.5, 1, 2),
+    canonical = list(lambda = 1, h = 1, delta = 0),
+    settings = settings
+  ))
+  expect_identical(.Random.seed, before)
+  expect_identical(result$n, 1000L)
+  expect_true(all(diff(result$probability) >= 0))
+  expect_true(all(result$probability >= result$interval[, "lower"] &
+                  result$probability <= result$interval[, "upper"]))
+})

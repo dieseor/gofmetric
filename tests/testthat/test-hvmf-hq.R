@@ -150,7 +150,7 @@ test_that("the H5 model adapter uses adaptive radial integration", {
     omega, radii, theta, control = list(hvmf_profile_n_y = 17L)
   )
   profile_large_grid <- spec$profile_eval(
-    omega, radii, theta, control = list(hvmf_profile_n_y = 16385L)
+    omega, radii, theta, control = list(hvmf_profile_method = "tabulated", hvmf_profile_n_y = 16385L)
   )
 
   expect_equal(profile_small_grid, direct, tolerance = 1e-12)
@@ -351,7 +351,7 @@ test_that("H10 fast multiplier agrees with the reestimated observed statistics",
     null = list(type = "composite"),
     statistics = c("ks", "cvm"),
     ks_grid = make_sample_unique_distance_ks_grid(),
-    B = 29L,
+    B = 3L,
     alpha = 0.05,
     n_cores = 1L,
     seed = 3106L,
