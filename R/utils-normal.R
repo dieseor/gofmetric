@@ -31,14 +31,6 @@ theoretical_distance_profile_normal <- function(omega, mu, sigma, t_values,
   }
   return(result)
 }
-dotF_mu_normal <- function(omega, mu, sigma, t) {
-  -(1/sigma) * dnorm((omega - mu + t)/sigma) +
-    (1/sigma) * dnorm((omega - mu - t)/sigma)
-}
-dotF_sigma_normal <- function(omega, mu, sigma, t) {
-  -(omega - mu + t)/sigma^2 * dnorm((omega - mu + t)/sigma) +
-    (omega - mu - t)/sigma^2 * dnorm((omega - mu - t)/sigma)
-}
 beta_mixture2_gauss_jacobi <- function(n, alpha, beta) {
   n <- as.integer(n)
   alpha <- as.numeric(alpha)

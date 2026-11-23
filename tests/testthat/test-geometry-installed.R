@@ -1,5 +1,5 @@
 test_that("Euclidean distance gives the 3-4-5 triangle length", {
-  expect_equal(euclidean_distance(c(0, 0), c(3, 4)), 5)
+  expect_equal(as.numeric(make_mvnormal_spec()$distance_matrix(c(0, 0), c(3, 4))), 5)
 })
 
 test_that("hyperbolic distance rejects invalid vector dimensions", {

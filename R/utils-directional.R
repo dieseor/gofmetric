@@ -3239,6 +3239,8 @@ rotational_distance_profile_integral <- function(omega, t_values, mu, density_gz
   out[active] <- as.numeric(kernel %*% (quad$weights * density_z))
   pmin(pmax(out, 0), 1)
 }
+# Build a geodesic sample-profile matrix for a new rotationally symmetric law
+# from its profile callback, without defining a full model specification.
 rotational_sample_profile_matrix <- function(X,
                                              mu,
                                              profile_fun,

@@ -20,15 +20,17 @@ test_that("Gauss-Jacobi quadrature rejects invalid inputs", {
 
 test_that("weighted sample profiles respect each center's distance order", {
   order <- rbind(1:3, 3:1)
-  rank_index <- matrix(c(1L, 2L, 4L, 5L, 7L, 8L), nrow = 2L)
-  result <- compute_weighted_sample_profile_block(order, rank_index,
-                                                  normalized_weights = c(1, 2, 3),
-                                                  n_total = 3L)
-  expect_equal(result, rbind(c(1, 3, 6), c(3, 5, 6)) / 6)
-  expect_error(compute_weighted_sample_profile_block(order, rank_index,
-                                                     c(1, 2), 3L), "dimensions")
-  expect_error(compute_weighted_sample_profile_block(order, rank_index,
-                                                     c(1, -2, 3), 3L), "nonnegative")
+  ranks <- rbind(1:3, 3:1)
+  weights <- normalize_multiplier_weights(c(1, 2, 3))
+  expect_equal(weights, c(0.5, 1, 1.5))
+  for (backend in c("r", "cpp")) {
+    result <- with_distance_profile_backend(backend,
+      compute_weighted_sample_profile_rows(order, ranks, weights, 1:2))
+    expect_equal(result, rbind(c(1, 3, 6), c(6, 5, 3)) / 6)
+  }
+  expect_error(normalize_multiplier_weights(c(1, -2, 3)), "nonnegative")
+  expect_error(normalize_multiplier_weights(c(0, 0)), "positive")
+  expect_error(normalize_multiplier_weights(c(1, NA)), "finite")
 })
 
 test_that("the quadratic-form Monte Carlo fallback preserves the caller's RNG", {
@@ -103,12 +105,14 @@ test_that("HvMF tabulated projection CDF brackets the supplied grid", {
 })
 
 test_that("sorted weighted profiles assign one value to each tied distance", {
-  result <- compute_sorted_weighted_profile_block(
-    order_matrix = rbind(1:3, 3:1),
-    sorted_distance_matrix = rbind(c(0, 1, 1), c(0, 0, 2)),
-    centered_weights = c(1, 2, 3), row_indices = 1:2
-  )
-  expect_equal(result, rbind(c(1, 6, 6), c(5, 5, 6)))
+  order <- rbind(1:3, 3:1)
+  tied <- build_sorted_tie_end_matrix(rbind(c(0, 1, 1), c(0, 0, 2)))
+  signed <- c(-2, 0.5, 1.5)
+  for (backend in c("r", "cpp")) {
+    result <- with_distance_profile_backend(backend,
+      3 * compute_weighted_sample_profile_rows(order, tied, signed, 1:2))
+    expect_equal(result, rbind(c(-2, 0, 0), c(2, 2, 0)))
+  }
 })
 
 test_that("memory diagnostics report vector and matrix shapes when enabled", {
