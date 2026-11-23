@@ -115,6 +115,7 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
       n_cores = n_cores
     )
     fallback_result <- list(
+      fit_warnings = do.call(rbind, lapply(fallback_chunks, `[[`, "fit_warnings")),
       ks = if (want_ks) {
         unlist(lapply(fallback_chunks, `[[`, "ks"), use.names = FALSE)
       } else {
@@ -660,12 +661,16 @@ run_reestimated_bootstrap_chunks <- function(weight_matrix,
 
   if (.Platform$OS.type == "unix") {
     if (!show_progress) {
-      return(parallel::mclapply(
+      results <- parallel::mclapply(
         seq_along(weight_chunks),
-        task_fun,
+        function(i) tryCatch(task_fun(i), error = identity),
         mc.cores = n_cores_effective,
         mc.preschedule = TRUE
-      ))
+      )
+      for (result in results) {
+        if (inherits(result, "error")) stop(result)
+      }
+      return(results)
     }
 
     pb <- utils::txtProgressBar(min = 0, max = n_reps, style = 3, file = stderr())

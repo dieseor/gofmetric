@@ -1,3 +1,14 @@
+warn_bootstrap_optim <- function(opt) {
+  code <- opt$convergence
+  if (length(code) == 1L && !is.na(code) && code != 0L) {
+    meaning <- switch(as.character(code),
+      "1" = "iteration limit reached", "10" = "Nelder-Mead simplex degeneracy",
+      "51" = "L-BFGS-B warning", "52" = "L-BFGS-B error", NULL)
+    warning(paste(c(sprintf("optim convergence code %d", code), meaning, opt$message),
+                  collapse = ": "), call. = FALSE)
+  }
+}
+
 run_bootstrap_chunk <- function(weight_chunk,
                                 spec,
                                 data,
@@ -33,10 +44,13 @@ run_bootstrap_chunk <- function(weight_chunk,
   }
   n <- spec_n_obs(spec, data, control)
 
-  for (b in seq_len(n_reps)) {
+  fit_warnings <- list()
+  tryCatch(for (b in seq_len(n_reps)) {
+    stage <- "replicate preparation"
+    replicate_index <- NA_integer_
+    replicate_index <- if (is.null(replicate_indices)) b else as.integer(replicate_indices[[b]])
     replicate_start <- proc.time()[["elapsed"]]
     normalized_weights <- weight_chunk[b, ]
-    replicate_index <- if (is.null(replicate_indices)) b else as.integer(replicate_indices[[b]])
     debug_memory_log(
       control,
       sprintf("run_bootstrap_chunk: start replicate %d/%d", replicate_index, n_reps),
@@ -48,8 +62,7 @@ run_bootstrap_chunk <- function(weight_chunk,
 
     theta_star <- NULL
     bootstrap_fit_warnings <- character()
-    theta_star_loglik <- NA_real_
-    theta_star_convergence <- NA_integer_
+    stage <- "reestimation"
     if (identical(null$type, "composite")) {
       bootstrap_control <- control
       if (grepl("^restricted_spiked_normal_", spec$name)) {
@@ -64,34 +77,30 @@ run_bootstrap_chunk <- function(weight_chunk,
         bootstrap_control$uniform_beta_mixture_optim_control <- bootstrap_control$uniform_beta_mixture_bootstrap_optim_control %||%
           list(maxit = 80L, reltol = 1e-6)
       }
-      theta_star <- tryCatch(
-        withCallingHandlers(
-          spec$fit_theta(
-            data = data,
-            weights = normalized_weights,
-            null = null,
-            control = bootstrap_control
-          ),
-          warning = function(w) {
-            bootstrap_fit_warnings <<- c(bootstrap_fit_warnings, conditionMessage(w))
-            invokeRestart("muffleWarning")
-          }
-        ),
-        error = function(e) {
-          bootstrap_fit_warnings <<- c(
-            bootstrap_fit_warnings,
-            paste0("Bootstrap MLE error: ", conditionMessage(e))
-          )
-          NULL
+      theta_star <- withCallingHandlers({
+        fit <- spec$fit_theta(data = data, weights = normalized_weights,
+                              null = null, control = bootstrap_control)
+        if (!length(fit)) stop("fit_theta returned empty parameters.")
+        if (is.numeric(fit) && any(!is.finite(fit))) {
+          stop("fit_theta returned non-finite parameters.")
         }
-      )
-      theta_star_loglik <- as.numeric(theta_star$loglik %||% NA_real_)
-      theta_star_convergence <- as.integer(theta_star$opt$convergence %||% NA_integer_)
+        if (is.list(fit)) warn_bootstrap_optim(fit$opt)
+        fit
+      }, warning = function(w) {
+        bootstrap_fit_warnings <<- c(bootstrap_fit_warnings, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      })
+      if (length(bootstrap_fit_warnings)) {
+        fit_warnings[[length(fit_warnings) + 1L]] <- data.frame(
+          replicate = replicate_index, message = bootstrap_fit_warnings,
+          stringsAsFactors = FALSE)
+      }
       if (!is.null(theta_values)) {
         theta_values[[b]] <- theta_star
       }
     }
 
+    stage <- "profile/statistic evaluation"
     if (isTRUE(fuse_sample_ks_cvm)) {
       f_star_sample <- compute_weighted_sample_profile_matrix(
         order_matrix = ks_prep$order_matrix,
@@ -171,6 +180,7 @@ run_bootstrap_chunk <- function(weight_chunk,
         scale_factor = scale_factor
       )
       if (!is.null(cvm_stat_fast)) {
+        if (length(cvm_stat_fast) != 1L) stop("Expected one CvM statistic.")
         cvm_values[b] <- cvm_stat_fast
       } else {
         f_star_sample <- compute_weighted_sample_profile_matrix(
@@ -210,9 +220,13 @@ run_bootstrap_chunk <- function(weight_chunk,
       }
     }
     loop_seconds_total <- loop_seconds_total + (proc.time()[["elapsed"]] - replicate_start)
-  }
+  }, error = function(e) {
+    stop(sprintf("%s bootstrap replicate %d (%s): %s", spec$name, replicate_index,
+                 stage, conditionMessage(e)), call. = FALSE)
+  })
 
   list(
+    fit_warnings = do.call(rbind, fit_warnings),
     ks = ks_values,
     cvm = cvm_values,
     theta = theta_values,
