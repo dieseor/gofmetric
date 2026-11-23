@@ -29,12 +29,6 @@ fast_multiplier_small_circle_component_scores_natural <- function(s,
     -fast_multiplier_small_circle_dlogc_dnu(kappa, nu) + 2 * kappa * (s - nu)
   )
 }
-fast_multiplier_small_circle_component_log_density <- function(s,
-                                                               kappa,
-                                                               nu) {
-  -log(fast_multiplier_small_circle_norm_constant(kappa, nu)) -
-    kappa * (s - nu)^2
-}
 normalize_small_circle_data <- function(data, control = list()) {
   x <- jp_normalize_unit_matrix(data, arg_name = "`data`", min_ncol = 3L)
   if (ncol(x) != 3L) {

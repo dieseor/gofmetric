@@ -1051,7 +1051,8 @@ test_that("normal composite wrappers run for mu, sigma and both", {
     n_cores = 1,
     unknown_param = "mu"
   )
-  expect_true(is.finite(result_mu$observed$theta_hat$mu))
+  expect_equal(result_mu$observed$theta_hat$mu, mean(x))
+  expect_equal(result_mu$observed$theta_hat$sigma, 1)
   expect_equal(length(result_mu$bootstrap$statistics$ks), 5)
   expect_equal(length(result_mu$bootstrap$statistics$cvm), 5)
 
@@ -1065,7 +1066,8 @@ test_that("normal composite wrappers run for mu, sigma and both", {
     n_cores = 1,
     unknown_param = "sigma"
   )
-  expect_true(is.finite(result_sigma$observed$theta_hat$sigma))
+  expect_equal(result_sigma$observed$theta_hat$sigma, sqrt(mean(x^2)))
+  expect_equal(result_sigma$observed$theta_hat$mu, 0)
 
   result_both <- multiplier_bootstrap_normal(
     data = x,

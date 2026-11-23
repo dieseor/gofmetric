@@ -1,8 +1,5 @@
 # Mathematical and numerical helpers: geometry.
 
-euclidean_distance <- function(x1, x2) {
-  sqrt(sum((x1 - x2)^2))
-}
 hyperbolic_geodesic_distance_h2 <- function(x, y, tol = 1e-12) {
   x <- as.numeric(x)
   y <- as.numeric(y)

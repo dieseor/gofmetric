@@ -302,29 +302,6 @@ compute_sorted_empirical_profile_block <- function(sorted_distance_matrix,
 
   output
 }
-compute_sorted_weighted_profile_block <- function(order_matrix,
-                                                  sorted_distance_matrix,
-                                                  centered_weights,
-                                                  row_indices) {
-  order_block <- order_matrix[row_indices, , drop = FALSE]
-  sorted_block <- sorted_distance_matrix[row_indices, , drop = FALSE]
-  block_n <- nrow(order_block)
-  n_total <- ncol(order_block)
-  ordered_weight_block <- matrix(
-    centered_weights[order_block],
-    nrow = block_n,
-    ncol = n_total
-  )
-  cumulative_block <- row_cumsums_base(ordered_weight_block)
-  output <- matrix(0, nrow = block_n, ncol = n_total)
-
-  for (k in seq_len(block_n)) {
-    tie_end <- sorted_tie_end_positions(sorted_block[k, ])
-    output[k, ] <- cumulative_block[k, tie_end]
-  }
-
-  output
-}
 compute_grid_empirical_profile <- function(distance_matrix,
                                            t_grid,
                                            sorted_distance_matrix = NULL,

@@ -3239,18 +3239,3 @@ rotational_distance_profile_integral <- function(omega, t_values, mu, density_gz
   out[active] <- as.numeric(kernel %*% (quad$weights * density_z))
   pmin(pmax(out, 0), 1)
 }
-rotational_sample_profile_matrix <- function(X,
-                                             mu,
-                                             profile_fun,
-                                             ...) {
-  X <- jp_normalize_unit_matrix(X, arg_name = "`X`", min_ncol = 3L)
-  dot_products <- pmin(pmax(X %*% t(X), -1), 1)
-  t(vapply(seq_len(nrow(X)), function(i) {
-    as.numeric(profile_fun(
-      omega = X[i, ],
-      t_values = acos(dot_products[i, ]),
-      mu = mu,
-      ...
-    ))
-  }, numeric(nrow(X))))
-}

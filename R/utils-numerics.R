@@ -250,53 +250,6 @@ debug_memory_log <- function(control = list(),
 
   invisible(NULL)
 }
-compute_weighted_sample_profile_block <- function(order_matrix_block,
-                                                  rank_linear_index_block,
-                                                  normalized_weights,
-                                                  n_total) {
-  order_matrix_block <- as.matrix(order_matrix_block)
-  rank_linear_index_block <- as.matrix(rank_linear_index_block)
-  block_rows <- nrow(order_matrix_block)
-  n <- ncol(order_matrix_block)
-
-  if (length(normalized_weights) != n || n_total != n) {
-    stop("Incompatible dimensions in `compute_weighted_sample_profile_block()`.")
-  }
-  if (any(!is.finite(normalized_weights)) || any(normalized_weights < 0)) {
-    stop("`normalized_weights` must be finite and nonnegative.")
-  }
-
-  total_weight <- sum(normalized_weights)
-  if (!is.finite(total_weight) || total_weight <= 0) {
-    stop("`normalized_weights` must have strictly positive finite sum.")
-  }
-
-  ordered_weights_matrix <- matrix(
-    normalized_weights[order_matrix_block],
-    nrow = block_rows,
-    ncol = n
-  )
-  cumulative_weights_matrix <- ordered_weights_matrix
-
-  if (n >= 2L) {
-    for (j in 2:n) {
-      cumulative_weights_matrix[, j] <- cumulative_weights_matrix[, j] +
-        cumulative_weights_matrix[, j - 1L]
-    }
-  }
-
-  global_linear_index <- as.integer(rank_linear_index_block)
-  global_row_index <- ((global_linear_index - 1L) %% n_total) + 1L
-  global_rank_index <- ((global_linear_index - global_row_index) %/% n_total) + 1L
-  local_row_index <- matrix(rep.int(seq_len(block_rows), n), nrow = block_rows, ncol = n)
-  local_linear_index <- local_row_index + (matrix(global_rank_index, nrow = block_rows, ncol = n) - 1L) * block_rows
-
-  out <- matrix(cumulative_weights_matrix[local_linear_index] / total_weight, nrow = block_rows, ncol = n)
-  if (any(!is.finite(out)) || any(out < -1e-12) || any(out > 1 + 1e-12)) {
-    stop("`compute_weighted_sample_profile_block()` produced values outside [0, 1].")
-  }
-  out
-}
 beta_mixture2_moment_match <- function(y,
                                                   weights,
                                                   shape_floor = 1e-3,
