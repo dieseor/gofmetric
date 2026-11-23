@@ -10,6 +10,18 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// cpp_euclidean_distance_matrix
+Rcpp::NumericMatrix cpp_euclidean_distance_matrix(const Rcpp::NumericMatrix& x, const Rcpp::NumericMatrix& centers);
+RcppExport SEXP _gofmetric_cpp_euclidean_distance_matrix(SEXP xSEXP, SEXP centersSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type centers(centersSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_euclidean_distance_matrix(x, centers));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_dp_legendre_matrix
 Rcpp::NumericMatrix cpp_dp_legendre_matrix(Rcpp::NumericVector x, const int l_max);
 RcppExport SEXP _gofmetric_cpp_dp_legendre_matrix(SEXP xSEXP, SEXP l_maxSEXP) {
@@ -173,6 +185,7 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_gofmetric_cpp_euclidean_distance_matrix", (DL_FUNC) &_gofmetric_cpp_euclidean_distance_matrix, 2},
     {"_gofmetric_cpp_dp_legendre_matrix", (DL_FUNC) &_gofmetric_cpp_dp_legendre_matrix, 2},
     {"_gofmetric_cpp_dp_projection_cdf_legendre_matrix", (DL_FUNC) &_gofmetric_cpp_dp_projection_cdf_legendre_matrix, 4},
     {"_gofmetric_cpp_dp_normal_profile", (DL_FUNC) &_gofmetric_cpp_dp_normal_profile, 4},

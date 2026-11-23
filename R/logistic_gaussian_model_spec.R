@@ -504,16 +504,11 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
     },
     distance_matrix = function(data, omega, control = list()) {
       x <- normalize_logistic_gaussian_data(data, control)
-      omega_normalized <- normalize_logistic_gaussian_data(omega, control)
-
-      if (x$ambient_dim != omega_normalized$ambient_dim) {
-        stop("`data` and `omega` have incompatible ambient dimensions.")
-      }
-
-      x_sq <- rowSums(x$ilr^2)
-      omega_sq <- rowSums(omega_normalized$ilr^2)
-      sq_distances <- outer(x_sq, omega_sq, FUN = "+") - 2 * (x$ilr %*% t(omega_normalized$ilr))
-      sqrt(pmax(sq_distances, 0))
+      # Sample centers are already closed. Reuse their ilr coordinates to
+      # avoid rounding the same observations twice at their own centers.
+      centers <- if (identical(omega, x$simplex)) x else
+        normalize_logistic_gaussian_data(omega, control)
+      euclidean_distance_matrix(x$ilr, centers$ilr)
     },
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_logistic_gaussian_theta(theta, control = control)

@@ -403,16 +403,8 @@ make_mvnormal_spec <- function(unknown_param = "both") {
     },
     distance_matrix = function(data, omega, control = list()) {
       x <- normalize_mvnormal_data(data, control)
-      omega_matrix <- normalize_mvnormal_data(omega, control)
-
-      if (ncol(x) != ncol(omega_matrix)) {
-        stop("`data` and `omega` have incompatible ambient dimensions.")
-      }
-
-      x_sq <- rowSums(x^2)
-      omega_sq <- rowSums(omega_matrix^2)
-      sq_distances <- outer(x_sq, omega_sq, FUN = "+") - 2 * (x %*% t(omega_matrix))
-      sqrt(pmax(sq_distances, 0))
+      centers <- normalize_mvnormal_data(omega, control)
+      euclidean_distance_matrix(x, centers)
     },
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_mvnormal_theta(theta, control = control)
