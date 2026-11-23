@@ -377,15 +377,8 @@ make_restricted_spiked_normal_spec <- function() {
     },
     distance_matrix = function(data, omega, control = list()) {
       x <- normalize_restricted_spiked_normal_data(data, control)
-      omega_matrix <- normalize_restricted_spiked_normal_data(omega, control)
-      if (ncol(x) != ncol(omega_matrix)) {
-        stop("`data` and `omega` have incompatible ambient dimensions.")
-      }
-      sqrt(pmax(
-        outer(rowSums(x^2), rowSums(omega_matrix^2), FUN = "+") -
-          2 * (x %*% t(omega_matrix)),
-        0
-      ))
+      centers <- normalize_restricted_spiked_normal_data(omega, control)
+      euclidean_distance_matrix(x, centers)
     },
     profile_eval = function(omega, t, theta, control = list()) {
       fitted <- normalize_restricted_spiked_normal_theta(theta, control = control)
