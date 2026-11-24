@@ -270,6 +270,59 @@ test_that("gof_test reports which bootstrap was used", {
   expect_identical(forced$bootstrap[names(direct$bootstrap)], direct$bootstrap)
 })
 
+test_that("actual fallbacks retain the ordered bootstrap refits when requested", {
+  set.seed(1)
+  cases <- list(
+    cardioid = list(
+      data = rbind(diag(3), -diag(3)), k = 1L, statistics = c("ks", "cvm"),
+      control = list(reestimated_fuse_ks_cvm = FALSE, reestimated_bootstrap_chunk_size = 2L)
+    ),
+    uniform_beta_mixture = list(
+      data = r_sph_uniform_beta_mixture(16L, c(0, 0, 1), .2, 8, .65),
+      distance_type = "geodesic", statistics = "cvm",
+      control = list(uniform_beta_mixture_n_starts = 3L, uniform_beta_mixture_L_max = 24L,
+                     uniform_beta_mixture_quad_n = 24L, reestimated_bootstrap_chunk_size = 2L)
+    )
+  )
+  reasons <- c(cardioid = "cardioid_rho_zero_nonidentification",
+               uniform_beta_mixture = "uniform_beta_mixture_shape_nonregular")
+  for (family in names(cases)) {
+    run <- function(method, retain) {
+      do.call(gof_test, c(cases[[family]], list(h0 = family, bootstrap = method, B = 3L,
+        seed = 17L, keep = list(observed_process = TRUE, bootstrap_thetas = retain))))
+    }
+    reason <- reasons[[family]]
+    expect_warning(fallback <- run("fast", TRUE), reason)
+    expect_warning(discarded <- run("fast", FALSE), reason)
+    direct <- run("reestimated", TRUE)
+    expect_identical(fallback$bootstrap[c("requested", "used", "fallback", "fallback_reason")],
+                     list(requested = "fast", used = "reestimated", fallback = TRUE,
+                          fallback_reason = reason))
+    theta_star <- fallback$bootstrap$theta_star
+    expect_length(theta_star, 3L)
+    expect_length(unique(theta_star), 3L)
+    expect_identical(vapply(theta_star, function(theta) length(theta$mu), integer(1)), rep(3L, 3L))
+    expect_identical(theta_star, direct$bootstrap$theta_star)
+    expect_identical(fallback$bootstrap$statistics, direct$bootstrap$statistics)
+    expect_identical(fallback$inference, direct$inference)
+    expect_null(discarded$bootstrap$theta_star)
+    expect_identical(discarded$bootstrap, replace(fallback$bootstrap, "theta_star", list(NULL)))
+    expect_identical(discarded$inference, fallback$inference)
+  }
+})
+
+test_that("fast runs and simple nulls have no bootstrap refits to retain", {
+  fast <- gof_test(x, "normal", B = 3L, seed = 7L, keep = list(bootstrap_thetas = TRUE))
+  simple <- gof_test(x, "normal", theta = list(mu = 0, sigma = 1), B = 3L, seed = 7L,
+                     keep = list(bootstrap_thetas = TRUE))
+  expect_identical(fast$bootstrap$used, "fast")
+  expect_false(fast$bootstrap$fallback)
+  expect_null(fast$bootstrap$theta_star)
+  expect_identical(simple$bootstrap$used, "reestimated")
+  expect_false(simple$bootstrap$fallback)
+  expect_null(simple$bootstrap$theta_star)
+})
+
 test_that("parallel reestimated bootstrap reports chunk progress", {
   skip_on_os("windows")
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
