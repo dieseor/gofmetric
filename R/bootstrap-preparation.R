@@ -86,16 +86,16 @@ default_fast_multiplier_cvm_block_size <- function(n) {
   max(1L, floor(n / 20L))
 }
 validate_null_object <- function(null) {
-  if (!is.list(null) || is.null(null$type)) {
-    stop("`null` must be a list with a field `type`.")
+  if (!is.list(null) || is.null(null[["type"]])) {
+    stop("`null` must be a list with a field `type`.", call. = FALSE)
   }
 
-  null$type <- tolower(as.character(null$type))
-  if (!null$type %in% c("simple", "composite")) {
-    stop("`null$type` must be either `simple` or `composite`.")
+  null$type <- tolower(as.character(null[["type"]]))
+  if (length(null$type) != 1L || !null$type %in% c("simple", "composite")) {
+    stop("`null$type` must be either `simple` or `composite`.", call. = FALSE)
   }
-  if (identical(null$type, "simple") && is.null(null$theta)) {
-    stop("Simple nulls require `null$theta`.")
+  if (identical(null$type, "simple") && is.null(null[["theta"]])) {
+    stop("Simple nulls require `null$theta`.", call. = FALSE)
   }
 
   null

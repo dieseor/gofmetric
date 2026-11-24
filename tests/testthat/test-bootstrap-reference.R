@@ -62,7 +62,9 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
 
     expect_identical(fit$bootstrap$used, method)
     if (method == "reestimated") {
-      expect_lt(max(abs(fit$observed$cvm$process_matrix - observed_process)), 1e-12)
+      cvm <- fit$observed$cvm
+      rebuilt_process <- sqrt(n) * (cvm$empirical_profile - cvm$theoretical_profile)
+      expect_lt(max(abs(rebuilt_process - observed_process)), 1e-12)
     }
     for (stat in names(observed)) {
       expect_lt(abs(fit$observed[[stat]]$statistic - observed[[stat]]), 1e-12)
