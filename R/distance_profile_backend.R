@@ -8,6 +8,13 @@
 .distance_profile_cpp_state$exports <- new.env(parent = emptyenv())
 .distance_profile_cpp_state$active_backend <- "r"
 
+check_distance_profile_backend_argument <- function(control) {
+  if ("distance_profile_backend" %in% names(control)) {
+    stop("Supply `distance_profile_backend` directly as an argument. Remove it from `control`.",
+         call. = FALSE)
+  }
+}
+
 normalize_distance_profile_backend <- function(backend = c("r", "cpp")) {
   backend <- tolower(as.character(backend))
   if (length(backend) > 1L) {

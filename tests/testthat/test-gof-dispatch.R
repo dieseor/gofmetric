@@ -270,6 +270,36 @@ test_that("gof_test reports which bootstrap was used", {
   expect_identical(forced$bootstrap[names(direct$bootstrap)], direct$bootstrap)
 })
 
+test_that("explicit fast options override control, which overrides defaults", {
+  set.seed(1202)
+  gaussian <- cbind(rnorm(30, 2, 2), rnorm(30), rnorm(30))
+  sample <- dget(test_path("fixtures", "statistical-regression.R"))$sample
+  cases <- list(mvnormal = list(data = gaussian), normal_sigma_Id = list(data = gaussian),
+                restricted_spiked_normal = list(data = gaussian),
+                logistic_gaussian_ar1 = list(data = sample$logistic_gaussian),
+                vmf_fixed_kappa = list(data = sample$vmf_fixed_kappa, kappa = 3))
+  control <- list(derivative_mc_size = 400L, derivative_mc_seed = 13L,
+                  fast_multiplier_backend = "r", fast_multiplier_cpp_kernel = "legacy",
+                  fast_multiplier_fuse_ks_cvm = FALSE, fast_multiplier_cache_corrections = "false")
+  fields <- paste0("fast_multiplier_", c("backend", "cpp_kernel", "fuse_ks_cvm", "cache_corrections"),
+                   "_requested")
+  for (family in names(cases)) {
+    args <- c(cases[[family]], list(h0 = family, B = 2L, statistics = "ks", seed = 17L))
+    controlled <- do.call(gof_test, c(args, list(control = control)))
+    expect_identical(unname(controlled$diagnostics[fields]), list("r", "legacy", FALSE, "false"))
+    expect_identical(controlled$diagnostics$fast_multiplier_backend_effective, "r")
+
+    explicit <- list(fast_multiplier_backend = "cpp", fuse_ks_cvm = TRUE, cache_block_corrections = "auto")
+    if (family != "mvnormal") explicit$fast_multiplier_cpp_kernel <- "contiguous_double"
+    overridden <- do.call(gof_test, c(args, explicit, list(control = control)))
+    expect_identical(unname(overridden$diagnostics[fields]),
+                     list("cpp", explicit$fast_multiplier_cpp_kernel %||% "legacy", TRUE, "auto"))
+    defaults <- do.call(gof_test, c(args, list(control = list(derivative_mc_size = 400L,
+                                                             derivative_mc_seed = 13L))))
+    expect_identical(unname(defaults$diagnostics[fields]), list("cpp", "contiguous_double", TRUE, "auto"))
+  }
+})
+
 test_that("actual fallbacks retain the ordered bootstrap refits when requested", {
   set.seed(1)
   cases <- list(

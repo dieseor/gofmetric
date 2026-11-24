@@ -16,6 +16,7 @@ multiplier_bootstrap_sunspots_joint_time_space <- function(
     ),
     control = list(),
     distance_profile_backend = "cpp") {
+  check_distance_profile_backend_argument(control)
   if (!identical(bootstrap_method, "fast_multiplier")) {
     stop("The joint sunspots model supports only `bootstrap_method = 'fast_multiplier'`.",
          call. = FALSE)

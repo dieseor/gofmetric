@@ -16,6 +16,7 @@ multiplier_bootstrap_normal <- function(data,
                                         control = list(),
                                         unknown_param = NULL,
                                         distance_profile_backend = c("r", "cpp")) {
+  check_distance_profile_backend_argument(control)
   spec <- make_normal_spec(unknown_param = unknown_param)
   multiplier_bootstrap_gof(
     data = data,
@@ -57,6 +58,16 @@ multiplier_bootstrap_mvnormal <- function(data,
                                           cache_block_corrections = c(
                                             "auto", "true", "false"
                                           )) {
+  check_distance_profile_backend_argument(control)
+  if (missing(fast_multiplier_backend)) {
+    fast_multiplier_backend <- control$fast_multiplier_backend %||% fast_multiplier_backend
+  }
+  if (missing(fuse_ks_cvm)) {
+    fuse_ks_cvm <- control$fast_multiplier_fuse_ks_cvm %||% fuse_ks_cvm
+  }
+  if (missing(cache_block_corrections)) {
+    cache_block_corrections <- control$fast_multiplier_cache_corrections %||% cache_block_corrections
+  }
   fast_multiplier_backend <- normalize_fast_multiplier_backend(
     fast_multiplier_backend
   )
@@ -144,6 +155,7 @@ multiplier_bootstrap_vmf <- function(data,
                                      cache_block_corrections = c(
                                        "auto", "true", "false"
                                      )) {
+  check_distance_profile_backend_argument(control)
   distance_type <- match.arg(distance_type)
   fast_multiplier_backend <- normalize_fast_multiplier_backend(
     if (missing(fast_multiplier_backend)) {
@@ -258,6 +270,7 @@ multiplier_bootstrap_hvmf <- function(data,
                                       cache_block_corrections = c(
                                         "auto", "true", "false"
                                       )) {
+  check_distance_profile_backend_argument(control)
   fast_multiplier_backend <- normalize_fast_multiplier_backend(
     if (missing(fast_multiplier_backend)) {
       control$fast_multiplier_backend %||% "cpp"
@@ -359,6 +372,7 @@ multiplier_bootstrap_logistic_gaussian <- function(data,
                                                    control = list(),
                                                    unknown_param = "both",
                                                    distance_profile_backend = c("r", "cpp")) {
+  check_distance_profile_backend_argument(control)
   requested_method <- tolower(as.character(control$derivative_method %||% "auto"))
   effective_method <- if (requested_method %in% c("auto", "deterministic")) {
     "score_mc"
@@ -414,6 +428,7 @@ multiplier_bootstrap_uniform_beta_mixture <- function(data,
                                                       control = list(),
                                                       distance_type = c("chordal", "geodesic"),
                                                       distance_profile_backend = c("r", "cpp")) {
+  check_distance_profile_backend_argument(control)
   distance_type <- match.arg(distance_type)
   spec <- make_uniform_beta_mixture_spec(distance_type = distance_type)
 
@@ -454,6 +469,7 @@ multiplier_bootstrap_cardioid <- function(data,
                                           distance_type = c("chordal", "geodesic"),
                                           unknown_param = "both",
                                           distance_profile_backend = c("r", "cpp")) {
+  check_distance_profile_backend_argument(control)
   distance_type <- match.arg(distance_type)
   spec <- make_cardioid_spec(
     k = k,
@@ -496,6 +512,7 @@ multiplier_bootstrap_small_circle <- function(data,
                                                 control = list(),
                                                 distance_type = c("chordal", "geodesic"),
                                                 distance_profile_backend = c("r", "cpp")) {
+  check_distance_profile_backend_argument(control)
   distance_type <- match.arg(distance_type)
   spec <- make_small_circle_spec(distance_type = distance_type)
 
