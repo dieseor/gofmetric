@@ -24,6 +24,19 @@ multiplier_bootstrap_restricted_spiked_normal <- function(data,
                                                           cache_block_corrections = c(
                                                             "auto", "true", "false"
                                                           )) {
+  check_distance_profile_backend_argument(control)
+  if (missing(fast_multiplier_backend)) {
+    fast_multiplier_backend <- control$fast_multiplier_backend %||% fast_multiplier_backend
+  }
+  if (missing(fast_multiplier_cpp_kernel)) {
+    fast_multiplier_cpp_kernel <- control$fast_multiplier_cpp_kernel %||% fast_multiplier_cpp_kernel
+  }
+  if (missing(fuse_ks_cvm)) {
+    fuse_ks_cvm <- control$fast_multiplier_fuse_ks_cvm %||% fuse_ks_cvm
+  }
+  if (missing(cache_block_corrections)) {
+    cache_block_corrections <- control$fast_multiplier_cache_corrections %||% cache_block_corrections
+  }
   fast_multiplier_backend <- normalize_fast_multiplier_backend(
     fast_multiplier_backend
   )
