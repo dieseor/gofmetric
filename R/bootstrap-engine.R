@@ -181,6 +181,7 @@ multiplier_bootstrap_gof <- function(data,
     )
   }
 
+  effective_bootstrap_method <- chunk_results[[1L]]$effective_bootstrap_method %||% bootstrap_method
   bootstrap_statistics_internal <- list()
   if (want_ks) {
     bootstrap_statistics_internal$ks <- unlist(lapply(chunk_results, `[[`, "ks"), use.names = FALSE)
@@ -190,7 +191,7 @@ multiplier_bootstrap_gof <- function(data,
   }
   bootstrap_theta_internal <- if (keep$bootstrap_thetas &&
     identical(null$type, "composite") &&
-    identical(bootstrap_method, "reestimated")) {
+    identical(effective_bootstrap_method, "reestimated")) {
     unlist(lapply(chunk_results, `[[`, "theta"), recursive = FALSE, use.names = FALSE)
   } else {
     NULL
@@ -227,7 +228,6 @@ multiplier_bootstrap_gof <- function(data,
   branch_prep_seconds <- sum(vapply(chunk_results, function(x) as.numeric(x$prep_seconds %||% 0), numeric(1)))
   branch_loop_seconds <- sum(vapply(chunk_results, function(x) as.numeric(x$loop_seconds %||% 0), numeric(1)))
   fallback_to_reestimated <- any(vapply(chunk_results, function(x) isTRUE(x$fallback_to_reestimated), logical(1)))
-  effective_bootstrap_method <- chunk_results[[1L]]$effective_bootstrap_method %||% bootstrap_method
   fallback_reason <- chunk_results[[1L]]$fallback_reason %||% NA_character_
 
   result <- list(
