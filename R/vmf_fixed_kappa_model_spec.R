@@ -242,6 +242,11 @@ multiplier_bootstrap_vmf_fixed_kappa <- function(data,
                                                  fuse_ks_cvm = TRUE,
                                                  cache_block_corrections = c("auto", "true", "false")) {
   kappa <- vmf_fixed_kappa_validate(kappa)
+  null_kappa <- if (is.list(null)) null[["kappa"]] else NULL
+  if (!is.null(null_kappa) &&
+      abs(vmf_fixed_kappa_validate(null_kappa) - kappa) > 1e-12 * max(1, kappa)) {
+    stop("`null$kappa` is inconsistent with the fixed concentration argument `kappa`.", call. = FALSE)
+  }
   distance_type <- match.arg(distance_type)
   distance_profile_backend <- match.arg(distance_profile_backend)
   fast_multiplier_backend <- normalize_fast_multiplier_backend(fast_multiplier_backend[[1L]])
