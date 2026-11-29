@@ -57,7 +57,7 @@ test_that("gof_test uses theta for a simple null and passes model arguments on",
   expect_true(is.finite(mu_only$inference$ks$p_value))
 })
 
-test_that("gof_test resolves the advanced null and method before applying defaults", {
+test_that("gof_test resolves the advanced null before applying defaults", {
   theta <- list(mu = 0, sigma = 1)
   null <- list(type = "simple", theta = theta)
   simple <- gof_test(x, "normal", theta = theta, B = 3, seed = 7)
@@ -65,32 +65,23 @@ test_that("gof_test resolves the advanced null and method before applying defaul
   expect_identical(advanced$inference, simple$inference)
   expect_identical(advanced$bootstrap, simple$bootstrap)
 
-  slow <- gof_test(x, "normal", bootstrap_method = "reestimated", B = 3, seed = 7)
-  public <- gof_test(x, "normal", bootstrap = "reestimated", B = 3, seed = 7)
-  expect_identical(slow$observed, public$observed)
-  expect_identical(slow$bootstrap, public$bootstrap)
-  expect_identical(slow$bootstrap$requested, "reestimated")
-  expect_false(slow$bootstrap$fallback)
   discarded <- gof_test(x, "normal", B = 3, seed = 7,
                         keep = list(observed_profiles = FALSE, bootstrap_statistics = FALSE))
   expect_null(discarded$bootstrap$statistics)
 
-  fast <- gof_test(x, "normal", bootstrap = "fast", bootstrap_method = "fast_multiplier",
-                   B = 3, seed = 7)
-  expect_identical(fast$bootstrap$used, "fast")
-  expect_identical(gof_test(x, "normal", bootstrap_method = "fast_multiplier",
-                            B = 3, seed = 7)$bootstrap, fast$bootstrap)
   expect_error(gof_test(x, "normal", theta = theta, null = null), "either.*theta.*null")
   expect_error(gof_test(x, "normal", null = null, null = list(type = "composite")),
                "at most once")
-  expect_error(gof_test(x, "normal", bootstrap_method = "fast_multiplier",
-                        bootstrap_method = "reestimated"), "at most once")
-  expect_error(gof_test(x, "normal", bootstrap = "fast", bootstrap_method = "reestimated"),
-               "specify different methods")
-  expect_error(gof_test(x, "normal", bootstrap = "reestimated", bootstrap_method = "fast_multiplier"),
-               "specify different methods")
-  expect_error(gof_test(x, "normal", null = null, bootstrap_method = "fast_multiplier"),
-               "only implemented for composite nulls")
+})
+
+test_that("gof_test rejects the former bootstrap method alias", {
+  for (family in gof_test_families()) {
+    expect_error(gof_test(x, family, bootstrap_method = NULL), "Unknown name `bootstrap_method`")
+  }
+  expect_error(gof_test(x, "normal", bootstrap = "fast", bootstrap_method = "fast_multiplier"),
+               "Unknown name `bootstrap_method`")
+  expect_error(gof_test(x, "normal", theta = list(mu = 0, sigma = 1),
+                        bootstrap_method = "reestimated"), "Unknown name `bootstrap_method`")
 })
 
 test_that("gof_test rejects unknown null families", {
@@ -233,14 +224,11 @@ test_that("valid partial estimation and consistent restrictions are preserved", 
   expect_true(is.finite(fit$inference$ks$observed))
 })
 
-test_that("NULL preserves the meaning of each bootstrap argument", {
+test_that("NULL preserves bootstrap defaults for simple and composite nulls", {
   run <- function(...) gof_test(x, "normal", B = 2L, seed = 7L, ...)
   theta <- list(mu = 0, sigma = 1)
   expect_identical(run(theta = theta, bootstrap = NULL)$bootstrap, run(theta = theta)$bootstrap)
   expect_identical(run(bootstrap = NULL)$bootstrap, run()$bootstrap)
-  expect_identical(run(bootstrap_method = NULL)$bootstrap, run(bootstrap = "reestimated")$bootstrap)
-  expect_identical(run(bootstrap = NULL, bootstrap_method = "reestimated")$bootstrap,
-                   run(bootstrap = "reestimated")$bootstrap)
   expect_identical(run(unknown_param = NULL)$inference, run()$inference)
   expect_identical(run(theta = theta, unknown_param = "mu")$inference, run(theta = theta)$inference)
 })
