@@ -99,6 +99,33 @@ test_that("advanced arguments require exact and unique names", {
   }
 })
 
+test_that("public control requires exact and unique option names", {
+  run <- function(control) gof_test(stop("data evaluated"), "normal", control = control)
+  expect_error(run(list(derivative_mc_szie = NULL)), "Unknown name `derivative_mc_szie`")
+  expect_error(run(list(derivative_mc_size_extra = 42L)), "Unknown name `derivative_mc_size_extra`")
+  expect_error(run(list(derivative_mc_size = NULL, derivative_mc_size = 42L)),
+               "`derivative_mc_size` at most once")
+  expect_error(run(list(derivative_mc_size = 42L, NULL)), "must be named")
+  expect_error(run(list(NULL)), "must be named")
+  expect_error(run(setNames(list(NULL), NA_character_)), "must be named")
+  expect_error(run(FALSE), "`control` must be a named list")
+  expect_error(run(list(distance_profile_backend = NULL)), "Supply `distance_profile_backend` directly")
+})
+
+test_that("public control preserves empty lists and the auxiliary seed alias", {
+  run <- function(...) gof_test(x, "normal", B = 2L, seed = 7L, statistics = "ks", ...)
+  expect_identical(run(control = NULL)$inference, run()$inference)
+  expect_identical(run(control = list())$bootstrap, run()$bootstrap)
+
+  legacy <- run(control = list(seed = 13L, derivative_mc_size = 42L))
+  canonical <- run(control = list(derivative_mc_seed = 13L, derivative_mc_size = 42L))
+  expect_identical(legacy$inference, canonical$inference)
+  expect_identical(legacy$bootstrap, canonical$bootstrap)
+  expect_identical(legacy$diagnostics$derivative_mc_seed, 13L)
+  expect_error(gof_test(NULL, "sunspots_joint_time_space", control = NULL),
+               "`control` must be a list")
+})
+
 test_that("keep accepts only named logical flags", {
   run <- function(keep) gof_test(x, "normal", bootstrap = "reestimated",
                                  B = 2L, seed = 7L, keep = keep)
