@@ -1,10 +1,9 @@
 
 vmf_fixed_kappa_validate <- function(kappa) {
-  kappa <- as.numeric(kappa)
-  if (length(kappa) != 1L || !is.finite(kappa) || kappa <= 0) {
+  if (!is_finite_numeric_scalar(kappa) || kappa <= 0) {
     stop("The fixed vMF concentration `kappa` must be a strictly positive finite scalar.", call. = FALSE)
   }
-  kappa
+  as.numeric(kappa)
 }
 vmf_fixed_kappa_tangent_basis <- function(mu) {
   mu <- as.numeric(mu)

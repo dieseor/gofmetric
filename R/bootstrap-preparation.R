@@ -100,6 +100,19 @@ validate_null_object <- function(null) {
 
   null
 }
+is_finite_numeric_scalar <- function(x) {
+  is.numeric(x) && !is.complex(x) && is.null(dim(x)) &&
+    length(x) == 1L && is.finite(x)
+}
+
+check_integer_argument <- function(x, name, lower = 1L) {
+  if (!is_finite_numeric_scalar(x) || x < lower || x > .Machine$integer.max ||
+      x != trunc(x)) {
+    stop("`", name, "` must be a single integer between ", lower, " and ",
+         .Machine$integer.max, ".", call. = FALSE)
+  }
+}
+
 resolve_multiplier_spec <- function(multipliers = NULL) {
   if (is.null(multipliers)) {
     return(list(
@@ -114,21 +127,21 @@ resolve_multiplier_spec <- function(multipliers = NULL) {
     stop("`multipliers` must be NULL or a list with a `generator` function.")
   }
 
-  mean_value <- as.numeric(multipliers$mean)
-  sd_value <- as.numeric(multipliers$sd)
+  mean_value <- multipliers$mean
+  sd_value <- multipliers$sd
 
-  if (length(mean_value) != 1L || !is.finite(mean_value) || mean_value <= 0) {
+  if (!is_finite_numeric_scalar(mean_value) || mean_value <= 0) {
     stop("`multipliers$mean` must be a strictly positive finite scalar.")
   }
-  if (length(sd_value) != 1L || !is.finite(sd_value) || sd_value <= 0) {
+  if (!is_finite_numeric_scalar(sd_value) || sd_value <= 0) {
     stop("`multipliers$sd` must be a strictly positive finite scalar.")
   }
 
   list(
     name = multipliers$name %||% "custom",
     generator = multipliers$generator,
-    mean = mean_value,
-    sd = sd_value
+    mean = as.numeric(mean_value),
+    sd = as.numeric(sd_value)
   )
 }
 save_rng_state <- function() {
@@ -214,9 +227,38 @@ make_sample_unique_distance_ks_grid <- function() {
 is_sample_unique_distance_ks_grid <- function(ks_grid) {
   is.list(ks_grid) &&
     identical(
-      tolower(as.character(ks_grid$mode %||% "")),
+      tolower(as.character(ks_grid[["mode"]] %||% "")),
       "sample_points_unique_distances"
     )
+}
+check_ks_grid <- function(ks_grid) {
+  if (is.null(ks_grid)) return(invisible(NULL))
+  if (!is.list(ks_grid) || is.data.frame(ks_grid)) {
+    stop("`ks_grid` must be a list with `omega_grid` and `t_grid`.", call. = FALSE)
+  }
+  if (is_sample_unique_distance_ks_grid(ks_grid)) return(invisible(NULL))
+
+  radii <- ks_grid[["t_grid"]]
+  if (!is.numeric(radii) || is.complex(radii) || !is.null(dim(radii)) ||
+      !length(radii) || anyNA(radii) || any(radii < 0)) {
+    stop("`ks_grid$t_grid` must be a non-empty numeric vector of nonnegative radii without missing values.",
+         call. = FALSE)
+  }
+  centers <- ks_grid[["omega_grid"]]
+  # In a data frame, check columns individually. A list can hold one vector per center.
+  finite_coordinates <- function(x) {
+    is.numeric(x) && !is.complex(x) && length(x) > 0L && all(is.finite(x))
+  }
+  valid_centers <- if (is.list(centers)) {
+    length(centers) > 0L && all(vapply(centers, finite_coordinates, logical(1L))) &&
+      (is.data.frame(centers) || length(unique(lengths(centers))) == 1L)
+  } else {
+    (is.null(dim(centers)) || is.matrix(centers)) && finite_coordinates(centers)
+  }
+  if (!valid_centers) {
+    stop("`ks_grid$omega_grid` must contain non-empty centers with finite numeric coordinates.",
+         call. = FALSE)
+  }
 }
 build_sample_omega_grid <- function(spec, data, control = list()) {
   normalized_data <- spec_normalize_data(spec, data, control)
@@ -403,13 +445,26 @@ compute_theoretical_profile_matrix <- function(spec, omega_grid, t_grid, theta, 
 
   output
 }
+fixed_ks_distance_matrix <- function(data, spec, omega_grid, control) {
+  distances <- tryCatch(
+    spec$distance_matrix(data, omega_grid, control),
+    error = function(e) stop("Could not compute distances for the fixed KS grid: ",
+                             conditionMessage(e), call. = FALSE)
+  )
+  if (ncol(distances) != grid_n_points(omega_grid)) {
+    stop("`ks_grid$omega_grid` must specify each center separately.", call. = FALSE)
+  }
+  distances
+}
+
 prepare_ks_observed_data <- function(data,
                                      spec,
                                      theta_hat,
                                      ks_grid,
                                      control = list(),
                                      light = FALSE,
-                                     share_cvm_statistic = FALSE) {
+                                     share_cvm_statistic = FALSE,
+                                     fixed_distances = NULL) {
   if (!is.list(ks_grid)) {
     stop("KS requires `ks_grid = list(omega_grid = ..., t_grid = ...)`.")
   }
@@ -497,7 +552,7 @@ prepare_ks_observed_data <- function(data,
     if (length(t_grid) == 0) {
       stop("`ks_grid$t_grid` cannot be empty.")
     }
-    distance_matrix <- spec$distance_matrix(data, omega_grid, control)
+    distance_matrix <- fixed_distances %||% fixed_ks_distance_matrix(data, spec, omega_grid, control)
     ks_grid_mode <- "fixed"
   }
 
