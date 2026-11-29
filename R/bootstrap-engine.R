@@ -16,7 +16,13 @@ multiplier_bootstrap_gof <- function(data,
                                        bootstrap_thetas = FALSE
                                      ),
                                      control = list()) {
+  check_integer_argument(B, "B")
+  check_integer_argument(n_cores, "n_cores")
+  if (!is_finite_numeric_scalar(alpha) || alpha <= 0 || alpha >= 1) {
+    stop("`alpha` must be a single number in (0, 1).", call. = FALSE)
+  }
   if (!is.null(seed)) {
+    check_integer_argument(seed, "seed", lower = -.Machine$integer.max)
     restore_rng <- save_rng_state()
     on.exit(restore_rng(), add = TRUE)
   }
@@ -28,18 +34,9 @@ multiplier_bootstrap_gof <- function(data,
 
   B <- as.integer(B)
   n_cores <- as.integer(n_cores)
-  if (!is.finite(B) || B <= 0) {
-    stop("`B` must be a strictly positive integer.")
-  }
-  if (!is.finite(alpha) || alpha <= 0 || alpha >= 1) {
-    stop("`alpha` must belong to (0, 1).")
-  }
-  if (!is.finite(n_cores) || n_cores <= 0) {
-    stop("`n_cores` must be a strictly positive integer.")
-  }
-
   want_ks <- "ks" %in% statistics
   want_cvm <- "cvm" %in% statistics
+  if (want_ks) check_ks_grid(ks_grid)
 
   data_normalized <- spec_normalize_data(spec, data, control)
   n <- spec_n_obs(spec, data_normalized, control)
@@ -64,6 +61,9 @@ multiplier_bootstrap_gof <- function(data,
   start_time <- Sys.time()
   common_observed_start <- proc.time()[["elapsed"]]
 
+  fixed_ks_distances <- if (want_ks && !is_sample_unique_distance_ks_grid(ks_grid)) {
+    fixed_ks_distance_matrix(data_normalized, spec, ks_grid[["omega_grid"]], control)
+  }
   theta_hat <- if (is.null(observed_theta_hat)) {
     spec$fit_theta(
       data = data_normalized,
@@ -84,7 +84,8 @@ multiplier_bootstrap_gof <- function(data,
       control = control,
       light = use_lightweight_sample_ks_prep,
       share_cvm_statistic = use_lightweight_sample_ks_prep &&
-        use_lightweight_cvm_prep && want_cvm
+        use_lightweight_cvm_prep && want_cvm,
+      fixed_distances = fixed_ks_distances
     )
   } else {
     NULL

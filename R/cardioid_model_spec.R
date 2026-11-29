@@ -432,9 +432,7 @@ make_cardioid_spec <- function(k,
                                distance_type = c("geodesic", "chordal"),
                                unknown_param = "both") {
   distance_type <- match.arg(distance_type)
-  if (length(k) != 1L || !is.finite(k) || k < 1L || k != floor(k)) {
-    stop("`k` must be a positive integer.")
-  }
+  check_integer_argument(k, "k")
   k <- as.integer(k)
 
   new_model_spec(
