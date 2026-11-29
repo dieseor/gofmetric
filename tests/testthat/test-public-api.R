@@ -26,7 +26,7 @@ test_that("normal and one-dimensional mvnormal agree on a simple null", {
   mvnormal <- gof_test(matrix(x, ncol = 1), "mvnormal",
                        theta = list(mu = 0, Sigma = matrix(1, 1, 1)),
                        bootstrap = "reestimated", statistics = "ks", B = 9, seed = 12)
-  expect_equal(normal$observed$ks$statistic, mvnormal$observed$ks$statistic,
+  expect_equal(normal$inference$ks$observed, mvnormal$inference$ks$observed,
                tolerance = 1e-7)
   expect_true(is.finite(normal$inference$ks$p_value))
   expect_true(is.finite(mvnormal$inference$ks$p_value))
@@ -115,8 +115,8 @@ test_that("joint sunspots KS and CvM agree for list and matrix inputs", {
     expect_length(b, 3L)
     expect_true(all(is.finite(c(a, b))))
     expect_lt(max(abs(a - b)), 1e-12)
-    expect_lt(abs(from_list$observed[[stat]]$statistic -
-                  from_matrix$observed[[stat]]$statistic), 1e-12)
+    expect_lt(abs(from_list$inference[[stat]]$observed -
+                  from_matrix$inference[[stat]]$observed), 1e-12)
     expect_identical(from_list$inference[[stat]]$p_value,
                      from_matrix$inference[[stat]]$p_value)
   }

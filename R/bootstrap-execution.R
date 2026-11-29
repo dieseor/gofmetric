@@ -275,8 +275,8 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
       paste(
         "Joint fast-multiplier KS and CvM were requested, but their shared",
         "sample preparation and fused evaluation are not active.",
-        "Use the sample-points unique-distance KS grid, set",
-        "`keep$observed_process = FALSE`, and leave",
+        "Use the sample-points unique-distance KS grid, disable retention of",
+        "observed profiles, and leave",
         "`control$fast_multiplier_fuse_ks_cvm = TRUE`."
       ),
       call. = FALSE

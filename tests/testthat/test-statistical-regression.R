@@ -28,7 +28,7 @@ test_that("selected compositional and directional fits reproduce the archived st
     args <- cases[[model]]
     fit <- do.call(gof_test, c(args, list(
       h0 = model, B = 3L, seed = 17L,
-      keep = list(observed_process = args$bootstrap == "reestimated",
+      keep = list(observed_profiles = args$bootstrap == "reestimated",
                   bootstrap_statistics = TRUE)
     )))
     expect_identical(fit$bootstrap$used, args$bootstrap, info = model)
@@ -39,7 +39,7 @@ test_that("selected compositional and directional fits reproduce the archived st
       statistics <- fit$bootstrap$statistics[[stat]]
       inference <- fit$inference[[stat]]
       expect_identical(length(statistics), 3L, info = case)
-      actual <- c(fit$observed[[stat]]$statistic, statistics, inference$critical_value)
+      actual <- c(inference$observed, statistics, inference$critical_value)
       expect_lt(max(abs(actual - expected[1:5])), tolerances[[model]], label = case)
       expect_identical(inference$p_value, expected[[6L]], info = case)
     }

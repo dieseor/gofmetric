@@ -120,7 +120,7 @@ gof_test <- function(data,
   if (simple_null && bootstrap == "fast") {
     stop("The fast bootstrap is only implemented for composite nulls; a simple null uses the standard multiplier bootstrap (bootstrap = \"reestimated\").", call. = FALSE)
   }
-  keep_defaults <- list(observed_process = FALSE, bootstrap_statistics = TRUE, bootstrap_thetas = FALSE)
+  keep_defaults <- list(observed_profiles = FALSE, bootstrap_statistics = TRUE, bootstrap_thetas = FALSE)
   keep <- extra[["keep"]]
   if (!is.null(keep)) {
     if (!is.list(keep)) stop("`keep` must be a named list.", call. = FALSE)
@@ -132,6 +132,8 @@ gof_test <- function(data,
     }
     keep_defaults[names(keep)] <- keep
   }
+  # The internal adapters also retain the process matrix and keep their existing option.
+  names(keep_defaults)[names(keep_defaults) == "observed_profiles"] <- "observed_process"
   extra$keep <- keep_defaults
   args <- list(
     data = data,
@@ -145,7 +147,8 @@ gof_test <- function(data,
   args[names(extra)] <- extra
   result <- do.call(wrapper, args)
   for (stat in intersect(c("ks", "cvm"), names(result$observed))) {
-    result$observed[[stat]][c("process_matrix", "distance_matrix")] <- NULL
+    result$observed[[stat]][c("statistic", "process_matrix", "distance_matrix")] <- NULL
+    if (!length(result$observed[[stat]])) result$observed[[stat]] <- NULL
   }
 
   used <- if (identical(result$diagnostics$effective_bootstrap_method, "fast_multiplier")) {
