@@ -31,7 +31,7 @@ test_that("gof_test gives the same result as the model wrapper", {
 test_that("gof_test uses theta for a simple null and passes model arguments on", {
   theta <- list(mu = 0, sigma = 1)
   simple <- gof_test(x, h0 = "normal", theta = theta, B = 19, seed = 3,
-                     keep = list(observed_process = TRUE))
+                     keep = list(observed_profiles = TRUE))
   direct <- multiplier_bootstrap_normal(
     x, null = list(type = "simple", theta = theta), B = 19, seed = 3, bootstrap_method = "reestimated"
   )
@@ -39,7 +39,8 @@ test_that("gof_test uses theta for a simple null and passes model arguments on",
   expect_true(is.matrix(expected_observed$cvm$distance_matrix))
   expect_true(is.matrix(expected_observed$cvm$process_matrix))
   for (stat in c("ks", "cvm")) {
-    expected_observed[[stat]][c("process_matrix", "distance_matrix")] <- NULL
+    expect_identical(expected_observed[[stat]]$statistic, simple$inference[[stat]]$observed)
+    expected_observed[[stat]][c("statistic", "process_matrix", "distance_matrix")] <- NULL
   }
   expect_identical(simple$observed, expected_observed)
   expect_identical(simple$inference, direct$inference)
@@ -71,7 +72,7 @@ test_that("gof_test resolves the advanced null and method before applying defaul
   expect_identical(slow$bootstrap$requested, "reestimated")
   expect_false(slow$bootstrap$fallback)
   discarded <- gof_test(x, "normal", B = 3, seed = 7,
-                        keep = list(observed_process = FALSE, bootstrap_statistics = FALSE))
+                        keep = list(observed_profiles = FALSE, bootstrap_statistics = FALSE))
   expect_null(discarded$bootstrap$statistics)
 
   fast <- gof_test(x, "normal", bootstrap = "fast", bootstrap_method = "fast_multiplier",
@@ -113,11 +114,12 @@ test_that("keep accepts only named logical flags", {
   expect_error(run(FALSE), "`keep` must be a named list")
   expect_error(run(list(FALSE)), "options must be named")
   expect_error(run(list(observed_profile = TRUE)), "Unknown name `observed_profile`")
+  expect_error(run(list(observed_process = TRUE)), "Unknown name `observed_process`")
   expect_error(run(list(bootstrap_statistics = TRUE, bootstrap_statistics = FALSE)), "at most once")
   for (value in list(1L, NA, NULL, c(TRUE, FALSE), "TRUE")) {
-    expect_error(run(list(observed_process = value)), "observed_process.*must be TRUE or FALSE")
+    expect_error(run(list(observed_profiles = value)), "observed_profiles.*must be TRUE or FALSE")
   }
-  fit <- run(list(observed_process = TRUE, bootstrap_statistics = FALSE))
+  fit <- run(list(observed_profiles = TRUE, bootstrap_statistics = FALSE))
   expect_true(is.matrix(fit$observed$cvm$empirical_profile))
   expect_true(is.matrix(fit$observed$cvm$theoretical_profile))
   expect_false("distance_matrix" %in% names(fit$observed$cvm))
@@ -133,7 +135,8 @@ test_that("keep defaults are independent of the wrapper and unspecified flags", 
     omitted <- run()
     expect_identical(stable(run(keep = NULL)), stable(omitted))
     expect_identical(stable(run(keep = list())), stable(omitted))
-    expect_named(omitted$observed$cvm, "statistic")
+    expect_named(omitted$observed, "theta_hat")
+    expect_true(is.finite(omitted$inference$cvm$observed))
     expect_length(omitted$bootstrap$statistics$cvm, 2L)
     expect_null(omitted$bootstrap$theta_star)
     discard <- run(keep = list(bootstrap_statistics = FALSE))
@@ -145,10 +148,10 @@ test_that("keep defaults are independent of the wrapper and unspecified flags", 
   }
   expect_identical(gof_test(x, "normal", B = 2L, seed = 7L)$diagnostics$fast_multiplier_backend_effective,
                    "cpp")
-  expect_error(gof_test(x, "normal", B = 2L, seed = 7L, keep = list(observed_process = TRUE)),
+  expect_error(gof_test(x, "normal", B = 2L, seed = 7L, keep = list(observed_profiles = TRUE)),
                "shared sample preparation and fused evaluation are not active")
   dense <- gof_test(x, "normal", statistics = "cvm", B = 2L, seed = 7L,
-                    keep = list(observed_process = TRUE))
+                    keep = list(observed_profiles = TRUE))
   expect_true(is.matrix(dense$observed$cvm$empirical_profile))
   expect_identical(dense$diagnostics$fast_multiplier_backend_effective, "r")
 })
@@ -226,7 +229,8 @@ test_that("valid partial estimation and consistent restrictions are preserved", 
                   bootstrap = "reestimated", statistics = "ks", B = 2L, seed = 7L)
   expect_identical(fit$observed$theta_hat$kappa, 3)
   expect_length(fit$bootstrap$statistics$ks, 2L)
-  expect_named(fit$observed$ks, "statistic")
+  expect_named(fit$observed, "theta_hat")
+  expect_true(is.finite(fit$inference$ks$observed))
 })
 
 test_that("NULL preserves the meaning of each bootstrap argument", {
@@ -319,7 +323,7 @@ test_that("actual fallbacks retain the ordered bootstrap refits when requested",
   for (family in names(cases)) {
     run <- function(method, retain) {
       do.call(gof_test, c(cases[[family]], list(h0 = family, bootstrap = method, B = 3L,
-        seed = 17L, keep = list(observed_process = TRUE, bootstrap_thetas = retain))))
+        seed = 17L, keep = list(observed_profiles = TRUE, bootstrap_thetas = retain))))
     }
     reason <- reasons[[family]]
     expect_warning(fallback <- run("fast", TRUE), reason)

@@ -56,7 +56,7 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
         weights[draw, ]
       }),
       control = list(derivative_mc_size = 64L, derivative_mc_seed = 173L),
-      keep = list(observed_process = method == "reestimated",
+      keep = list(observed_profiles = method == "reestimated",
                   bootstrap_statistics = TRUE)
     )
 
@@ -67,7 +67,7 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
       expect_lt(max(abs(rebuilt_process - observed_process)), 1e-12)
     }
     for (stat in names(observed)) {
-      expect_lt(abs(fit$observed[[stat]]$statistic - observed[[stat]]), 1e-12)
+      expect_lt(abs(fit$inference[[stat]]$observed - observed[[stat]]), 1e-12)
       actual <- fit$bootstrap$statistics[[stat]]
       expect_length(actual, B)
       expect_lt(max(abs(actual - replicates[, stat])), 1e-12)
