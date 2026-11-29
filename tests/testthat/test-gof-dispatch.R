@@ -110,20 +110,30 @@ test_that("public control requires exact and unique option names", {
   expect_error(run(setNames(list(NULL), NA_character_)), "must be named")
   expect_error(run(FALSE), "`control` must be a named list")
   expect_error(run(list(distance_profile_backend = NULL)), "Supply `distance_profile_backend` directly")
+  expect_error(run(list(seed = 13L)), "Unknown name `seed`")
+  expect_error(run(list(seed = NULL)), "Unknown name `seed`")
 })
 
-test_that("public control preserves empty lists and the auxiliary seed alias", {
+test_that("public control preserves empty lists", {
   run <- function(...) gof_test(x, "normal", B = 2L, seed = 7L, statistics = "ks", ...)
   expect_identical(run(control = NULL)$inference, run()$inference)
   expect_identical(run(control = list())$bootstrap, run()$bootstrap)
-
-  legacy <- run(control = list(seed = 13L, derivative_mc_size = 42L))
-  canonical <- run(control = list(derivative_mc_seed = 13L, derivative_mc_size = 42L))
-  expect_identical(legacy$inference, canonical$inference)
-  expect_identical(legacy$bootstrap, canonical$bootstrap)
-  expect_identical(legacy$diagnostics$derivative_mc_seed, 13L)
   expect_error(gof_test(NULL, "sunspots_joint_time_space", control = NULL),
                "`control` must be a list")
+})
+
+test_that("the public auxiliary seed matches the internal alias", {
+  legacy <- multiplier_bootstrap_normal(
+    x, null = list(type = "composite"), unknown_param = "both",
+    statistics = "ks", B = 2L, seed = 7L, bootstrap_method = "fast_multiplier",
+    keep = list(observed_process = FALSE),
+    control = list(seed = 13L, derivative_mc_size = 42L)
+  )
+  canonical <- gof_test(x, "normal", B = 2L, seed = 7L, statistics = "ks",
+                        control = list(derivative_mc_seed = 13L, derivative_mc_size = 42L))
+  expect_identical(legacy$inference, canonical$inference)
+  expect_identical(legacy$bootstrap, canonical$bootstrap[names(legacy$bootstrap)])
+  expect_identical(canonical$diagnostics$derivative_mc_seed, 13L)
 })
 
 test_that("keep accepts only named logical flags", {
