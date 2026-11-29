@@ -141,7 +141,14 @@ multiplier_bootstrap_gof <- function(data,
     n = n,
     multiplier_spec = multiplier_spec
   )
-  normalized_multiplier_matrix <- raw_multiplier_matrix / rowMeans(raw_multiplier_matrix)
+  multiplier_means <- rowMeans(raw_multiplier_matrix)
+  zero_mean_rows <- which(multiplier_means == 0)
+  zero_multiplier_rows <- zero_mean_rows[
+    rowSums(raw_multiplier_matrix[zero_mean_rows, , drop = FALSE] != 0) == 0
+  ]
+  # An all-zero draw represents the zero measure.
+  multiplier_means[zero_multiplier_rows] <- 1
+  normalized_multiplier_matrix <- raw_multiplier_matrix / multiplier_means
   common_observed_seconds <- proc.time()[["elapsed"]] - common_observed_start
 
   n_cores_effective <- min(n_cores, B)
@@ -160,7 +167,8 @@ multiplier_bootstrap_gof <- function(data,
       want_cvm = want_cvm,
       theta_hat = theta_hat,
       keep_bootstrap_thetas = keep$bootstrap_thetas,
-      n_cores = n_cores_effective
+      n_cores = n_cores_effective,
+      zero_multiplier_rows = zero_multiplier_rows
     ))
   } else {
     chunk_results <- run_reestimated_bootstrap_chunks(
@@ -177,7 +185,8 @@ multiplier_bootstrap_gof <- function(data,
       fuse_sample_ks_cvm = reestimated_fuse_sample_ks_cvm,
       keep_bootstrap_thetas = keep$bootstrap_thetas,
       theta_hat = theta_hat,
-      n_cores = n_cores_effective
+      n_cores = n_cores_effective,
+      zero_multiplier_rows = zero_multiplier_rows
     )
   }
 
