@@ -22,7 +22,8 @@ run_bootstrap_chunk <- function(weight_chunk,
                                 fuse_sample_ks_cvm = FALSE,
                                 keep_bootstrap_thetas = FALSE,
                                 theta_start = NULL,
-                                replicate_indices = NULL) {
+                                replicate_indices = NULL,
+                                zero_multiplier_rows = integer()) {
   scoped_backend <- distance_profile_backend_from_control(control)
   previous_backend <- distance_profile_backend_current()
   if (!identical(scoped_backend, previous_backend)) {
@@ -33,11 +34,13 @@ run_bootstrap_chunk <- function(weight_chunk,
     }, add = TRUE)
   }
   n_reps <- nrow(weight_chunk)
+  zero_multiplier <- (replicate_indices %||% seq_len(n_reps)) %in% zero_multiplier_rows
+  composite_null <- identical(null$type, "composite")
   ks_values <- if (want_ks) numeric(n_reps) else NULL
   cvm_values <- if (want_cvm) numeric(n_reps) else NULL
   prep_seconds_total <- 0
   loop_seconds_total <- 0
-  theta_values <- if (keep_bootstrap_thetas && identical(null$type, "composite")) {
+  theta_values <- if (keep_bootstrap_thetas && composite_null) {
     vector("list", n_reps)
   } else {
     NULL
@@ -63,7 +66,9 @@ run_bootstrap_chunk <- function(weight_chunk,
     theta_star <- NULL
     bootstrap_fit_warnings <- character()
     stage <- "reestimation"
-    if (identical(null$type, "composite")) {
+    if (composite_null && zero_multiplier[b]) {
+      theta_star <- theta_start
+    } else if (composite_null) {
       bootstrap_control <- control
       if (grepl("^restricted_spiked_normal_", spec$name)) {
         # A finite-sample weighted MLE may attain its supremum at lambda = 0.
@@ -95,9 +100,9 @@ run_bootstrap_chunk <- function(weight_chunk,
           replicate = replicate_index, message = bootstrap_fit_warnings,
           stringsAsFactors = FALSE)
       }
-      if (!is.null(theta_values)) {
-        theta_values[[b]] <- theta_star
-      }
+    }
+    if (!is.null(theta_values)) {
+      theta_values[[b]] <- theta_star
     }
 
     stage <- "profile/statistic evaluation"

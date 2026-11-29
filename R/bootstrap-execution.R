@@ -54,7 +54,8 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
                                           want_cvm = FALSE,
                                           theta_hat,
                                           keep_bootstrap_thetas = FALSE,
-                                          n_cores = 1L) {
+                                          n_cores = 1L,
+                                          zero_multiplier_rows = integer()) {
   if (!identical(null$type, "composite")) {
     stop("The fast multiplier branch is only implemented for composite nulls.")
   }
@@ -112,7 +113,8 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
       want_cvm = want_cvm,
       keep_bootstrap_thetas = keep_bootstrap_thetas,
       theta_hat = theta_hat,
-      n_cores = n_cores
+      n_cores = n_cores,
+      zero_multiplier_rows = zero_multiplier_rows
     )
     fallback_result <- list(
       fit_warnings = do.call(rbind, lapply(fallback_chunks, `[[`, "fit_warnings")),
@@ -588,7 +590,8 @@ run_reestimated_bootstrap_chunks <- function(weight_matrix,
                                              fuse_sample_ks_cvm = FALSE,
                                              keep_bootstrap_thetas,
                                              theta_hat,
-                                             n_cores = 1L) {
+                                             n_cores = 1L,
+                                             zero_multiplier_rows = integer()) {
   n_reps <- nrow(weight_matrix)
   n_cores_effective <- min(max(1L, as.integer(n_cores)), n_reps)
   show_progress <- isTRUE(control$progress_bar %||% FALSE)
@@ -629,7 +632,8 @@ run_reestimated_bootstrap_chunks <- function(weight_matrix,
       fuse_sample_ks_cvm = fuse_sample_ks_cvm,
       keep_bootstrap_thetas = keep_bootstrap_thetas,
       theta_start = theta_hat,
-      replicate_indices = replicate_index_chunks[[i]]
+      replicate_indices = replicate_index_chunks[[i]],
+      zero_multiplier_rows = zero_multiplier_rows
     )
   }
 
@@ -756,6 +760,7 @@ run_reestimated_bootstrap_chunks <- function(weight_matrix,
     "null",
     "keep_bootstrap_thetas",
     "theta_hat",
+    "zero_multiplier_rows",
     "clip_cardioid_dot_products",
     "normalize_cardioid_data",
     "normalize_cardioid_theta",
@@ -789,7 +794,8 @@ run_reestimated_bootstrap_chunks <- function(weight_matrix,
       fuse_sample_ks_cvm = fuse_sample_ks_cvm,
       keep_bootstrap_thetas = keep_bootstrap_thetas,
       theta_start = theta_hat,
-      replicate_indices = replicate_index_chunks[[i]]
+      replicate_indices = replicate_index_chunks[[i]],
+      zero_multiplier_rows = zero_multiplier_rows
     )
   })
 }
