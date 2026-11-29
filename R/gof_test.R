@@ -75,7 +75,7 @@ gof_test <- function(data,
   h0 <- as.character(h0)
   wrapper <- get(paste0("multiplier_bootstrap_", h0), mode = "function")
   extra <- list(...)
-  advanced <- setdiff(names(formals(wrapper)), names(formals(gof_test)))
+  advanced <- setdiff(names(formals(wrapper)), c(names(formals(gof_test)), "bootstrap_method"))
   check_gof_argument_names(extra, advanced, "`...` arguments")
   null <- extra[["null"]]
   extra$null <- NULL
@@ -104,16 +104,7 @@ gof_test <- function(data,
     extra$unknown_param <- "both"
   }
 
-  if ("bootstrap_method" %in% names(extra)) {
-    # The historical alias selects re-estimation when explicitly set to NULL.
-    method <- match.arg(extra[["bootstrap_method"]], c("reestimated", "fast_multiplier"))
-    requested <- if (method == "fast_multiplier") "fast" else "reestimated"
-    if (!missing(bootstrap) && !is.null(bootstrap) && match.arg(bootstrap) != requested) {
-      stop("`bootstrap` and `bootstrap_method` specify different methods.", call. = FALSE)
-    }
-    bootstrap <- requested
-    extra$bootstrap_method <- NULL
-  } else if (simple_null && (missing(bootstrap) || is.null(bootstrap))) {
+  if (simple_null && (missing(bootstrap) || is.null(bootstrap))) {
     bootstrap <- "reestimated"
   }
   bootstrap <- match.arg(bootstrap)
