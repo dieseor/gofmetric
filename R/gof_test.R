@@ -50,7 +50,7 @@ gof_test_control_names <- function() {
     "observed_profile_n_cores", "optim_control", "profile_l_max", "profile_quad_n",
     "progress_bar", "progress_label", "reestimated_bootstrap_chunk_size",
     "reestimated_fuse_ks_cvm", "restricted_spiked_allow_boundary_lambda_zero",
-    "restricted_spiked_profile_grid_size", "restricted_spiked_profile_tol", "seed",
+    "restricted_spiked_profile_grid_size", "restricted_spiked_profile_tol",
     "small_circle_L_max", "small_circle_kappa_max", "small_circle_kappa_min",
     "small_circle_mle_start_theta", "small_circle_nu_eps", "small_circle_nu_optim",
     "small_circle_optim_control", "small_circle_optim_method",
