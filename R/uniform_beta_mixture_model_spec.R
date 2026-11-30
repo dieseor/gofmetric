@@ -135,7 +135,9 @@ fit_uniform_beta_mixture_theta <- function(data,
   )
 
   if (!is.null(weights)) warn_bootstrap_optim(fit$opt)
-  normalize_uniform_beta_mixture_theta(fit, ambient_dim = ncol(x))
+  theta <- normalize_uniform_beta_mixture_theta(fit, ambient_dim = ncol(x))
+  if (is.null(weights)) warn_bootstrap_optim(fit$opt, "Observed uniform-beta fit")
+  theta
 }
 make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesic")) {
   distance_type <- match.arg(distance_type)

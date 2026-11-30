@@ -1,10 +1,10 @@
-warn_bootstrap_optim <- function(opt) {
+warn_bootstrap_optim <- function(opt, context = NULL) {
   code <- opt$convergence
   if (length(code) == 1L && !is.na(code) && code != 0L) {
     meaning <- switch(as.character(code),
       "1" = "iteration limit reached", "10" = "Nelder-Mead simplex degeneracy",
       "51" = "L-BFGS-B warning", "52" = "L-BFGS-B error", NULL)
-    warning(paste(c(sprintf("optim convergence code %d", code), meaning, opt$message),
+    warning(paste(c(context, sprintf("optim convergence code %d", code), meaning, opt$message),
                   collapse = ": "), call. = FALSE)
   }
 }
