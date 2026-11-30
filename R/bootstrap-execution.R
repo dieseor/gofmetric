@@ -285,8 +285,8 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
   prep_seconds <- proc.time()[["elapsed"]] - prep_start
 
   n_reps <- nrow(weight_matrix)
-  ks_values <- if (want_ks) numeric(n_reps) else NULL
-  cvm_values <- if (want_cvm) numeric(n_reps) else NULL
+  ks_values <- if (want_ks) rep(NA_real_, n_reps) else NULL
+  cvm_values <- if (want_cvm) rep(NA_real_, n_reps) else NULL
   chunk_size <- control$fast_bootstrap_chunk_size %||% NULL
   if (is.null(chunk_size) &&
       ((want_ks &&
@@ -338,16 +338,16 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
         )
       }
       if (want_ks) {
-        out_ks[] <- joint_stats$ks
+        out_ks <- joint_stats$ks
       }
       if (want_cvm) {
-        out_cvm[] <- joint_stats$cvm
+        out_cvm <- joint_stats$cvm
       }
     }
 
     if (is.null(joint_stats) && want_ks &&
         !is.null(ks_sample_stream_prep)) {
-      out_ks[] <- compute_fast_ks_sample_stats_streamed(
+      out_ks <- compute_fast_ks_sample_stats_streamed(
         centered_weight_block = centered_weight_block,
         ks_sample_stream_prep = ks_sample_stream_prep,
         scale_factor = scale_factor,
@@ -365,7 +365,7 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
       }
     }
     if (is.null(joint_stats) && want_cvm) {
-      out_cvm[] <- compute_fast_cvm_stats_streamed(
+      out_cvm <- compute_fast_cvm_stats_streamed(
         centered_weight_block = centered_weight_block,
         cvm_stream_prep = cvm_stream_prep,
         scale_factor = scale_factor
@@ -375,100 +375,20 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
   }
   show_progress <- isTRUE(control$progress_bar %||% FALSE)
   progress_label <- as.character(control$progress_label %||% "bootstrap")
-  run_fast_blocks_with_progress <- function() {
-    pb <- utils::txtProgressBar(
-      min = 0,
-      max = n_reps,
-      style = 3,
-      file = stderr()
-    )
-    cat(sprintf("\n[%s] ", progress_label), file = stderr())
-    on.exit({
-      close(pb)
-      cat("\n", file = stderr())
-    }, add = TRUE)
-
-    results <- vector("list", length(replicate_blocks))
-    completed_reps <- 0L
-    update_progress <- function(reps) {
-      completed_reps <<- completed_reps + as.integer(reps)
-      utils::setTxtProgressBar(pb, completed_reps)
-    }
-
-    if (.Platform$OS.type != "unix") {
-      for (i in seq_along(replicate_blocks)) {
-        results[[i]] <- run_fast_block(replicate_blocks[[i]])
-        update_progress(length(replicate_blocks[[i]]))
-      }
-      return(results)
-    }
-
-    active_jobs <- list()
-    next_idx <- 1L
-    launch_job <- function(i) {
-      job <- parallel::mcparallel(
-        run_fast_block(replicate_blocks[[i]]),
-        detached = FALSE,
-        silent = TRUE
-      )
-      active_jobs[[as.character(job$pid)]] <<- list(
-        job = job,
-        index = i,
-        reps = length(replicate_blocks[[i]])
-      )
-    }
-
-    while (next_idx <= length(replicate_blocks) &&
-        length(active_jobs) < min(n_cores, length(replicate_blocks))) {
-      launch_job(next_idx)
-      next_idx <- next_idx + 1L
-    }
-    while (length(active_jobs) > 0L) {
-      collected <- parallel::mccollect(
-        jobs = lapply(active_jobs, `[[`, "job"),
-        wait = TRUE,
-        timeout = 0.5
-      )
-      if (is.null(collected) || length(collected) == 0L) {
-        next
-      }
-      for (pid in names(collected)) {
-        meta <- active_jobs[[pid]]
-        value <- collected[[pid]]
-        if (inherits(value, "try-error")) {
-          stop(sprintf("Parallel fast bootstrap block failed: %s", as.character(value)))
-        }
-        results[[meta$index]] <- value
-        update_progress(meta$reps)
-        active_jobs[[pid]] <- NULL
-        if (next_idx <= length(replicate_blocks)) {
-          launch_job(next_idx)
-          next_idx <- next_idx + 1L
-        }
-      }
-    }
-    results
-  }
   loop_start <- proc.time()[["elapsed"]]
-  block_results <- if (length(replicate_blocks) == 1L) {
-    if (show_progress) {
-      run_fast_blocks_with_progress()
-    } else {
-      list(run_fast_block(replicate_blocks[[1L]]))
+  block_results <- map_checked_blocks(
+    replicate_blocks, function(i) run_fast_block(replicate_blocks[[i]]),
+    n_cores, "Fast bootstrap", show_progress, progress_label
+  )
+  for (i in seq_along(replicate_blocks)) {
+    block_result <- block_results[[i]]
+    expected <- replicate_blocks[[i]]
+    if (!is.list(block_result) || !identical(block_result$indices, expected) ||
+        (want_ks && !is_block_vector(block_result$ks, length(expected))) ||
+        (want_cvm && !is_block_vector(block_result$cvm, length(expected)))) {
+      stop(sprintf("Fast bootstrap block %d returned incompatible indices or statistics.", i),
+           call. = FALSE)
     }
-  } else if (show_progress) {
-    run_fast_blocks_with_progress()
-  } else if (.Platform$OS.type == "unix") {
-    parallel::mclapply(
-      replicate_blocks,
-      run_fast_block,
-      mc.cores = min(n_cores, length(replicate_blocks)),
-      mc.preschedule = TRUE
-    )
-  } else {
-    lapply(replicate_blocks, run_fast_block)
-  }
-  for (block_result in block_results) {
     idx <- block_result$indices
     if (want_ks) {
       ks_values[idx] <- block_result$ks
@@ -637,101 +557,9 @@ run_reestimated_bootstrap_chunks <- function(weight_matrix,
     )
   }
 
-  update_progress_bar <- function(pb, completed_reps) {
-    if (!is.null(pb)) {
-      utils::setTxtProgressBar(pb, completed_reps)
-    }
-  }
-
-  if (n_cores_effective == 1L) {
-    pb <- if (show_progress) utils::txtProgressBar(min = 0, max = n_reps, style = 3,
-                                                   file = stderr()) else NULL
-    if (!is.null(pb)) {
-      cat(sprintf("\n[%s] ", progress_label), file = stderr())
-    }
-    on.exit(if (!is.null(pb)) {
-      close(pb)
-      cat("\n", file = stderr())
-    }, add = TRUE)
-    completed_reps <- 0L
-    out <- vector("list", length(weight_chunks))
-    for (i in seq_along(weight_chunks)) {
-      out[[i]] <- task_fun(i)
-      completed_reps <- completed_reps + nrow(weight_chunks[[i]])
-      update_progress_bar(pb, completed_reps)
-    }
-    return(out)
-  }
-
-  if (.Platform$OS.type == "unix") {
-    if (!show_progress) {
-      results <- parallel::mclapply(
-        seq_along(weight_chunks),
-        function(i) tryCatch(task_fun(i), error = identity),
-        mc.cores = n_cores_effective,
-        mc.preschedule = TRUE
-      )
-      for (result in results) {
-        if (inherits(result, "error")) stop(result)
-      }
-      return(results)
-    }
-
-    pb <- utils::txtProgressBar(min = 0, max = n_reps, style = 3, file = stderr())
-    cat(sprintf("\n[%s] ", progress_label), file = stderr())
-    on.exit({
-      close(pb)
-      cat("\n", file = stderr())
-    }, add = TRUE)
-
-    results <- vector("list", length(weight_chunks))
-    active_jobs <- list()
-    next_idx <- 1L
-    completed_reps <- 0L
-
-    launch_job <- function(i) {
-      job <- parallel::mcparallel(task_fun(i), detached = FALSE, silent = TRUE)
-      active_jobs[[as.character(job$pid)]] <<- list(
-        job = job,
-        index = i,
-        reps = nrow(weight_chunks[[i]])
-      )
-    }
-
-    while (next_idx <= length(weight_chunks) && length(active_jobs) < n_cores_effective) {
-      launch_job(next_idx)
-      next_idx <- next_idx + 1L
-    }
-
-    while (length(active_jobs) > 0L) {
-      collected <- parallel::mccollect(
-        jobs = lapply(active_jobs, `[[`, "job"),
-        wait = TRUE,
-        timeout = 0.5
-      )
-      if (is.null(collected) || length(collected) == 0L) {
-        next
-      }
-
-      for (pid in names(collected)) {
-        meta <- active_jobs[[pid]]
-        value <- collected[[pid]]
-        if (inherits(value, "try-error")) {
-          stop(sprintf("Parallel bootstrap chunk failed: %s", as.character(value)))
-        }
-        results[[meta$index]] <- value
-        completed_reps <- completed_reps + meta$reps
-        update_progress_bar(pb, completed_reps)
-        active_jobs[[pid]] <- NULL
-
-        if (next_idx <= length(weight_chunks)) {
-          launch_job(next_idx)
-          next_idx <- next_idx + 1L
-        }
-      }
-    }
-
-    return(results)
+  if (n_cores_effective == 1L || .Platform$OS.type == "unix") {
+    return(map_checked_blocks(chunk_ids, task_fun, n_cores_effective,
+                              "Reestimated bootstrap", show_progress, progress_label))
   }
 
   cl <- parallel::makeCluster(n_cores_effective)
