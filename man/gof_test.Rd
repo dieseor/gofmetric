@@ -299,5 +299,5 @@ gof_test(data = x_alt, h0 = "normal", B = 39, seed = 1)$inference$ks$p_value
 \references{
 Serrano, D., García-Portugués, E. and Van Keilegom, I. (2026).
 Goodness-of-fit for distributions on metric spaces.
-\emph{arXiv:2609.38158}. \url{https://arxiv.org/abs/2609.38158}
+\emph{arXiv:2609.38158}. \doi{10.48550/arXiv.2609.38158}.
 }
