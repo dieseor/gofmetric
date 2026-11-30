@@ -4,16 +4,26 @@
 \docType{package}
 \title{Goodness-of-fit tests on metric spaces}
 \description{
-Distance-profile Kolmogorov--Smirnov and Cramér--von Mises tests for simple
-and composite hypotheses. The package uses multiplier bootstrap to calibrate
-tests on Euclidean, spherical, hyperbolic, compositional and product spaces.
+Implementation of the Kolmogorov--Smirnov and Cramér--von Mises
+goodness-of-fit tests based on distance profiles proposed in Serrano
+et al. (2026). The main function, \code{\link{gof_test}()}, uses multiplier
+bootstrap calibration for simple and composite null hypotheses on
+Euclidean, spherical, hyperbolic, compositional and product spaces.
+Fast and re-estimated procedures are available where supported.
+}
+\author{
+Diego Serrano (author and maintainer) and Eduardo García-Portugués
+(contributor of cardioid distribution routines).
 }
 \seealso{
-\code{\link{gof_test}()} is the public entry point. Its help describes the
-supported models, test procedures, numerical options and examples.
+\code{\link{gof_test}()} for the supported models, options and examples.
+
+Repository: \url{https://github.com/dieseor/gofmetric}.
+
+Bug reports: \url{https://github.com/dieseor/gofmetric/issues}.
 }
 \references{
-Serrano, D., García-Portugués, E., and Van Keilegom, I. (2026).
+Serrano, D., García-Portugués, E. and Van Keilegom, I. (2026).
 Goodness-of-fit for distributions on metric spaces.
 \emph{arXiv:2609.38158}. \url{https://arxiv.org/abs/2609.38158}
 }
