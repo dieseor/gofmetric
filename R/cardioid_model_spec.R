@@ -350,6 +350,7 @@ fit_cardioid_theta <- function(data,
     control = control
   )
 
+  if (is.null(weights)) warn_bootstrap_optim(fit$opt, "Observed cardioid fit")
   c(fit, list(weighted_mle = TRUE))
 }
 prepare_cardioid_fast_multiplier <- function(spec,

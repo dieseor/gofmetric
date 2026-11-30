@@ -97,7 +97,20 @@ test_that("joint sunspots KS and CvM agree for list and matrix inputs", {
                   time_beta_nelder_mead_control = list(maxit = 10L),
                   optim_control = list(maxit = 10L))
   run <- function(data, ...) {
-    gof_test(data, "sunspots_joint_time_space", B = 3L, seed = 7L, control = control, ...)
+    spatial_warnings <- character()
+    result <- withCallingHandlers(
+      gof_test(data, "sunspots_joint_time_space", B = 3L, seed = 7L, control = control, ...),
+      warning = function(w) {
+        message <- conditionMessage(w)
+        if (startsWith(message, "Observed sunspots spatial fit:")) {
+          spatial_warnings <<- c(spatial_warnings, message)
+          invokeRestart("muffleWarning")
+        }
+      }
+    )
+    code <- result$observed$theta_hat$theta_hat$opt$convergence
+    expect_length(spatial_warnings, as.integer(code != 0L))
+    result
   }
   from_list <- run(data)
   from_matrix <- run(cbind(data$x, data$s), distance_profile_backend = "cpp")

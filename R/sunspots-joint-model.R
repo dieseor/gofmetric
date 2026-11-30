@@ -298,6 +298,7 @@ fit_sunspots_time_varying_asymmetric_mixture <- function(x,
     best$par, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
     hemisphere_regression = hemisphere_regression
   )
+  warn_bootstrap_optim(best, "Observed sunspots spatial fit")
   c(theta_hat, list(
     loglik = -best$value,
     opt = best,
