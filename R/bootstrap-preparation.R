@@ -700,9 +700,60 @@ make_observed_profile_row_blocks <- function(n_rows, block_size) {
     block_start:block_end
   })
 }
+is_block_vector <- function(x, n) {
+  is.numeric(x) && is.null(dim(x)) && length(x) == n
+}
+
+# mclapply owns and cleans up its children. With progress, collect one wave
+# before launching the next. The block partition is fixed by the caller.
+map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
+                               progress_label = label, mc_set_seed = TRUE) {
+  ids <- seq_along(blocks)
+  sizes <- lengths(blocks)
+  cores <- if (.Platform$OS.type == "unix") min(n_cores, length(ids)) else 1L
+  wave_size <- if (progress) cores else length(ids)
+  if (progress) {
+    pb <- utils::txtProgressBar(min = 0, max = sum(sizes), style = 3, file = stderr())
+    on.exit(close(pb), add = TRUE)
+    cat(sprintf("\n[%s] ", progress_label), file = stderr())
+  }
+  run <- function(i) tryCatch(list(index = i, value = worker(i)), error = identity)
+  results <- vector("list", length(ids))
+  completed <- 0L
+  for (start in seq.int(1L, length(ids), by = wave_size)) {
+    wave <- seq.int(start, min(start + wave_size - 1L, length(ids)))
+    batch <- if (cores > 1L && length(wave) > 1L) {
+      parallel::mclapply(wave, run, mc.cores = cores, mc.set.seed = mc_set_seed)
+    } else {
+      lapply(wave, run)
+    }
+    if (length(batch) > length(wave)) {
+      stop(sprintf("%s: unexpected extra result after block %d.", label, wave[[length(wave)]]),
+           call. = FALSE)
+    }
+    for (j in seq_along(wave)) {
+      i <- wave[[j]]
+      item <- if (j <= length(batch)) batch[[j]]
+      if (inherits(item, "error") || inherits(item, "try-error")) {
+        cause <- if (inherits(item, "error")) conditionMessage(item) else as.character(item)
+        stop(sprintf("%s block %d failed: %s", label, i, cause), call. = FALSE)
+      }
+      if (!is.list(item) || !identical(item$index, i) || is.null(item$value)) {
+        stop(sprintf("%s block %d: missing or misindexed result.", label, i), call. = FALSE)
+      }
+      results[[i]] <- item$value
+      if (progress) {
+        completed <- completed + sizes[[i]]
+        utils::setTxtProgressBar(pb, completed)
+      }
+    }
+  }
+  results
+}
+
 map_observed_profile_blocks <- function(row_blocks,
                                         worker,
-                                        n_cores = 1L) {
+                                        n_cores = 1L, joint = FALSE) {
   if (!is.list(row_blocks) || length(row_blocks) == 0L) {
     stop("`row_blocks` must be a non-empty list.")
   }
@@ -715,35 +766,17 @@ map_observed_profile_blocks <- function(row_blocks,
     n_blocks = length(row_blocks)
   )
 
-  results <- if (.Platform$OS.type == "unix" && n_cores > 1L) {
-    parallel::mclapply(
-      row_blocks,
-      worker,
-      mc.cores = n_cores,
-      mc.preschedule = TRUE,
-      mc.set.seed = FALSE
-    )
-  } else {
-    lapply(row_blocks, worker)
-  }
-
-  failed <- vapply(
-    results,
-    inherits,
-    logical(1L),
-    what = "try-error"
-  )
-  if (any(failed)) {
-    stop(
-      sprintf(
-        "Observed-profile worker failed: %s",
-        as.character(results[[which(failed)[[1L]]]])
-      ),
-      call. = FALSE
-    )
-  }
-
-  results
+  map_checked_blocks(row_blocks, function(i) {
+    value <- worker(row_blocks[[i]])
+    valid <- if (joint) {
+      is.list(value) && identical(names(value), c("ks", "cvm_sum")) &&
+        is_block_vector(value$ks, 1L) && is_block_vector(value$cvm_sum, 1L)
+    } else {
+      is_block_vector(value, 1L)
+    }
+    if (!valid) stop("missing or incompatible observed-profile summary.")
+    value
+  }, n_cores, "Observed-profile", mc_set_seed = FALSE)
 }
 compute_sample_ks_observed_stat_light <- function(spec,
                                                   normalized_data,
@@ -815,7 +848,7 @@ compute_sample_ks_cvm_observed_stats_light <- function(
   row_blocks <- make_observed_profile_row_blocks(n, block_size)
 
   block_results <- map_observed_profile_blocks(
-    row_blocks = row_blocks,
+    row_blocks = row_blocks, joint = TRUE,
     n_cores = control$observed_profile_n_cores %||% 1L,
     worker = function(row_indices) {
       empirical_block <- compute_sorted_empirical_profile_block(
