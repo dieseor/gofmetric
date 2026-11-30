@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+title: "gofmetric: Goodness-of-Fit Tests for Distributions on Metric Spaces"
+type: software
+authors:
+  - family-names: Serrano
+    given-names: Diego
+    orcid: "https://orcid.org/0009-0003-7356-1263"
+license: GPL-3.0-only
+repository-code: "https://github.com/dieseor/gofmetric"
+version: "0.1.0"
+references:
+  - type: generic
+    title: "Goodness-of-fit for distributions on metric spaces"
+    authors:
+      - family-names: Serrano
+        given-names: Diego
+      - family-names: García-Portugués
+        given-names: Eduardo
+      - family-names: Van Keilegom
+        given-names: Ingrid
+    year: 2026
+    doi: "10.48550/arXiv.2609.38158"
