@@ -197,8 +197,8 @@ gof_test <- function(data,
     }
     keep_defaults[names(keep)] <- keep
   }
-  # The internal adapters also retain the process matrix and keep their existing option.
-  names(keep_defaults)[names(keep_defaults) == "observed_profiles"] <- "observed_process"
+  # Public retention uses the profiles from the selected numerical path.
+  keep_defaults$observed_process <- FALSE
   extra$keep <- keep_defaults
   args <- list(
     data = data,
