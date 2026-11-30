@@ -97,92 +97,41 @@ test_that("general vMF direct integral preserves the old S5 values", {
   }
 })
 
-test_that("vMF S2 defaults to integral while tabulation remains explicit", {
-  x <- rbind(
-    integral_profile_unit(c(1, 0.2, -0.1)),
-    integral_profile_unit(c(0.5, 0.8, 0.1)),
-    integral_profile_unit(c(-0.2, 0.4, 1))
-  )
-  theta <- list(
-    mu = integral_profile_unit(c(1, 0.3, -0.2)),
-    kappa = 2
-  )
-  spec <- make_vmf_spec(distance_type = "geodesic")
-  distances <- spec$distance_matrix(x, x, control = list())
-
-  expect_null(spec$sample_profile_matrix_eval(
-    data = x,
-    distance_matrix = distances,
-    theta = theta,
-    control = list()
-  ))
-
-  expect_true(is.matrix(spec$sample_profile_matrix_eval(
-    data = x,
-    distance_matrix = distances,
-    theta = theta,
-    control = list(
-      vmf_profile_method = "tabulated",
-      vmf_profile_n_u = 257L
-    )
-  )))
-
+test_that("vMF S2 uses the same integral in the free and fixed concentration models", {
+  omega <- integral_profile_unit(c(1, 0.2, -0.1))
+  mu <- integral_profile_unit(c(1, 0.3, -0.2))
+  theta <- list(mu = mu, kappa = 2)
   radii <- c(0.3, 0.8, 1.5)
-  expect_equal(
-    spec$profile_eval(x[1, ], radii, theta, control = list()),
-    spec$profile_eval(
-      x[1, ],
-      radii,
-      theta,
-      control = list(vmf_profile_method = "integral")
-    ),
-    tolerance = 0
-  )
+  reference <- theoretical_distance_profile_vmf(omega, mu, theta$kappa, radii, "geodesic")
+
+  for (spec in list(make_vmf_spec("geodesic"), make_vmf_fixed_kappa_spec(2, "geodesic"))) {
+    expect_identical(spec$profile_eval(omega, radii, theta), reference)
+    expect_null(spec$profile_matrix_eval)
+    expect_null(spec$sample_profile_matrix_eval)
+  }
+
+  specialized <- theoretical_distance_profile_vmf_s2_fast(omega, mu, theta$kappa, radii, "geodesic")
+  upper_tail <- distance_profile_vmf_s2_integral(omega, mu, theta$kappa, radii, "geodesic")
+  expect_equal(specialized, upper_tail, tolerance = 1e-8)
 })
 
-test_that("HvMF H2 defaults to integral while tabulation remains explicit", {
-  x <- rbind(
-    integral_profile_hpoint(0.5, -0.2),
-    integral_profile_hpoint(0.8, 0.4),
-    integral_profile_hpoint(1.0, -0.5)
-  )
-  theta <- list(
-    mu = integral_profile_hpoint(0.7, 0.1),
-    kappa = 4
-  )
-  spec <- make_hvmf_spec(unknown_param = "both")
-  distances <- spec$distance_matrix(x, x, control = list())
-
-  expect_null(spec$sample_profile_matrix_eval(
-    data = x,
-    distance_matrix = distances,
-    theta = theta,
-    control = list()
-  ))
-
-  expect_true(is.matrix(spec$sample_profile_matrix_eval(
-    data = x,
-    distance_matrix = distances,
-    theta = theta,
-    control = list(
-      hvmf_profile_method = "tabulated",
-      hvmf_profile_n_y = 257L
-    )
-  )))
-
+test_that("HvMF H2 uses the established integral evaluator", {
+  omega <- integral_profile_hpoint(0.5, -0.2)
+  theta <- list(mu = integral_profile_hpoint(0.7, 0.1), kappa = 4)
   radii <- c(0.2, 0.7, 1.2)
-  default_profile <- spec$profile_eval(
-    x[1, ],
-    radii,
-    theta,
-    control = list()
-  )
-  explicit_integral <- spec$profile_eval(
-    x[1, ],
-    radii,
-    theta,
-    control = list(hvmf_profile_method = "integral")
-  )
+  spec <- make_hvmf_spec(unknown_param = "both")
 
-  expect_equal(default_profile, explicit_integral, tolerance = 0)
+  expect_identical(spec$profile_eval(omega, radii, theta),
+                   theoretical_distance_profile_hvmf(omega, theta$mu, theta$kappa, radii))
+  expect_null(spec$sample_profile_matrix_eval)
+})
+
+test_that("vMF and HvMF profile selectors and obsolete mesh keys are rejected", {
+  controls <- c("vmf_profile_method", "vmf_profile_n_u", "vmf_profile_l_max",
+                "vmf_profile_legendre_tail_tol", "hvmf_profile_method",
+                "hvmf_profile_n_y", "hvmf_profile_grid_size")
+  for (key in controls) {
+    expect_error(gof_test(NULL, "vmf", control = setNames(list(NULL), key)),
+                 paste0("Unknown name `", key, "`"), fixed = TRUE)
+  }
 })

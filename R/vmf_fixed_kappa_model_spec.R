@@ -96,7 +96,7 @@ prepare_vmf_fixed_kappa_fast_multiplier <- function(data, theta_hat, spec,
                                                       distance_type = "geodesic") {
   x <- normalize_vmf_data(data, control)
   theta_hat <- normalize_vmf_fixed_kappa_theta(theta_hat, theta_hat$kappa, ncol(x))
-  grid_size <- as.integer(control$vmf_derivative_n_u %||% control$vmf_profile_n_u %||% 4097L)
+  grid_size <- as.integer(control$vmf_derivative_n_u %||% 4097L)
   if (!is.finite(grid_size) || grid_size < 33L) {
     stop("`vmf_derivative_n_u` must be an integer of at least 33.", call. = FALSE)
   }
@@ -202,8 +202,6 @@ make_vmf_fixed_kappa_spec <- function(kappa,
     n_obs = base_spec$n_obs,
     observation_at = base_spec$observation_at,
     extras = list(
-      profile_matrix_eval = base_spec$profile_matrix_eval,
-      sample_profile_matrix_eval = base_spec$sample_profile_matrix_eval,
       fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL, cvm_prep = NULL,
                                          control = list()) {
         prepare_vmf_fixed_kappa_fast_multiplier(

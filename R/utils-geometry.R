@@ -29,10 +29,7 @@ s1_event_segments_chordal <- function(omega, t, tol = 1e-12) {
 }
 distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_uniform, alpha,
                                                   beta, distance_type = c("geodesic", "chordal"),
-                                                  method = c("legendre", "integral"),
                                                   l_max = 150L, quad_n = 1000L, tol = 1e-10,
-                                                  eps = 1e-12, validate_against_integral = FALSE,
-                                                  validation_tol = 5e-6,
                                                   backend = c("r", "cpp")) {
   call_profile_backend(
     .distance_profile_uniform_beta_mixture_impl, match.call(), parent.frame(),
@@ -47,15 +44,10 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
                                                         alpha,
                                                         beta,
                                                         distance_type = c("geodesic", "chordal"),
-                                                        method = c("legendre", "integral"),
                                                         l_max = 150L,
                                                         quad_n = 1000L,
-                                                        tol = 1e-10,
-                                                        eps = 1e-12,
-                                                        validate_against_integral = FALSE,
-                                                        validation_tol = 5e-6) {
+                                                        tol = 1e-10) {
   distance_type <- match.arg(distance_type)
-  method <- match.arg(method)
   theta <- uniform_beta_mixture_validate_parameters(
     mu = mu,
     weight_uniform = weight_uniform,
@@ -80,13 +72,9 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
         alpha = theta$alpha,
         beta = theta$beta,
         distance_type = distance_type,
-        method = method,
         l_max = l_max,
         quad_n = quad_n,
-        tol = tol,
-        eps = eps,
-        validate_against_integral = validate_against_integral,
-        validation_tol = validation_tol
+        tol = tol
       )
     }, numeric(1)))
   }
@@ -123,25 +111,6 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
     return(small_circle_monotone_clip(t_values = t_values, values = out, upper_bound = upper_bound))
   }
 
-  if (identical(method, "integral")) {
-    return(rotational_distance_profile_integral(
-      omega = omega,
-      t_values = t_values,
-      mu = theta$mu,
-      density_gz = function(z) {
-        uniform_beta_mixture_density_gz(
-          z = z,
-          weight_uniform = theta$weight_uniform,
-          alpha = theta$alpha,
-          beta = theta$beta,
-          eps = eps
-        )
-      },
-      distance_type = distance_type,
-      quad_n = quad_n
-    ))
-  }
-
   coeffs <- uniform_beta_mixture_legendre_coefficients(
     theta = theta,
     l_max = l_max,
@@ -155,129 +124,12 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
   )
   out <- small_circle_monotone_clip(t_values = t_values, values = out, upper_bound = upper_bound)
 
-  if (isTRUE(validate_against_integral)) {
-    out_integral <- rotational_distance_profile_integral(
-      omega = omega,
-      t_values = t_values,
-      mu = theta$mu,
-      density_gz = function(z) {
-        uniform_beta_mixture_density_gz(
-          z = z,
-          weight_uniform = theta$weight_uniform,
-          alpha = theta$alpha,
-          beta = theta$beta,
-          eps = eps
-        )
-      },
-      distance_type = distance_type,
-      quad_n = quad_n
-    )
-    discrepancy <- max(abs(out - out_integral))
-    if (discrepancy > validation_tol) {
-      stop(sprintf(
-        "Uniform-beta-mixture Legendre profile validation failed: max discrepancy %.3e exceeds %.3e.",
-        discrepancy,
-        validation_tol
-      ))
-    }
-  }
-
   out
-}
-distance_profile_uniform_beta_mixture_grid <- function(omega_grid, mu, weight_uniform, alpha,
-                                                       beta, t_grid,
-                                                       distance_type = c("geodesic", "chordal"),
-                                                       method = c("legendre", "integral"),
-                                                       l_max = 150L, quad_n = 1000L, tol = 1e-10,
-                                                       eps = 1e-12, backend = c("r", "cpp")) {
-  call_profile_backend(
-    .distance_profile_uniform_beta_mixture_grid_impl, match.call(), parent.frame(),
-    backend, missing(backend),
-    r_only = "distance_profile_uniform_beta_mixture_grid"
-  )
-}
-.distance_profile_uniform_beta_mixture_grid_impl <- function(omega_grid,
-                                                             mu,
-                                                             weight_uniform,
-                                                             alpha,
-                                                             beta,
-                                                             t_grid,
-                                                             distance_type = c("geodesic", "chordal"),
-                                                             method = c("legendre", "integral"),
-                                                             l_max = 150L,
-                                                             quad_n = 1000L,
-                                                             tol = 1e-10,
-                                                             eps = 1e-12) {
-  distance_type <- match.arg(distance_type)
-  method <- match.arg(method)
-  theta <- uniform_beta_mixture_validate_parameters(
-    mu = mu,
-    weight_uniform = weight_uniform,
-    alpha = alpha,
-    beta = beta
-  )
-
-  if (identical(method, "integral")) {
-    omega_grid <- jp_normalize_unit_matrix(omega_grid, arg_name = "`omega_grid`", min_ncol = 3L)
-    quad <- rotational_gauss_legendre(as.integer(quad_n))
-    weighted_density <- quad$weights * uniform_beta_mixture_density_gz(
-      z = quad$nodes,
-      weight_uniform = theta$weight_uniform,
-      alpha = theta$alpha,
-      beta = theta$beta,
-      eps = eps
-    )
-    out <- projection_profile_matrix_integral(
-      omega_grid = omega_grid,
-      t_grid = t_grid,
-      mu = theta$mu,
-      z_nodes = quad$nodes,
-      weighted_density = weighted_density,
-      distance_type = distance_type
-    )
-    thresholds <- sphere_distance_to_dot_threshold(t_grid, distance_type = distance_type)
-    r_values <- as.numeric(omega_grid %*% theta$mu)
-    pos_idx <- which(abs(r_values - 1) <= 1e-12)
-    if (length(pos_idx) > 0L) {
-      out[pos_idx, ] <- 1 - uniform_beta_mixture_cdf_y(
-        y = (thresholds + 1) / 2,
-        weight_uniform = theta$weight_uniform,
-        alpha = theta$alpha,
-        beta = theta$beta
-      )
-    }
-    neg_idx <- which(abs(r_values + 1) <= 1e-12)
-    if (length(neg_idx) > 0L) {
-      out[neg_idx, ] <- uniform_beta_mixture_cdf_y(
-        y = (1 - thresholds) / 2,
-        weight_uniform = theta$weight_uniform,
-        alpha = theta$alpha,
-        beta = theta$beta
-      )
-    }
-    return(out)
-  }
-
-  coeffs <- uniform_beta_mixture_legendre_coefficients(
-    theta = theta,
-    l_max = l_max,
-    quad_n = quad_n,
-    tol = tol
-  )$coefficients
-  rotational_profile_matrix_legendre(
-    t_grid = t_grid,
-    omega_grid = omega_grid,
-    mu = theta$mu,
-    coeffs = coeffs,
-    Lmax = l_max,
-    distance_type = distance_type
-  )
 }
 distance_profile_uniform_beta_mixture_cvm_grid <- function(X, mu, weight_uniform, alpha, beta,
                                                            distance_matrix = NULL,
-                                                           method = c("legendre", "integral"),
                                                            l_max = 150L, quad_n = 1000L,
-                                                           tol = 1e-10, eps = 1e-12,
+                                                           tol = 1e-10,
                                                            backend = c("r", "cpp")) {
   call_profile_backend(
     .distance_profile_uniform_beta_mixture_cvm_grid_impl, match.call(), parent.frame(),
@@ -291,12 +143,9 @@ distance_profile_uniform_beta_mixture_cvm_grid <- function(X, mu, weight_uniform
                                                                  alpha,
                                                                  beta,
                                                                  distance_matrix = NULL,
-                                                                 method = c("legendre", "integral"),
                                                                  l_max = 150L,
                                                                  quad_n = 1000L,
-                                                                 tol = 1e-10,
-                                                                 eps = 1e-12) {
-  method <- match.arg(method)
+                                                                 tol = 1e-10) {
   theta <- uniform_beta_mixture_validate_parameters(
     mu = mu,
     weight_uniform = weight_uniform,
@@ -314,23 +163,6 @@ distance_profile_uniform_beta_mixture_cvm_grid <- function(X, mu, weight_uniform
       stop("`distance_matrix` must be an n x n matrix compatible with `X`.")
     }
     dot_products <- cos(pmin(pmax(distance_matrix, 0), pi))
-  }
-
-  if (identical(method, "integral")) {
-    quad <- rotational_gauss_legendre(as.integer(quad_n))
-    weighted_density <- quad$weights * uniform_beta_mixture_density_gz(
-      z = quad$nodes,
-      weight_uniform = theta$weight_uniform,
-      alpha = theta$alpha,
-      beta = theta$beta,
-      eps = eps
-    )
-    return(projection_sample_profile_matrix_integral(
-      X = X,
-      mu = theta$mu,
-      z_nodes = quad$nodes,
-      weighted_density = weighted_density
-    ))
   }
 
   coeffs <- uniform_beta_mixture_legendre_coefficients(

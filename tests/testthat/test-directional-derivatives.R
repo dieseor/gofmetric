@@ -524,7 +524,7 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
     common,
     list(control = list(
       derivative_method = "quadrature",
-      vmf_profile_n_u = 513L
+      vmf_derivative_n_u = 513L
     ))
   ))
   monte_carlo <- do.call(multiplier_bootstrap_vmf, c(
@@ -588,7 +588,7 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
     ),
     control = list(
       derivative_method = "quadrature",
-      hvmf_profile_n_y = 513L
+      hvmf_derivative_n_y = 513L
     )
   )
   expect_identical(h_result$diagnostics$derivative_method, "quadrature")

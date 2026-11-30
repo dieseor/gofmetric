@@ -112,137 +112,18 @@ test_that("general HvMF score agrees with numerical differentiation in H10", {
   expect_equal(analytic, numerical, tolerance = 2e-6)
 })
 
-test_that("general distance profiles agree with direct radial integration", {
-  radii <- seq(0, 2.5, length.out = 31L)
-  for (configuration in list(
-    list(q = 2L, kappa = 2),
-    list(q = 2L, kappa = 3),
-    list(q = 10L, kappa = 10),
-    list(q = 10L, kappa = 15)
-  )) {
-    q <- configuration$q
+test_that("the HvMF model uses adaptive radial integration beyond H2", {
+  for (q in c(5L, 10L)) {
     mu <- hvmf_hq_test_mu(q)
     omega <- c(1, rep.int(0, q))
-    chi <- acosh(-hvmf_minkowski_inner_product(mu, omega))
-    profile <- hvmf_distance_profile_hq(
-      omega, mu, configuration$kappa, radii, grid_size = 4097L
-    )
-    direct <- hvmf_radial_cdf(radii, q, configuration$kappa, chi)
+    radii <- seq(0.05, 2.5, length.out = 13L)
+    theta <- list(mu = mu, kappa = q)
+    spec <- make_hvmf_spec(unknown_param = "both")
+    direct <- hvmf_distance_profile_hq_integral(omega, mu, theta$kappa, radii)
 
-    expect_true(all(profile >= 0 & profile <= 1))
-    expect_true(all(diff(profile) >= -1e-12))
-    expect_lt(max(abs(profile - direct)), 5e-4)
+    expect_identical(spec$profile_eval(omega, radii, theta), direct)
+    expect_null(spec$sample_profile_matrix_eval)
   }
-})
-
-test_that("the H5 model adapter uses adaptive radial integration", {
-  q <- 5L
-  mu <- hvmf_hq_test_mu(q)
-  omega <- c(1, rep.int(0, q))
-  radii <- seq(0.05, 2.5, length.out = 13L)
-  theta <- list(mu = mu, kappa = 5)
-  spec <- make_hvmf_spec(unknown_param = "both")
-
-  direct <- hvmf_distance_profile_hq_integral(
-    omega = omega, mu = mu, kappa = theta$kappa, t_values = radii
-  )
-  profile_small_grid <- spec$profile_eval(
-    omega, radii, theta, control = list(hvmf_profile_n_y = 17L)
-  )
-  profile_large_grid <- spec$profile_eval(
-    omega, radii, theta, control = list(hvmf_profile_method = "tabulated", hvmf_profile_n_y = 16385L)
-  )
-
-  expect_equal(profile_small_grid, direct, tolerance = 1e-12)
-  expect_equal(profile_large_grid, direct, tolerance = 1e-12)
-  expect_null(spec$sample_profile_matrix_eval(
-    data = rbind(mu, omega), distance_matrix = matrix(radii[1:4], nrow = 2L),
-    theta = theta, control = list(hvmf_profile_n_y = 17L)
-  ))
-})
-
-test_that("integral is the default profile method beyond H5", {
-  q <- 10L
-  mu <- hvmf_hq_test_mu(q)
-  omega <- c(1, rep.int(0, q))
-  radii <- seq(0.05, 2.5, length.out = 9L)
-  theta <- list(mu = mu, kappa = 10)
-  spec <- make_hvmf_spec(unknown_param = "both")
-
-  direct <- hvmf_distance_profile_hq_integral(
-    omega = omega,
-    mu = mu,
-    kappa = theta$kappa,
-    t_values = radii
-  )
-
-  default_profile <- spec$profile_eval(
-    omega,
-    radii,
-    theta,
-    control = list(hvmf_profile_n_y = 17L)
-  )
-  explicit_integral <- spec$profile_eval(
-    omega,
-    radii,
-    theta,
-    control = list(
-      hvmf_profile_method = "integral",
-      hvmf_profile_n_y = 17L
-    )
-  )
-  explicit_exact <- spec$profile_eval(
-    omega,
-    radii,
-    theta,
-    control = list(
-      hvmf_profile_method = "exact",
-      hvmf_profile_n_y = 17L
-    )
-  )
-
-  expect_equal(default_profile, direct, tolerance = 1e-12)
-  expect_equal(explicit_integral, direct, tolerance = 1e-12)
-  expect_equal(explicit_exact, direct, tolerance = 1e-12)
-
-  distance_matrix <- matrix(radii[1:4], nrow = 2L)
-  data <- rbind(mu, omega)
-
-  expect_null(spec$sample_profile_matrix_eval(
-    data = data,
-    distance_matrix = distance_matrix,
-    theta = theta,
-    control = list()
-  ))
-
-  # The old non-H5 tabulated route remains available when explicitly requested.
-  expected_tabulated <- hvmf_distance_profile_hq(
-    omega = omega,
-    mu = mu,
-    kappa = theta$kappa,
-    t_values = radii,
-    grid_size = 257L
-  )
-  actual_tabulated <- spec$profile_eval(
-    omega,
-    radii,
-    theta,
-    control = list(
-      hvmf_profile_method = "tabulated",
-      hvmf_profile_n_y = 257L
-    )
-  )
-  expect_equal(actual_tabulated, expected_tabulated, tolerance = 0)
-
-  expect_true(is.matrix(spec$sample_profile_matrix_eval(
-    data = data,
-    distance_matrix = distance_matrix,
-    theta = theta,
-    control = list(
-      hvmf_profile_method = "tabulated",
-      hvmf_profile_n_y = 257L
-    )
-  )))
 })
 
 test_that("the direct Hq profile has the general radial-density formula", {
@@ -302,7 +183,6 @@ test_that("H5 integral profiles support the quadrature fast-multiplier path", {
     ),
     control = list(
       derivative_method = "quadrature",
-      hvmf_profile_n_y = 1025L,
       hvmf_derivative_n_y = 1025L,
       fast_multiplier_cvm_block_size = 8L,
       fast_multiplier_backend = "cpp",
@@ -327,14 +207,9 @@ test_that("generic H2 profile agrees with the established exact H2 profile", {
   mu <- c(sqrt(2), 1 / sqrt(2), 1 / sqrt(2))
   omega <- c(1, 0, 0)
   radii <- seq(0.05, 2.5, length.out = 21L)
-  generic <- hvmf_distance_profile_hq(
-    omega, mu, kappa = 3, t_values = radii, grid_size = 8193L
-  )
   established <- theoretical_distance_profile_hvmf(
     omega, mu, kappa = 3, t_values = radii
   )
-
-  expect_equal(generic, established, tolerance = 6e-4)
 
   direct <- hvmf_distance_profile_hq_integral(
     omega, mu, kappa = 3, t_values = radii
@@ -362,8 +237,7 @@ test_that("H10 fast multiplier agrees with the reestimated observed statistics",
     ),
     control = list(
       derivative_method = "score_mc", derivative_mc_size = 100L,
-      derivative_mc_seed = 3107L, fast_multiplier_cvm_block_size = 25L,
-      hvmf_profile_method = "tabulated", hvmf_profile_n_y = 1025L
+      derivative_mc_seed = 3107L, fast_multiplier_cvm_block_size = 25L
     ),
     unknown_param = "both"
   )

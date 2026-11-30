@@ -31,8 +31,7 @@ test_that("fixed-kappa vMF fast multiplier stays on the requested fused C++ path
     control = list(
       fast_multiplier_cvm_block_size = 5L,
       fast_multiplier_backend = "cpp", fast_multiplier_cpp_kernel = "contiguous_double",
-      fast_multiplier_fuse_ks_cvm = TRUE, vmf_profile_method = "tabulated",
-      vmf_profile_n_u = 257L
+      fast_multiplier_fuse_ks_cvm = TRUE, vmf_derivative_n_u = 257L
     ),
     distance_type = "geodesic", distance_profile_backend = "r",
     fast_multiplier_backend = "cpp", fast_multiplier_cpp_kernel = "contiguous_double",

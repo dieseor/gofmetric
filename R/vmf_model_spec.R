@@ -213,7 +213,7 @@ prepare_vmf_fast_multiplier <- function(data,
 
   if (identical(derivative_control$derivative_method, "quadrature")) {
     grid_size <- as.integer(
-      control$vmf_derivative_n_u %||% control$vmf_profile_n_u %||% 4097L
+      control$vmf_derivative_n_u %||% 4097L
     )
     evaluate_derivative <- function(omega, thresholds) {
       vmf_profile_and_derivative_xi(
@@ -398,36 +398,6 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic"),
     },
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_vmf_theta(theta)
-      ambient_dim <- length(theta$mu)
-      profile_method <- tolower(as.character(control$vmf_profile_method %||% "integral"))
-      l_max <- control$vmf_profile_l_max %||% NULL
-      tail_tol <- as.numeric(control$vmf_profile_legendre_tail_tol %||% 1e-10)
-
-      # NOTE: The implementation updates introduced for the generic q >= 2 vMF
-      # distance profile apply only to the `integral` route. The specialized S^2
-      # `legendre` and `tabulated` routes retain their existing implementations.
-      if (ambient_dim == 3L && identical(profile_method, "legendre")) {
-        return(distance_profile_vmf_s2_legendre(
-          omega = omega,
-          mu = theta$mu,
-          kappa = theta$kappa,
-          t_values = as.numeric(t),
-          distance_type = distance_type,
-          l_max = l_max,
-          tail_tol = tail_tol
-        ))
-      }
-
-      if (ambient_dim == 3L && !identical(profile_method, "integral")) {
-        return(theoretical_distance_profile_vmf_s2_fast(
-          omega = omega,
-          mu = theta$mu,
-          kappa = theta$kappa,
-          t_values = as.numeric(t),
-          distance_type = distance_type
-        ))
-      }
-
       theoretical_distance_profile_vmf(
         omega = omega,
         mu = theta$mu,
@@ -444,66 +414,6 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic"),
       normalize_vmf_data(data, control)[idx, , drop = TRUE]
     },
     extras = list(
-      profile_matrix_eval = function(omega_grid, t_grid, theta, control = list()) {
-        theta <- normalize_vmf_theta(theta)
-        ambient_dim <- length(theta$mu)
-        profile_method <- tolower(as.character(control$vmf_profile_method %||% "integral"))
-        n_u <- as.integer(control$vmf_profile_n_u %||% 4097L)
-        l_max <- control$vmf_profile_l_max %||% NULL
-        tail_tol <- as.numeric(control$vmf_profile_legendre_tail_tol %||% 1e-10)
-
-        if (ambient_dim == 3L && identical(profile_method, "tabulated")) {
-          return(distance_profile_vmf_s2_grid(
-            omega_grid = omega_grid,
-            mu = theta$mu,
-            kappa = theta$kappa,
-            t_grid = t_grid,
-            distance_type = distance_type,
-            n_u = n_u
-          ))
-        }
-        if (ambient_dim == 3L && identical(profile_method, "legendre")) {
-          return(distance_profile_vmf_s2_legendre_grid(
-            omega_grid = omega_grid,
-            mu = theta$mu,
-            kappa = theta$kappa,
-            t_grid = t_grid,
-            distance_type = distance_type,
-            l_max = l_max,
-            tail_tol = tail_tol
-          ))
-        }
-
-        NULL
-      },
-      sample_profile_matrix_eval = function(data, distance_matrix, theta, control = list()) {
-        theta <- normalize_vmf_theta(theta)
-        ambient_dim <- length(theta$mu)
-        profile_method <- tolower(as.character(control$vmf_profile_method %||% "integral"))
-        n_u <- as.integer(control$vmf_profile_n_u %||% 4097L)
-        l_max <- control$vmf_profile_l_max %||% NULL
-        tail_tol <- as.numeric(control$vmf_profile_legendre_tail_tol %||% 1e-10)
-
-        if (ambient_dim == 3L && identical(profile_method, "tabulated")) {
-          return(distance_profile_vmf_s2_cvm_grid(
-            X = data,
-            mu = theta$mu,
-            kappa = theta$kappa,
-            n_u = n_u
-          ))
-        }
-        if (ambient_dim == 3L && identical(profile_method, "legendre")) {
-          return(distance_profile_vmf_s2_legendre_cvm_grid(
-            X = data,
-            mu = theta$mu,
-            kappa = theta$kappa,
-            l_max = l_max,
-            tail_tol = tail_tol
-          ))
-        }
-
-        NULL
-      },
       fast_multiplier_prepare = function(data,
                                          theta_hat,
                                          ks_prep = NULL,

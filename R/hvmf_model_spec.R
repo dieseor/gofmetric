@@ -161,8 +161,6 @@ prepare_hvmf_quadrature_fast_multiplier <- function(spec,
       t_values = thresholds,
       grid_size = as.integer(
         control$hvmf_derivative_n_y %||%
-          control$hvmf_profile_n_y %||%
-          control$hvmf_profile_grid_size %||%
           4097L
       )
     )$derivative
@@ -170,8 +168,6 @@ prepare_hvmf_quadrature_fast_multiplier <- function(spec,
 
   grid_size <- as.integer(
     control$hvmf_derivative_n_y %||%
-      control$hvmf_profile_n_y %||%
-      control$hvmf_profile_grid_size %||%
       4097L
   )
   D_ks <- if (is.null(ks_prep)) {
@@ -403,50 +399,16 @@ make_hvmf_spec <- function(unknown_param = "both") {
     },
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_hvmf_theta(theta, control = control)
-      profile_method <- tolower(as.character(
-        control$hvmf_profile_method %||% "integral"
-      ))
-      if (!profile_method %in% c("integral", "exact", "tabulated")) {
-        stop("`control$hvmf_profile_method` must be one of 'integral', 'exact', and 'tabulated'.")
-      }
-
-      if (profile_method %in% c("integral", "exact")) {
-        if (theta$q == 2L) {
-          return(theoretical_distance_profile_hvmf(
-            omega = omega,
-            mu = theta$mu,
-            kappa = theta$kappa,
-            t_values = as.numeric(t)
-          ))
-        }
-        return(hvmf_distance_profile_hq_integral(
-          omega = omega, mu = theta$mu, kappa = theta$kappa,
+      if (theta$q == 2L) {
+        return(theoretical_distance_profile_hvmf(
+          omega = omega,
+          mu = theta$mu,
+          kappa = theta$kappa,
           t_values = as.numeric(t)
         ))
       }
-
-      grid_size <- as.integer(
-        control$hvmf_profile_n_y %||% control$hvmf_profile_grid_size %||% 4097L
-      )
-      if (!is.finite(grid_size) || grid_size < 3L) {
-        stop("`control$hvmf_profile_n_y` must be an integer of at least three.")
-      }
-      if (theta$q == 5L) {
-        return(hvmf_distance_profile_hq_integral(
-          omega = omega, mu = theta$mu, kappa = theta$kappa,
-          t_values = as.numeric(t)
-        ))
-      }
-      if (theta$q != 2L) {
-        return(hvmf_distance_profile_hq(
-          omega = omega, mu = theta$mu, kappa = theta$kappa,
-          t_values = as.numeric(t), grid_size = grid_size
-        ))
-      }
-      theoretical_distance_profile_hvmf(
-        omega = omega,
-        mu = theta$mu,
-        kappa = theta$kappa,
+      hvmf_distance_profile_hq_integral(
+        omega = omega, mu = theta$mu, kappa = theta$kappa,
         t_values = as.numeric(t)
       )
     },
@@ -458,51 +420,6 @@ make_hvmf_spec <- function(unknown_param = "both") {
       normalize_hvmf_data(data, control)[idx, , drop = TRUE]
     },
     extras = list(
-      sample_profile_matrix_eval = function(data, distance_matrix, theta, control = list()) {
-        theta <- normalize_hvmf_theta(theta, control = control)
-        profile_method <- tolower(as.character(
-          control$hvmf_profile_method %||% "integral"
-        ))
-        if (!profile_method %in% c("integral", "exact", "tabulated")) {
-          stop("`control$hvmf_profile_method` must be one of 'integral', 'exact', and 'tabulated'.")
-        }
-
-        if (profile_method %in% c("integral", "exact")) {
-          return(NULL)
-        }
-
-        if (theta$q == 5L) {
-          # Returning NULL delegates to `profile_eval()` above, which uses
-          # adaptive integration for H^5.
-          return(NULL)
-        }
-
-        if (theta$q != 2L) {
-          x <- normalize_hvmf_data(data, control)
-          output <- matrix(0, nrow = nrow(x), ncol = ncol(distance_matrix))
-          for (i in seq_len(nrow(x))) {
-            output[i, ] <- hvmf_distance_profile_hq(
-              omega = x[i, ], mu = theta$mu, kappa = theta$kappa,
-              t_values = distance_matrix[i, ],
-              grid_size = as.integer(
-                control$hvmf_profile_n_y %||% control$hvmf_profile_grid_size %||% 4097L
-              )
-            )
-          }
-          return(output)
-        }
-
-        n_y <- as.integer(
-          control$hvmf_profile_n_y %||% control$hvmf_profile_grid_size %||% 4097L
-        )
-        hvmf_cvm_profile_matrix_tabulated(
-          data = data,
-          theta = theta,
-          grid_size = n_y,
-          distance_matrix = distance_matrix,
-          tol = as.numeric(control$hvmf_tol %||% 1e-10)
-        )
-      },
       distance_type = "geodesic",
       unknown_param = unknown_param,
       fast_multiplier_prepare = function(data,

@@ -147,8 +147,7 @@ test_that("fast CvM streamed evaluation matches the precomputed-block reference"
   cvm_prep <- prepare_cvm_observed_data(
     x,
     spec,
-    theta_hat,
-    control = list(vmf_profile_method = "tabulated")
+    theta_hat
   )
   prep <- spec_fast_multiplier_prepare(
     spec = spec,
@@ -349,8 +348,7 @@ test_that("shared sample caches and correction caching preserve fast KS and CvM 
     derivative_method = "quadrature",
     derivative_mc_size = 250L,
     derivative_mc_seed = 2323L,
-    fast_bootstrap_chunk_size = 2L,
-    vmf_profile_method = "tabulated"
+    fast_bootstrap_chunk_size = 2L
   )
   run_fast <- function(cache_corrections) {
     multiplier_bootstrap_gof(
@@ -395,8 +393,7 @@ test_that("dense fast CvM H caching preserves bootstrap statistics", {
     derivative_method = "quadrature",
     derivative_mc_size = 150L,
     derivative_mc_seed = 2326L,
-    fast_bootstrap_chunk_size = 2L,
-    vmf_profile_method = "tabulated"
+    fast_bootstrap_chunk_size = 2L
   )
   run_fast <- function(cache_h) {
     multiplier_bootstrap_gof(
@@ -446,10 +443,7 @@ test_that("lightweight fast preparation agrees with the reestimated observed sta
       derivative_method = "quadrature",
       derivative_mc_size = 200L,
       derivative_mc_seed = 2330L,
-      fast_bootstrap_chunk_size = 2L,
-      vmf_profile_method = "legendre",
-      vmf_profile_l_max = 160L,
-      vmf_profile_legendre_tail_tol = 1e-13
+      fast_bootstrap_chunk_size = 2L
     )
   )
 

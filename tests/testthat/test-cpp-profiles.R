@@ -282,21 +282,23 @@ test_that("nested profile calls force inputs before switching and restore on err
     contexts <<- c(contexts, distance_profile_backend_current())
     value
   }
-  density <- function(z) record(rep(0.5, length(z)))
   previous <- distance_profile_backend_current()
   with_distance_profile_backend("cpp", {
-    rotational_distance_profile_integral(axis, record(0.7), axis, density,
-                                         quad_n = 16L, backend = "r")
-    rotational_distance_profile_integral(axis, 0.7, axis, density, quad_n = 16L)
-    expect_identical(contexts, c("cpp", "r", "cpp"))
-    expect_error(rotational_distance_profile_integral(axis, 0, axis, density,
-                                                       quad_n = stop("forced")),
-                 "forced")
-    expect_error(rotational_distance_profile_integral(axis, 0.7, axis,
-      function(z) stop(distance_profile_backend_current()), backend = "r"), "^r$")
+    profile <- function(t, backend = c("r", "cpp")) {
+      call_profile_backend(function(t) distance_profile_backend_current(), match.call(), parent.frame(), backend, missing(backend),
+                           r_only = "test profile")
+    }
+    probe <- function() record(0.7)
+    # Supplied expressions run in the caller's backend.
+    expect_identical(profile(probe(), backend = "r"), "r")
+    expect_identical(contexts, "cpp")
+    expect_error(profile(stop("forced"), backend = "r"), "forced")
     expect_identical(distance_profile_backend_current(), "cpp")
-    expect_error(rotational_distance_profile_integral(axis, 0, axis, density,
-      backend = "cpp"), "not retained for 'rotational_distance_profile_integral'")
+    expect_error(distance_profile_small_circle(axis, 0, axis, 2, .3, backend = "cpp"),
+                 "not retained for 'distance_profile_small_circle'")
+    expect_error(distance_profile_small_circle(axis, 0.7, axis, -1, .3, backend = "r"),
+                 "finite scalar")
+    expect_identical(distance_profile_backend_current(), "cpp")
   })
   expect_identical(distance_profile_backend_current(), previous)
 })
@@ -307,7 +309,9 @@ test_that("static profile interfaces preserve defaults and quoted calls", {
     fun <- ns[[name]]
     is.function(fun) && "call_profile_backend" %in% all.names(body(fun))
   }, ls(ns))
-  expect_length(profiles, 22L)
+  expect_true(all(c("distance_profile_small_circle", "distance_profile_small_circle_cvm_grid",
+                    "distance_profile_uniform_beta_mixture",
+                    "distance_profile_uniform_beta_mixture_cvm_grid") %in% profiles))
   for (name in profiles) {
     impl <- ns[[paste0(".", name, "_impl")]]
     expect_identical(as.list(formals(ns[[name]])),

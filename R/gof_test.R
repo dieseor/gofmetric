@@ -22,8 +22,7 @@ gof_test_control_names <- function() {
     "gaussian_quadrature_eigen_rel_tol", "gaussian_quadrature_initial_upper",
     "gaussian_quadrature_max_intervals", "gaussian_quadrature_max_terms",
     "gaussian_quadrature_max_upper", "gaussian_quadrature_tail_consecutive",
-    "hemisphere_regression", "hvmf_derivative_n_y", "hvmf_profile_grid_size",
-    "hvmf_profile_method", "hvmf_profile_n_y", "hvmf_tol", "jp_mle_start_theta",
+    "hemisphere_regression", "hvmf_derivative_n_y", "hvmf_tol", "jp_mle_start_theta",
     "ks_block_size", "logistic_gaussian_ar1_fit_bound",
     "logistic_gaussian_ar1_root_imag_tol", "logistic_gaussian_cov_tol",
     "logistic_gaussian_ill_conditioned_cond_threshold",
@@ -54,8 +53,7 @@ gof_test_control_names <- function() {
     "small_circle_L_max", "small_circle_kappa_max", "small_circle_kappa_min",
     "small_circle_mle_start_theta", "small_circle_nu_eps", "small_circle_nu_optim",
     "small_circle_optim_control", "small_circle_optim_method",
-    "small_circle_profile_method", "small_circle_quad_n", "small_circle_tol",
-    "small_circle_validate_against_integral", "small_circle_validation_tol",
+    "small_circle_quad_n", "small_circle_tol",
     "start_theta", "theta_start", "time_beta_n_starts", "time_beta_nelder_mead_control",
     "time_beta_optim_control", "time_beta_shape_lower", "time_beta_shape_upper",
     "time_beta_weight_eps", "time_quad_n", "uniform_beta_mixture_L_max",
@@ -63,13 +61,11 @@ gof_test_control_names <- function() {
     "uniform_beta_mixture_bootstrap_optim_control", "uniform_beta_mixture_eps",
     "uniform_beta_mixture_fast_shape_regular_eps", "uniform_beta_mixture_n_starts",
     "uniform_beta_mixture_optim_control", "uniform_beta_mixture_optim_method",
-    "uniform_beta_mixture_profile_method", "uniform_beta_mixture_quad_n",
+    "uniform_beta_mixture_quad_n",
     "uniform_beta_mixture_shape_lower", "uniform_beta_mixture_shape_upper",
     "uniform_beta_mixture_start_theta", "uniform_beta_mixture_tol",
-    "uniform_beta_mixture_validate_against_integral",
-    "uniform_beta_mixture_validation_tol", "uniform_beta_mixture_warm_start_only",
-    "uniform_beta_mixture_weight_eps", "vmf_derivative_n_u", "vmf_profile_l_max",
-    "vmf_profile_legendre_tail_tol", "vmf_profile_method", "vmf_profile_n_u"
+    "uniform_beta_mixture_warm_start_only",
+    "uniform_beta_mixture_weight_eps", "vmf_derivative_n_u"
   )
 }
 
@@ -197,8 +193,8 @@ gof_test <- function(data,
     }
     keep_defaults[names(keep)] <- keep
   }
-  # The internal adapters also retain the process matrix and keep their existing option.
-  names(keep_defaults)[names(keep_defaults) == "observed_profiles"] <- "observed_process"
+  # Public retention uses the profiles from the selected numerical path.
+  keep_defaults$observed_process <- FALSE
   extra$keep <- keep_defaults
   args <- list(
     data = data,

@@ -66,21 +66,6 @@ test_that("the auxiliary seed is local and the bootstrap seed retains the legacy
   expect_identical(both_seeded$inference, partly_seeded$inference)
 })
 
-test_that("the vMF grid diagnostic uses a local seed or the current stream", {
-  run <- function(...) validate_vmf_s2_grid_profile(
-    n_checks = 4L, kappa_values = 2, n_u = 257L, ...
-  )
-  set.seed(1L)
-  unseeded <- run(seed = NULL)
-  after_draws <- .Random.seed
-  set.seed(1L)
-  before <- .Random.seed
-  expect_identical(run(), unseeded)
-  expect_identical(.Random.seed, before)
-  expect_identical(run(seed = NULL), unseeded)
-  expect_identical(.Random.seed, after_draws)
-})
-
 test_that("the two bootstrap methods agree across worker counts", {
   skip_on_os("windows")
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)

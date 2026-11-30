@@ -174,14 +174,83 @@ test_that("keep defaults are independent of the wrapper and unspecified flags", 
                      omitted$diagnostics$fast_multiplier_backend_effective)
     expect_null(discard$bootstrap$statistics)
   }
-  expect_identical(gof_test(x, "normal", B = 2L, seed = 7L)$diagnostics$fast_multiplier_backend_effective,
-                   "cpp")
-  expect_error(gof_test(x, "normal", B = 2L, seed = 7L, keep = list(observed_profiles = TRUE)),
-               "shared sample preparation and fused evaluation are not active")
-  dense <- gof_test(x, "normal", statistics = "cvm", B = 2L, seed = 7L,
-                    keep = list(observed_profiles = TRUE))
-  expect_true(is.matrix(dense$observed$cvm$empirical_profile))
-  expect_identical(dense$diagnostics$fast_multiplier_backend_effective, "r")
+})
+
+test_that("observed profiles retain the effective KS and CvM calculation", {
+  set.seed(5701)
+  v <- rotasym::r_vMF(16, c(0, 0, 1), 5)
+  h2 <- rhvmf_polar(14, c(sqrt(2), 1, 0), 4)
+  h5 <- rhvmf_polar(9, c(sqrt(2), 1, 0, 0, 0, 0), 5)
+  vmf_control <- list(vmf_derivative_n_u = 129L)
+  hvmf_control <- list(hvmf_derivative_n_y = 129L)
+  cases <- list(
+    list(data = v, h0 = "vmf", statistics = "ks", control = vmf_control),
+    list(data = v, h0 = "vmf", statistics = "cvm", control = vmf_control),
+    list(data = v, h0 = "vmf_fixed_kappa", kappa = 5, control = vmf_control),
+    list(data = v, h0 = "vmf", statistics = "ks", control = vmf_control,
+         ks_grid = list(omega_grid = v[c(1, 3), , drop = FALSE], t_grid = c(.2, .55))),
+    list(data = v, h0 = "vmf", theta = list(mu = c(0, 0, 1), kappa = 5), control = vmf_control),
+    list(data = h2, h0 = "hvmf", statistics = "cvm", control = hvmf_control),
+    list(data = h2, h0 = "hvmf", bootstrap = "reestimated", control = hvmf_control),
+    list(data = h5, h0 = "hvmf", control = hvmf_control)
+  )
+  stable <- function(fit) {
+    fit$observed <- fit$observed["theta_hat"]
+    diagnostic <- names(fit$diagnostics)
+    fit$diagnostics <- fit$diagnostics[!grepl("seconds$", diagnostic) &
+      !diagnostic %in% c("ks_prep_bytes", "cvm_prep_bytes")]
+    fit
+  }
+  for (args in cases) {
+    run <- function(retain) do.call(gof_test, c(args, list(
+      B = 3L, seed = 17L, keep = list(observed_profiles = retain, bootstrap_thetas = TRUE)
+    )))
+    rng <- .Random.seed
+    base <- run(FALSE)
+    retained <- run(TRUE)
+    expect_identical(.Random.seed, rng)
+    expect_identical(stable(retained), stable(base))
+    expect_named(base$observed, "theta_hat")
+    for (stat in names(retained$inference)) {
+      profiles <- retained$observed[[stat]]
+      expect_named(profiles, c("empirical_profile", "theoretical_profile"))
+      process <- sqrt(nrow(args$data)) * (profiles$empirical_profile - profiles$theoretical_profile)
+      statistic <- if (stat == "ks") max(abs(process)) else mean(process^2)
+      expect_equal(statistic, retained$inference[[stat]]$observed, tolerance = 1e-14)
+    }
+  }
+})
+
+test_that("retained profile blocks preserve column order and ties across workers", {
+  skip_on_os("windows")
+  tied <- c(3, -1, 1, 3, 0, -1, 0, 2, 1)
+  run <- function(retain, workers, backend) {
+    set.seed(104L)
+    fit <- gof_test(
+      tied, "normal", B = 7L, n_cores = workers, keep = list(observed_profiles = retain),
+      control = list(ks_block_size = 3L, cvm_block_size = 2L, observed_profile_n_cores = workers,
+                     derivative_mc_size = 64L, fast_multiplier_backend = backend)
+    )
+    list(observed = fit$observed, inference = fit$inference, bootstrap = fit$bootstrap,
+         backend = fit$diagnostics$fast_multiplier_backend_effective, rng = .Random.seed)
+  }
+  distances <- abs(outer(tied, tied, "-"))
+  empirical <- t(apply(distances, 1, rank, ties.method = "max")) / length(tied)
+  for (backend in c("r", "cpp")) {
+    serial <- run(TRUE, 1L, backend)
+    parallel <- run(TRUE, 2L, backend)
+    expect_identical(serial, parallel)
+    expect_identical(parallel$backend, backend)
+    expect_identical(parallel$observed$ks, parallel$observed$cvm)
+    expect_identical(parallel$observed$ks$empirical_profile, empirical)
+
+    theta <- parallel$observed$theta_hat
+    theoretical <- pnorm(tied + distances, theta$mu, theta$sigma) -
+      pnorm(tied - distances, theta$mu, theta$sigma)
+    expect_equal(parallel$observed$ks$theoretical_profile, theoretical, tolerance = 1e-14)
+    parallel$observed <- parallel$observed["theta_hat"]
+    expect_identical(parallel, run(FALSE, 2L, backend))
+  }
 })
 
 test_that("null fields are validated and the normalized type reaches the wrapper", {
@@ -346,14 +415,21 @@ test_that("actual fallbacks retain the ordered bootstrap refits when requested",
   reasons <- c(cardioid = "cardioid_rho_zero_nonidentification",
                uniform_beta_mixture = "uniform_beta_mixture_shape_nonregular")
   for (family in names(cases)) {
-    run <- function(method, retain) {
+    run <- function(method, retain, profiles = TRUE) {
       do.call(gof_test, c(cases[[family]], list(h0 = family, bootstrap = method, B = 3L,
-        seed = 17L, keep = list(observed_profiles = TRUE, bootstrap_thetas = retain))))
+        seed = 17L, keep = list(observed_profiles = profiles, bootstrap_thetas = retain))))
     }
     reason <- reasons[[family]]
     expect_warning(fallback <- run("fast", TRUE), reason)
     expect_warning(discarded <- run("fast", FALSE), reason)
+    expect_warning(without_profiles <- run("fast", TRUE, profiles = FALSE), reason)
     direct <- run("reestimated", TRUE)
+    expect_identical(fallback$inference, without_profiles$inference)
+    expect_identical(fallback$bootstrap, without_profiles$bootstrap)
+    cvm_profiles <- fallback$observed$cvm
+    process <- sqrt(nrow(cases[[family]]$data)) *
+      (cvm_profiles$empirical_profile - cvm_profiles$theoretical_profile)
+    expect_equal(mean(process^2), fallback$inference$cvm$observed, tolerance = 1e-14)
     expect_identical(fallback$bootstrap[c("requested", "used", "fallback", "fallback_reason")],
                      list(requested = "fast", used = "reestimated", fallback = TRUE,
                           fallback_reason = reason))
@@ -363,7 +439,7 @@ test_that("actual fallbacks retain the ordered bootstrap refits when requested",
     expect_identical(vapply(theta_star, function(theta) length(theta$mu), integer(1)), rep(3L, 3L))
     expect_identical(theta_star, direct$bootstrap$theta_star)
     expect_identical(fallback$bootstrap$statistics, direct$bootstrap$statistics)
-    expect_identical(fallback$inference, direct$inference)
+    expect_equal(fallback$inference, direct$inference, tolerance = 1e-14)
     expect_null(discarded$bootstrap$theta_star)
     expect_identical(discarded$bootstrap, replace(fallback$bootstrap, "theta_star", list(NULL)))
     expect_identical(discarded$inference, fallback$inference)

@@ -1,109 +1,3 @@
-test_that("vMF S2 Legendre coefficients recover the uniform case", {
-  coeffs <- vmf_s2_legendre_coefficients(kappa = 0, l_max = 8L)
-
-  expect_equal(coeffs[[1L]], 1, tolerance = 1e-15)
-  expect_true(max(abs(coeffs[-1L])) < 1e-15)
-})
-
-test_that("vMF S2 Legendre scalar profile matches the exact integral closely", {
-  mu <- c(0, 0, 1)
-  omega <- c(sqrt(1 - 0.4^2), 0, 0.4)
-  t_values <- seq(0, pi, length.out = 41)
-
-  for (cfg in list(list(kappa = 0.5, l_max = 10L),
-                   list(kappa = 2, l_max = 10L),
-                   list(kappa = 10, l_max = 20L))) {
-    exact <- theoretical_distance_profile_vmf_s2_fast(
-      omega = omega,
-      mu = mu,
-      kappa = cfg$kappa,
-      t_values = t_values,
-      distance_type = "geodesic"
-    )
-    legendre <- distance_profile_vmf_s2_legendre(
-      omega = omega,
-      mu = mu,
-      kappa = cfg$kappa,
-      t_values = t_values,
-      distance_type = "geodesic",
-      l_max = cfg$l_max
-    )
-
-    expect_lt(max(abs(exact - legendre)), 5e-6)
-  }
-})
-
-test_that("vMF S2 Legendre grid profile matches the tabulated route closely", {
-  set.seed(123)
-  mu <- c(0, 0, 1)
-  omega_grid <- matrix(rnorm(30 * 3), ncol = 3)
-  omega_grid <- omega_grid / sqrt(rowSums(omega_grid^2))
-  t_grid <- seq(0, pi, length.out = 51)
-
-  tabulated <- distance_profile_vmf_s2_grid(
-    omega_grid = omega_grid,
-    mu = mu,
-    kappa = 10,
-    t_grid = t_grid,
-    distance_type = "geodesic",
-    n_u = 4097L
-  )
-  legendre <- distance_profile_vmf_s2_legendre_grid(
-    omega_grid = omega_grid,
-    mu = mu,
-    kappa = 10,
-    t_grid = t_grid,
-    distance_type = "geodesic",
-    l_max = 20L
-  )
-
-  expect_lt(max(abs(tabulated - legendre)), 5e-6)
-})
-
-test_that("vMF model spec Legendre matrix evaluators agree with current routes", {
-  if (!requireNamespace("rotasym", quietly = TRUE)) {
-    skip("rotasym not installed")
-  }
-
-  set.seed(99)
-  x <- rotasym::r_vMF(10, mu = c(1, 0, 0), kappa = 2)
-  x <- normalize_vmf_data(x)
-  theta <- list(mu = c(1, 0, 0), kappa = 2)
-  spec <- make_vmf_spec(distance_type = "geodesic", unknown_param = "xi")
-  omega_grid <- generate_canonical_lattice(8, dim = 3)
-  t_grid <- seq(0.1, 2.8, length.out = 9)
-  distance_matrix <- acos(pmax(pmin(x %*% t(x), 1), -1))
-
-  tabulated_grid <- spec$profile_matrix_eval(
-    omega_grid = omega_grid,
-    t_grid = t_grid,
-    theta = theta,
-    control = list(vmf_profile_method = "tabulated", vmf_profile_n_u = 4097L)
-  )
-  legendre_grid <- spec$profile_matrix_eval(
-    omega_grid = omega_grid,
-    t_grid = t_grid,
-    theta = theta,
-    control = list(vmf_profile_method = "legendre", vmf_profile_l_max = 10L)
-  )
-
-  tabulated_cvm <- spec$sample_profile_matrix_eval(
-    data = x,
-    distance_matrix = distance_matrix,
-    theta = theta,
-    control = list(vmf_profile_method = "tabulated", vmf_profile_n_u = 4097L)
-  )
-  legendre_cvm <- spec$sample_profile_matrix_eval(
-    data = x,
-    distance_matrix = distance_matrix,
-    theta = theta,
-    control = list(vmf_profile_method = "legendre", vmf_profile_l_max = 10L)
-  )
-
-  expect_lt(max(abs(tabulated_grid - legendre_grid)), 5e-6)
-  expect_lt(max(abs(tabulated_cvm - legendre_cvm)), 5e-6)
-})
-
 test_that("weighted vMF estimator satisfies the resultant equation", {
   x <- rbind(
     c(1, 0, 0),
@@ -182,44 +76,6 @@ test_that("vMF simple and composite wrappers run with both statistics", {
   expect_equal(length(result_composite$bootstrap$statistics$cvm), 4)
 })
 
-test_that("tabulated S2 vMF profile stays close to the exact integral", {
-  validation <- validate_vmf_s2_grid_profile(
-    n_checks = 30,
-    kappa_values = c(0.5, 2),
-    n_u = 4097L,
-    distance_type = "geodesic",
-    seed = 1
-  )
-
-  expect_true(validation[["max_error"]] < 5e-4)
-  expect_true(validation[["q95_error"]] < 2e-4)
-})
-
-test_that("tabulated S2 vMF CvM matrix matches the exact row-wise profile closely", {
-  set.seed(99)
-  x <- rotasym::r_vMF(8, mu = c(1, 0, 0), kappa = 2)
-  x <- normalize_vmf_data(x)
-  theta <- list(mu = c(1, 0, 0), kappa = 2)
-  distance_matrix <- acos(pmax(pmin(x %*% t(x), 1), -1))
-
-  exact_matrix <- compute_theoretical_sample_profile_matrix(
-    spec = make_vmf_spec(distance_type = "geodesic", unknown_param = "xi"),
-    data = x,
-    distance_matrix = distance_matrix,
-    theta = theta,
-    control = list(vmf_profile_method = "exact")
-  )
-  fast_matrix <- compute_theoretical_sample_profile_matrix(
-    spec = make_vmf_spec(distance_type = "geodesic", unknown_param = "xi"),
-    data = x,
-    distance_matrix = distance_matrix,
-    theta = theta,
-    control = list(vmf_profile_method = "tabulated", vmf_profile_n_u = 4097L)
-  )
-
-  expect_true(max(abs(exact_matrix - fast_matrix)) < 5e-4)
-})
-
 test_that("vMF fast multiplier bootstrap runs and matches the observed statistic", {
   set.seed(777)
   x <- rotasym::r_vMF(12, mu = c(1, 0, 0), kappa = 2)
@@ -278,7 +134,7 @@ test_that("vMF fast multiplier preparation has the expected dimensions and sign 
     t_grid = c(0.4, 0.8)
   )
   ks_prep <- prepare_ks_observed_data(x, make_vmf_spec("geodesic", "xi"), theta_hat, ks_grid)
-  cvm_prep <- prepare_cvm_observed_data(x, make_vmf_spec("geodesic", "xi"), theta_hat, control = list(vmf_profile_method = "tabulated"))
+  cvm_prep <- prepare_cvm_observed_data(x, make_vmf_spec("geodesic", "xi"), theta_hat)
   prep <- spec_fast_multiplier_prepare(
     spec = make_vmf_spec("geodesic", "xi"),
     data = x,
@@ -353,15 +209,6 @@ test_that("vMF score-MC derivative sign agrees with a finite-difference sanity c
     ) / (2 * eps)
     expect_lt(abs(prep$D_ks[1, j] - fd_value), 0.08)
   }
-})
-
-test_that("the Legendre cutoff respects uniform and capped cases", {
-  expect_identical(select_vmf_s2_legendre_l_max(0, min_l = 3L,
-                                                max_l = 8L), 3L)
-  expect_identical(select_vmf_s2_legendre_l_max(10, min_l = 1L,
-                                                max_l = 2L,
-                                                tail_tol = 1e-30), 2L)
-  expect_error(select_vmf_s2_legendre_l_max(-1), "nonnegative")
 })
 
 test_that("S1 uniform angular CDF and sphere distances match exact values", {

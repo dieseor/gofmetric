@@ -184,12 +184,9 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
         kappa = theta$kappa,
         nu = theta$nu,
         distance_type = distance_type,
-        method = control$small_circle_profile_method %||% "legendre",
         l_max = as.integer(control$small_circle_L_max %||% 200L),
         quad_n = as.integer(control$small_circle_quad_n %||% 400L),
-        tol = as.numeric(control$small_circle_tol %||% 1e-10),
-        validate_against_integral = isTRUE(control$small_circle_validate_against_integral),
-        validation_tol = as.numeric(control$small_circle_validation_tol %||% 5e-6)
+        tol = as.numeric(control$small_circle_tol %||% 1e-10)
       )
     },
     normalize_data = normalize_small_circle_data,
@@ -200,21 +197,6 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
       normalize_small_circle_data(data, control)[idx, , drop = TRUE]
     },
     extras = list(
-      profile_matrix_eval = function(omega_grid, t_grid, theta, control = list()) {
-        theta <- normalize_small_circle_theta(theta)
-        distance_profile_small_circle_grid(
-          omega_grid = omega_grid,
-          mu = theta$mu,
-          kappa = theta$kappa,
-          nu = theta$nu,
-          t_grid = t_grid,
-          distance_type = distance_type,
-          method = control$small_circle_profile_method %||% "legendre",
-          l_max = as.integer(control$small_circle_L_max %||% 200L),
-          quad_n = as.integer(control$small_circle_quad_n %||% 400L),
-          tol = as.numeric(control$small_circle_tol %||% 1e-10)
-        )
-      },
       sample_profile_matrix_eval = function(data, distance_matrix, theta, control = list()) {
         if (!identical(distance_type, "geodesic")) {
           return(NULL)
@@ -226,7 +208,6 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
           mu = theta$mu,
           kappa = theta$kappa,
           nu = theta$nu,
-          method = control$small_circle_profile_method %||% "legendre",
           l_max = as.integer(control$small_circle_L_max %||% 200L),
           quad_n = as.integer(control$small_circle_quad_n %||% 400L),
           tol = as.numeric(control$small_circle_tol %||% 1e-10)

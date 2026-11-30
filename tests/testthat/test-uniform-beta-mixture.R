@@ -17,7 +17,6 @@ test_that("rotational uniform-beta-mixture coefficients and special profiles are
     alpha = theta$alpha,
     beta = theta$beta,
     distance_type = "geodesic",
-    method = "legendre",
     l_max = 120L,
     quad_n = 500L
   )
@@ -29,7 +28,6 @@ test_that("rotational uniform-beta-mixture coefficients and special profiles are
     alpha = theta$alpha,
     beta = theta$beta,
     distance_type = "geodesic",
-    method = "legendre",
     l_max = 120L,
     quad_n = 500L
   )

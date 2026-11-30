@@ -175,13 +175,9 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
         alpha = theta$alpha,
         beta = theta$beta,
         distance_type = distance_type,
-        method = control$uniform_beta_mixture_profile_method %||% "legendre",
         l_max = as.integer(control$uniform_beta_mixture_L_max %||% 150L),
         quad_n = as.integer(control$uniform_beta_mixture_quad_n %||% 1000L),
-        tol = as.numeric(control$uniform_beta_mixture_tol %||% 1e-6),
-        eps = as.numeric(control$uniform_beta_mixture_eps %||% 1e-12),
-        validate_against_integral = isTRUE(control$uniform_beta_mixture_validate_against_integral),
-        validation_tol = as.numeric(control$uniform_beta_mixture_validation_tol %||% 5e-6)
+        tol = as.numeric(control$uniform_beta_mixture_tol %||% 1e-6)
       )
     },
     normalize_data = normalize_uniform_beta_mixture_data,
@@ -192,23 +188,6 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
       normalize_uniform_beta_mixture_data(data, control)[idx, , drop = TRUE]
     },
     extras = list(
-      profile_matrix_eval = function(omega_grid, t_grid, theta, control = list()) {
-        theta <- normalize_uniform_beta_mixture_theta(theta)
-        distance_profile_uniform_beta_mixture_grid(
-          omega_grid = omega_grid,
-          mu = theta$mu,
-          weight_uniform = theta$weight_uniform,
-          alpha = theta$alpha,
-          beta = theta$beta,
-          t_grid = t_grid,
-          distance_type = distance_type,
-          method = control$uniform_beta_mixture_profile_method %||% "legendre",
-          l_max = as.integer(control$uniform_beta_mixture_L_max %||% 150L),
-          quad_n = as.integer(control$uniform_beta_mixture_quad_n %||% 1000L),
-          tol = as.numeric(control$uniform_beta_mixture_tol %||% 1e-6),
-          eps = as.numeric(control$uniform_beta_mixture_eps %||% 1e-12)
-        )
-      },
       sample_profile_matrix_eval = function(data, distance_matrix, theta, control = list()) {
         if (!identical(distance_type, "geodesic")) {
           return(NULL)
@@ -222,11 +201,9 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
           alpha = theta$alpha,
           beta = theta$beta,
           distance_matrix = distance_matrix,
-          method = control$uniform_beta_mixture_profile_method %||% "legendre",
           l_max = as.integer(control$uniform_beta_mixture_L_max %||% 150L),
           quad_n = as.integer(control$uniform_beta_mixture_quad_n %||% 1000L),
-          tol = as.numeric(control$uniform_beta_mixture_tol %||% 1e-6),
-          eps = as.numeric(control$uniform_beta_mixture_eps %||% 1e-12)
+          tol = as.numeric(control$uniform_beta_mixture_tol %||% 1e-6)
         )
       },
       distance_type = distance_type,

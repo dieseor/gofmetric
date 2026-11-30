@@ -191,7 +191,7 @@ test_that("general sampler validates dimension, concentration, and tangent", {
   )
 })
 
-test_that("general HvMF MLE and tabulated profiles work in H^10", {
+test_that("general HvMF MLE works in H^10", {
   q <- 10L
   mu <- hvmf_section6_mu(q)
   set.seed(2401)
@@ -201,15 +201,6 @@ test_that("general HvMF MLE and tabulated profiles work in H^10", {
   expect_identical(fit$q, q)
   expect_true(is.finite(fit$kappa) && fit$kappa > 0)
   expect_lt(abs(hvmf_minkowski_inner_product(fit$mu, fit$mu) + 1), 1e-8)
-
-  radii <- seq(0, 2, length.out = 17L)
-  omega <- c(1, rep.int(0, q))
-  chi <- acosh(-hvmf_minkowski_inner_product(mu, omega))
-  tabulated <- hvmf_distance_profile_tabulated(
-    radii, q = q, kappa = 10, chi = chi, grid_size = 4097L
-  )
-  direct <- hvmf_radial_cdf(radii, q = q, kappa = 10, chi = chi)
-  expect_lt(max(abs(tabulated - direct)), 5e-4)
 })
 
 test_that("general q=2 radial density equals the legacy closed form", {

@@ -266,11 +266,14 @@ compute_inference_summary <- function(observed_statistics, bootstrap_statistics,
 }
 build_observed_output <- function(theta_hat, ks_prep, cvm_prep, keep_options) {
   output <- list(theta_hat = theta_hat)
+  keep_profiles <- isTRUE(keep_options[["observed_profiles"]])
 
   if (!is.null(ks_prep)) {
     output$ks <- list(statistic = ks_prep$statistic)
     if (keep_options$observed_process) {
       output$ks$process_matrix <- ks_prep$process_matrix
+    }
+    if (keep_options$observed_process || keep_profiles) {
       output$ks$empirical_profile <- ks_prep$empirical_profile
       output$ks$theoretical_profile <- ks_prep$theoretical_profile
     }
@@ -278,9 +281,12 @@ build_observed_output <- function(theta_hat, ks_prep, cvm_prep, keep_options) {
 
   if (!is.null(cvm_prep)) {
     output$cvm <- list(statistic = cvm_prep$statistic)
-    if (keep_options$observed_process && !is.null(cvm_prep$process_matrix)) {
+    keep_cvm_process <- keep_options$observed_process && !is.null(cvm_prep$process_matrix)
+    if (keep_cvm_process) {
       output$cvm$process_matrix <- cvm_prep$process_matrix
       output$cvm$distance_matrix <- cvm_prep$distance_matrix
+    }
+    if (keep_cvm_process || keep_profiles) {
       output$cvm$empirical_profile <- cvm_prep$empirical_profile
       output$cvm$theoretical_profile <- cvm_prep$theoretical_profile
     }

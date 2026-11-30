@@ -31,6 +31,7 @@ multiplier_bootstrap_gof <- function(data,
   statistics <- normalize_requested_statistics(statistics)
   bootstrap_method <- match.arg(bootstrap_method)
   keep <- normalize_keep_options(keep)
+  keep_profiles <- isTRUE(keep[["observed_profiles"]])
 
   B <- as.integer(B)
   n_cores <- as.integer(n_cores)
@@ -85,7 +86,8 @@ multiplier_bootstrap_gof <- function(data,
       light = use_lightweight_sample_ks_prep,
       share_cvm_statistic = use_lightweight_sample_ks_prep &&
         use_lightweight_cvm_prep && want_cvm,
-      fixed_distances = fixed_ks_distances
+      fixed_distances = fixed_ks_distances,
+      keep_profiles = keep_profiles
     )
   } else {
     NULL
@@ -115,7 +117,8 @@ multiplier_bootstrap_gof <- function(data,
         spec = spec,
         theta_hat = theta_hat,
         control = control,
-        light = use_lightweight_cvm_prep
+        light = use_lightweight_cvm_prep,
+        keep_profiles = keep_profiles
       )
     }
   } else {
