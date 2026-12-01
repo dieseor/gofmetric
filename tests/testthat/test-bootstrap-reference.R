@@ -50,7 +50,7 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
       x, "normal", bootstrap = method, B = B, alpha = 0.5, seed = 41L,
       null = if (simple) list(type = "simple", theta = list(mu = 0, sigma = 1))
              else list(type = "composite", fixed = list(sigma = 1)),
-      unknown_param = "mu",
+      unknown_param = if (simple) NULL else "mu",
       multipliers = list(mean = 1, sd = 1, generator = function(n) {
         draw <<- draw + 1L
         weights[draw, ]

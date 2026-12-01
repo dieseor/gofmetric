@@ -409,10 +409,11 @@ make_mvnormal_spec <- function(unknown_param = "both") {
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_mvnormal_theta(theta, control = control)
       omega_vec <- as.numeric(normalize_mvnormal_data(omega, control)[1L, , drop = TRUE])
+      check_derivative_selector(control$derivative_method, "quadrature")
       derivative_method <- tolower(as.character(
         control$derivative_method %||% ""
       ))
-      if (derivative_method %in% c("quadrature", "auto", "deterministic")) {
+      if (derivative_method %in% c("quadrature", "auto")) {
         return(gaussian_ball_profile_quadrature(
           omega = omega_vec,
           mu = theta$mu,
@@ -460,10 +461,11 @@ make_mvnormal_spec <- function(unknown_param = "both") {
           nrow = nrow(shift_matrix),
           ncol = length(t_grid)
         )
+        check_derivative_selector(control$derivative_method, "quadrature")
         derivative_method <- tolower(as.character(
           control$derivative_method %||% ""
         ))
-        if (derivative_method %in% c("quadrature", "auto", "deterministic")) {
+        if (derivative_method %in% c("quadrature", "auto")) {
           spectral <- list(
             values = theta$eigenvalues_full,
             vectors = theta$eigenvectors_full
@@ -501,10 +503,11 @@ make_mvnormal_spec <- function(unknown_param = "both") {
           nrow = nrow(x),
           ncol = length(theta$mu)
         ) - x
+        check_derivative_selector(control$derivative_method, "quadrature")
         derivative_method <- tolower(as.character(
           control$derivative_method %||% ""
         ))
-        if (derivative_method %in% c("quadrature", "auto", "deterministic")) {
+        if (derivative_method %in% c("quadrature", "auto")) {
           spectral <- list(
             values = theta$eigenvalues_full,
             vectors = theta$eigenvectors_full

@@ -1,13 +1,15 @@
 gaussian_quadrature_settings <- function(control = list()) {
   positive_scalar <- function(name, default) {
-    value <- suppressWarnings(as.numeric(control[[name]] %||% default)[1L])
-    if (!is.finite(value) || value <= 0) {
+    value <- control[[name]] %||% default
+    if (!is_finite_numeric_scalar(value) || value <= 0) {
       stop(sprintf("`control$%s` must be positive and finite.", name))
     }
     value
   }
   positive_integer <- function(name, default) {
-    as.integer(ceiling(positive_scalar(name, default)))
+    value <- control[[name]] %||% default
+    check_integer_argument(value, paste0("control$", name))
+    as.integer(value)
   }
   list(
     algorithm = "joint_gil_pelaez_contrasts_nested_infinite_rule",
