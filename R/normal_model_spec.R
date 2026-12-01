@@ -255,3 +255,37 @@ make_normal_spec <- function(unknown_param = NULL) {
     )
   )
 }
+
+# Mathematical and numerical helpers: normal.
+
+theoretical_distance_profile_normal <- function(omega, mu, sigma, t_values,
+                                                backend = c("r", "cpp")) {
+  call_profile_backend(
+    .theoretical_distance_profile_normal_impl, match.call(), parent.frame(),
+    backend, missing(backend)
+  )
+}
+.theoretical_distance_profile_normal_impl <- function(omega, mu, sigma, t_values) {
+  n <- max(length(omega), length(t_values))
+  omega <- rep(omega, length.out = n)
+  t_values <- rep(t_values, length.out = n)
+  result <- numeric(n)
+  valid_t <- t_values > 0
+  if (any(valid_t)) {
+    if (exists("distance_profile_backend_current", mode = "function") &&
+        identical(distance_profile_backend_current(), "cpp") &&
+        length(mu) == 1L && length(sigma) == 1L) {
+      return(distance_profile_cpp_call(
+        "cpp_dp_normal_profile",
+        as.numeric(omega),
+        as.numeric(t_values),
+        as.numeric(mu),
+        as.numeric(sigma)
+      ))
+    }
+    upper_bound <- (omega[valid_t] + t_values[valid_t] - mu) / sigma
+    lower_bound <- (omega[valid_t] - t_values[valid_t] - mu) / sigma
+    result[valid_t] <- pnorm(upper_bound) - pnorm(lower_bound)
+  }
+  return(result)
+}

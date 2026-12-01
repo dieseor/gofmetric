@@ -294,3 +294,53 @@ build_observed_output <- function(theta_hat, ks_prep, cvm_prep, keep_options) {
 
   output
 }
+
+debug_memory_log <- function(control = list(),
+                             label,
+                             objects = list(),
+                             force = FALSE) {
+  enabled <- isTRUE(force) || isTRUE(control$cvm_memory_debug %||% FALSE)
+  if (!enabled) {
+    return(invisible(NULL))
+  }
+
+  gc_info <- tryCatch(gc(), error = function(e) NULL)
+  gc_summary <- if (is.null(gc_info)) {
+    "gc=unavailable"
+  } else {
+    used_col <- grep("^used", colnames(gc_info), value = TRUE)[1L]
+    trigger_col <- grep("^gc trigger", colnames(gc_info), value = TRUE)[1L]
+    paste(
+      sprintf(
+        "%s used=%sMb gc_trigger=%sMb",
+        rownames(gc_info),
+        format(round(gc_info[, used_col], 1), trim = TRUE),
+        format(round(gc_info[, trigger_col], 1), trim = TRUE)
+      ),
+      collapse = " | "
+    )
+  }
+
+  message(sprintf("[CvM debug] %s | %s", label, gc_summary))
+  if (length(objects) > 0L) {
+    for (object_name in names(objects)) {
+      obj <- objects[[object_name]]
+      dims <- dim(obj)
+      dim_text <- if (is.null(dims)) {
+        sprintf("length=%d", length(obj))
+      } else {
+        sprintf("dim=%s", paste(dims, collapse = "x"))
+      }
+      size_mb <- as.numeric(utils::object.size(obj)) / 1024^2
+      message(sprintf(
+        "[CvM debug]   %s: %s, size=%.2f Mb, class=%s",
+        object_name,
+        dim_text,
+        size_mb,
+        paste(class(obj), collapse = "/")
+      ))
+    }
+  }
+
+  invisible(NULL)
+}
