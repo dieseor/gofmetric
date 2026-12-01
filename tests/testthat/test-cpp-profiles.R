@@ -48,7 +48,8 @@ test_that("C++ distance-profile support is restricted to retained specs", {
   }
   expect_error(assert_distance_profile_cpp_spec_available("mvnormal_euclidean"),
                "not retained for model 'mvnormal_euclidean'", fixed = TRUE)
-  expect_error(gof_test(matrix(c(-1, 0, 1), ncol = 1), "mvnormal", B = 1L,
+  expect_error(multiplier_bootstrap_mvnormal(matrix(c(-1, 0, 1), ncol = 1),
+                                           null = list(type = "composite"), B = 1L,
                         distance_profile_backend = "cpp"),
                "not retained for model 'mvnormal_euclidean'", fixed = TRUE)
 })

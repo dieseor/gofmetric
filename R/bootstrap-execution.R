@@ -287,11 +287,9 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
       paste(
         "Joint fast-multiplier KS and CvM were requested, but their shared",
         "sample preparation and fused evaluation are not active.",
-        "Use the sample-points unique-distance KS grid and leave",
-        "`control$fast_multiplier_fuse_ks_cvm = TRUE`.",
-        if (!isTRUE(ks_prep$light) && identical(ks_prep$ks_grid_mode,
-                                               "sample_points_unique_distances")) {
-          "In internal adapters, set `keep$observed_process = FALSE`."
+        "Use the sample-points unique-distance KS grid or request a single statistic.",
+        if (!startsWith(spec$name, "sunspots_joint_time_space")) {
+          "To use a fixed KS grid with both statistics, set `bootstrap = 'reestimated'`."
         }
       ),
       call. = FALSE

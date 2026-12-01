@@ -40,28 +40,21 @@ test_that("all family adapters require a separate distance-profile backend argum
   for (family in gof_test_families()) {
     wrapper <- get(paste0("multiplier_bootstrap_", family), envir = ns)
     expect_error(wrapper(data = NULL, control = misplaced), message, fixed = TRUE)
-    expect_error(gof_test(NULL, family, control = misplaced), message, fixed = TRUE)
+    expect_error(gof_test(NULL, family, control = misplaced), "Unknown name `distance_profile_backend`", fixed = TRUE)
   }
-  expect_error(gof_test(NULL, "normal", control = misplaced, distance_profile_backend = "r"),
-               message, fixed = TRUE)
-  expect_error(gof_test(NULL, "normal", control = list(distance_profile_backend = NULL)),
-               message, fixed = TRUE)
 })
 
-test_that("normal defaults to R and honors explicit distance-profile backends", {
+test_that("the normal profile uses R through the public interface", {
   x <- c(-1.3, -0.8, -0.1, 0.2, 0.5, 0.9, 1.4, 1.7)
   run <- function(...) {
     gof_test(x, "normal", theta = list(mu = 0, sigma = 1),
              statistics = "cvm", B = 3L, seed = 12L, ...)
   }
-  default <- run()
-  r <- run(distance_profile_backend = "r")
-  cpp <- run(distance_profile_backend = "cpp")
-  expect_identical(default$diagnostics$distance_profile_backend_effective, "r")
-  expect_identical(r$diagnostics$distance_profile_backend_effective, "r")
-  expect_identical(cpp$diagnostics$distance_profile_backend_effective, "cpp")
-  expect_identical(default$inference, r$inference)
-  expect_identical(default$bootstrap, r$bootstrap)
+  expect_identical(run()$diagnostics$distance_profile_backend_effective, "r")
+  for (backend in c("r", "cpp")) {
+    expect_error(run(distance_profile_backend = backend), "Unknown name `distance_profile_backend`",
+                 fixed = TRUE)
+  }
 })
 
 test_that("the generic engine accepts backend information in internal control", {
@@ -112,12 +105,10 @@ test_that("joint sunspots KS and CvM agree for list and matrix inputs", {
     result
   }
   from_list <- run(data)
-  from_matrix <- run(cbind(data$x, data$s), distance_profile_backend = "cpp")
-  explicit_r <- run(data, distance_profile_backend = "r")
+  from_matrix <- run(cbind(data$x, data$s))
 
   expect_identical(from_list$diagnostics$distance_profile_backend_effective, "cpp")
   expect_identical(from_matrix$diagnostics$distance_profile_backend_effective, "cpp")
-  expect_identical(explicit_r$diagnostics$distance_profile_backend_effective, "r")
   expect_identical(from_list$bootstrap$used, "fast")
   expect_identical(from_matrix$bootstrap$used, "fast")
   for (stat in c("ks", "cvm")) {

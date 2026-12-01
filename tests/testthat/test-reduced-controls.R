@@ -7,40 +7,57 @@ test_that("public controls reject incompatible phases, families and modes", {
   expect_error(run(statistics = "ks", control = list(fast_multiplier_cvm_block_size = 1L)),
                "requires fast CvM")
   expect_error(run(control = list(fast_multiplier_cvm_block_size = 1L)), "does not apply")
-  expect_true(is.finite(run(statistics = "cvm", control = list(
-    fast_multiplier_backend = "r", fast_multiplier_cvm_block_size = 1L))$inference$cvm$p_value))
   expect_error(run(control = list(quadform_control = list(mc_seed = 21L))), "quadratic-form")
   expect_error(run(control = list(profile_method = "auto")), "does not apply")
   expect_error(run(control = list(progress_bar = 1L)), "TRUE or FALSE")
   expect_error(run(statistics = "ks", ks_grid = list(omega_grid = 0, t_grid = .3),
-                   control = list(fast_multiplier_backend = "cpp")), "unavailable")
-  auto <- run(statistics = "ks", ks_grid = list(omega_grid = 0, t_grid = .3),
-              control = list(fast_multiplier_backend = "auto"))
+                   control = list(fast_multiplier_backend = "cpp")), "Unknown name")
+  auto <- run(statistics = "ks", ks_grid = list(omega_grid = 0, t_grid = .3))
   expect_identical(auto$diagnostics$fast_multiplier_backend_effective, "r")
   expect_error(gof_test(NULL, "vmf_fixed_kappa", kappa = 3,
                         control = list(derivative_method = "score_mc")),
-               "does not support 'score_mc'")
+               "is not configurable.*vmf_fixed_kappa")
   expect_error(gof_test(NULL, "hvmf", control = list(derivative_mc_size = 42L)),
                "requires a fast 'score_mc'")
   expect_error(gof_test(NULL, "vmf", control = list(derivative_grid_size = 32L)), "odd")
   expect_error(gof_test(NULL, "mvnormal", control = list(profile_method = "gaussian_quadrature")),
-               "matching fast derivative")
+               "selected by.*derivative_method")
   expect_error(gof_test(NULL, "mvnormal", control = list(quadform_control = list(mc_batch_size = .5))),
                "mc_batch_size")
 })
 
-test_that("expert quadratic-form options translate without changing defaults", {
+test_that("public rescue controls preserve internal defaults", {
   expert <- resolve_gof_quadform_control(list(quadform_control = list(
-    farebrother_eps = 1e-7, imhof_rescue_abserr = 1e-3, davies_lim = 300000L,
-    mc_abs_error = .001, mc_seed = 113L)), TRUE)
+    mc_abs_error = .001, mc_batch_size = 100L)), TRUE)
   settings <- mvnormal_quadform_settings(expert)
-  expect_identical(settings$method, "auto")
-  expect_identical(settings$farebrother_eps, 1e-7)
-  expect_identical(settings$rescue_abserr, 1e-3)
-  expect_identical(settings$davies_lim, 300000L)
-  expect_identical(settings$mc_abs_error, .001)
-  expect_identical(settings$mc_seed, 113L)
-  expect_identical(settings$mc_batch_size, 1000000L)
+  defaults <- mvnormal_quadform_settings(list())
+  expect_identical(settings[c("mc_abs_error", "mc_batch_size")],
+                   list(mc_abs_error = .001, mc_batch_size = 100L))
+  expect_identical(settings[setdiff(names(settings), c("mc_abs_error", "mc_batch_size"))],
+                   defaults[setdiff(names(settings), c("mc_abs_error", "mc_batch_size"))])
+  retired <- c("condition_threshold", "farebrother_eps", "farebrother_maxit",
+               "imhof_epsabs", "imhof_epsrel", "imhof_limit", "imhof_rescue_abserr",
+               "davies_acc", "davies_lim", "mc_conf_level", "mc_seed")
+  for (field in retired) {
+    expect_error(resolve_gof_quadform_control(
+      list(quadform_control = setNames(list(1), field)), TRUE),
+      paste0("Unknown name `", field, "`"), fixed = TRUE)
+  }
+})
+
+test_that("main rejects selectors for profiles and corrections with a single method", {
+  for (family in c("vmf", "hvmf", "vmf_fixed_kappa", "small_circle", "uniform_beta_mixture")) {
+    expect_error(gof_test(NULL, family, control = list(profile_method = "auto")),
+                 "profile_method.*does not apply")
+  }
+  for (family in c("normal", "vmf_fixed_kappa", "cardioid", "normal_sigma_Id")) {
+    expect_error(gof_test(NULL, family, control = list(derivative_method = "auto")),
+                 "derivative_method.*is not configurable")
+  }
+  for (name in c("profile_normalization_tol", "logistic_gaussian_simplex_tol")) {
+    expect_error(gof_test(NULL, "logistic_gaussian", control = setNames(list(1e-8), name)),
+                 paste0("Unknown name `", name, "`"), fixed = TRUE)
+  }
 })
 
 test_that("optimizer phases and refit starts are independent", {
@@ -61,5 +78,5 @@ test_that("optimizer phases and refit starts are independent", {
 
 test_that("CRAN exposes only automatic quadratic-form selection", {
   expect_error(gof_test(NULL, "mvnormal", control = list(quadform_method = "davies")), "Unknown name")
-  expect_length(gof_test_control_names(), 22L)
+  expect_length(gof_test_control_names(), 19L)
 })

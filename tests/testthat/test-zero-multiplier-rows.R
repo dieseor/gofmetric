@@ -23,8 +23,8 @@ expect_zero_row_statistics <- function(result, n) {
 
 test_that("a zero multiplier row gives a centered process under a simple null", {
   for (backend in c("r", "cpp")) {
-    fit <- gof_test(
-      zero_row_sample, "normal", theta = list(mu = 0, sigma = 1), B = 3L,
+    fit <- multiplier_bootstrap_normal(
+      zero_row_sample, null = list(type = "simple", theta = list(mu = 0, sigma = 1)), B = 3L,
       multipliers = scripted_zero_row_multipliers(zero_row_draws),
       distance_profile_backend = backend
     )
@@ -65,7 +65,7 @@ test_that("fast R and C++ kernels center zero multiplier rows", {
 test_that("reestimation reuses theta_hat in the zero row and keeps replicate order", {
   run <- function(keep_thetas, n_cores = 1L) {
     gof_test(
-      zero_row_sample, "normal", unknown_param = "mu", null = zero_row_null,
+      zero_row_sample, "normal", null = zero_row_null,
       bootstrap = "reestimated", B = 3L, n_cores = n_cores, seed = 17L,
       keep = list(bootstrap_thetas = keep_thetas),
       multipliers = scripted_zero_row_multipliers(zero_row_draws),
@@ -102,8 +102,7 @@ test_that("fallback to reestimation keeps the zero row and its selected paramete
     gof_test(
       x, "cardioid", k = 2, bootstrap = bootstrap, B = 3L, seed = 17L,
       multipliers = scripted_zero_row_multipliers(rbind(rep(1, 30), rep(0, 30), seq_len(30))),
-      keep = list(bootstrap_thetas = TRUE),
-      control = if (bootstrap == "fast") list(fast_multiplier_backend = "cpp")
+      keep = list(bootstrap_thetas = TRUE)
     )
   }
   expect_warning(fallback <- run("fast"), "re-estimated bootstrap was used")

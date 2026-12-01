@@ -161,18 +161,19 @@ accepted by the selected model. Unnamed, duplicated and unknown arguments
 are rejected.
 
 \describe{
-  \item{\code{null}, \code{unknown_param}}{list specifying the null and
-    character string specifying which parameters to estimate, respectively.
-    For a simple null, supply \code{theta} directly or use
-    \code{null = list(type = "simple", theta = ...)}. For partial estimation in
-    \code{"normal"}, \code{"mvnormal"}
-    and \code{"logistic_gaussian"}, use
-    \code{null = list(type = "composite", fixed = ...)} with a named list of
-    fixed parameters. Set \code{unknown_param = "mu"} to estimate the mean
-    and fix \code{sigma}, \code{Sigma} or \code{Sigma_ilr}, respectively.
-    Set \code{unknown_param = "sigma"} to estimate the scale or covariance
-    and fix \code{mu} or \code{mu_ilr}. The default \code{"both"} estimates
-    both parameters in these three families.}
+  \item{\code{null}}{List specifying the null hypothesis. For a simple
+    null, supply \code{theta} directly or use
+    \code{null = list(type = "simple", theta = ...)}.
+    In a composite \code{"normal"}, \code{"mvnormal"} or
+    \code{"logistic_gaussian"} null, both the mean and dispersion are
+    estimated by default. To fix the mean, supply \code{mu} or
+    \code{mu_ilr} in \code{null = list(type = "composite", fixed = ...)}
+    and the scale or covariance is estimated. To estimate the mean, fix
+    \code{sigma}, \code{Sigma} or \code{Sigma_ilr}, respectively.
+    Logistic Gaussian also accepts \code{mu} and \code{Sigma} as aliases
+    for the corresponding ILR parameters. If both aliases for one
+    parameter are supplied, they must agree. To fix both the mean and
+    dispersion, specify a simple null.}
   \item{\code{alpha}}{nominal significance level in \eqn{(0,1)}, defaulting
     to 0.05. The level is applied separately to each requested test.}
   \item{\code{multipliers}}{multiplier specification. Defaults to \code{NULL},
@@ -205,11 +206,6 @@ are rejected.
     \code{"vmf"}, \code{"vmf_fixed_kappa"},
     \code{"cardioid"}, \code{"small_circle"} and \code{"uniform_beta_mixture"},
     choose \code{"chordal"} (the default) or \code{"geodesic"}.}
-  \item{\code{distance_profile_backend}}{character string selecting the
-    profile evaluation backend. Choose \code{"r"} for any family
-    or \code{"cpp"} for \code{"normal"} and \code{"sunspots_joint_time_space"}.
-    The default is \code{"r"} except for sunspots, which defaults to
-    \code{"cpp"}. Supply this option directly through \code{...}.}
   \item{\code{control}}{Named list of numerical and execution options,
     or \code{NULL}. Option names must be complete, recognized and unique.
     An explicit option must apply to the model and computational route.
@@ -227,14 +223,13 @@ Legendre expansions for Small Circle and uniform--beta profiles.
     \code{FALSE}). Supply a positive integer chunk size to partition
     replications in the effective bootstrap. The default uses the current
     method's automatic partition.}
-  \item{\code{observed_profile_n_cores}, \code{fast_multiplier_backend},
+  \item{\code{observed_profile_n_cores},
     \code{fast_multiplier_cache_corrections}, \code{fast_multiplier_cvm_block_size}}{
     Fast bootstrap execution options. The observed-profile worker count
     defaults to one and applies to sample-based observed profiles.
-    The replication backend defaults to the automatic policy (\code{"auto"})
-    that uses C++ where eligible and R otherwise. An explicit \code{"cpp"}
-    requires an eligible fast route; \code{"r"} selects R. A statistical
-    fallback to re-estimation can still occur. For correction caching,
+    FAST replications use C++ on eligible routes and R otherwise.
+    Distance profiles use R except in the joint sunspots model, which
+    uses C++. For correction caching,
     \code{"auto"} uses the route's default policy. Specify \code{TRUE} or
     \code{FALSE} to request or disable caching where possible. The default
     CvM correction block size is \code{max(1, floor(n/20))} in
@@ -242,10 +237,13 @@ Legendre expansions for Small Circle and uniform--beta profiles.
     Omit this option for the fused or C++ sample-based kernel.}
   \item{\code{derivative_method}, \code{derivative_mc_size},
     \code{derivative_mc_seed}, \code{derivative_grid_size}}{
-    Fast bootstrap correction. \code{"auto"} uses \code{"quadrature"}
-    for vMF and HvMF, and \code{"score_mc"} for the other models.
-    MVN, logistic Gaussian, vMF and HvMF offer both methods, subject to
-    dimensional restrictions. Fixed-concentration vMF uses quadrature.
+    Fast bootstrap correction. Specify \code{derivative_method} only
+    for MVN, logistic Gaussian, free vMF or HvMF in a fast test. Its values
+    are \code{"auto"} (default), \code{"score_mc"} and \code{"quadrature"}.
+    The default uses quadrature for vMF and HvMF and score Monte Carlo
+    for MVN and logistic Gaussian. On the circle, specify
+    \code{"score_mc"} for a fast vMF test. Fixed-concentration vMF uses
+    quadrature in supported dimensions.
     The auxiliary sample size defaults to 10,000 for MVN, logistic Gaussian,
     logistic Gaussian AR(1) and the isotropic normal, and 1,000 for the
     other score routes. The optional auxiliary seed defaults to \code{NULL},
@@ -255,34 +253,27 @@ Legendre expansions for Small Circle and uniform--beta profiles.
     integer of at least 17 for vMF (33 with fixed concentration), or an
     integer of at least 3 for HvMF.}
   \item{\code{profile_method}, \code{gaussian_quadrature_abs_tol}}{
-    The default \code{"auto"} preserves the model's profile preparation.
-    For MVN and logistic Gaussian use \code{"standard"} or
-    \code{"gaussian_quadrature"}. For a fast test, the profile preparation
-    must match the correction: standard with score Monte Carlo, Gaussian
-    quadrature with the quadrature correction. With automatic profile
-    selection the matching preparation is selected. The Gaussian quadrature
-    tolerance defaults to \code{1e-5}. Directional models accept
-    \code{"integral"} where the profile uses integration (use \code{"auto"}
-    for the circular evaluator). Small circle and uniform--beta profiles
-    accept \code{"legendre"}.}
-  \item{\code{profile_l_max}, \code{profile_quad_n},
-    \code{profile_normalization_tol}, \code{time_quad_n}}{
+    Specify \code{profile_method} only for simple or re-estimated
+    MVN and logistic Gaussian tests. Its values are \code{"auto"}
+    (default, using the standard preparation), \code{"standard"} and
+    \code{"gaussian_quadrature"}. For a fast test of either family,
+    \code{derivative_method} selects the matching profile preparation.
+    \code{gaussian_quadrature_abs_tol} applies to Gaussian quadrature and
+    defaults to \code{1e-5}.}
+  \item{\code{profile_l_max}, \code{profile_quad_n}, \code{time_quad_n}}{
     Legendre degree and quadrature order default respectively to
     200 and 400 for small circle, 150 and 1000 for uniform--beta,
     and 100 and 400 for the spatial profiles of joint sunspots.
-    The degree-zero normalization check uses a tolerance of \code{1e-10}
-    for small circle and \code{1e-6} for uniform--beta.
     Joint sunspots uses \code{time_quad_n = 64L} by default in the
     temporal quadrature.}
-  \item{\code{covariance_tol}, \code{logistic_gaussian_simplex_tol},
-    \code{hvmf_tol}}{
+  \item{\code{covariance_tol}, \code{hvmf_tol}}{
     Positive finite tolerances. The absolute covariance eigenvalue
     tolerance is \code{1e-10} by default in Gaussian profiles that use
     it. It is distinct from the relative eigenvalue floor in Gaussian
-    quadrature. Logistic Gaussian composition validation uses
-    \code{1e-8}; HvMF hyperboloid validation uses \code{1e-10}.}
+    quadrature. HvMF hyperboloid validation uses \code{1e-10}.}
   \item{\code{theta_start}, \code{optim_control}}{
-    Starting parameter for the observed fit and optimizer settings for a
+    Use \code{control$theta_start} for the starting parameter of the
+    observed fit and \code{control$optim_control} for optimizer settings of a
     composite cardioid, small circle, uniform--beta or joint sunspots null.
     Supply a list with entries \code{observed} (an options list for
     \code{optim}) or \code{refit} (a list with \code{optim} options
@@ -293,18 +284,11 @@ Legendre expansions for Small Circle and uniform--beta profiles.
     with \code{maxit = 80L} and \code{reltol = 1e-6} unless overridden.
     The joint sunspots options apply to the spatial fit.}
   \item{\code{quadform_control}}{
-    Named expert options for Gaussian quadratic-form profiles. The
-    automatic cascade retains the analytical cases and existing numerical
-    safeguards. Its defaults are:
-    \code{condition_threshold = 1e4},
-    \code{farebrother_eps = 1e-8}, \code{farebrother_maxit = 100000L},
-    \code{imhof_epsabs = 1e-8}, \code{imhof_epsrel = 1e-8},
-    \code{imhof_limit = 20000L}, \code{imhof_rescue_abserr = 1e-4},
-    \code{davies_acc = 1e-4}, \code{davies_lim = 200000L},
-    \code{mc_abs_error = 1e-4}, \code{mc_conf_level = 0.95},
-    \code{mc_batch_size = 1000000L}, and \code{mc_seed = 20260725L}.
-    The Monte Carlo error target is the maximum interval half-width
-    used in the stopping rule; the seed applies only to this rescue.}
+    Named Monte Carlo rescue options for Gaussian quadratic-form
+    profiles. \code{mc_abs_error} (default \code{1e-4}) is the maximum
+    interval half-width used in the stopping rule. \code{mc_batch_size}
+    (default \code{1000000L}) is the number of draws per batch.
+    The package selects the quadratic-form algorithm automatically.}
 }
 }
 \value{
@@ -361,7 +345,7 @@ gof_test(data = x, h0 = "normal", theta = list(mu = 0, sigma = 1),
          statistics = "ks", B = 39, seed = 1)$inference$ks$p_value
 
 # Normal composite null with fixed standard deviation
-gof_test(data = x, h0 = "normal", unknown_param = "mu",
+gof_test(data = x, h0 = "normal",
          null = list(type = "composite", fixed = list(sigma = 1)),
          statistics = "ks", B = 39, seed = 1)$inference$ks$p_value
 

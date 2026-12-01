@@ -27,7 +27,7 @@ test_that("seeded contrasts restore the RNG even when a multiplier generator fai
 
   tryCatch({
     rm(".Random.seed", envir = .GlobalEnv)
-    run(distance_profile_backend = "cpp")
+    run()
     expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
     expect_error(run(multipliers = spec), "incompatible length")
     expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
@@ -42,7 +42,7 @@ test_that("the auxiliary seed is local and the bootstrap seed retains the legacy
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
   run <- function(seed = NULL, derivative_seed = NULL) {
     gof_test(x, "normal", B = 6L, seed = seed,
-             control = list(derivative_method = "score_mc", derivative_mc_size = 80L,
+             control = list(derivative_mc_size = 80L,
                             derivative_mc_seed = derivative_seed))
   }
 
