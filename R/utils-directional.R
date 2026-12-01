@@ -197,9 +197,6 @@ hvmf_build_radial_quantile_table <- function(q,
   if (length(upper) != 1L || !is.finite(upper) || upper <= 0) {
     stop("`upper` must be a strictly positive finite scalar.")
   }
-  if (!requireNamespace("gbutils", quietly = TRUE)) {
-    stop("Package 'gbutils' is required for the polar HvMF sampler.")
-  }
 
   cdf_u <- function(upper_bounds) {
     hvmf_radial_cdf(
@@ -232,12 +229,12 @@ hvmf_build_radial_quantile_table <- function(q,
     if (probability == 0) {
       return(0)
     }
-    gbutils::cdf2quantile(
-      p = probability,
+    stats::uniroot(
+      function(u) cdf_u(u) - probability,
       lower = 0,
       upper = effective_upper,
-      cdf = cdf_u
-    )
+      extendInt = "upX"
+    )$root
   }, numeric(1))
 
   output <- data.frame(
