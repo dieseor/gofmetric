@@ -2946,7 +2946,10 @@ small_circle_mle_s2_weighted <- function(x,
 }
 rotational_logsumexp2 <- function(log_x, log_y) {
   m <- pmax(log_x, log_y)
-  m + log(exp(log_x - m) + exp(log_y - m))
+  out <- m + log(exp(log_x - m) + exp(log_y - m))
+  infinite <- is.infinite(m)
+  out[infinite] <- m[infinite]
+  out
 }
 rotational_clamp_unit_interval <- function(x, eps = 1e-12) {
   pmin(pmax(as.numeric(x), eps), 1 - eps)

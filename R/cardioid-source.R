@@ -10,8 +10,9 @@ d_sph_car <- function(x, mu, rho, k, log = FALSE) {
   stopifnot(k >= 1)
 
   C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
+  angles <- acos(clip_cardioid_dot_products(x %*% mu))
   log_dens <-
-    log1p(rho * Gegen_polyn(theta = acos(x %*% mu), k = k, p = p) / C1) -
+    log1p(rho * Gegen_polyn(theta = angles, k = k, p = p) / C1) -
     rotasym::w_p(p = p, log = TRUE)
   if (log) {
 
