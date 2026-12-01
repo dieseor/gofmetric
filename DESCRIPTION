@@ -23,7 +23,7 @@ BugReports: https://github.com/dieseor/gofmetric/issues
 Encoding: UTF-8
 Depends: R (>= 3.5.0)
 Imports: Rcpp, stats, utils, parallel, movMF, rotasym,
-    mvtnorm, gbutils, CompQuadForm
+    mvtnorm, CompQuadForm
 Suggests: testthat, numDeriv
 LinkingTo: Rcpp
 NeedsCompilation: yes
