@@ -521,7 +521,8 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
       derivative_method <- tolower(as.character(
         control$derivative_method %||% ""
       ))
-      if (derivative_method %in% c("quadrature", "auto")) {
+      if (isTRUE(control$.gof_gaussian_profile_quadrature) ||
+          derivative_method %in% c("quadrature", "auto")) {
         return(gaussian_ball_profile_quadrature(
           omega = omega_ilr,
           mu = theta$mu_ilr,
@@ -573,7 +574,8 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
         derivative_method <- tolower(as.character(
           control$derivative_method %||% ""
         ))
-        if (derivative_method %in% c("quadrature", "auto")) {
+        if (isTRUE(control$.gof_gaussian_profile_quadrature) ||
+          derivative_method %in% c("quadrature", "auto")) {
           spectral <- list(
             values = theta$eigenvalues_full,
             vectors = theta$eigenvectors_full
@@ -615,7 +617,8 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
         derivative_method <- tolower(as.character(
           control$derivative_method %||% ""
         ))
-        if (derivative_method %in% c("quadrature", "auto")) {
+        if (isTRUE(control$.gof_gaussian_profile_quadrature) ||
+          derivative_method %in% c("quadrature", "auto")) {
           spectral <- list(
             values = theta$eigenvalues_full,
             vectors = theta$eigenvectors_full

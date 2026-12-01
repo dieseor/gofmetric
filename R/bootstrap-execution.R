@@ -265,6 +265,18 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
   } else {
     "r"
   }
+  if (isTRUE(control$.gof_require_cpp) && fast_backend_effective != "cpp") {
+    stop("`control$fast_multiplier_backend = 'cpp'` is unavailable for this fast route. Use 'auto' or 'r'.",
+         call. = FALSE)
+  }
+  if (isTRUE(control$.gof_explicit_cache)) {
+    caches <- list(ks_sample_stream_prep$correction_cache, cvm_stream_prep$correction_cache)
+    enabled <- any(!vapply(caches, is.null, logical(1L)))
+    if (enabled != (cache_requested == "true")) {
+      stop("`control$fast_multiplier_cache_corrections` cannot be honored on this fast route. Use 'auto'.",
+           call. = FALSE)
+    }
+  }
   fusion_effective <- isTRUE(fusion_requested) &&
     want_ks && want_cvm && sample_backend_eligible
   if (want_ks && want_cvm &&
@@ -284,6 +296,11 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
       ),
       call. = FALSE
     )
+  }
+  if (isTRUE(control$.gof_check_cvm_block) && !is.null(joint_stream_prep) &&
+      (fast_backend_effective == "cpp" || fusion_effective)) {
+    stop("`control$fast_multiplier_cvm_block_size` does not apply to this fast kernel. Omit it.",
+         call. = FALSE)
   }
   prep_seconds <- proc.time()[["elapsed"]] - prep_start
 

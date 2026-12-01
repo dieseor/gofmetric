@@ -42,7 +42,7 @@ test_that("FAST rejects a kernel result shorter than the assigned block", {
   )
   expect_error(
     gof_test(c(-1.2, -0.1, 0.3, 1), "normal", B = 4L, seed = 41L,
-             control = list(fast_bootstrap_chunk_size = 2L)),
+             control = list(bootstrap_chunk_size = 2L)),
     "Fast bootstrap block 1 returned incompatible indices or statistics"
   )
 })

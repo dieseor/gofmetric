@@ -78,10 +78,10 @@ test_that("the joint shared model rejects unavailable re-estimation", {
   x <- cbind(matrix(rep(c(0, 0, 1), 3), ncol = 3, byrow = TRUE),
              c(0.2, 0.5, 0.8))
   expect_error(gof_test(x, "sunspots_joint_time_space", bootstrap = "reestimated"),
-               "only.*fast_multiplier")
+               "only.*fast")
   expect_error(gof_test(
     x, "sunspots_joint_time_space", control = list(hemisphere_regression = "asymmetric")),
-    "requires.*shared")
+    "Unknown name `hemisphere_regression`")
   expect_error(gof_test(x, "sunspots_joint_time_space", theta = list()),
                "requires.*composite")
 })
@@ -93,9 +93,8 @@ test_that("joint sunspots KS and CvM agree for list and matrix inputs", {
   data <- list(x = x, s = seq(0.1, 0.9, length.out = 12))
   control <- list(profile_l_max = 4L, profile_quad_n = 16L,
                   time_quad_n = 3L, derivative_mc_size = 10L,
-                  derivative_mc_seed = 13L, time_beta_n_starts = 1L,
-                  time_beta_nelder_mead_control = list(maxit = 10L),
-                  optim_control = list(maxit = 10L))
+                  derivative_mc_seed = 13L,
+                  optim_control = list(observed = list(maxit = 10L)))
   run <- function(data, ...) {
     spatial_warnings <- character()
     result <- withCallingHandlers(

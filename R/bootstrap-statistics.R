@@ -70,6 +70,9 @@ run_bootstrap_chunk <- function(weight_chunk,
       theta_star <- theta_start
     } else if (composite_null) {
       bootstrap_control <- control
+      if (length(control$.gof_refit)) {
+        bootstrap_control[names(control$.gof_refit)] <- control$.gof_refit
+      }
       if (grepl("^restricted_spiked_normal_", spec$name)) {
         # A finite-sample weighted MLE may attain its supremum at lambda = 0.
         # Allow this boundary value only for restricted-spiked bootstrap refits.

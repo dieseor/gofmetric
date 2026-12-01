@@ -37,9 +37,10 @@ test_that("fast R and C++ kernels center zero multiplier rows", {
   for (kernel in c("r", "legacy", "contiguous_double")) {
     backend <- if (kernel == "r") "r" else "cpp"
     run <- function(statistics) {
-      gof_test(
-        zero_row_sample, "normal", unknown_param = "mu", null = zero_row_null,
-        statistics = statistics, B = 3L, keep = list(bootstrap_thetas = TRUE),
+      multiplier_bootstrap_normal(
+        zero_row_sample, unknown_param = "mu", null = zero_row_null,
+        bootstrap_method = "fast_multiplier",
+        statistics = statistics, B = 3L, keep = list(observed_process = FALSE, bootstrap_thetas = TRUE),
         multipliers = scripted_zero_row_multipliers(zero_row_draws),
         control = list(
           fast_multiplier_backend = backend,
@@ -51,7 +52,7 @@ test_that("fast R and C++ kernels center zero multiplier rows", {
     # The normal location score at the observed fit has empirical mean zero.
     fit <- run(c("ks", "cvm"))
     expect_zero_row_statistics(fit, length(zero_row_sample))
-    expect_identical(fit$bootstrap$used, "fast")
+    expect_identical(fit$diagnostics$effective_bootstrap_method, "fast_multiplier")
     expect_null(fit$bootstrap$theta_star)
     expect_identical(fit$diagnostics$fast_multiplier_backend_effective, backend)
     if (backend == "cpp") {
@@ -68,7 +69,7 @@ test_that("reestimation reuses theta_hat in the zero row and keeps replicate ord
       bootstrap = "reestimated", B = 3L, n_cores = n_cores, seed = 17L,
       keep = list(bootstrap_thetas = keep_thetas),
       multipliers = scripted_zero_row_multipliers(zero_row_draws),
-      control = list(reestimated_bootstrap_chunk_size = 1L)
+      control = list(bootstrap_chunk_size = 1L)
     )
   }
   fit <- run(TRUE)
@@ -89,12 +90,20 @@ test_that("reestimation reuses theta_hat in the zero row and keeps replicate ord
 test_that("fallback to reestimation keeps the zero row and its selected parameters", {
   set.seed(6)
   x <- r_sph_car(30, c(0, 0, 1), 0.4, 2)
+  prepare <- prepare_cardioid_fast_multiplier
+  local_mocked_bindings(
+    prepare_cardioid_fast_multiplier = function(..., control) {
+      control$cardioid_fast_boundary_eps <- 1
+      prepare(..., control = control)
+    },
+    .package = "gofmetric"
+  )
   run <- function(bootstrap) {
     gof_test(
       x, "cardioid", k = 2, bootstrap = bootstrap, B = 3L, seed = 17L,
       multipliers = scripted_zero_row_multipliers(rbind(rep(1, 30), rep(0, 30), seq_len(30))),
       keep = list(bootstrap_thetas = TRUE),
-      control = list(cardioid_fast_boundary_eps = 1)
+      control = if (bootstrap == "fast") list(fast_multiplier_backend = "cpp")
     )
   }
   expect_warning(fallback <- run("fast"), "re-estimated bootstrap was used")

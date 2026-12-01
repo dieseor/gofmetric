@@ -13,12 +13,12 @@ test_that("selected compositional and directional fits reproduce the archived st
       kappa = 3,
       distance_type = "chordal",
       bootstrap = "reestimated",
-      control = list(vmf_profile_method = "tabulated", vmf_profile_n_u = 4097L)
+      control = list(profile_method = "tabulated", profile_grid_size = 4097L)
     ),
     hvmf = list(
       data = reference$sample$hvmf,
       bootstrap = "reestimated",
-      control = list(hvmf_profile_method = "tabulated", hvmf_profile_n_y = 4097L)
+      control = list(profile_method = "tabulated", profile_grid_size = 4097L)
     )
   )
   tolerances <- c(logistic_gaussian = 1e-9, logistic_gaussian_ar1 = 1e-9,
