@@ -438,3 +438,55 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic"),
     )
   )
 }
+
+compute_mle_xi <- function(data) {
+  # Require movMF package for MLE
+  if (!requireNamespace('movMF', quietly = TRUE)) {
+    stop('movMF package is required to compute vMF MLE. Please install movMF.')
+  }
+  # movMF expects rows as observations; it returns theta matrix with estimated parameters
+  fit <- movMF::movMF(data, k = 1)
+  xi_hat <- as.vector(fit$theta[1, ])
+  return(xi_hat)
+}
+A_q <- function(kappa, q) {
+  if (kappa == 0) return(0)
+  nu1 <- (q + 1) / 2
+  nu2 <- (q - 1) / 2
+  I_nu1 <- besselI(kappa, nu = nu1, expon.scaled = TRUE)
+  I_nu2 <- besselI(kappa, nu = nu2, expon.scaled = TRUE)
+  return(I_nu1 / I_nu2)
+}
+A_q_prime <- function(kappa, q) {
+  if (kappa == 0) return(0)
+  nu1 <- (q + 1) / 2
+  nu2 <- (q - 1) / 2
+  nu3 <- (q - 3) / 2
+  I_nu1 <- besselI(kappa, nu = nu1, expon.scaled = TRUE)
+  I_nu2 <- besselI(kappa, nu = nu2, expon.scaled = TRUE)
+  I_nu3 <- besselI(kappa, nu = nu3, expon.scaled = TRUE)
+  I_nu1_prime <- I_nu2 - (nu1 / kappa) * I_nu1
+  I_nu2_prime <- I_nu3 - (nu2 / kappa) * I_nu2
+  numerator <- I_nu1_prime * I_nu2 - I_nu1 * I_nu2_prime
+  denominator <- I_nu2^2
+  return(numerator / denominator)
+}
+psi_xi <- function(x, xi, q) {
+  kappa <- norm(xi, type = "2")
+  if (kappa == 0) return(x)
+  mu <- xi / kappa
+  A_q_val <- A_q(kappa, q)
+  return(x - A_q_val * mu)
+}
+dot_psi_xi <- function(xi, q) {
+  kappa <- norm(xi, type = "2")
+  if (kappa == 0) {
+    return(-diag(q + 1))
+  }
+  mu <- xi / kappa
+  A_q_val <- A_q(kappa, q)
+  A_q_prime_val <- A_q_prime(kappa, q)
+  I_q <- diag(q + 1)
+  mu_outer <- outer(mu, mu)
+  return(-(A_q_prime_val * mu_outer + (A_q_val / kappa) * (I_q - mu_outer)))
+}
