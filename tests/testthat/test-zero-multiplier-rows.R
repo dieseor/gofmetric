@@ -65,7 +65,7 @@ test_that("fast R and C++ kernels center zero multiplier rows", {
 test_that("reestimation reuses theta_hat in the zero row and keeps replicate order", {
   run <- function(keep_thetas, n_cores = 1L) {
     gof_test(
-      zero_row_sample, "normal", unknown_param = "mu", null = zero_row_null,
+      zero_row_sample, "normal", null = zero_row_null,
       bootstrap = "reestimated", B = 3L, n_cores = n_cores, seed = 17L,
       keep = list(bootstrap_thetas = keep_thetas),
       multipliers = scripted_zero_row_multipliers(zero_row_draws),

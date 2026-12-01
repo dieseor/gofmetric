@@ -161,18 +161,19 @@ accepted by the selected model. Unnamed, duplicated and unknown arguments
 are rejected.
 
 \describe{
-  \item{\code{null}, \code{unknown_param}}{list specifying the null and
-    character string specifying which parameters to estimate, respectively.
-    For a simple null, supply \code{theta} directly or use
-    \code{null = list(type = "simple", theta = ...)}. For partial estimation in
-    \code{"normal"}, \code{"mvnormal"}
-    and \code{"logistic_gaussian"}, use
-    \code{null = list(type = "composite", fixed = ...)} with a named list of
-    fixed parameters. Set \code{unknown_param = "mu"} to estimate the mean
-    and fix \code{sigma}, \code{Sigma} or \code{Sigma_ilr}, respectively.
-    Set \code{unknown_param = "sigma"} to estimate the scale or covariance
-    and fix \code{mu} or \code{mu_ilr}. The default \code{"both"} estimates
-    both parameters in these three families.}
+  \item{\code{null}}{List specifying the null hypothesis. For a simple
+    null, supply \code{theta} directly or use
+    \code{null = list(type = "simple", theta = ...)}.
+    In a composite \code{"normal"}, \code{"mvnormal"} or
+    \code{"logistic_gaussian"} null, both the mean and dispersion are
+    estimated by default. To fix the mean, supply \code{mu} or
+    \code{mu_ilr} in \code{null = list(type = "composite", fixed = ...)}
+    and the scale or covariance is estimated. To estimate the mean, fix
+    \code{sigma}, \code{Sigma} or \code{Sigma_ilr}, respectively.
+    Logistic Gaussian also accepts \code{mu} and \code{Sigma} as aliases
+    for the corresponding ILR parameters. If both aliases for one
+    parameter are supplied, they must agree. To fix both the mean and
+    dispersion, specify a simple null.}
   \item{\code{alpha}}{nominal significance level in \eqn{(0,1)}, defaulting
     to 0.05. The level is applied separately to each requested test.}
   \item{\code{multipliers}}{multiplier specification. Defaults to \code{NULL},
@@ -282,7 +283,8 @@ Legendre expansions for Small Circle and uniform--beta profiles.
     quadrature. Logistic Gaussian composition validation uses
     \code{1e-8}; HvMF hyperboloid validation uses \code{1e-10}.}
   \item{\code{theta_start}, \code{optim_control}}{
-    Starting parameter for the observed fit and optimizer settings for a
+    Use \code{control$theta_start} for the starting parameter of the
+    observed fit and \code{control$optim_control} for optimizer settings of a
     composite cardioid, small circle, uniform--beta or joint sunspots null.
     Supply a list with entries \code{observed} (an options list for
     \code{optim}) or \code{refit} (a list with \code{optim} options
@@ -376,7 +378,7 @@ gof_test(data = x, h0 = "normal", theta = list(mu = 0, sigma = 1),
          statistics = "ks", B = 39, seed = 1)$inference$ks$p_value
 
 # Normal composite null with fixed standard deviation
-gof_test(data = x, h0 = "normal", unknown_param = "mu",
+gof_test(data = x, h0 = "normal",
          null = list(type = "composite", fixed = list(sigma = 1)),
          statistics = "ks", B = 39, seed = 1)$inference$ks$p_value
 

@@ -1,13 +1,13 @@
 test_that("simple hypotheses reject explicit fitting options", {
   x <- c(-2, -1, 0, 1, 2)
   theta <- list(mu = 0, sigma = 1)
-  expect_error(gof_test(x, "normal", theta, unknown_param = "mu"), "unknown_param.*composite")
+  expect_error(gof_test(x, "normal", theta, unknown_param = "mu"), "unknown_param.*null\\$fixed")
   expect_error(gof_test(x, "normal", theta, control = list(optim_control = list())),
                "optim_control.*composite")
   expect_error(gof_test(NULL, "cardioid", k = 2,
     null = list(type = "simple", theta = list(mu = c(1, 0, 0), rho = .2),
                 theta_start = list(mu = c(1, 0, 0), rho = .2))),
-    "theta_start.*composite")
+    "theta_start.*control\\$theta_start")
 })
 
 test_that("numeric controls and selectors reject malformed explicit values", {

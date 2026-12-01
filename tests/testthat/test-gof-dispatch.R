@@ -52,7 +52,7 @@ test_that("gof_test uses theta for a simple null and passes model arguments on",
   expect_identical(simple$diagnostics$effective_bootstrap_method, "reestimated")
   expect_error(gof_test(x, h0 = "normal", theta = theta, bootstrap = "fast"),
                "only implemented for composite nulls.*standard multiplier bootstrap")
-  mu_only <- gof_test(x, h0 = "normal", unknown_param = "mu",
+  mu_only <- gof_test(x, h0 = "normal",
                       null = list(type = "composite", fixed = list(sigma = 1)), B = 19, seed = 3)
   expect_true(is.finite(mu_only$inference$ks$p_value))
 })
@@ -271,16 +271,19 @@ test_that("contradictory null restrictions are rejected", {
                "null\\$theta.*simple")
   expect_error(gof_test(x, "normal", null = list(type = "simple", theta = theta, fixed = theta)),
                "null\\$fixed.*composite")
-  expect_error(gof_test(x, "normal", null = list(type = "composite", fixed = list(mu = 34))),
-               "null\\$fixed\\$mu.*unknown_param.*both")
-  expect_error(gof_test(x, "normal", unknown_param = "mu",
+  expect_error(gof_test(x, "normal", null = list(type = "composite", fixed = theta)),
+               "fix both.*simple null")
+  expect_error(gof_test(x, "normal",
                         null = list(type = "composite", fixed = list(sigm = 1))), "`sigm`")
-  expect_error(gof_test(x, "mvnormal", unknown_param = "mu",
+  expect_error(gof_test(x, "mvnormal",
                         null = list(type = "composite", fixed = list(mu = 0, Sigma = 1))),
-               "null\\$fixed\\$mu.*unknown_param.*mu")
-  expect_error(gof_test(x, "logistic_gaussian", unknown_param = "mu",
+               "fix both.*simple null")
+  expect_error(gof_test(x, "logistic_gaussian",
                         null = list(type = "composite", fixed = list(Sigma_ilr = 1, Sigma = 2))),
                "Sigma_ilr.*Sigma.*agree")
+  expect_error(gof_test(x, "logistic_gaussian",
+                        null = list(type = "composite", fixed = list(mu_ilr = 0, mu = 1))),
+               "mu_ilr.*mu.*agree")
   expect_error(gof_test(x, "vmf", null = list(type = "composite", fixed = list(kappa = 3))),
                "null\\$fixed.*not supported")
   expect_error(gof_test(x, "vmf_fixed_kappa", kappa = 3, null = list(kappa = 20)),
@@ -311,16 +314,20 @@ test_that("valid partial estimation and consistent restrictions are preserved", 
     args <- cases[[family]]
     for (unknown in c("mu", "sigma")) {
       fixed <- args[if (unknown == "mu") 3L else 2L]
-      fit <- gof_test(args$data, family, unknown_param = unknown, bootstrap = "reestimated",
+      fit <- gof_test(args$data, family, bootstrap = "reestimated",
                       null = list(type = "COMPOSITE", fixed = fixed), B = 2L, seed = 7L)
       expect_identical(fit$observed$theta_hat[names(fixed)], fixed)
     }
   }
   comp <- cases$logistic_gaussian$data
-  fit <- gof_test(comp, "logistic_gaussian", unknown_param = "mu", bootstrap = "reestimated",
+  fit <- gof_test(comp, "logistic_gaussian", bootstrap = "reestimated",
                   null = list(type = "composite", fixed = list(Sigma_ilr = matrix(2), Sigma = 2)),
                   B = 2L, seed = 7L)
   expect_identical(fit$observed$theta_hat$Sigma_ilr, matrix(2))
+  fit <- gof_test(comp, "logistic_gaussian", bootstrap = "reestimated",
+                  null = list(type = "composite", fixed = list(mu_ilr = 0, mu = c(0))),
+                  B = 2L, seed = 7L)
+  expect_identical(fit$observed$theta_hat$mu_ilr, 0)
 
   sphere <- rbind(c(1, 0, 0), c(0, 0, 1), c(0, 1, 0), c(.3, .3, 1))
   fit <- gof_test(sphere, "vmf_fixed_kappa", kappa = 3, null = list(kappa = 3),
@@ -336,8 +343,8 @@ test_that("NULL preserves bootstrap defaults for simple and composite nulls", {
   theta <- list(mu = 0, sigma = 1)
   expect_identical(run(theta = theta, bootstrap = NULL)$bootstrap, run(theta = theta)$bootstrap)
   expect_identical(run(bootstrap = NULL)$bootstrap, run()$bootstrap)
-  expect_identical(run(unknown_param = NULL)$inference, run()$inference)
-  expect_error(run(theta = theta, unknown_param = "mu"), "unknown_param.*composite")
+  expect_error(run(unknown_param = NULL), "unknown_param.*no longer")
+  expect_error(run(theta = theta, unknown_param = "mu"), "unknown_param.*null\\$fixed")
 })
 
 test_that("gof_test reports which bootstrap was used", {

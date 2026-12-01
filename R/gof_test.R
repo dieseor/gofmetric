@@ -21,8 +21,8 @@ check_gof_argument_names <- function(args, allowed, label) {
   }
 }
 
-check_gof_fixed_parameters <- function(fixed, h0, simple, unknown_param) {
-  if (is.null(fixed)) return(invisible(NULL))
+infer_gof_unknown_param <- function(fixed, h0, simple) {
+  if (is.null(fixed)) return(NULL)
   if (!is.list(fixed)) stop("`null$fixed` must be a named list.", call. = FALSE)
   if (simple) stop("`null$fixed` requires a composite null.", call. = FALSE)
 
@@ -36,27 +36,21 @@ check_gof_fixed_parameters <- function(fixed, h0, simple, unknown_param) {
   }
   check_gof_argument_names(fixed, unlist(parameters, use.names = FALSE), "`null$fixed` fields")
   supplied <- names(fixed)[!vapply(fixed, is.null, logical(1L))]
-  if (!length(supplied)) return(invisible(NULL))
-
-  mode <- unknown_param %||% "both"
-  if (h0 != "normal") mode <- tolower(as.character(mode))
-  if (!is.character(mode) || length(mode) != 1L || !mode %in% c("mu", "sigma", "both")) {
-    stop("`unknown_param` must be 'mu', 'sigma' or 'both'.", call. = FALSE)
-  }
-  allowed <- switch(mode, mu = parameters$sigma, sigma = parameters$mu, both = character())
-  conflict <- setdiff(supplied, allowed)
-  if (length(conflict)) {
-    stop("`null$fixed$", conflict[[1L]], "` conflicts with `unknown_param = \"", mode,
-         "\"`.", call. = FALSE)
+  fixed_mean <- any(supplied %in% parameters$mu)
+  fixed_dispersion <- any(supplied %in% parameters$sigma)
+  if (fixed_mean && fixed_dispersion) {
+    stop("To fix both the mean and dispersion, specify a simple null with `theta` or `null$theta`.",
+         call. = FALSE)
   }
   if (length(supplied) == 2L) {
-    canonical <- if (mode == "mu") function(x) unname(as.matrix(x)) else as.numeric
+    canonical <- if (fixed_dispersion) function(x) unname(as.matrix(x)) else as.numeric
     values <- lapply(fixed[supplied], canonical)
     if (!isTRUE(all.equal(values[[1L]], values[[2L]], tolerance = 0))) {
       stop("`null$fixed$", supplied[[1L]], "` and `null$fixed$", supplied[[2L]],
            "` must agree.", call. = FALSE)
     }
   }
+  if (fixed_mean) "sigma" else if (fixed_dispersion) "mu" else NULL
 }
 
 gof_test <- function(data,
@@ -75,9 +69,13 @@ gof_test <- function(data,
   h0 <- as.character(h0)
   wrapper <- get(paste0("multiplier_bootstrap_", h0), mode = "function")
   extra <- list(...)
+  if ("unknown_param" %in% names(extra)) {
+    stop("`unknown_param` is no longer an argument. For a partially specified composite null, supply the known parameter in `null$fixed`.",
+         call. = FALSE)
+  }
   advanced <- setdiff(names(formals(wrapper)), c(
     names(formals(gof_test)), "bootstrap_method", "fast_multiplier_backend",
-    "fast_multiplier_cpp_kernel", "fuse_ks_cvm", "cache_block_corrections"
+    "fast_multiplier_cpp_kernel", "fuse_ks_cvm", "cache_block_corrections", "unknown_param"
   ))
   check_gof_argument_names(extra, advanced, "`...` arguments")
   control <- extra[["control"]]
@@ -104,7 +102,11 @@ gof_test <- function(data,
     null <- if (is.null(theta)) list(type = "composite") else list(type = "simple", theta = theta)
   }
   if (is.list(null)) {
-    fields <- c("type", "theta", "fixed", switch(h0, vmf_fixed_kappa = "kappa", cardioid = "theta_start"))
+    if (h0 == "cardioid" && "theta_start" %in% names(null)) {
+      stop("`null$theta_start` is no longer accepted. Use `control$theta_start` for the observed fit.",
+           call. = FALSE)
+    }
+    fields <- c("type", "theta", "fixed", if (h0 == "vmf_fixed_kappa") "kappa")
     check_gof_argument_names(null, fields, "`null` fields")
     if (h0 == "vmf_fixed_kappa" && is.null(null[["type"]])) null$type <- "composite"
   }
@@ -116,19 +118,9 @@ gof_test <- function(data,
   if (!simple_null && !is.null(null[["theta"]])) {
     stop("`null$theta` requires a simple null.", call. = FALSE)
   }
-  if (simple_null) {
-    if (!is.null(null[["theta_start"]])) {
-      stop("`null$theta_start` requires a composite null.", call. = FALSE)
-    }
-    if (!is.null(extra[["unknown_param"]])) {
-      stop("`unknown_param` requires a composite null.", call. = FALSE)
-    }
-  }
-  unknown_param <- extra[["unknown_param"]]
-  check_gof_fixed_parameters(null[["fixed"]], h0, simple_null, unknown_param)
-  if (h0 == "normal" && !simple_null && is.null(unknown_param)) {
-    extra$unknown_param <- "both"
-  }
+  unknown_param <- infer_gof_unknown_param(null[["fixed"]], h0, simple_null)
+  if (!simple_null && h0 == "normal") unknown_param <- unknown_param %||% "both"
+  extra$unknown_param <- unknown_param
 
   if (simple_null && (missing(bootstrap) || is.null(bootstrap))) {
     bootstrap <- "reestimated"

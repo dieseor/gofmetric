@@ -75,9 +75,6 @@ resolve_gof_fit_control <- function(control, h0, null, fast) {
       if (!h0 %in% allowed) gof_control_error(name, paste0("does not apply to ", h0, "."))
     }
   }
-  if (!is.null(start) && !is.null(null$theta_start)) {
-    gof_control_error("theta_start", "duplicates null$theta_start. Supply only one.")
-  }
 
   start_key <- switch(h0, cardioid = "theta_start", small_circle = "small_circle_mle_start_theta",
                       uniform_beta_mixture = "uniform_beta_mixture_start_theta",
