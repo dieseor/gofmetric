@@ -16,6 +16,7 @@ multiplier_bootstrap_gof <- function(data,
                                        bootstrap_thetas = FALSE
                                      ),
                                      control = list()) {
+  check_derivative_selector(control$derivative_method)
   check_integer_argument(B, "B")
   check_integer_argument(n_cores, "n_cores")
   if (!is_finite_numeric_scalar(alpha) || alpha <= 0 || alpha >= 1) {

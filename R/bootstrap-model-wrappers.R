@@ -78,8 +78,9 @@ multiplier_bootstrap_mvnormal <- function(data,
   control$fast_multiplier_backend <- fast_multiplier_backend
   control$fast_multiplier_fuse_ks_cvm <- fuse_ks_cvm
   control$fast_multiplier_cache_corrections <- cache_block_corrections
+  check_derivative_selector(control$derivative_method, "score_mc")
   requested_method <- tolower(as.character(control$derivative_method %||% "auto"))
-  effective_method <- if (requested_method %in% c("auto", "deterministic")) {
+  effective_method <- if (identical(requested_method, "auto")) {
     "score_mc"
   } else {
     requested_method
@@ -90,7 +91,7 @@ multiplier_bootstrap_mvnormal <- function(data,
     "model_default"
   }
   control$derivative_method <- effective_method
-  control$derivative_mc_size <- as.integer(control$derivative_mc_size %||% 10000L)
+  control$derivative_mc_size <- control$derivative_mc_size %||% 10000L
   spec <- make_mvnormal_spec(unknown_param = unknown_param)
   result <- multiplier_bootstrap_gof(
     data = data,
@@ -194,6 +195,7 @@ multiplier_bootstrap_vmf <- function(data,
     unknown_param = unknown_param
   )
 
+  check_derivative_selector(control$derivative_method, "quadrature")
   legacy_mc_control <- is.null(control$derivative_method) &&
     (!is.null(control$derivative_mc_size) ||
        !is.null(control$derivative_mc_seed))
@@ -305,6 +307,7 @@ multiplier_bootstrap_hvmf <- function(data,
   control$fast_multiplier_cache_corrections <- cache_block_corrections
   spec <- make_hvmf_spec(unknown_param = unknown_param)
 
+  check_derivative_selector(control$derivative_method, "quadrature")
   legacy_mc_control <- is.null(control$derivative_method) &&
     (!is.null(control$derivative_mc_size) ||
        !is.null(control$derivative_mc_seed))
@@ -373,8 +376,9 @@ multiplier_bootstrap_logistic_gaussian <- function(data,
                                                    unknown_param = "both",
                                                    distance_profile_backend = c("r", "cpp")) {
   check_distance_profile_backend_argument(control)
+  check_derivative_selector(control$derivative_method, "score_mc")
   requested_method <- tolower(as.character(control$derivative_method %||% "auto"))
-  effective_method <- if (requested_method %in% c("auto", "deterministic")) {
+  effective_method <- if (identical(requested_method, "auto")) {
     "score_mc"
   } else {
     requested_method
@@ -385,7 +389,7 @@ multiplier_bootstrap_logistic_gaussian <- function(data,
     "model_default"
   }
   control$derivative_method <- effective_method
-  control$derivative_mc_size <- as.integer(control$derivative_mc_size %||% 10000L)
+  control$derivative_mc_size <- control$derivative_mc_size %||% 10000L
   spec <- make_logistic_gaussian_spec(unknown_param = unknown_param)
 
   result <- multiplier_bootstrap_gof(
@@ -597,7 +601,7 @@ multiplier_bootstrap_logistic_gaussian_ar1 <- function(
 
   control$derivative_method <- "score_mc"
   control$derivative_mc_size <-
-    as.integer(control$derivative_mc_size %||% 10000L)
+    control$derivative_mc_size %||% 10000L
 
   result <- multiplier_bootstrap_gof(
     data = data,
@@ -685,7 +689,7 @@ multiplier_bootstrap_normal_sigma_Id <- function(data, null,
     stop("The normal-sigma-Id fast multiplier supports only `derivative_method = 'score_mc'` (or 'auto').")
   }
   control$derivative_method <- "score_mc"
-  control$derivative_mc_size <- as.integer(control$derivative_mc_size %||% 10000L)
+  control$derivative_mc_size <- control$derivative_mc_size %||% 10000L
   result <- multiplier_bootstrap_gof(
     data = data, spec = make_normal_sigma_Id_spec(), null = null,
     statistics = statistics, ks_grid = ks_grid, B = B, alpha = alpha,
@@ -901,6 +905,7 @@ multiplier_bootstrap_vmf_fixed_kappa <- function(data,
   fast_multiplier_cpp_kernel <- normalize_fast_multiplier_cpp_kernel(fast_multiplier_cpp_kernel[[1L]])
   fuse_ks_cvm <- normalize_fast_multiplier_fusion(fuse_ks_cvm)
   cache_block_corrections <- normalize_fast_multiplier_cache(cache_block_corrections[[1L]])
+  check_derivative_selector(control$derivative_method, "quadrature")
   control$derivative_method <- "quadrature"
   control$fast_multiplier_backend <- fast_multiplier_backend
   control$fast_multiplier_cpp_kernel <- fast_multiplier_cpp_kernel

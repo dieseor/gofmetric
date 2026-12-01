@@ -517,10 +517,11 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
         ambient_dim = theta$ambient_dim,
         control = control
       )
+      check_derivative_selector(control$derivative_method, "quadrature")
       derivative_method <- tolower(as.character(
         control$derivative_method %||% ""
       ))
-      if (derivative_method %in% c("quadrature", "auto", "deterministic")) {
+      if (derivative_method %in% c("quadrature", "auto")) {
         return(gaussian_ball_profile_quadrature(
           omega = omega_ilr,
           mu = theta$mu_ilr,
@@ -568,10 +569,11 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
           nrow = nrow(shift_matrix),
           ncol = length(t_grid)
         )
+        check_derivative_selector(control$derivative_method, "quadrature")
         derivative_method <- tolower(as.character(
           control$derivative_method %||% ""
         ))
-        if (derivative_method %in% c("quadrature", "auto", "deterministic")) {
+        if (derivative_method %in% c("quadrature", "auto")) {
           spectral <- list(
             values = theta$eigenvalues_full,
             vectors = theta$eigenvectors_full
@@ -609,10 +611,11 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
           nrow = nrow(data_normalized$ilr),
           ncol = length(theta$mu_ilr)
         ) - data_normalized$ilr
+        check_derivative_selector(control$derivative_method, "quadrature")
         derivative_method <- tolower(as.character(
           control$derivative_method %||% ""
         ))
-        if (derivative_method %in% c("quadrature", "auto", "deterministic")) {
+        if (derivative_method %in% c("quadrature", "auto")) {
           spectral <- list(
             values = theta$eigenvalues_full,
             vectors = theta$eigenvectors_full

@@ -408,15 +408,12 @@ fast_multiplier_parse_derivative_control <- function(control = list(),
       !default_method %in% c("score_mc", "quadrature")) {
     stop("`default_method` must be either 'score_mc' or 'quadrature'.")
   }
+  check_derivative_selector(control$derivative_method, "quadrature")
   method_was_supplied <- !is.null(control$derivative_method)
   derivative_method_requested <- tolower(as.character(
     control$derivative_method %||% "auto"
   ))
   derivative_method <- derivative_method_requested
-  if (identical(derivative_method, "deterministic")) {
-    derivative_method <- "quadrature"
-    derivative_method_requested <- "quadrature"
-  }
   supported_methods <- c("auto", "score_mc", "quadrature")
   if (length(derivative_method) != 1L ||
       !derivative_method %in% supported_methods) {
@@ -429,16 +426,15 @@ fast_multiplier_parse_derivative_control <- function(control = list(),
     derivative_method <- default_method
   }
 
-  default_mc_size <- as.integer(default_mc_size)
-  if (!is.finite(default_mc_size) || default_mc_size <= 0L) {
-    stop("`default_mc_size` must be a strictly positive integer.")
-  }
-  derivative_mc_size <- as.integer(control$derivative_mc_size %||% default_mc_size)
-  if (!is.finite(derivative_mc_size) || derivative_mc_size <= 0L) {
-    stop("`control$derivative_mc_size` must be a strictly positive integer.")
-  }
+  derivative_mc_size <- control$derivative_mc_size %||% default_mc_size
+  check_integer_argument(derivative_mc_size, "control$derivative_mc_size")
+  derivative_mc_size <- as.integer(derivative_mc_size)
 
   derivative_mc_seed <- control$derivative_mc_seed %||% control$seed %||% NULL
+  if (!is.null(derivative_mc_seed)) {
+    check_integer_argument(derivative_mc_seed, "control$derivative_mc_seed",
+                           lower = -.Machine$integer.max)
+  }
 
   list(
     derivative_method_requested = derivative_method_requested,

@@ -13,20 +13,25 @@ mvnormal_quadform_with_label <- function(control, label) {
   }
   control
 }
-mvnormal_quadform_validate_scalar <- function(value, default, lower = 0, integer = FALSE) {
-  value <- suppressWarnings(as.numeric(value)[1L])
-  if (!is.finite(value) || value <= lower) value <- default
-  if (integer) value <- as.integer(value)
+mvnormal_quadform_validate_scalar <- function(value, name, lower = 0, upper = Inf,
+                                              integer = FALSE) {
+  if (integer) {
+    check_integer_argument(value, name, lower = lower + 1)
+    return(as.integer(value))
+  }
+  if (!is_finite_numeric_scalar(value) || value <= lower || value >= upper) {
+    stop("`", name, "` must be a finite number in (", lower, ", ", upper, ").",
+         call. = FALSE)
+  }
   value
 }
 mvnormal_quadform_settings <- function(control = list()) {
-  method <- tolower(as.character(mvnormal_quadform_control(
+  method <- mvnormal_quadform_control(
     control, "method", "auto", aliases = "logistic_gaussian_quadform_method"
-  ))[1L])
-  allowed <- c("auto", "farebrother", "imhof", "davies", "hbe")
-  if (!is.finite(match(method, allowed))) {
-    stop("`mvnormal_quadform_method` must be one of 'auto', 'farebrother', 'imhof', 'davies', or 'hbe'.")
-  }
+  )
+  check_selector(method, "mvnormal_quadform_method",
+                 c("auto", "farebrother", "imhof", "davies", "hbe"))
+  method <- tolower(method)
 
   batch_names <- c("mvnormal_quadform_mc_batch_size", "logistic_gaussian_quadform_mc_batch_size")
   for (name in batch_names) {
@@ -39,68 +44,68 @@ mvnormal_quadform_settings <- function(control = list()) {
       mvnormal_quadform_control(
         control, "condition_threshold", 1e4,
         aliases = c("mvnormal_quadform_cond_threshold", "logistic_gaussian_ill_conditioned_cond_threshold")
-      ), 1e4
+      ), "mvnormal_quadform_condition_threshold"
     ),
     log_a0_threshold = mvnormal_quadform_validate_scalar(mvnormal_quadform_control(
       control, "log_a0_threshold", log(.Machine$double.xmin),
       aliases = "logistic_gaussian_quadform_log_a0_threshold"
-    ), log(.Machine$double.xmin), lower = -Inf),
+    ), "mvnormal_quadform_log_a0_threshold", lower = -Inf),
     farebrother_eps = mvnormal_quadform_validate_scalar(
       mvnormal_quadform_control(control, "eps", 1e-8, aliases = "logistic_gaussian_quadform_eps"),
-      1e-8
+      "mvnormal_quadform_eps"
     ),
     farebrother_maxit = mvnormal_quadform_validate_scalar(
       mvnormal_quadform_control(control, "maxit", 100000L, aliases = "logistic_gaussian_quadform_maxit"),
-      100000L, lower = 999, integer = TRUE
+      "mvnormal_quadform_maxit", lower = 999, integer = TRUE
     ),
     imhof_epsabs = mvnormal_quadform_validate_scalar(
       mvnormal_quadform_control(control, "imhof_epsabs", 1e-8, aliases = "logistic_gaussian_quadform_imhof_epsabs"),
-      1e-8
+      "mvnormal_quadform_imhof_epsabs"
     ),
     imhof_epsrel = mvnormal_quadform_validate_scalar(
       mvnormal_quadform_control(control, "imhof_epsrel", 1e-8, aliases = "logistic_gaussian_quadform_imhof_epsrel"),
-      1e-8
+      "mvnormal_quadform_imhof_epsrel"
     ),
     imhof_limit = mvnormal_quadform_validate_scalar(
       mvnormal_quadform_control(control, "imhof_limit", 20000L, aliases = "logistic_gaussian_quadform_imhof_limit"),
-      20000L, lower = 999, integer = TRUE
+      "mvnormal_quadform_imhof_limit", lower = 999, integer = TRUE
     ),
     rescue_abserr = mvnormal_quadform_validate_scalar(
       mvnormal_quadform_control(
         control, "rescue_abserr", 1e-4,
         aliases = c("logistic_gaussian_quadform_rescue_abserr", "logistic_gaussian_quadform_imhof_max_abserr")
-      ), 1e-4
+      ), "mvnormal_quadform_rescue_abserr"
     ),
     davies_acc = mvnormal_quadform_validate_scalar(
       mvnormal_quadform_control(control, "davies_acc", 1e-4, aliases = c("logistic_gaussian_quadform_acc", "logistic_gaussian_quadform_davies_acc")),
-      1e-4
+      "mvnormal_quadform_davies_acc"
     ),
     davies_lim = mvnormal_quadform_validate_scalar(
       mvnormal_quadform_control(control, "davies_lim", 200000L, aliases = c("logistic_gaussian_quadform_lim", "logistic_gaussian_quadform_davies_lim")),
-      200000L, lower = 999, integer = TRUE
+      "mvnormal_quadform_davies_lim", lower = 999, integer = TRUE
     ),
     mc_conf_level = mvnormal_quadform_validate_scalar(
       mvnormal_quadform_control(control, "mc_conf_level", 0.95, aliases = "logistic_gaussian_quadform_mc_conf_level"),
-      0.95
+      "mvnormal_quadform_mc_conf_level", upper = 1
     ),
     mc_abs_error = mvnormal_quadform_validate_scalar(
       mvnormal_quadform_control(control, "mc_abs_error", 1e-4, aliases = "logistic_gaussian_quadform_mc_abs_error"),
-      1e-4
+      "mvnormal_quadform_mc_abs_error"
     ),
     mc_batch_size = as.integer(mvnormal_quadform_control(
       control, "mc_batch_size", 1000000L, aliases = "logistic_gaussian_quadform_mc_batch_size"
     )),
     mc_seed = {
-      seed <- suppressWarnings(as.integer(mvnormal_quadform_control(
+      seed <- mvnormal_quadform_control(
         control, "mc_seed", 20260725L, aliases = "logistic_gaussian_quadform_mc_seed"
-      ))[1L])
-      if (is.na(seed)) 20260725L else seed
+      )
+      check_integer_argument(seed, "mvnormal_quadform_mc_seed", lower = -.Machine$integer.max)
+      as.integer(seed)
     },
     mc_label = as.character(mvnormal_quadform_control(
       control, "mc_label", "unspecified MVN/LG profile", aliases = "logistic_gaussian_quadform_mc_label"
     ))[1L]
   )
-  if (settings$mc_conf_level >= 1) settings$mc_conf_level <- 0.95
   settings
 }
 mvnormal_quadform_canonicalize <- function(q, lambda, h, delta) {

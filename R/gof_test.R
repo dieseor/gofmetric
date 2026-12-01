@@ -127,6 +127,63 @@ check_gof_fixed_parameters <- function(fixed, h0, simple, unknown_param) {
   }
 }
 
+check_gof_control_values <- function(control, h0) {
+  replacement <- switch(h0, mvnormal = "score_mc", logistic_gaussian = "score_mc",
+                        vmf = "quadrature", hvmf = "quadrature",
+                        vmf_fixed_kappa = "quadrature")
+  check_derivative_selector(control[["derivative_method"]], replacement)
+  integer_controls <- c(
+    "derivative_mc_size", "center_block_size", "cvm_block_size", "ks_block_size",
+    "observed_profile_n_cores", "fast_bootstrap_chunk_size",
+    "fast_multiplier_cvm_block_size", "fast_multiplier_ks_block_size",
+    "fast_multiplier_stream_chunk_size", "reestimated_bootstrap_chunk_size",
+    "fast_multiplier_correction_cache_n_max",
+    "gaussian_quadrature_max_intervals", "gaussian_quadrature_max_terms",
+    "gaussian_quadrature_tail_consecutive", "hvmf_derivative_n_y", "vmf_derivative_n_u",
+    "hvmf_profile_n_y", "hvmf_profile_grid_size", "vmf_profile_n_u",
+    "profile_quad_n", "small_circle_quad_n", "time_quad_n", "time_beta_n_starts",
+    "restricted_spiked_profile_grid_size", "uniform_beta_mixture_quad_n",
+    "uniform_beta_mixture_n_starts", "uniform_beta_mixture_bootstrap_n_starts"
+  )
+  for (name in intersect(names(control), integer_controls)) {
+    if (!is.null(control[[name]])) {
+      check_integer_argument(control[[name]], paste0("control$", name))
+    }
+  }
+  for (name in c("derivative_mc_seed", "mvnormal_quadform_mc_seed",
+                 "logistic_gaussian_quadform_mc_seed")) {
+    if (!is.null(control[[name]])) {
+      check_integer_argument(control[[name]], paste0("control$", name),
+                             lower = -.Machine$integer.max)
+    }
+  }
+  selectors <- list(
+    fast_multiplier_backend = c("cpp", "r"),
+    fast_multiplier_cpp_kernel = c("contiguous_double", "legacy"),
+    fast_multiplier_vhat_method = c("score_outer_product", "numeric_jacobian"),
+    vmf_profile_method = c("integral", "tabulated", "legendre"),
+    hvmf_profile_method = c("integral", "exact", "tabulated")
+  )
+  for (name in intersect(names(control), names(selectors))) {
+    if (!is.null(control[[name]])) {
+      check_selector(control[[name]], paste0("control$", name), selectors[[name]])
+    }
+  }
+  for (name in c("fast_multiplier_cache_corrections", "fast_multiplier_cache_cvm_h")) {
+    cache <- control[[name]]
+    if (!is.null(cache) && !isTRUE(cache) && !isFALSE(cache)) {
+      check_selector(cache, paste0("control$", name), c("auto", "true", "false"))
+    }
+  }
+  for (name in c("fast_multiplier_correction_cache_max_bytes",
+                 "fast_multiplier_cvm_h_cache_max_bytes", "fast_multiplier_vhat_rcond_tol")) {
+    value <- control[[name]]
+    if (!is.null(value) && (!is_finite_numeric_scalar(value) || value <= 0)) {
+      stop("`control$", name, "` must be positive and finite.", call. = FALSE)
+    }
+  }
+}
+
 gof_test <- function(data,
                      h0,
                      theta = NULL,
@@ -150,7 +207,24 @@ gof_test <- function(data,
     if (!is.list(control)) stop("`control` must be a named list.", call. = FALSE)
     check_distance_profile_backend_argument(control)
     check_gof_argument_names(control, gof_test_control_names(), "`control` options")
+    check_gof_control_values(control, h0)
   }
+  for (name in c("distance_profile_backend", "fast_multiplier_backend", "fast_multiplier_cpp_kernel")) {
+    if (name %in% names(extra)) {
+      choices <- if (name == "fast_multiplier_cpp_kernel") c("contiguous_double", "legacy") else c("r", "cpp")
+      value <- extra[[name]]
+      if (h0 == "vmf_fixed_kappa" && name == "distance_profile_backend" &&
+          is.character(value) && length(value) == 1L && is.null(dim(value))) {
+        value <- match.arg(value, choices)
+      }
+      check_selector(value, name, choices)
+    }
+  }
+  cache <- extra[["cache_block_corrections"]]
+  if ("cache_block_corrections" %in% names(extra) && !isTRUE(cache) && !isFALSE(cache)) {
+    check_selector(cache, "cache_block_corrections", c("auto", "true", "false"))
+  }
+
   null <- extra[["null"]]
   extra$null <- NULL
   if (!is.null(null) && !is.null(theta)) {
@@ -171,6 +245,27 @@ gof_test <- function(data,
   }
   if (!simple_null && !is.null(null[["theta"]])) {
     stop("`null$theta` requires a simple null.", call. = FALSE)
+  }
+  if (simple_null) {
+    if (!is.null(null[["theta_start"]])) {
+      stop("`null$theta_start` requires a composite null.", call. = FALSE)
+    }
+    if (!is.null(extra[["unknown_param"]])) {
+      stop("`unknown_param` requires a composite null.", call. = FALSE)
+    }
+    fitting <- c(
+      "theta_start", "start_theta", "jp_mle_start_theta", "optim_control",
+      "cardioid_optim_control", "small_circle_mle_start_theta",
+      "small_circle_optim_control", "small_circle_optim_method",
+      "small_circle_nu_optim", "uniform_beta_mixture_start_theta",
+      "uniform_beta_mixture_n_starts", "uniform_beta_mixture_optim_control",
+      "uniform_beta_mixture_optim_method", "uniform_beta_mixture_warm_start_only"
+    )
+    for (name in intersect(names(control), fitting)) {
+      if (!is.null(control[[name]])) {
+        stop("`control$", name, "` requires a composite null.", call. = FALSE)
+      }
+    }
   }
   unknown_param <- extra[["unknown_param"]]
   check_gof_fixed_parameters(null[["fixed"]], h0, simple_null, unknown_param)

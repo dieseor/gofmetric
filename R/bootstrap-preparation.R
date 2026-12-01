@@ -12,6 +12,29 @@ normalize_requested_statistics <- function(statistics) {
 
   statistics
 }
+check_selector <- function(value, name, choices) {
+  if (!is.character(value) || length(value) != 1L || !is.null(dim(value)) ||
+      is.na(value) || !tolower(value) %in% choices) {
+    stop("`", name, "` must be one of: ", paste(choices, collapse = ", "), ".", call. = FALSE)
+  }
+}
+
+check_derivative_selector <- function(value, replacement = NULL) {
+  if (is.character(value) && length(value) == 1L &&
+      identical(tolower(value), "deterministic")) {
+    advice <- if (is.null(replacement)) {
+      "Omit it unless selecting a derivative method supported by this model."
+    } else {
+      paste0("Use '", replacement, "' for the historical method.")
+    }
+    stop("`control$derivative_method = 'deterministic'` has been removed. ",
+         advice, call. = FALSE)
+  }
+  if (!is.null(value)) {
+    check_selector(value, "control$derivative_method", c("auto", "score_mc", "quadrature"))
+  }
+}
+
 normalize_fast_multiplier_backend <- function(backend = c("cpp", "r")) {
   backend <- tolower(as.character(backend))
   if (length(backend) > 1L) {
@@ -137,6 +160,11 @@ resolve_multiplier_spec <- function(multipliers = NULL) {
     stop("`multipliers$sd` must be a strictly positive finite scalar.")
   }
 
+  scale <- mean_value / sd_value
+  if (!is.finite(scale) || scale <= 0) {
+    stop("`multipliers$mean / multipliers$sd` must be positive and finite.", call. = FALSE)
+  }
+
   list(
     name = multipliers$name %||% "custom",
     generator = multipliers$generator,
@@ -166,7 +194,11 @@ generate_multiplier_matrix <- function(B, n, multiplier_spec, seed = NULL) {
 
   output <- matrix(0, nrow = B, ncol = n)
   for (b in seq_len(B)) {
-    raw_draw <- as.numeric(multiplier_spec$generator(n))
+    raw_draw <- multiplier_spec$generator(n)
+    if ((!is.numeric(raw_draw) && !is.logical(raw_draw)) ||
+        is.complex(raw_draw) || !is.null(dim(raw_draw))) {
+      stop("Multiplier generator must return a real numeric or logical vector.", call. = FALSE)
+    }
     if (length(raw_draw) != n) {
       stop("Multiplier generator returned an object of incompatible length.")
     }
@@ -176,7 +208,7 @@ generate_multiplier_matrix <- function(B, n, multiplier_spec, seed = NULL) {
     if (any(raw_draw < 0)) {
       stop("Multiplier generator returned negative values.")
     }
-    output[b, ] <- raw_draw
+    output[b, ] <- as.numeric(raw_draw)
   }
 
   output
@@ -235,6 +267,10 @@ check_ks_grid <- function(ks_grid) {
   if (is.null(ks_grid)) return(invisible(NULL))
   if (!is.list(ks_grid) || is.data.frame(ks_grid)) {
     stop("`ks_grid` must be a list with `omega_grid` and `t_grid`.", call. = FALSE)
+  }
+  if (!is.null(ks_grid[["mode"]])) {
+    check_selector(ks_grid[["mode"]], "ks_grid$mode",
+                   c("fixed", "sample_points_unique_distances"))
   }
   if (is_sample_unique_distance_ks_grid(ks_grid)) return(invisible(NULL))
 
