@@ -307,7 +307,8 @@ test_that("cardioid wrapper validates k without truncating it", {
 
   expect_no_error(run(2))
   expect_no_error(run(2L))
-  expect_error(run(2.7), "`k` must be a positive integer")
+  expect_error(run(2.7), "`k` must be a single integer between 1 and 2147483647.",
+               fixed = TRUE)
 })
 
 test_that("cardioid rho one uses the fast branch", {
