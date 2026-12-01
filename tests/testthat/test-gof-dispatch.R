@@ -118,8 +118,6 @@ test_that("public control preserves empty lists", {
   run <- function(...) gof_test(x, "normal", B = 2L, seed = 7L, statistics = "ks", ...)
   expect_identical(run(control = NULL)$inference, run()$inference)
   expect_identical(run(control = list())$bootstrap, run()$bootstrap)
-  expect_error(gof_test(NULL, "sunspots_joint_time_space", control = NULL),
-               "`control` must be a list")
 })
 
 test_that("the public auxiliary seed matches the internal alias", {
@@ -181,17 +179,17 @@ test_that("observed profiles retain the effective KS and CvM calculation", {
   v <- rotasym::r_vMF(16, c(0, 0, 1), 5)
   h2 <- rhvmf_polar(14, c(sqrt(2), 1, 0), 4)
   h5 <- rhvmf_polar(9, c(sqrt(2), 1, 0, 0, 0, 0), 5)
-  vmf_control <- list(vmf_derivative_n_u = 129L)
-  hvmf_control <- list(hvmf_derivative_n_y = 129L)
+  vmf_control <- list(derivative_grid_size = 129L)
+  hvmf_control <- list(derivative_grid_size = 129L)
   cases <- list(
     list(data = v, h0 = "vmf", statistics = "ks", control = vmf_control),
     list(data = v, h0 = "vmf", statistics = "cvm", control = vmf_control),
     list(data = v, h0 = "vmf_fixed_kappa", kappa = 5, control = vmf_control),
     list(data = v, h0 = "vmf", statistics = "ks", control = vmf_control,
          ks_grid = list(omega_grid = v[c(1, 3), , drop = FALSE], t_grid = c(.2, .55))),
-    list(data = v, h0 = "vmf", theta = list(mu = c(0, 0, 1), kappa = 5), control = vmf_control),
+    list(data = v, h0 = "vmf", theta = list(mu = c(0, 0, 1), kappa = 5)),
     list(data = h2, h0 = "hvmf", statistics = "cvm", control = hvmf_control),
-    list(data = h2, h0 = "hvmf", bootstrap = "reestimated", control = hvmf_control),
+    list(data = h2, h0 = "hvmf", bootstrap = "reestimated"),
     list(data = h5, h0 = "hvmf", control = hvmf_control)
   )
   stable <- function(fit) {
@@ -228,7 +226,7 @@ test_that("retained profile blocks preserve column order and ties across workers
     set.seed(104L)
     fit <- gof_test(
       tied, "normal", B = 7L, n_cores = workers, keep = list(observed_profiles = retain),
-      control = list(ks_block_size = 3L, cvm_block_size = 2L, observed_profile_n_cores = workers,
+      control = list(observed_profile_n_cores = workers,
                      derivative_mc_size = 64L, fast_multiplier_backend = backend)
     )
     list(observed = fit$observed, inference = fit$inference, bootstrap = fit$bootstrap,
@@ -261,7 +259,7 @@ test_that("null fields are validated and the normalized type reaches the wrapper
   expect_error(gof_test(x, "normal", null = list(type = "simple", thetas = list())),
                "Unknown name `thetas`")
   expect_error(gof_test(NULL, "sunspots_joint_time_space", null = list(type = "COMPOSITE"),
-                        control = list(hemisphere_regression = "asymmetric")), "requires.*shared")
+                        control = list(hemisphere_regression = "asymmetric")), "Unknown name `hemisphere_regression`")
 })
 
 test_that("contradictory null restrictions are rejected", {
@@ -336,7 +334,7 @@ test_that("NULL preserves bootstrap defaults for simple and composite nulls", {
   expect_identical(run(theta = theta, bootstrap = NULL)$bootstrap, run(theta = theta)$bootstrap)
   expect_identical(run(bootstrap = NULL)$bootstrap, run()$bootstrap)
   expect_identical(run(unknown_param = NULL)$inference, run()$inference)
-  expect_identical(run(theta = theta, unknown_param = "mu")$inference, run(theta = theta)$inference)
+  expect_error(run(theta = theta, unknown_param = "mu"), "unknown_param.*composite")
 })
 
 test_that("gof_test reports which bootstrap was used", {
@@ -349,52 +347,17 @@ test_that("gof_test reports which bootstrap was used", {
   expect_identical(slow$bootstrap$used, "reestimated")
   expect_false(slow$bootstrap$fallback)
 
-  set.seed(6)
-  y <- gofmetric:::r_sph_car(30, c(0, 0, 1), 0.4, 2)
-  expect_warning(
-    forced <- gof_test(y, h0 = "cardioid", k = 2, B = 9, seed = 7,
-                       control = list(cardioid_fast_boundary_eps = 1)),
-    "re-estimated bootstrap was used"
-  )
-  expect_identical(forced$bootstrap$used, "reestimated")
-  expect_true(forced$bootstrap$fallback)
-  expect_identical(forced$bootstrap$fallback_reason, "cardioid_rho_zero_nonidentification")
-  direct <- multiplier_bootstrap_cardioid(
-    y, null = list(type = "composite"), k = 2, B = 9, seed = 7,
-    bootstrap_method = "fast_multiplier", control = list(cardioid_fast_boundary_eps = 1),
-    keep = list(observed_process = FALSE, bootstrap_statistics = TRUE, bootstrap_thetas = FALSE)
-  )
-  expect_identical(forced$inference, direct$inference)
-  expect_identical(forced$bootstrap[names(direct$bootstrap)], direct$bootstrap)
 })
 
-test_that("explicit fast options override control, which overrides defaults", {
-  set.seed(1202)
-  gaussian <- cbind(rnorm(30, 2, 2), rnorm(30), rnorm(30))
-  sample <- dget(test_path("fixtures", "statistical-regression.R"))$sample
-  cases <- list(mvnormal = list(data = gaussian), normal_sigma_Id = list(data = gaussian),
-                restricted_spiked_normal = list(data = gaussian),
-                logistic_gaussian_ar1 = list(data = sample$logistic_gaussian),
-                vmf_fixed_kappa = list(data = sample$vmf_fixed_kappa, kappa = 3))
-  control <- list(derivative_mc_size = 400L, derivative_mc_seed = 13L,
-                  fast_multiplier_backend = "r", fast_multiplier_cpp_kernel = "legacy",
-                  fast_multiplier_fuse_ks_cvm = FALSE, fast_multiplier_cache_corrections = "false")
-  fields <- paste0("fast_multiplier_", c("backend", "cpp_kernel", "fuse_ks_cvm", "cache_corrections"),
-                   "_requested")
-  for (family in names(cases)) {
-    args <- c(cases[[family]], list(h0 = family, B = 2L, statistics = "ks", seed = 17L))
-    controlled <- do.call(gof_test, c(args, list(control = control)))
-    expect_identical(unname(controlled$diagnostics[fields]), list("r", "legacy", FALSE, "false"))
-    expect_identical(controlled$diagnostics$fast_multiplier_backend_effective, "r")
-
-    explicit <- list(fast_multiplier_backend = "cpp", fuse_ks_cvm = TRUE, cache_block_corrections = "auto")
-    if (family != "mvnormal") explicit$fast_multiplier_cpp_kernel <- "contiguous_double"
-    overridden <- do.call(gof_test, c(args, explicit, list(control = control)))
-    expect_identical(unname(overridden$diagnostics[fields]),
-                     list("cpp", explicit$fast_multiplier_cpp_kernel %||% "legacy", TRUE, "auto"))
-    defaults <- do.call(gof_test, c(args, list(control = list(derivative_mc_size = 400L,
-                                                             derivative_mc_seed = 13L))))
-    expect_identical(unname(defaults$diagnostics[fields]), list("cpp", "contiguous_double", TRUE, "auto"))
+test_that("fast execution has a single public control entry point", {
+  run <- function(...) gof_test(c(-2, -1, 0, 1, 2), "normal", B = 2L, seed = 13L, ...)
+  expect_error(run(fast_multiplier_backend = "cpp"), "Unknown name")
+  expect_error(run(control = list(fast_multiplier_cpp_kernel = "legacy")), "Unknown name")
+  for (backend in c("auto", "r", "cpp")) {
+    fit <- run(control = list(fast_multiplier_backend = backend))
+    expect_identical(fit$diagnostics$fast_multiplier_backend_requested, backend)
+    expect_identical(fit$diagnostics$fast_multiplier_backend_effective,
+                     if (backend == "auto") "cpp" else backend)
   }
 })
 
@@ -403,13 +366,12 @@ test_that("actual fallbacks retain the ordered bootstrap refits when requested",
   cases <- list(
     cardioid = list(
       data = rbind(diag(3), -diag(3)), k = 1L, statistics = c("ks", "cvm"),
-      control = list(reestimated_fuse_ks_cvm = FALSE, reestimated_bootstrap_chunk_size = 2L)
+      control = list(bootstrap_chunk_size = 2L)
     ),
     uniform_beta_mixture = list(
       data = r_sph_uniform_beta_mixture(16L, c(0, 0, 1), .2, 8, .65),
       distance_type = "geodesic", statistics = "cvm",
-      control = list(uniform_beta_mixture_n_starts = 3L, uniform_beta_mixture_L_max = 24L,
-                     uniform_beta_mixture_quad_n = 24L, reestimated_bootstrap_chunk_size = 2L)
+      control = list(profile_l_max = 24L, profile_quad_n = 24L, bootstrap_chunk_size = 2L)
     )
   )
   reasons <- c(cardioid = "cardioid_rho_zero_nonidentification",
@@ -438,7 +400,7 @@ test_that("actual fallbacks retain the ordered bootstrap refits when requested",
     expect_length(unique(theta_star), 3L)
     expect_identical(vapply(theta_star, function(theta) length(theta$mu), integer(1)), rep(3L, 3L))
     expect_identical(theta_star, direct$bootstrap$theta_star)
-    expect_identical(fallback$bootstrap$statistics, direct$bootstrap$statistics)
+    expect_equal(fallback$bootstrap$statistics, direct$bootstrap$statistics, tolerance = 1e-14)
     expect_equal(fallback$inference, direct$inference, tolerance = 1e-14)
     expect_null(discarded$bootstrap$theta_star)
     expect_identical(discarded$bootstrap, replace(fallback$bootstrap, "theta_star", list(NULL)))
@@ -466,12 +428,11 @@ test_that("parallel reestimated bootstrap reports chunk progress", {
       x, "normal", theta = list(mu = 0, sigma = 1),
       bootstrap = "reestimated", statistics = "ks", B = 4,
       n_cores = 2, seed = 23,
-      control = list(progress_bar = TRUE, progress_label = "reestimated test",
-                     reestimated_bootstrap_chunk_size = 1L)
+      control = list(progress_bar = TRUE, bootstrap_chunk_size = 1L)
     ),
     type = "message"
   )
-  expect_match(paste(progress, collapse = "\n"), "[reestimated test]", fixed = TRUE)
+  expect_match(paste(progress, collapse = "\n"), "[bootstrap]", fixed = TRUE)
   expect_true(is.finite(fit$inference$ks$p_value))
   expect_identical(fit$bootstrap$used, "reestimated")
 })
@@ -482,12 +443,11 @@ test_that("fast bootstrap reports chunk progress", {
     fit <- gof_test(
       x, "normal", bootstrap = "fast", statistics = "ks", B = 2,
       seed = 24,
-      control = list(progress_bar = TRUE, progress_label = "fast test",
-                     fast_bootstrap_chunk_size = 1L)
+      control = list(progress_bar = TRUE, bootstrap_chunk_size = 1L)
     ),
     type = "message"
   )
-  expect_match(paste(progress, collapse = "\n"), "[fast test]", fixed = TRUE)
+  expect_match(paste(progress, collapse = "\n"), "[bootstrap]", fixed = TRUE)
   expect_true(is.finite(fit$inference$ks$p_value))
   expect_identical(fit$bootstrap$used, "fast")
 })

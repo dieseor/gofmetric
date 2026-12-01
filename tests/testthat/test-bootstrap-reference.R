@@ -55,7 +55,7 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
         draw <<- draw + 1L
         weights[draw, ]
       }),
-      control = list(derivative_mc_size = 64L, derivative_mc_seed = 173L),
+      control = if (method == "fast") list(derivative_mc_size = 64L, derivative_mc_seed = 173L),
       keep = list(observed_profiles = method == "reestimated",
                   bootstrap_statistics = TRUE)
     )

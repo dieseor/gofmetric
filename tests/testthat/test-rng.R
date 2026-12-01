@@ -70,9 +70,10 @@ test_that("the two bootstrap methods agree across worker counts", {
   skip_on_os("windows")
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
   run <- function(method, n_cores) {
+    control <- list(bootstrap_chunk_size = 2L)
+    if (method == "fast") control$derivative_mc_size <- 80L
     gof_test(x, "normal", bootstrap = method, B = 6L, seed = 41L, n_cores = n_cores,
-             control = list(derivative_method = "score_mc", derivative_mc_size = 80L,
-                            fast_bootstrap_chunk_size = 2L))
+             control = control)
   }
   for (method in c("fast", "reestimated")) {
     set.seed(82L)

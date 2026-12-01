@@ -22,7 +22,7 @@ test_that("rotational fixed KS uses the existing row-wise profile fallback", {
     case <- cases[[model]]
     expect_null(case$spec$profile_matrix_eval)
     fit <- gof_test(case$data, model, theta = case$theta, statistics = "ks",
-                    ks_grid = grid, distance_type = "geodesic", control = case$control,
+                    ks_grid = grid, distance_type = "geodesic", control = if (model == "small_circle") list(profile_l_max = 80L) else list(profile_quad_n = 100L),
                     B = 3L, seed = 82L, keep = list(observed_profiles = TRUE))
     result <- fit$observed$ks$theoretical_profile
     manual <- t(vapply(seq_len(nrow(centers)), function(i) {
