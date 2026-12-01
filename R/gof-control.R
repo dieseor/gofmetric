@@ -3,7 +3,7 @@ gof_test_control_names <- function() {
     "bootstrap_chunk_size", "covariance_tol", "derivative_grid_size",
     "derivative_mc_seed", "derivative_mc_size", "derivative_method",
     "fast_multiplier_cache_corrections",
-    "fast_multiplier_cvm_block_size", "gaussian_quadrature_abs_tol", "hvmf_tol",
+    "gaussian_quadrature_abs_tol", "hvmf_tol",
     "observed_profile_n_cores", "optim_control", "profile_l_max", "profile_method",
     "profile_quad_n", "progress_bar", "quadform_control", "theta_start", "time_quad_n"
   )
@@ -157,7 +157,6 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics, ks_gri
              "requires a Gaussian profile that thresholds covariance eigenvalues.")
   applicable("fast_multiplier_cache_corrections",
              fast, "requires the fast bootstrap.")
-  applicable("fast_multiplier_cvm_block_size", fast && want_cvm, "requires fast CvM.")
   applicable("observed_profile_n_cores", fast && (want_cvm || (want_ks && sample_grid)),
              "requires a fast sample-based observed profile.")
   if (!is.null(control$bootstrap_chunk_size) && !fast && sunspots) {
@@ -169,7 +168,7 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics, ks_gri
     gof_control_error("progress_bar", "must be TRUE or FALSE.")
   }
   for (name in intersect(names(control), c("bootstrap_chunk_size", "derivative_mc_size",
-      "derivative_mc_seed", "derivative_grid_size", "fast_multiplier_cvm_block_size",
+      "derivative_mc_seed", "derivative_grid_size",
       "observed_profile_n_cores", "profile_l_max", "profile_quad_n", "time_quad_n"))) {
     lower <- switch(name, derivative_mc_seed = -.Machine$integer.max, profile_l_max = 0L,
                     derivative_grid_size = if (h0 == "hvmf") 3L else if (h0 == "vmf_fixed_kappa") 33L else 17L,
@@ -196,10 +195,9 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics, ks_gri
   )
   for (name in intersect(names(names_map), names(control))) out[names_map[[name]]] <- control[name]
   same <- intersect(names(control), c("derivative_mc_seed", "derivative_mc_size",
-    "fast_multiplier_cvm_block_size", "gaussian_quadrature_abs_tol", "hvmf_tol",
+    "gaussian_quadrature_abs_tol", "hvmf_tol",
     "observed_profile_n_cores", "progress_bar", "time_quad_n"))
   out[same] <- control[same]
-  if (!is.null(control$fast_multiplier_cvm_block_size)) out$.gof_check_cvm_block <- TRUE
   if (!is.null(control$derivative_method)) out$derivative_method <- tolower(control$derivative_method)
   if (gaussian && profile == "gaussian_quadrature") out$.gof_gaussian_profile_quadrature <- TRUE
   if (!is.null(control$bootstrap_chunk_size)) {

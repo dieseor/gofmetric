@@ -4,9 +4,10 @@ test_that("public controls reject incompatible phases, families and modes", {
   expect_error(run(control = list(hvmf_tol = 1e-10)), "only to HvMF")
   expect_error(run(bootstrap = "reestimated", control = list(derivative_mc_seed = 12L)),
                "requires a fast 'score_mc'")
-  expect_error(run(statistics = "ks", control = list(fast_multiplier_cvm_block_size = 1L)),
-               "requires fast CvM")
-  expect_error(run(control = list(fast_multiplier_cvm_block_size = 1L)), "does not apply")
+  for (statistics in list("ks", "cvm", c("ks", "cvm"))) {
+    expect_error(run(statistics = statistics, control = list(fast_multiplier_cvm_block_size = 1L)),
+                 "Unknown name `fast_multiplier_cvm_block_size`", fixed = TRUE)
+  }
   expect_error(run(control = list(quadform_control = list(mc_seed = 21L))), "quadratic-form")
   expect_error(run(control = list(profile_method = "auto")), "does not apply")
   expect_error(run(control = list(progress_bar = 1L)), "TRUE or FALSE")
@@ -78,5 +79,5 @@ test_that("optimizer phases and refit starts are independent", {
 
 test_that("CRAN exposes only automatic quadratic-form selection", {
   expect_error(gof_test(NULL, "mvnormal", control = list(quadform_method = "davies")), "Unknown name")
-  expect_length(gof_test_control_names(), 19L)
+  expect_length(gof_test_control_names(), 18L)
 })

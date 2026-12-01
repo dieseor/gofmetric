@@ -295,11 +295,6 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
       call. = FALSE
     )
   }
-  if (isTRUE(control$.gof_check_cvm_block) && !is.null(joint_stream_prep) &&
-      (fast_backend_effective == "cpp" || fusion_effective)) {
-    stop("`control$fast_multiplier_cvm_block_size` does not apply to this fast kernel. Omit it.",
-         call. = FALSE)
-  }
   prep_seconds <- proc.time()[["elapsed"]] - prep_start
 
   n_reps <- nrow(weight_matrix)

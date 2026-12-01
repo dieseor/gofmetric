@@ -224,17 +224,14 @@ Legendre expansions for Small Circle and uniform--beta profiles.
     replications in the effective bootstrap. The default uses the current
     method's automatic partition.}
   \item{\code{observed_profile_n_cores},
-    \code{fast_multiplier_cache_corrections}, \code{fast_multiplier_cvm_block_size}}{
+    \code{fast_multiplier_cache_corrections}}{
     Fast bootstrap execution options. The observed-profile worker count
     defaults to one and applies to sample-based observed profiles.
     FAST replications use C++ on eligible routes and R otherwise.
     Distance profiles use R except in the joint sunspots model, which
     uses C++. For correction caching,
     \code{"auto"} uses the route's default policy. Specify \code{TRUE} or
-    \code{FALSE} to request or disable caching where possible. The default
-    CvM correction block size is \code{max(1, floor(n/20))} in
-    routes that use it, such as streamed CvM evaluated on its own in R.
-    Omit this option for the fused or C++ sample-based kernel.}
+    \code{FALSE} to request or disable caching where possible.}
   \item{\code{derivative_method}, \code{derivative_mc_size},
     \code{derivative_mc_seed}, \code{derivative_grid_size}}{
     Fast bootstrap correction. Specify \code{derivative_method} only
