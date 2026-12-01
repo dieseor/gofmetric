@@ -28,6 +28,11 @@ mvnormal_quadform_settings <- function(control = list()) {
     stop("`mvnormal_quadform_method` must be one of 'auto', 'farebrother', 'imhof', 'davies', or 'hbe'.")
   }
 
+  batch_names <- c("mvnormal_quadform_mc_batch_size", "logistic_gaussian_quadform_mc_batch_size")
+  for (name in batch_names) {
+    if (!is.null(control[[name]])) check_integer_argument(control[[name]], name)
+  }
+
   settings <- list(
     method = method,
     condition_threshold = mvnormal_quadform_validate_scalar(
@@ -82,10 +87,9 @@ mvnormal_quadform_settings <- function(control = list()) {
       mvnormal_quadform_control(control, "mc_abs_error", 1e-4, aliases = "logistic_gaussian_quadform_mc_abs_error"),
       1e-4
     ),
-    mc_batch_size = mvnormal_quadform_validate_scalar(
-      mvnormal_quadform_control(control, "mc_batch_size", 1000000L, aliases = "logistic_gaussian_quadform_mc_batch_size"),
-      1000000L, lower = 0, integer = TRUE
-    ),
+    mc_batch_size = as.integer(mvnormal_quadform_control(
+      control, "mc_batch_size", 1000000L, aliases = "logistic_gaussian_quadform_mc_batch_size"
+    )),
     mc_seed = {
       seed <- suppressWarnings(as.integer(mvnormal_quadform_control(
         control, "mc_seed", 20260725L, aliases = "logistic_gaussian_quadform_mc_seed"
@@ -240,8 +244,8 @@ mvnormal_quadform_mc_cdf <- function(q, canonical, settings) {
         "unavailable"
       }
       message(sprintf(
-        "[mvnormal_quadform MC] interrupted | %s | tolerance=%g | B=%d | estimate=[%s] | CI95=[%s] | elapsed=%.2fs",
-        settings$mc_label, settings$mc_abs_error, n_total, estimate_text, interval_text, elapsed
+        "[mvnormal_quadform MC] interrupted | %s | tolerance=%g | B=%d | estimate=[%s] | CI%g=[%s] | elapsed=%.2fs",
+        settings$mc_label, settings$mc_abs_error, n_total, estimate_text, 100 * settings$mc_conf_level, interval_text, elapsed
       ))
     }
   }, add = TRUE)
@@ -279,9 +283,10 @@ mvnormal_quadform_mc_cdf <- function(q, canonical, settings) {
   elapsed <- proc.time()[["elapsed"]] - start_time
   completed <- TRUE
   message(sprintf(
-    "[mvnormal_quadform MC] complete | %s | B=%d | estimate=[%s] | CI95=[%s] | elapsed=%.2fs",
+    "[mvnormal_quadform MC] complete | %s | B=%d | estimate=[%s] | CI%g=[%s] | elapsed=%.2fs",
     settings$mc_label, n_total,
     paste(formatC(probability, digits = 7L, format = "fg"), collapse = ", "),
+    100 * settings$mc_conf_level,
     paste(apply(interval, 1L, function(x) paste(formatC(x, digits = 7L, format = "fg"), collapse = ",")), collapse = "; "),
     elapsed
   ))
@@ -389,7 +394,8 @@ mvnormal_quadform_cdf_diagnostics <- function(q, lambda, h = rep(1, length(lambd
       i <- need_mc[[j]]
       results[[i]]$probability <- mc$probability[[j]]
       results[[i]]$status <- "mc"
-      results[[i]]$mc <- mc[c("interval", "n", "elapsed")]
+      results[[i]]$mc <- list(interval = mc$interval[j, , drop = FALSE],
+                              n = mc$n, elapsed = mc$elapsed)
     }
   }
   list(

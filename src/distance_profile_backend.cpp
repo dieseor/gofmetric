@@ -27,6 +27,7 @@ inline double clip_unit(const double x) {
 }
 
 inline double clip_probability(const double x) {
+  if (std::isnan(x)) return x;
   return std::min(1.0, std::max(0.0, x));
 }
 
