@@ -87,11 +87,23 @@ resolve_gof_fit_control <- function(control, h0, null, fast) {
       gof_control_error("optim_control", "must be a list with 'observed' and/or 'refit'.")
     }
     check_gof_argument_names(optim, c("observed", "refit"), "`control$optim_control` fields")
-    if (!is.null(optim$observed)) {
-      if (!is.list(optim$observed) || is.data.frame(optim$observed)) {
-        gof_control_error("optim_control$observed", "must be a named list of optim options.")
+    method <- if (h0 == "cardioid") "L-BFGS-B" else "BFGS"
+    check_optim_options <- function(options, name) {
+      if (!is.list(options) || is.data.frame(options)) {
+        gof_control_error(name, "must be a named list of optim options.")
       }
-      check_gof_argument_names(optim$observed, names(optim$observed), "`control$optim_control$observed`")
+      check_gof_argument_names(options, names(options), paste0("`control$", name, "`"))
+      if ("maxit" %in% names(options)) {
+        check_integer_argument(options[["maxit"]], paste0("control$", name, "$maxit"), lower = 0L)
+      }
+      unused <- if (method == "L-BFGS-B") c("reltol", "abstol") else c("factr", "pgtol")
+      invalid <- intersect(names(options), unused)
+      if (length(invalid)) {
+        gof_control_error(paste0(name, "$", invalid[[1L]]), paste0("is not used by ", method, "."))
+      }
+    }
+    if (!is.null(optim$observed)) {
+      check_optim_options(optim$observed, "optim_control$observed")
       result[opt_key] <- list(optim$observed)
     }
     if (!is.null(optim$refit)) {
@@ -105,10 +117,7 @@ resolve_gof_fit_control <- function(control, h0, null, fast) {
       check_gof_argument_names(optim$refit, fields, "`control$optim_control$refit` fields")
       refit_optim <- optim$refit$optim
       if (!is.null(refit_optim)) {
-        if (!is.list(refit_optim) || is.data.frame(refit_optim)) {
-          gof_control_error("optim_control$refit$optim", "must be a named list of optim options.")
-        }
-        check_gof_argument_names(refit_optim, names(refit_optim), "`control$optim_control$refit$optim`")
+        check_optim_options(refit_optim, "optim_control$refit$optim")
       }
       if (h0 == "uniform_beta_mixture") {
         result$uniform_beta_mixture_bootstrap_optim_control <- refit_optim
@@ -251,7 +260,7 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics, ks_gri
   for (name in intersect(names(control), c("bootstrap_chunk_size", "derivative_mc_size",
       "derivative_mc_seed", "derivative_grid_size", "fast_multiplier_cvm_block_size",
       "observed_profile_n_cores", "profile_l_max", "profile_quad_n", "time_quad_n", "profile_grid_size"))) {
-    lower <- switch(name, derivative_mc_seed = -.Machine$integer.max, profile_l_max = 0L,
+    lower <- switch(name, derivative_mc_seed = -.Machine$integer.max, profile_l_max = 0L, time_quad_n = 2L,
                     profile_grid_size = if (angular) 17L else 3L,
                     derivative_grid_size = if (h0 == "hvmf") 3L else if (h0 == "vmf_fixed_kappa") 33L else 17L,
                     1L)
@@ -267,7 +276,28 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics, ks_gri
     if (!is_finite_numeric_scalar(value) || value <= 0) gof_control_error(name, "must be positive and finite.")
   }
 
-  quadform <- gaussian || h0 %in% c("logistic_gaussian_ar1", "normal_sigma_Id", "restricted_spiked_normal")
+  quadform_keys <- c("quadform_control", "quadform_method")
+  quadform <- gaussian || h0 %in% c("logistic_gaussian_ar1", "restricted_spiked_normal")
+  if (quadform && any(c(quadform_keys, "gaussian_quadrature_abs_tol") %in% names(control))) {
+    n_coordinates <- ncol(data)
+    if (compositional) {
+      if (!is.matrix(data) && !is.data.frame(data)) {
+        n_coordinates <- ncol(coerce_logistic_gaussian_simplex_matrix(data))
+      }
+      n_coordinates <- n_coordinates - 1L
+    } else if (is.vector(data)) {
+      n_coordinates <- length(data)
+    } else if (!is.null(data) && !is.matrix(data) && !is.data.frame(data)) {
+      n_coordinates <- ncol(as.matrix(data))
+    }
+    one_coordinate <- isTRUE(n_coordinates == 1L)
+    applicable("gaussian_quadrature_abs_tol", !one_coordinate,
+               "requires at least two Gaussian coordinates; the univariate profile is analytic.")
+    applicable(quadform_keys, !one_coordinate || (h0 == "logistic_gaussian_ar1" && null$type != "simple"),
+               "does not apply to a one-coordinate Gaussian profile, which is analytic.")
+  }
+  applicable(quadform_keys, h0 != "normal_sigma_Id",
+             "does not apply to an isotropic normal profile, which is analytic.")
   out <- c(resolve_gof_fit_control(control, h0, null, fast),
            resolve_gof_quadform_control(control, quadform))
   names_map <- c(

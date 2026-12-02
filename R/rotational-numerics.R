@@ -426,10 +426,14 @@ beta_mixture2_gauss_jacobi <- function(n, alpha, beta) {
       ((2 * k_diag + ab) * (2 * k_diag + ab + 2))
 
     k_off <- seq_len(n - 1L)
-    offdiag <- sqrt(
-      4 * k_off * (k_off + alpha) * (k_off + beta) * (k_off + ab) /
-        ((2 * k_off + ab)^2 * ((2 * k_off + ab)^2 - 1))
-    )
+    numerator <- 4 * k_off * (k_off + alpha) * (k_off + beta) * (k_off + ab)
+    denominator <- (2 * k_off + ab)^2 * ((2 * k_off + ab)^2 - 1)
+    if (denominator[[1L]] == 0) {
+      # At k = 1, cancel the factor (1 + ab) when the denominator vanishes.
+      numerator[[1L]] <- 4 * (1 + alpha) * (1 + beta)
+      denominator[[1L]] <- (2 + ab)^2 * (3 + ab)
+    }
+    offdiag <- sqrt(numerator / denominator)
   } else {
     offdiag <- numeric(0L)
   }

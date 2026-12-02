@@ -191,8 +191,11 @@ are rejected.
     refit. The draw is kept in its original position.}
   \item{\code{ks_grid}}{list specifying the KS grid. Defaults to \code{NULL},
     which uses each sample point as a center and
-    the distinct observed distances from that center as radii. To use a
-    fixed KS grid, supply \code{list(omega_grid = ..., t_grid = ...)}.
+    the distinct observed distances from that center as radii.
+    Alternatively, specify \code{mode = "sample_points_unique_distances"}
+    without centers or radii. To use a fixed KS grid, supply
+    \code{list(omega_grid = ..., t_grid = ...)} with optional
+    \code{mode = "fixed"}. These are the only recognized field names.
     Use a matrix with one center per row (or a numeric vector for
     \code{"normal"}). Centers must have finite coordinates and match the
     model's data space. Radii must be a nonempty numeric vector of
@@ -268,7 +271,9 @@ Legendre expansions for Small Circle and uniform--beta profiles.
     must match the correction: standard with score Monte Carlo, Gaussian
     quadrature with the quadrature correction. With automatic profile
     selection the matching preparation is selected. The Gaussian quadrature
-    tolerance defaults to \code{1e-5}. Directional models accept
+    tolerance defaults to \code{1e-5} and applies only with at least two
+    Gaussian coordinates. The univariate preparation uses a closed form.
+    Directional models accept
     \code{"integral"} where the profile uses integration (use \code{"auto"}
     for the circular evaluator). Small circle and uniform--beta profiles
     accept \code{"legendre"}.}
@@ -280,14 +285,17 @@ Legendre expansions for Small Circle and uniform--beta profiles.
     The degree-zero normalization check uses a tolerance of \code{1e-10}
     for small circle and \code{1e-6} for uniform--beta.
     Joint sunspots uses \code{time_quad_n = 64L} by default in the
-    temporal quadrature.}
+    temporal quadrature and requires at least two nodes.}
   \item{\code{covariance_tol}, \code{logistic_gaussian_simplex_tol},
     \code{hvmf_tol}}{
     Positive finite tolerances. The absolute covariance eigenvalue
-    tolerance is \code{1e-10} by default in Gaussian profiles that use
-    it. It is distinct from the relative eigenvalue floor in Gaussian
-    quadrature. Logistic Gaussian composition validation uses
-    \code{1e-8}; HvMF hyperboloid validation uses \code{1e-10}.}
+    tolerance defaults to \code{1e-10} in Gaussian profiles that use it.
+    It controls covariance admissibility and the rank used by the
+    standard profile. Gaussian quadrature evaluates the full covariance
+    spectrum subject to a separate relative eigenvalue floor. Logistic Gaussian composition validation uses
+    \code{1e-8}. \code{hvmf_tol} defaults to \code{1e-10} for HvMF
+    model validation and fitting. The distance calculation applies its
+    own hyperboloid check with tolerance \code{1e-12}.}
   \item{\code{theta_start}, \code{optim_control}}{
     Use \code{control$theta_start} for the starting parameter of the
     observed fit and \code{control$optim_control} for optimizer settings of a
@@ -299,11 +307,18 @@ Legendre expansions for Small Circle and uniform--beta profiles.
     model. An observed override does not replace the refit defaults. In
     uniform--beta refits, the starting point is the observed estimate,
     with \code{maxit = 80L} and \code{reltol = 1e-6} unless overridden.
-    The joint sunspots options apply to the spatial fit.}
+    The joint sunspots options apply to the spatial fit. In either
+    phase, \code{maxit} must be a nonnegative integer. Cardioid uses
+    L-BFGS-B, which takes \code{factr} and \code{pgtol} in place of
+    \code{reltol} and \code{abstol}. The other public fits use BFGS,
+    which does not take \code{factr} or \code{pgtol}.}
   \item{\code{quadform_control}}{
-    Named expert options for Gaussian quadratic-form profiles. The
-    automatic cascade retains the analytical cases and existing numerical
-    safeguards. Its defaults are:
+    Named expert options for Gaussian quadratic-form profiles. These
+    options and \code{quadform_method} are unavailable for the isotropic
+    normal and for profiles with just one Gaussian coordinate, which
+    have analytical solutions. On eligible routes the automatic cascade
+    can still use an analytical shortcut or skip Monte Carlo rescue.
+    Its defaults are as follows.
     \code{condition_threshold = 1e4},
     \code{farebrother_eps = 1e-8}, \code{farebrother_maxit = 100000L},
     \code{imhof_epsabs = 1e-8}, \code{imhof_epsrel = 1e-8},
