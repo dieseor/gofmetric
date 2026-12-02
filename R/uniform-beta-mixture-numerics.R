@@ -1,7 +1,8 @@
 distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_uniform, alpha,
                                                   beta, distance_type = c("geodesic", "chordal"),
                                                   l_max = 150L, quad_n = 1000L, tol = 1e-10,
-                                                  backend = c("r", "cpp")) {
+                                                  backend = c("r", "cpp"),
+                                                  get_coefficients = NULL) {
   call_profile_backend(
     .distance_profile_uniform_beta_mixture_impl, match.call(), parent.frame(),
     backend, missing(backend),
@@ -17,7 +18,8 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
                                                         distance_type = c("geodesic", "chordal"),
                                                         l_max = 150L,
                                                         quad_n = 1000L,
-                                                        tol = 1e-10) {
+                                                        tol = 1e-10,
+                                                        get_coefficients = NULL) {
   distance_type <- match.arg(distance_type)
   theta <- uniform_beta_mixture_validate_parameters(
     mu = mu,
@@ -82,12 +84,16 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
     return(small_circle_monotone_clip(t_values = t_values, values = out, upper_bound = upper_bound))
   }
 
-  coeffs <- uniform_beta_mixture_legendre_coefficients(
-    theta = theta,
-    l_max = l_max,
-    quad_n = quad_n,
-    tol = tol
-  )$coefficients
+  coeffs <- if (is.null(get_coefficients)) {
+    uniform_beta_mixture_legendre_coefficients(
+      theta = theta,
+      l_max = l_max,
+      quad_n = quad_n,
+      tol = tol
+    )$coefficients
+  } else {
+    get_coefficients(theta, l_max, quad_n, tol)
+  }
   out[active] <- 1 - rotational_projection_cdf_legendre(
     x = thresholds,
     r = r_value,
