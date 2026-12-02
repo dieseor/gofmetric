@@ -362,16 +362,6 @@ prepare_cardioid_fast_multiplier <- function(spec,
                                              k) {
   x <- normalize_cardioid_data(data, control)
   theta_hat <- normalize_cardioid_theta(theta_hat, k = k, ambient_dim = ncol(x))
-  rho_boundary_eps <- as.numeric(control$cardioid_fast_boundary_eps %||% 1e-8)
-  if (abs(theta_hat$rho) <= rho_boundary_eps) {
-    return(list(
-      fallback_to_reestimated = TRUE,
-      fallback_reason = "cardioid_rho_zero_nonidentification",
-      derivative_method = NA_character_,
-      derivative_mc_size = NA_integer_,
-      derivative_mc_seed = NA_integer_
-    ))
-  }
   chart <- fast_multiplier_sphere_chart(theta_hat$mu)
   par0 <- c(0, 0, theta_hat$rho)
   rho_bounds <- cardioid_rho_bounds(k)
@@ -486,6 +476,14 @@ make_cardioid_spec <- function(k,
       unknown_param = unknown_param,
       k = k,
       weighted_mle = TRUE,
+      fast_multiplier_fallback = function(data, theta_hat, control) {
+        theta_hat <- normalize_cardioid_theta(theta_hat, k = k, ambient_dim = ncol(data))
+        rho_boundary_eps <- as.numeric(control$cardioid_fast_boundary_eps %||% 1e-8)
+        if (abs(theta_hat$rho) <= rho_boundary_eps) {
+          return("cardioid_rho_zero_nonidentification")
+        }
+        NULL
+      },
       fast_multiplier_prepare = function(data,
                                          theta_hat,
                                          ks_prep = NULL,

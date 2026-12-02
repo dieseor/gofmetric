@@ -89,18 +89,11 @@ test_that("reestimation reuses theta_hat in the zero row and keeps replicate ord
 
 test_that("fallback to reestimation keeps the zero row and its selected parameters", {
   set.seed(6)
-  x <- r_sph_car(30, c(0, 0, 1), 0.4, 2)
-  prepare <- prepare_cardioid_fast_multiplier
-  local_mocked_bindings(
-    prepare_cardioid_fast_multiplier = function(..., control) {
-      control$cardioid_fast_boundary_eps <- 1
-      prepare(..., control = control)
-    },
-    .package = "gofmetric"
-  )
+  x <- r_sph_car(15, c(0, 0, 1), 0.4, 2)
+  x <- rbind(x, -x)
   run <- function(bootstrap) {
     gof_test(
-      x, "cardioid", k = 2, bootstrap = bootstrap, B = 3L, seed = 17L,
+      x, "cardioid", k = 1, bootstrap = bootstrap, B = 3L, seed = 17L,
       multipliers = scripted_zero_row_multipliers(rbind(rep(1, 30), rep(0, 30), seq_len(30))),
       keep = list(bootstrap_thetas = TRUE),
       control = if (bootstrap == "fast") list(fast_multiplier_backend = "cpp")
@@ -114,7 +107,7 @@ test_that("fallback to reestimation keeps the zero row and its selected paramete
   expect_identical(fallback$bootstrap$fallback_reason, "cardioid_rho_zero_nonidentification")
   expect_zero_row_statistics(fallback, nrow(x))
   expect_identical(fallback$bootstrap$theta_star[[2]], fallback$observed$theta_hat)
-  expect_equal(fallback$bootstrap$statistics, direct$bootstrap$statistics)
+  expect_identical(fallback$bootstrap$statistics, direct$bootstrap$statistics)
   expect_identical(fallback$bootstrap$theta_star, direct$bootstrap$theta_star)
 })
 
