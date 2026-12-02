@@ -46,3 +46,40 @@ test_that("FAST uses the uniform information when the observed concentration is 
     expect_gt(reestimated$bootstrap$theta_star[[2L]]$kappa, 0)
   }
 })
+
+test_that("vMF profiles and canonical derivatives saturate before transforming radii", {
+  for (metric in c("geodesic", "chordal")) {
+    diameter <- if (metric == "geodesic") pi else 2
+    radii <- c(diameter - 0.1, diameter, diameter + 0.1, 2 * diameter, Inf)
+    for (q in c(2L, 4L)) {
+      omega <- c(1, rep(0, q))
+      mu <- c(0, 1, rep(0, q - 1))
+      profile <- theoretical_distance_profile_vmf(omega, mu, 3, radii, metric)
+      expect_true(profile[1L] < 1)
+      expect_identical(profile[-1L], rep(1, 4))
+      value <- vmf_profile_and_derivative_xi(omega, 3 * mu, radii, metric)
+      expect_identical(value$F[-1L], rep(1, 4))
+      expect_identical(value$derivative[-1L, ], matrix(0, 4, q + 1L))
+      if (q == 2L) {
+        expect_identical(distance_profile_vmf_s2_integral(omega, mu, 3, radii, metric)[-1L], rep(1, 4))
+        expect_identical(theoretical_distance_profile_vmf_s2_fast(omega, mu, 3, radii, metric)[-1L],
+                         rep(1, 4))
+      }
+    }
+  }
+})
+
+test_that("research tabulation and Legendre profiles saturate at the diameter", {
+  omega <- c(1, 0, 0)
+  mu <- c(0, 1, 0)
+  centers <- rbind(omega, mu)
+  for (metric in c("geodesic", "chordal")) {
+    diameter <- if (metric == "geodesic") pi else 2
+    radii <- c(0.4, diameter, diameter + 0.1, 2 * diameter, Inf)
+    tabulated <- distance_profile_vmf_s2_grid(centers, mu, 3, radii, metric, n_u = 65L)
+    legendre <- distance_profile_vmf_s2_legendre_grid(centers, mu, 3, radii, metric, l_max = 20L)
+    expect_identical(tabulated[, -1L], matrix(1, 2, 4))
+    expect_identical(legendre[, -1L], matrix(1, 2, 4))
+    expect_identical(distance_profile_vmf_s2_legendre(omega, mu, 3, radii, metric, l_max = 20L)[-1L], rep(1, 4))
+  }
+})

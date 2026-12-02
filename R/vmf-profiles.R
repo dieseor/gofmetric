@@ -133,6 +133,9 @@ vmf_s2_projected_density <- function(u, omega, mu, kappa, log = FALSE) {
   out[valid] <- if (log) log_density else exp(log_density)
   out
 }
+vmf_full_profile_radius <- function(t, distance_type) {
+  t >= if (identical(distance_type, "geodesic")) pi else 2
+}
 distance_profile_vmf_s2_integral <- function(omega, mu, kappa, t_values,
                                              distance_type = "chordal", rel.tol = 1e-8,
                                              abs.tol = 1e-10, subdivisions = 200L,
@@ -181,6 +184,7 @@ distance_profile_vmf_s2_integral <- function(omega, mu, kappa, t_values,
   t_values <- as.numeric(t_values)
 
   vapply(t_values, function(t) {
+    if (isTRUE(vmf_full_profile_radius(t, distance_type))) return(1)
     a <- sphere_distance_to_dot_threshold(t, distance_type)
     if (a <= -1) return(1)
     if (a >= 1) return(0)
@@ -367,6 +371,7 @@ theoretical_distance_profile_vmf <- function(omega, mu, kappa, t_values,
     log = TRUE
   )
   sapply(t_values, function(t) {
+    if (isTRUE(vmf_full_profile_radius(t, distance_type))) return(1)
     threshold <- ifelse(distance_type == "chordal", 1 - (t^2)/2, cos(t))
     density_T <- function(s) {
       exp(
@@ -418,6 +423,7 @@ theoretical_distance_profile_vmf_s2_fast <- function(omega, mu, kappa, t_values,
   log_c3 <- rotasym::c_vMF(p = 3, kappa = kappa, log = TRUE)
 
   vapply(t_values, function(t) {
+    if (isTRUE(vmf_full_profile_radius(t, distance_type))) return(1)
     threshold <- if (identical(distance_type, "chordal")) {
       1 - (t^2) / 2
     } else {
@@ -592,10 +598,12 @@ distance_profile_vmf_s2_grid <- function(omega_grid, mu, kappa, t_grid,
     kappa = kappa,
     n_u = n_u
   )
-  a_values <- if (identical(distance_type, "geodesic")) {
-    cos(t_grid)
+  full <- vmf_full_profile_radius(t_grid, distance_type)
+  a_values <- rep.int(-1, length(t_grid))
+  a_values[!full] <- if (identical(distance_type, "geodesic")) {
+    cos(t_grid[!full])
   } else {
-    1 - (t_grid^2) / 2
+    1 - (t_grid[!full]^2) / 2
   }
   a_values <- pmin(pmax(a_values, -1), 1)
 
@@ -608,11 +616,7 @@ distance_profile_vmf_s2_grid <- function(omega_grid, mu, kappa, t_grid,
   }, numeric(length(t_grid))))
 
   output[, t_grid <= 0] <- 0
-  if (identical(distance_type, "geodesic")) {
-    output[, t_grid >= pi] <- 1
-  } else {
-    output[, t_grid >= 2] <- 1
-  }
+  output[, full] <- 1
 
   output
 }
