@@ -4,7 +4,8 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
                                                   l_max = 150L, quad_n = 1000L, tol = 1e-10,
                                                   eps = 1e-12, validate_against_integral = FALSE,
                                                   validation_tol = 5e-6,
-                                                  backend = c("r", "cpp")) {
+                                                  backend = c("r", "cpp"),
+                                                  get_coefficients = NULL) {
   call_profile_backend(
     .distance_profile_uniform_beta_mixture_impl, match.call(), parent.frame(),
     backend, missing(backend),
@@ -24,7 +25,8 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
                                                         tol = 1e-10,
                                                         eps = 1e-12,
                                                         validate_against_integral = FALSE,
-                                                        validation_tol = 5e-6) {
+                                                        validation_tol = 5e-6,
+                                                        get_coefficients = NULL) {
   distance_type <- match.arg(distance_type)
   method <- match.arg(method)
   theta <- uniform_beta_mixture_validate_parameters(
@@ -113,12 +115,16 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
     ))
   }
 
-  coeffs <- uniform_beta_mixture_legendre_coefficients(
-    theta = theta,
-    l_max = l_max,
-    quad_n = quad_n,
-    tol = tol
-  )$coefficients
+  coeffs <- if (is.null(get_coefficients)) {
+    uniform_beta_mixture_legendre_coefficients(
+      theta = theta,
+      l_max = l_max,
+      quad_n = quad_n,
+      tol = tol
+    )$coefficients
+  } else {
+    get_coefficients(theta, l_max, quad_n, tol)
+  }
   out[active] <- 1 - rotational_projection_cdf_legendre(
     x = thresholds,
     r = r_value,

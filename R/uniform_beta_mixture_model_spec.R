@@ -142,6 +142,32 @@ fit_uniform_beta_mixture_theta <- function(data,
 make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesic")) {
   distance_type <- match.arg(distance_type)
 
+  profile_eval <- function(omega, t, theta, control = list(),
+                           get_coefficients = NULL) {
+    theta <- normalize_uniform_beta_mixture_theta(theta)
+    distance_profile_uniform_beta_mixture(
+      omega = omega,
+      t_values = as.numeric(t),
+      mu = theta$mu,
+      weight_uniform = theta$weight_uniform,
+      alpha = theta$alpha,
+      beta = theta$beta,
+      distance_type = distance_type,
+      method = control$uniform_beta_mixture_profile_method %||% "legendre",
+      l_max = as.integer(control$uniform_beta_mixture_L_max %||% 150L),
+      quad_n = as.integer(control$uniform_beta_mixture_quad_n %||% 1000L),
+      tol = as.numeric(control$uniform_beta_mixture_tol %||% 1e-6),
+      eps = as.numeric(control$uniform_beta_mixture_eps %||% 1e-12),
+      validate_against_integral = isTRUE(control$uniform_beta_mixture_validate_against_integral),
+      validation_tol = as.numeric(control$uniform_beta_mixture_validation_tol %||% 5e-6),
+      get_coefficients = get_coefficients
+    )
+  }
+
+  observation_at <- function(data, idx, control = list()) {
+    normalize_uniform_beta_mixture_data(data, control)[idx, , drop = TRUE]
+  }
+
   new_model_spec(
     name = sprintf("uniform_beta_mixture_%s", distance_type),
     fit_theta = function(data, weights = NULL, null, control = list()) {
@@ -167,32 +193,12 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
         acos(dot_products)
       }
     },
-    profile_eval = function(omega, t, theta, control = list()) {
-      theta <- normalize_uniform_beta_mixture_theta(theta)
-      distance_profile_uniform_beta_mixture(
-        omega = omega,
-        t_values = as.numeric(t),
-        mu = theta$mu,
-        weight_uniform = theta$weight_uniform,
-        alpha = theta$alpha,
-        beta = theta$beta,
-        distance_type = distance_type,
-        method = control$uniform_beta_mixture_profile_method %||% "legendre",
-        l_max = as.integer(control$uniform_beta_mixture_L_max %||% 150L),
-        quad_n = as.integer(control$uniform_beta_mixture_quad_n %||% 1000L),
-        tol = as.numeric(control$uniform_beta_mixture_tol %||% 1e-6),
-        eps = as.numeric(control$uniform_beta_mixture_eps %||% 1e-12),
-        validate_against_integral = isTRUE(control$uniform_beta_mixture_validate_against_integral),
-        validation_tol = as.numeric(control$uniform_beta_mixture_validation_tol %||% 5e-6)
-      )
-    },
+    profile_eval = profile_eval,
     normalize_data = normalize_uniform_beta_mixture_data,
     n_obs = function(data, control = list()) {
       nrow(normalize_uniform_beta_mixture_data(data, control))
     },
-    observation_at = function(data, idx, control = list()) {
-      normalize_uniform_beta_mixture_data(data, control)[idx, , drop = TRUE]
-    },
+    observation_at = observation_at,
     extras = list(
       profile_matrix_eval = function(omega_grid, t_grid, theta, control = list()) {
         theta <- normalize_uniform_beta_mixture_theta(theta)
@@ -213,7 +219,30 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
       },
       sample_profile_matrix_eval = function(data, distance_matrix, theta, control = list()) {
         if (!identical(distance_type, "geodesic")) {
-          return(NULL)
+          # All centers in this matrix share the coefficients of the same fit.
+          coefficients <- NULL
+          get_coefficients <- function(theta, l_max, quad_n, tol) {
+            if (is.null(coefficients)) {
+              coefficients <<- uniform_beta_mixture_legendre_coefficients(
+                theta = theta,
+                l_max = l_max,
+                quad_n = quad_n,
+                tol = tol
+              )$coefficients
+            }
+            coefficients
+          }
+
+          n <- nrow(distance_matrix)
+          output <- matrix(0, nrow = n, ncol = n)
+          normalized_data <- normalize_uniform_beta_mixture_data(data, control)
+          for (i in seq_len(n)) {
+            omega_i <- observation_at(normalized_data, i, control)
+            output[i, ] <- as.numeric(profile_eval(
+              omega_i, distance_matrix[i, ], theta, control, get_coefficients
+            ))
+          }
+          return(output)
         }
 
         theta <- normalize_uniform_beta_mixture_theta(theta)
