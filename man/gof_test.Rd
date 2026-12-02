@@ -368,8 +368,47 @@ A list with five components:
     }}
   \item{\code{grid}}{KS grid specification, or \code{NULL} if KS was
     not requested.}
-  \item{\code{diagnostics}}{list with fit and computation details, including
-    the effective backend where applicable and any recorded refit warnings.}
+  \item{\code{diagnostics}}{a flat list with \code{n}, \code{alpha},
+    \code{null_type}, \code{spec_name}, and the selected profile backend
+    (\code{distance_profile_backend_effective}). When the fast bootstrap
+    ran, it also records \code{fast_multiplier_backend_effective},
+    \code{derivative_method_effective}, \code{vhat_method}, and
+    \code{Vhat_rcond}, where computed. For score Monte Carlo it records
+    \code{derivative_mc_size} and, if seeded separately,
+    \code{derivative_mc_seed}. For fast sample-based corrections,
+    \code{fast_multiplier_cache_corrections_effective} reports whether the
+    correction cache was materialized, including deterministic corrections
+    that require materialization. \code{bootstrap_fit_warnings} gives
+    replicate indices and warning messages when refits warned.
+    Research builds also report the following details when available:
+    \describe{
+      \item{Preparation and fusion}{\code{lightweight_ks_prep} and
+        \code{lightweight_cvm_prep} for the respective statistics.
+        Joint tests record \code{shared_sample_ks_cvm_cache}, and either
+        \code{fast_multiplier_fuse_ks_cvm_effective} or
+        \code{reestimated_fuse_ks_cvm_effective}, according to the method used.}
+      \item{Fast computation}{\code{fast_ks_mode}, \code{fast_cvm_mode},
+        \code{fast_multiplier_cpp_kernel_effective} when C++ ran,
+        \code{sample_correction_cache_bytes} for fast sample-based
+        corrections, and \code{shared_sample_correction_cache} when a
+        correction cache was materialized for a joint test.}
+      \item{Numerical preparation}{\code{derivative_method_selection_source},
+        \code{Vhat_eigenvalues}, and \code{score_mean_aux_norm} when
+        auxiliary scores were computed. Gaussian derivative quadrature
+        reports \code{quadrature_algorithm}, \code{quadrature_abs_tol},
+        \code{quadrature_max_terms}, \code{quadrature_max_terms_used},
+        \code{quadrature_max_residual_error_estimate},
+        \code{quadrature_max_condition_number}, and
+        \code{quadrature_max_propagated_error_estimate}.}
+      \item{Timing}{\code{common_observed_seconds} covers work up to and
+        including multiplier generation and normalization.
+        \code{fast_prep_seconds} covers preparation after the fast model
+        hook. \code{elapsed_seconds} is time measured by the bootstrap engine.}
+    }
+    An inapplicable or unavailable field is absent. A logical \code{FALSE}
+    is retained when the corresponding operation was applicable and did
+    not occur. Use \code{bootstrap} for the requested and effective method
+    and for fallback information.}
 }
 }
 \examples{

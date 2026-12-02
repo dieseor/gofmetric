@@ -164,9 +164,6 @@ gof_test <- function(data,
   )
   args[names(extra)] <- extra
   result <- do.call(wrapper, args)
-  if (identical(tolower(control$fast_multiplier_backend %||% ""), "auto")) {
-    result$diagnostics$fast_multiplier_backend_requested <- "auto"
-  }
   for (stat in intersect(c("ks", "cvm"), names(result$observed))) {
     result$observed[[stat]][c("statistic", "process_matrix", "distance_matrix")] <- NULL
     if (!length(result$observed[[stat]])) result$observed[[stat]] <- NULL
@@ -188,5 +185,54 @@ gof_test <- function(data,
             if (!is.na(reason)) paste0(" (", reason, ")"),
             "; the re-estimated bootstrap was used instead.", call. = FALSE)
   }
+
+  diagnostics <- result$diagnostics
+  fields <- c("n", "alpha", "null_type", "spec_name",
+              "distance_profile_backend_effective", "bootstrap_fit_warnings")
+  fields <- c(fields, "common_observed_seconds", "elapsed_seconds")
+  if ("ks" %in% statistics) fields <- c(fields, "lightweight_ks_prep")
+  if ("cvm" %in% statistics) fields <- c(fields, "lightweight_cvm_prep")
+  joint <- all(c("ks", "cvm") %in% statistics)
+  if (joint) {
+    fields <- c(fields, "shared_sample_ks_cvm_cache",
+                if (used == "fast") "fast_multiplier_fuse_ks_cvm_effective"
+                else "reestimated_fuse_ks_cvm_effective")
+  }
+  if (used == "fast") {
+    fields <- c(fields, "fast_multiplier_backend_effective",
+                "derivative_method_effective", "vhat_method", "Vhat_rcond")
+    if (identical(diagnostics$derivative_method_effective, "score_mc")) {
+      fields <- c(fields, "derivative_mc_size", "derivative_mc_seed")
+    }
+    sample_corrections <-
+      identical(diagnostics$fast_ks_mode, "sample_points_unique_distances_streamed") ||
+      identical(diagnostics$fast_cvm_mode, "sample_points_unique_distances_sorted_rows")
+    if (sample_corrections) {
+      fields <- c(fields, "fast_multiplier_cache_corrections_effective", "sample_correction_cache_bytes")
+      if (joint && isTRUE(diagnostics$fast_multiplier_cache_corrections_effective)) {
+        fields <- c(fields, "shared_sample_correction_cache")
+      }
+    }
+    fields <- c(fields, "fast_ks_mode", "fast_cvm_mode", "fast_prep_seconds",
+                "derivative_method_selection_source", "Vhat_eigenvalues")
+    if (identical(diagnostics$fast_multiplier_backend_effective, "cpp")) {
+      fields <- c(fields, "fast_multiplier_cpp_kernel_effective")
+    }
+    if (isTRUE(diagnostics$Psi_aux_dim[1L] > 0L)) {
+      fields <- c(fields, "score_mean_aux_norm")
+    }
+    # The Gaussian preparation alone supplies these quadrature settings.
+    if (isTRUE(!is.na(diagnostics$quadrature_abs_tol))) {
+      fields <- c(fields, "quadrature_algorithm", "quadrature_abs_tol",
+                  "quadrature_max_terms", "quadrature_max_terms_used",
+                  "quadrature_max_residual_error_estimate",
+                  "quadrature_max_condition_number",
+                  "quadrature_max_propagated_error_estimate")
+    }
+  }
+  result$diagnostics <- Filter(
+    function(value) length(value) > 0L && !all(is.na(value)),
+    diagnostics[intersect(fields, names(diagnostics))]
+  )
   result
 }

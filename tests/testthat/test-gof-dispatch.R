@@ -49,7 +49,7 @@ test_that("gof_test uses theta for a simple null and passes model arguments on",
   expect_identical(simple$bootstrap$used, "reestimated")
   expect_false(simple$bootstrap$fallback)
   expect_true(is.na(simple$bootstrap$fallback_reason))
-  expect_identical(simple$diagnostics$effective_bootstrap_method, "reestimated")
+  expect_identical(simple$diagnostics$null_type, "simple")
   expect_error(gof_test(x, h0 = "normal", theta = theta, bootstrap = "fast"),
                "only implemented for composite nulls.*standard multiplier bootstrap")
   mu_only <- gof_test(x, h0 = "normal",
@@ -365,7 +365,6 @@ test_that("fast execution has a single public control entry point", {
   expect_error(run(control = list(fast_multiplier_cpp_kernel = "legacy")), "Unknown name")
   for (backend in c("auto", "r", "cpp")) {
     fit <- run(control = list(fast_multiplier_backend = backend))
-    expect_identical(fit$diagnostics$fast_multiplier_backend_requested, backend)
     expect_identical(fit$diagnostics$fast_multiplier_backend_effective,
                      if (backend == "auto") "cpp" else backend)
   }
