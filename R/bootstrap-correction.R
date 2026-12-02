@@ -62,12 +62,91 @@ profile_derivative_bessel_ratio_over_argument <- function(u, q) {
   }
   output
 }
+vmf_s1_derivative_table_xi <- function(omega, xi, grid_size) {
+  omega <- as.numeric(omega)
+  xi <- as.numeric(xi)
+  if (length(omega) != 2L || any(!is.finite(c(omega, xi)))) {
+    stop("The circular vMF derivative requires finite vectors in R^2.")
+  }
+  norm_omega <- sqrt(sum(omega^2))
+  if (!is.finite(norm_omega) || norm_omega <= 0) {
+    stop("`omega` must have strictly positive norm.")
+  }
+  omega <- omega / norm_omega
+  tangent <- c(-omega[2L], omega[1L])
+  kappa <- sqrt(sum(xi^2))
+  normalizer <- 2 * pi * besselI(kappa, nu = 0, expon.scaled = TRUE)
+  if (!is.finite(normalizer) || normalizer <= 0) {
+    stop("Could not evaluate the scaled Bessel function for the circular vMF derivative.")
+  }
+  a <- sum(xi * omega)
+  b <- sum(xi * tangent)
+  mean_angle <- atan2(b, a)
+  mean_basis <- if (kappa > 0) (A_q(kappa, 1L) / kappa) * c(a, b) else c(0, 0)
+
+  # The angular scale near the mode is O(kappa^(-1/2)).
+  mode <- abs(mean_angle)
+  scale <- sqrt(max(1, kappa))
+  grid <- mode + sinh(seq(asinh(-scale * mode), asinh(scale * (pi - mode)),
+                         length.out = grid_size)) / scale
+  grid[c(1L, grid_size)] <- c(0, pi)
+  rule <- rotational_gauss_legendre(8L)
+  integrate_panels <- function(lower, upper) {
+    width <- (upper - lower) / 2
+    u <- rep(lower + width, each = 8L) + as.vector(outer(rule$nodes, width))
+    # After s = cos(u), the two conditional points on S^0 contribute
+    # their ordinary angular densities. The half-angle form avoids cancellation.
+    density <- (exp(-2 * (sqrt(kappa) * sin((u - mean_angle) / 2))^2) +
+      exp(-2 * (sqrt(kappa) * sin((u + mean_angle) / 2))^2)) / normalizer
+    # b*C(s) = sin(u)*tanh(b*sin(u)), including at a zero tangential projection.
+    tangent_mean <- sin(u) * tanh(b * sin(u))
+    weighted <- as.vector(outer(rule$weights, width)) * density
+    panel_sum <- function(x) colSums(matrix(x, nrow = 8L))
+    cbind(panel_sum(weighted),
+          panel_sum(weighted * (cos(u) - mean_basis[1L])),
+          panel_sum(weighted * (tangent_mean - mean_basis[2L])))
+  }
+  panels <- integrate_panels(grid[-grid_size], grid[-1L])
+  reverse_order <- rev(seq_len(nrow(panels)))
+  list(q = 1L, grid = grid, integrate_panels = integrate_panels,
+       left = rbind(0, apply(panels, 2L, cumsum)),
+       right = rbind(apply(panels[reverse_order, , drop = FALSE], 2L, cumsum)[reverse_order, ], 0),
+       basis = rbind(omega, tangent))
+}
+
+evaluate_vmf_s1_derivative_table_xi <- function(table, t_values, distance_type) {
+  diameter <- if (distance_type == "geodesic") pi else 2
+  F <- as.numeric(t_values >= diameter)
+  derivative <- matrix(0, nrow = length(t_values), ncol = 2L)
+  inside <- t_values > 0 & t_values < diameter
+  if (any(inside)) {
+    t <- t_values[inside]
+    u <- if (distance_type == "geodesic") t else s1_chordal_half_width(t)
+    i <- pmin(findInterval(u, table$grid), length(table$grid) - 1L)
+    integral <- table$left[i, , drop = FALSE] + table$integrate_panels(table$grid[i], u)
+    use_tail <- integral[, 1L] > 0.5
+    if (any(use_tail)) {
+      right <- i[use_tail] + 1L
+      tail <- table$right[right, , drop = FALSE] +
+        table$integrate_panels(u[use_tail], table$grid[right])
+      # The integral of the score over the full circle is zero.
+      integral[use_tail, ] <- cbind(1 - tail[, 1L], -tail[, -1L, drop = FALSE])
+    }
+    F[inside] <- integral[, 1L]
+    derivative[inside, ] <- integral[, -1L, drop = FALSE] %*% table$basis
+  }
+  list(F = F, derivative = derivative, table = table)
+}
+
 vmf_profile_derivative_table_xi <- function(omega,
                                             xi,
                                             grid_size = 4097L) {
   grid_size <- as.integer(grid_size)
   if (!is.finite(grid_size) || grid_size < 17L || grid_size %% 2L != 1L) {
     stop("The vMF derivative grid size must be an odd integer of at least 17.")
+  }
+  if (length(xi) == 2L) {
+    return(vmf_s1_derivative_table_xi(omega, xi, grid_size))
   }
   s_grid <- seq(-1, 1, length.out = grid_size)
   projected <- vmf_projected_density_canonical(s_grid, xi = xi, omega = omega)
@@ -119,6 +198,9 @@ vmf_profile_and_derivative_xi <- function(omega,
       xi = xi,
       grid_size = grid_size
     )
+  }
+  if (table$q == 1L) {
+    return(evaluate_vmf_s1_derivative_table_xi(table, t_values, distance_type))
   }
   threshold <- if (identical(distance_type, "geodesic")) {
     cos(t_values)

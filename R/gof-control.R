@@ -13,10 +13,6 @@ gof_control_error <- function(name, reason) {
   stop("`control$", name, "` ", reason, call. = FALSE)
 }
 
-gof_directional_dimension <- function(data) {
-  if (is.vector(data)) length(data) - 1L else (ncol(data) %||% 0L) - 1L
-}
-
 resolve_gof_profile <- function(control, h0, fast, gaussian, derivative) {
   method <- control$profile_method
   if (is.null(method)) {
@@ -136,10 +132,6 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics, ks_gri
              paste0("is not configurable for ", h0, ". Omit it."))
   derivative <- tolower(control$derivative_method %||% "auto")
   if (derivative == "auto") derivative <- if (directional) "quadrature" else "score_mc"
-  if (fast && angular && derivative == "quadrature" && gof_directional_dimension(data) == 1L) {
-    alternative <- if (h0 == "vmf") " Use 'score_mc' or the re-estimated bootstrap." else " Use the re-estimated bootstrap."
-    gof_control_error("derivative_method", paste0("requires S^q with q >= 2 for quadrature.", alternative))
-  }
   applicable(c("derivative_mc_size", "derivative_mc_seed"), fast && derivative == "score_mc",
              "requires a fast 'score_mc' correction.")
   applicable("derivative_grid_size", fast && directional && derivative == "quadrature",

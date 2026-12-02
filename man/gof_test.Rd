@@ -86,16 +86,15 @@ for a simple null. Their dimensions must match the data.
     direction and nonnegative concentration. The natural parameter
     \eqn{\kappa\mu}{kappa times the unit direction} can also be supplied as a
     numeric vector or as \code{list(xi = ...)}. Profiles are available on
-    circles and higher-dimensional spheres. The default fast quadrature
-    derivatives require at least three coordinates. For circular data,
-    use \code{bootstrap = "reestimated"} or set
-    \code{control = list(derivative_method = "score_mc")} for the fast method.}
+    circles and higher-dimensional spheres. The fast bootstrap defaults to
+    quadrature in both cases. \code{control = list(derivative_method = "score_mc")}
+    selects the score Monte Carlo alternative.}
   \item{\code{"vmf_fixed_kappa"}}{von Mises--Fisher with fixed concentration.
     Data have the same format as for \code{"vmf"}. Pass positive
     \code{kappa} through \code{...} and use \code{list(mu = ...)} for a
     simple null. If \code{theta} also contains \code{kappa}, it must agree with the
-    argument. Fast derivatives use quadrature and require at least
-    three coordinates.}
+    argument. Fast derivatives use quadrature on circles and
+    higher-dimensional spheres.}
   \item{\code{"hvmf"}}{Hyperbolic von Mises--Fisher. Data are a matrix of dimension
     \code{c(n, p)} with \code{p >= 3}, on the upper hyperboloid. The first
     coordinate must
@@ -238,9 +237,7 @@ Legendre expansions for Small Circle and uniform--beta profiles.
     for MVN, logistic Gaussian, free vMF or HvMF in a fast test. Its values
     are \code{"auto"} (default), \code{"score_mc"} and \code{"quadrature"}.
     The default uses quadrature for vMF and HvMF and score Monte Carlo
-    for MVN and logistic Gaussian. On the circle, specify
-    \code{"score_mc"} for a fast vMF test. Fixed-concentration vMF uses
-    quadrature in supported dimensions.
+    for MVN and logistic Gaussian. Fixed-concentration vMF uses quadrature.
     The auxiliary sample size defaults to 10,000 for MVN, logistic Gaussian,
     logistic Gaussian AR(1) and the isotropic normal, and 1,000 for the
     other score routes. The optional auxiliary seed defaults to \code{NULL},
@@ -248,7 +245,9 @@ Legendre expansions for Small Circle and uniform--beta profiles.
     apply only to \code{"score_mc"}. For directional quadrature,
     \code{derivative_grid_size} defaults to 4097, and must be an odd
     integer of at least 17 for vMF (33 with fixed concentration), or an
-    integer of at least 3 for HvMF.}
+    integer of at least 3 for HvMF. For circular vMF, the grid size is
+    the number of angular partition points for composite Gauss--Legendre
+    quadrature after removing the endpoint singularity.}
   \item{\code{profile_method}, \code{gaussian_quadrature_abs_tol}}{
     Specify \code{profile_method} only for simple or re-estimated
     MVN and logistic Gaussian tests. Its values are \code{"auto"}

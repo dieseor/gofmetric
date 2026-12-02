@@ -344,13 +344,17 @@ theoretical_distance_profile_vmf <- function(omega, mu, kappa, t_values,
       ))
     }
 
-    chordal_t <- sqrt(pmax(
-      0,
-      2 * (1 - cos(as.numeric(t_values)))
-    ))
-    return(theoretical_distance_profile_vmf_s1_chordal(
-      omega, mu, kappa, chordal_t
-    ))
+    t_values <- as.numeric(t_values)
+    if (anyNA(t_values)) stop("`t_values` cannot contain missing values.")
+    profile <- as.numeric(t_values >= pi)
+    inside <- which(t_values > 0 & t_values < pi)
+    if (length(inside)) {
+      chordal_t <- sqrt(pmax(0, 2 * (1 - cos(t_values[inside]))))
+      profile[inside] <- theoretical_distance_profile_vmf_s1_chordal(
+        omega, mu, kappa, chordal_t
+      )
+    }
+    return(profile)
   }
   rho <- sum(mu * omega)
   p <- length(mu)
