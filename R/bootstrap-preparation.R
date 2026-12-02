@@ -743,14 +743,11 @@ is_block_vector <- function(x, n) {
   is.numeric(x) && is.null(dim(x)) && length(x) == n
 }
 
-# mclapply owns and cleans up its children. With progress, collect one wave
-# before launching the next. The block partition is fixed by the caller.
 map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
                                progress_label = label, mc_set_seed = TRUE) {
   ids <- seq_along(blocks)
   sizes <- lengths(blocks)
   cores <- if (.Platform$OS.type == "unix") min(n_cores, length(ids)) else 1L
-  wave_size <- if (progress) cores else length(ids)
   if (progress) {
     pb <- utils::txtProgressBar(min = 0, max = sum(sizes), style = 3, file = stderr())
     on.exit(close(pb), add = TRUE)
@@ -759,31 +756,60 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
   run <- function(i) tryCatch(list(index = i, value = worker(i)), error = identity)
   results <- vector("list", length(ids))
   completed <- 0L
-  for (start in seq.int(1L, length(ids), by = wave_size)) {
-    wave <- seq.int(start, min(start + wave_size - 1L, length(ids)))
-    batch <- if (cores > 1L && length(wave) > 1L) {
-      parallel::mclapply(wave, run, mc.cores = cores, mc.set.seed = mc_set_seed)
-    } else {
-      lapply(wave, run)
+  store <- function(i, item) {
+    if (inherits(item, "error") || inherits(item, "try-error")) {
+      cause <- if (inherits(item, "error")) conditionMessage(item) else as.character(item)
+      stop(sprintf("%s block %d failed: %s", label, i, cause), call. = FALSE)
     }
-    if (length(batch) > length(wave)) {
-      stop(sprintf("%s: unexpected extra result after block %d.", label, wave[[length(wave)]]),
+    if (!is.list(item) || !identical(item$index, i) || is.null(item$value)) {
+      stop(sprintf("%s block %d: missing or misindexed result.", label, i), call. = FALSE)
+    }
+    results[[i]] <<- item$value
+    if (progress) {
+      completed <<- completed + sizes[[i]]
+      utils::setTxtProgressBar(pb, completed)
+    }
+  }
+
+  if (cores <= 1L) {
+    for (i in ids) store(i, run(i))
+  } else if (!progress) {
+    batch <- parallel::mclapply(ids, run, mc.cores = cores, mc.set.seed = mc_set_seed)
+    if (length(batch) > length(ids)) {
+      stop(sprintf("%s: unexpected extra result after block %d.", label, length(ids)),
            call. = FALSE)
     }
-    for (j in seq_along(wave)) {
-      i <- wave[[j]]
-      item <- if (j <= length(batch)) batch[[j]]
-      if (inherits(item, "error") || inherits(item, "try-error")) {
-        cause <- if (inherits(item, "error")) conditionMessage(item) else as.character(item)
-        stop(sprintf("%s block %d failed: %s", label, i, cause), call. = FALSE)
+    for (i in ids) store(i, if (i <= length(batch)) batch[[i]])
+  } else {
+    # Collect ready jobs only. Cleanup is restricted to this call's active children.
+    active <- list()
+    on.exit(suspendInterrupts({
+      if (length(active)) {
+        tools::pskill(as.integer(names(active)), signal = tools::SIGKILL)
+        suppressWarnings(parallel::mccollect(lapply(active, `[[`, "job")))
       }
-      if (!is.list(item) || !identical(item$index, i) || is.null(item$value)) {
-        stop(sprintf("%s block %d: missing or misindexed result.", label, i), call. = FALSE)
-      }
-      results[[i]] <- item$value
-      if (progress) {
-        completed <- completed + sizes[[i]]
-        utils::setTxtProgressBar(pb, completed)
+    }), add = TRUE)
+    if (mc_set_seed) parallel::mc.reset.stream()
+    launch <- function(i) suspendInterrupts({
+      job <- parallel::mcparallel(run(i), mc.set.seed = mc_set_seed, silent = TRUE)
+      active[[as.character(job$pid)]] <<- list(job = job, index = i)
+    })
+    for (i in seq_len(cores)) launch(i)
+    next_index <- cores + 1L
+    while (length(active)) {
+      # Defer interrupts until collected jobs have been removed from the cleanup set.
+      suspendInterrupts({
+        ready <- suppressWarnings(parallel::mccollect(lapply(active, `[[`, "job"),
+                                                     wait = FALSE, timeout = 0.5))
+        finished <- active[names(ready)]
+        active[names(ready)] <- NULL
+      })
+      for (pid in names(ready)) {
+        store(finished[[pid]]$index, ready[[pid]])
+        if (next_index <= length(ids)) {
+          launch(next_index)
+          next_index <- next_index + 1L
+        }
       }
     }
   }
