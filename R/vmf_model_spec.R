@@ -548,7 +548,7 @@ A_q <- function(kappa, q) {
   return(I_nu1 / I_nu2)
 }
 A_q_prime <- function(kappa, q) {
-  if (kappa == 0) return(0)
+  if (kappa == 0) return(1 / (q + 1L))
   nu1 <- (q + 1) / 2
   nu2 <- (q - 1) / 2
   nu3 <- (q - 3) / 2
@@ -571,7 +571,7 @@ psi_xi <- function(x, xi, q) {
 dot_psi_xi <- function(xi, q) {
   kappa <- norm(xi, type = "2")
   if (kappa == 0) {
-    return(-diag(q + 1))
+    return(-diag(q + 1L) / (q + 1L))
   }
   mu <- xi / kappa
   A_q_val <- A_q(kappa, q)
