@@ -59,7 +59,7 @@ normalize_hvmf_h2_data <- function(data, tol = 1e-10) {
 
   data
 }
-normalize_hvmf_hq_data <- function(data, q = NULL, tol = 1e-10) {
+normalize_hvmf_hq_data <- function(data, q = NULL, tol = 1e-10, for_distance = FALSE) {
   if (is.vector(data)) {
     data <- matrix(as.numeric(data), nrow = 1L)
   } else {
@@ -94,6 +94,10 @@ normalize_hvmf_hq_data <- function(data, q = NULL, tol = 1e-10) {
 
   minkowski_norms <- -data[, 1L]^2 + rowSums(data[, -1L, drop = FALSE]^2)
   if (any(abs(minkowski_norms + 1) > tol)) {
+    if (for_distance) {
+      stop("HvMF distance calculation requires rows to satisfy <x, x>_M = -1 within tolerance ",
+           format(tol, scientific = TRUE), ".", call. = FALSE)
+    }
     stop("HvMF data rows must satisfy <x, x>_M = -1 up to tolerance.")
   }
 
@@ -109,8 +113,9 @@ hvmf_minkowski_inner_product <- function(x, y) {
   -x[[1L]] * y[[1L]] + sum(x[-1L] * y[-1L])
 }
 hvmf_distance_matrix_hq <- function(omega_grid, data, tol = 1e-12) {
-  omega_matrix <- normalize_hvmf_hq_data(omega_grid, tol = tol)
-  data_matrix <- normalize_hvmf_hq_data(data, q = ncol(omega_matrix) - 1L, tol = tol)
+  omega_matrix <- normalize_hvmf_hq_data(omega_grid, tol = tol, for_distance = TRUE)
+  data_matrix <- normalize_hvmf_hq_data(data, q = ncol(omega_matrix) - 1L,
+                                       tol = tol, for_distance = TRUE)
   minkowski_data <- data_matrix
   minkowski_data[, 1L] <- -minkowski_data[, 1L]
   acosh(pmax(-(omega_matrix %*% t(minkowski_data)), 1))

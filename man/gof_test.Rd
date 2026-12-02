@@ -191,8 +191,11 @@ are rejected.
     refit. The draw is kept in its original position.}
   \item{\code{ks_grid}}{list specifying the KS grid. Defaults to \code{NULL},
     which uses each sample point as a center and
-    the distinct observed distances from that center as radii. To use a
-    fixed KS grid, supply \code{list(omega_grid = ..., t_grid = ...)}.
+    the distinct observed distances from that center as radii.
+    Alternatively, specify \code{mode = "sample_points_unique_distances"}
+    without centers or radii. To use a fixed KS grid, supply
+    \code{list(omega_grid = ..., t_grid = ...)} with optional
+    \code{mode = "fixed"}. These are the only recognized field names.
     Use a matrix with one center per row (or a numeric vector for
     \code{"normal"}). Centers must have finite coordinates and match the
     model's data space. Radii must be a nonempty numeric vector of
@@ -259,19 +262,24 @@ Legendre expansions for Small Circle and uniform--beta profiles.
     (default, using the standard preparation), \code{"standard"} and
     \code{"gaussian_quadrature"}. For a fast test of either family,
     \code{derivative_method} selects the matching profile preparation.
-    \code{gaussian_quadrature_abs_tol} applies to Gaussian quadrature and
-    defaults to \code{1e-5}.}
+    \code{gaussian_quadrature_abs_tol} applies to Gaussian quadrature
+    with at least two Gaussian coordinates and defaults to \code{1e-5}.
+    The univariate preparation uses a closed form.}
   \item{\code{profile_l_max}, \code{profile_quad_n}, \code{time_quad_n}}{
     Legendre degree and quadrature order default respectively to
     200 and 400 for small circle, 150 and 1000 for uniform--beta,
     and 100 and 400 for the spatial profiles of joint sunspots.
     Joint sunspots uses \code{time_quad_n = 64L} by default in the
-    temporal quadrature.}
+    temporal quadrature and requires at least two nodes.}
   \item{\code{covariance_tol}, \code{hvmf_tol}}{
     Positive finite tolerances. The absolute covariance eigenvalue
-    tolerance is \code{1e-10} by default in Gaussian profiles that use
-    it. It is distinct from the relative eigenvalue floor in Gaussian
-    quadrature. HvMF hyperboloid validation uses \code{1e-10}.}
+    tolerance defaults to \code{1e-10} in Gaussian profiles that use it.
+    It controls covariance admissibility and the rank used by the
+    standard profile. Gaussian quadrature evaluates the full covariance
+    spectrum subject to a separate relative eigenvalue floor.
+    \code{hvmf_tol} defaults to \code{1e-10} for HvMF model validation
+    and fitting. The distance calculation applies its own hyperboloid
+    check with tolerance \code{1e-12}.}
   \item{\code{theta_start}, \code{optim_control}}{
     Use \code{control$theta_start} for the starting parameter of the
     observed fit and \code{control$optim_control} for optimizer settings of a
@@ -283,10 +291,17 @@ Legendre expansions for Small Circle and uniform--beta profiles.
     model. An observed override does not replace the refit defaults. In
     uniform--beta refits, the starting point is the observed estimate,
     with \code{maxit = 80L} and \code{reltol = 1e-6} unless overridden.
-    The joint sunspots options apply to the spatial fit.}
+    The joint sunspots options apply to the spatial fit. In either
+    phase, \code{maxit} must be a nonnegative integer. Cardioid uses
+    L-BFGS-B, which takes \code{factr} and \code{pgtol} in place of
+    \code{reltol} and \code{abstol}. The other public fits use BFGS,
+    which does not take \code{factr} or \code{pgtol}.}
   \item{\code{quadform_control}}{
     Named Monte Carlo rescue options for Gaussian quadratic-form
-    profiles. \code{mc_abs_error} (default \code{1e-4}) is the maximum
+    profiles. These controls are unavailable for the isotropic normal
+    and for profiles with just one Gaussian coordinate, which have
+    analytical solutions. On eligible routes they apply if Monte Carlo
+    rescue is needed. \code{mc_abs_error} (default \code{1e-4}) is the maximum
     interval half-width used in the stopping rule. \code{mc_batch_size}
     (default \code{1000000L}) is the number of draws per batch.
     The package selects the quadratic-form algorithm automatically.}

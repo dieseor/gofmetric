@@ -108,6 +108,10 @@ gof_test <- function(data,
     if (h0 == "vmf_fixed_kappa" && is.null(null[["type"]])) null$type <- "composite"
   }
   null <- validate_null_object(null)
+  if (h0 == "vmf_fixed_kappa" && is.null(extra[["kappa"]])) {
+    stop('Supply `kappa` through `...` for `h0 = "vmf_fixed_kappa"`.',
+         call. = FALSE)
+  }
   simple_null <- identical(null$type, "simple")
   if (simple_null && h0 == "sunspots_joint_time_space") {
     stop("The joint sunspots test requires a composite null.", call. = FALSE)
@@ -127,13 +131,22 @@ gof_test <- function(data,
     stop("The fast bootstrap is only implemented for composite nulls; a simple null uses the standard multiplier bootstrap (bootstrap = \"reestimated\").", call. = FALSE)
   }
   statistics <- normalize_requested_statistics(statistics)
-  if (!"ks" %in% statistics && !is.null(extra[["ks_grid"]])) {
+  ks_grid <- extra[["ks_grid"]]
+  if (!"ks" %in% statistics && !is.null(ks_grid)) {
     stop("`ks_grid` requires the KS statistic.", call. = FALSE)
+  }
+  if (is.list(ks_grid) && !is.data.frame(ks_grid)) {
+    check_gof_argument_names(ks_grid, c("mode", "omega_grid", "t_grid"), "`ks_grid` fields")
+    if (is_sample_unique_distance_ks_grid(ks_grid) &&
+        (!is.null(ks_grid[["omega_grid"]]) || !is.null(ks_grid[["t_grid"]]))) {
+      stop('`ks_grid$mode = "sample_points_unique_distances"` does not use `omega_grid` or `t_grid`.',
+           call. = FALSE)
+    }
   }
   if (h0 == "sunspots_joint_time_space" && bootstrap != "fast") {
     stop("The joint sunspots model supports only bootstrap = 'fast'.", call. = FALSE)
   }
-  extra$control <- resolve_gof_control(control, h0, null, bootstrap, statistics, extra[["ks_grid"]], data)
+  extra$control <- resolve_gof_control(control, h0, null, bootstrap, statistics, ks_grid, data)
 
   keep_defaults <- list(observed_profiles = FALSE, bootstrap_statistics = TRUE, bootstrap_thetas = FALSE)
   keep <- extra[["keep"]]
