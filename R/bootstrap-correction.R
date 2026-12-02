@@ -202,10 +202,15 @@ vmf_profile_and_derivative_xi <- function(omega,
   if (table$q == 1L) {
     return(evaluate_vmf_s1_derivative_table_xi(table, t_values, distance_type))
   }
-  threshold <- if (identical(distance_type, "geodesic")) {
-    cos(t_values)
+  below <- t_values <= 0
+  full <- vmf_full_profile_radius(t_values, distance_type)
+  interior <- !below & !full
+  threshold <- rep.int(1, length(t_values))
+  threshold[full] <- -1
+  threshold[interior] <- if (identical(distance_type, "geodesic")) {
+    cos(t_values[interior])
   } else {
-    1 - t_values^2 / 2
+    1 - t_values[interior]^2 / 2
   }
   threshold <- pmin(pmax(threshold, -1), 1)
   lower_moments <- profile_derivative_interpolate_columns(
@@ -227,13 +232,6 @@ vmf_profile_and_derivative_xi <- function(omega,
   derivative <- outer(M1 - table$a * MC, table$omega) +
     outer(table$kappa * MC - A_value * F_value, table$mu)
 
-  below <- !is.finite(t_values) & t_values < 0 | t_values <= 0
-  full <- if (identical(distance_type, "geodesic")) {
-    t_values >= pi
-  } else {
-    t_values >= 2
-  }
-  full[is.infinite(t_values) & t_values > 0] <- TRUE
   if (any(below)) {
     F_value[below] <- 0
     derivative[below, ] <- 0
