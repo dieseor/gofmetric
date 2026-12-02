@@ -110,7 +110,7 @@ prepare_vmf_fixed_kappa_fast_multiplier <- function(data, theta_hat, spec,
     )
   }
   stack_common_thresholds <- function(centers, thresholds) {
-    centers <- normalize_vmf_data(centers, control)
+    centers <- normalize_vmf_data(centers, control, common_radius = FALSE)
     do.call(rbind, lapply(seq_len(nrow(centers)), function(i) {
       evaluate_derivative(centers[i, ], thresholds)
     }))
@@ -119,7 +119,7 @@ prepare_vmf_fixed_kappa_fast_multiplier <- function(data, theta_hat, spec,
   D_ks <- if (is.null(ks_prep)) {
     NULL
   } else if (identical(ks_prep$ks_grid_mode %||% "fixed", "sample_points_unique_distances")) {
-    centers <- normalize_vmf_data(ks_prep$omega_grid, control)
+    centers <- normalize_vmf_data(ks_prep$omega_grid, control, common_radius = FALSE)
     list(
       mode = "sample_points_unique_distances",
       derivative_sorted = profile_derivative_stack_centers(

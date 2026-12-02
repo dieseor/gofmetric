@@ -1,5 +1,5 @@
 
-normalize_vmf_data <- function(data, control = list()) {
+normalize_vmf_data <- function(data, control = list(), common_radius = TRUE) {
   if (is.vector(data)) {
     data <- matrix(as.numeric(data), nrow = 1)
   } else {
@@ -14,8 +14,11 @@ normalize_vmf_data <- function(data, control = list()) {
   }
 
   norms <- sqrt(rowSums(data^2))
-  if (any(norms <= 0)) {
-    stop("vMF data rows must have strictly positive norm.")
+  if (any(!is.finite(norms) | norms <= 0)) {
+    stop("vMF rows must have finite, strictly positive norms.")
+  }
+  if (common_radius && 1 - min(norms) / max(norms) > sqrt(.Machine$double.eps)) {
+    stop("vMF observations must lie on a common sphere centered at the origin.")
   }
 
   data / norms
@@ -225,7 +228,7 @@ prepare_vmf_fast_multiplier <- function(data,
       )$derivative
     }
     stack_common_thresholds <- function(centers, thresholds) {
-      centers <- normalize_vmf_data(centers, control)
+      centers <- normalize_vmf_data(centers, control, common_radius = FALSE)
       do.call(rbind, lapply(seq_len(nrow(centers)), function(i) {
         evaluate_derivative(centers[i, ], thresholds)
       }))
@@ -237,7 +240,7 @@ prepare_vmf_fast_multiplier <- function(data,
       ks_prep$ks_grid_mode %||% "fixed",
       "sample_points_unique_distances"
     )) {
-      centers <- normalize_vmf_data(ks_prep$omega_grid, control)
+      centers <- normalize_vmf_data(ks_prep$omega_grid, control, common_radius = FALSE)
       list(
         mode = "sample_points_unique_distances",
         derivative_sorted = profile_derivative_stack_centers(
@@ -380,8 +383,8 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic"),
       )
     },
     distance_matrix = function(data, omega, control = list()) {
-      x <- normalize_vmf_data(data, control)
-      omega_matrix <- normalize_vmf_data(omega, control)
+      x <- normalize_vmf_data(data, control, common_radius = FALSE)
+      omega_matrix <- normalize_vmf_data(omega, control, common_radius = FALSE)
 
       if (ncol(x) != ncol(omega_matrix)) {
         stop("`data` and `omega` have incompatible ambient dimensions.")
@@ -428,6 +431,11 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic"),
         ))
       }
 
+      # Keep the existing arithmetic for unit centers, including roundoff.
+      omega_norm <- sqrt(sum(omega^2))
+      if (abs(omega_norm - 1) > 1e-8) {
+        omega <- drop(normalize_vmf_data(omega, control, common_radius = FALSE))
+      }
       theoretical_distance_profile_vmf(
         omega = omega,
         mu = theta$mu,

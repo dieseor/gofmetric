@@ -81,7 +81,12 @@ for a simple null. Their dimensions must match the data.
     and a positive scalar \code{sigma}.}
   \item{\code{"vmf"}}{von Mises--Fisher on a sphere. Data are a matrix of
     dimension \code{c(n, p)}
-    with \code{p >= 2}. Parameters are \code{list(mu = ..., kappa = ...)} with a
+    with \code{p >= 2}. Observations must have finite positive norms
+    agreeing to numerical tolerance, so they lie on a common sphere
+    centered at the origin. They are normalized radially before fitting,
+    and both chordal and geodesic distances refer to the unit sphere.
+    Fixed KS centers may have distinct positive norms and are interpreted
+    by their directions. Parameters are \code{list(mu = ..., kappa = ...)} with a
     nonzero
     direction and nonnegative concentration. The natural parameter
     \eqn{\kappa\mu}{kappa times the unit direction} can also be supplied as a
