@@ -182,5 +182,26 @@ gof_test <- function(data,
             if (!is.na(reason)) paste0(" (", reason, ")"),
             "; the re-estimated bootstrap was used instead.", call. = FALSE)
   }
+
+  diagnostics <- result$diagnostics
+  fields <- c("n", "alpha", "null_type", "spec_name",
+              "distance_profile_backend_effective", "bootstrap_fit_warnings")
+  if (used == "fast") {
+    fields <- c(fields, "fast_multiplier_backend_effective",
+                "derivative_method_effective", "vhat_method", "Vhat_rcond")
+    if (identical(diagnostics$derivative_method_effective, "score_mc")) {
+      fields <- c(fields, "derivative_mc_size", "derivative_mc_seed")
+    }
+    sample_corrections <-
+      identical(diagnostics$fast_ks_mode, "sample_points_unique_distances_streamed") ||
+      identical(diagnostics$fast_cvm_mode, "sample_points_unique_distances_sorted_rows")
+    if (sample_corrections) {
+      fields <- c(fields, "fast_multiplier_cache_corrections_effective")
+    }
+  }
+  result$diagnostics <- Filter(
+    function(value) length(value) > 0L && !all(is.na(value)),
+    diagnostics[intersect(fields, names(diagnostics))]
+  )
   result
 }

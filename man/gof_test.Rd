@@ -330,8 +330,22 @@ A list with five components:
     }}
   \item{\code{grid}}{KS grid specification, or \code{NULL} if KS was
     not requested.}
-  \item{\code{diagnostics}}{list with fit and computation details, including
-    the effective backend where applicable and any recorded refit warnings.}
+  \item{\code{diagnostics}}{a flat list with \code{n}, \code{alpha},
+    \code{null_type}, \code{spec_name}, and the selected profile backend
+    (\code{distance_profile_backend_effective}). When the fast bootstrap
+    ran, it also records \code{fast_multiplier_backend_effective},
+    \code{derivative_method_effective}, \code{vhat_method}, and
+    \code{Vhat_rcond}, where computed. For score Monte Carlo it records
+    \code{derivative_mc_size} and, if seeded separately,
+    \code{derivative_mc_seed}. For fast sample-based corrections,
+    \code{fast_multiplier_cache_corrections_effective} reports whether the
+    correction cache was materialized, including deterministic corrections
+    that require materialization. \code{bootstrap_fit_warnings} gives
+    replicate indices and warning messages when refits warned.
+    An inapplicable or unavailable field is absent. A logical \code{FALSE}
+    is retained when the corresponding operation was applicable and did
+    not occur. Use \code{bootstrap} for the requested and effective method
+    and for fallback information.}
 }
 }
 \examples{
