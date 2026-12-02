@@ -199,10 +199,6 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics, ks_gri
                (derivative == "score_mc" && h0 == "vmf_fixed_kappa"))) {
     gof_control_error("derivative_method", paste0("does not support '", derivative, "' for ", h0, "."))
   }
-  if (fast && angular && derivative == "quadrature" && gof_directional_dimension(data) == 1L) {
-    alternative <- if (h0 == "vmf") " Use 'score_mc' or the re-estimated bootstrap." else " Use the re-estimated bootstrap."
-    gof_control_error("derivative_method", paste0("requires S^q with q >= 2 for quadrature.", alternative))
-  }
   applicable(c("derivative_mc_size", "derivative_mc_seed"), fast && derivative == "score_mc",
              "requires a fast 'score_mc' correction.")
   applicable("derivative_grid_size", fast && directional && derivative == "quadrature",
