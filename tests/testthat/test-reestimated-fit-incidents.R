@@ -6,9 +6,7 @@ incident_run <- function(action, cores = 1L, fallback = FALSE) {
     fit <- base_fit(data, weights, null, control)
     if (!is.null(weights) && all(weights == 1)) action(fit) else fit
   }
-  spec$fast_multiplier_prepare <- function(...) {
-    list(fallback_to_reestimated = TRUE, fallback_reason = "test fallback")
-  }
+  spec$fast_multiplier_fallback <- function(...) "test fallback"
   draws <- list(1:4, 4:1, rep(1, 4), c(1, 2, 2, 1))
   i <- 0L
   multiplier_bootstrap_gof(

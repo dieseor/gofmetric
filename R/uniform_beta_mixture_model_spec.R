@@ -7,18 +7,6 @@ prepare_uniform_beta_mixture_fast_multiplier <- function(spec,
                                                          control = list()) {
   x <- normalize_uniform_beta_mixture_data(data, control)
   theta_hat <- normalize_uniform_beta_mixture_theta(theta_hat, ambient_dim = ncol(x))
-  fast_shape_regular_eps <- as.numeric(control$uniform_beta_mixture_fast_shape_regular_eps %||% 0)
-  shape_values <- c(theta_hat$alpha, theta_hat$beta)
-  if (any(!is.finite(shape_values))) {
-    stop("The fitted uniform_beta_mixture shape parameters are not finite.")
-  }
-  if (min(shape_values) <= 1 + fast_shape_regular_eps) {
-    return(list(
-      fallback_to_reestimated = TRUE,
-      fallback_reason = "uniform_beta_mixture_shape_nonregular"
-    ))
-  }
-
   chart <- fast_multiplier_sphere_chart(theta_hat$mu)
   par0 <- c(
     0,
@@ -240,6 +228,14 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
       distance_type = distance_type,
       unknown_param = "theta",
       weighted_mle = TRUE,
+      fast_multiplier_fallback = function(data, theta_hat, control) {
+        theta_hat <- normalize_uniform_beta_mixture_theta(theta_hat, ambient_dim = ncol(data))
+        fast_shape_regular_eps <- as.numeric(control$uniform_beta_mixture_fast_shape_regular_eps %||% 0)
+        if (min(theta_hat$alpha, theta_hat$beta) <= 1 + fast_shape_regular_eps) {
+          return("uniform_beta_mixture_shape_nonregular")
+        }
+        NULL
+      },
       fast_multiplier_prepare = function(data,
                                          theta_hat,
                                          ks_prep = NULL,

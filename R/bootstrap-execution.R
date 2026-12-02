@@ -1,51 +1,7 @@
-rebuild_ks_prep_for_reestimated_fallback <- function(ks_prep,
-                                                     data,
-                                                     spec,
-                                                     theta_hat,
-                                                     control = list()) {
-  if (is.null(ks_prep) || !isTRUE(ks_prep$light)) {
-    return(ks_prep)
-  }
-
-  ks_grid <- if (identical(ks_prep$ks_grid_mode %||% "", "sample_points_unique_distances")) {
-    make_sample_unique_distance_ks_grid()
-  } else {
-    list(
-      omega_grid = ks_prep$omega_grid,
-      t_grid = ks_prep$t_grid
-    )
-  }
-
-  prepare_ks_observed_data(
-    data = data,
-    spec = spec,
-    theta_hat = theta_hat,
-    ks_grid = ks_grid,
-    control = control,
-    light = FALSE
-  )
-}
-rebuild_cvm_prep_for_reestimated_fallback <- function(cvm_prep,
-                                                      data,
-                                                      spec,
-                                                      theta_hat,
-                                                      control = list()) {
-  if (is.null(cvm_prep) || !isTRUE(cvm_prep$light)) {
-    return(cvm_prep)
-  }
-
-  prepare_cvm_observed_data(
-    data = data,
-    spec = spec,
-    theta_hat = theta_hat,
-    control = control,
-    light = FALSE
-  )
-}
 run_fast_multiplier_bootstrap <- function(weight_matrix,
                                           spec,
                                           data,
-                                          null,
+                                          fast_options,
                                           control,
                                           scale_factor,
                                           ks_prep = NULL,
@@ -56,21 +12,6 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
                                           keep_bootstrap_thetas = FALSE,
                                           n_cores = 1L,
                                           zero_multiplier_rows = integer()) {
-  if (!identical(null$type, "composite")) {
-    stop("The fast multiplier branch is only implemented for composite nulls.")
-  }
-  fast_backend_requested <- normalize_fast_multiplier_backend(
-    control$fast_multiplier_backend %||% "cpp"
-  )
-  cpp_kernel_requested <- normalize_fast_multiplier_cpp_kernel(
-    control$fast_multiplier_cpp_kernel %||% "contiguous_double"
-  )
-  fusion_requested <- normalize_fast_multiplier_fusion(
-    control$fast_multiplier_fuse_ks_cvm %||% TRUE
-  )
-  cache_requested <- normalize_fast_multiplier_cache(
-    control$fast_multiplier_cache_corrections %||% "auto"
-  )
   fast_prep <- spec_fast_multiplier_prepare(
     spec = spec,
     data = data,
@@ -85,88 +26,6 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
       spec$name
     ))
   }
-  if (isTRUE(fast_prep$fallback_to_reestimated)) {
-    ks_prep_fallback <- rebuild_ks_prep_for_reestimated_fallback(
-      ks_prep = ks_prep,
-      data = data,
-      spec = spec,
-      theta_hat = theta_hat,
-      control = control
-    )
-    cvm_prep_fallback <- rebuild_cvm_prep_for_reestimated_fallback(
-      cvm_prep = cvm_prep,
-      data = data,
-      spec = spec,
-      theta_hat = theta_hat,
-      control = control
-    )
-    fallback_chunks <- run_reestimated_bootstrap_chunks(
-      weight_matrix = weight_matrix,
-      spec = spec,
-      data = data,
-      null = null,
-      control = control,
-      scale_factor = scale_factor,
-      ks_prep = ks_prep_fallback,
-      cvm_prep = cvm_prep_fallback,
-      want_ks = want_ks,
-      want_cvm = want_cvm,
-      keep_bootstrap_thetas = keep_bootstrap_thetas,
-      theta_hat = theta_hat,
-      n_cores = n_cores,
-      zero_multiplier_rows = zero_multiplier_rows
-    )
-    fallback_result <- list(
-      fit_warnings = do.call(rbind, lapply(fallback_chunks, `[[`, "fit_warnings")),
-      ks = if (want_ks) {
-        unlist(lapply(fallback_chunks, `[[`, "ks"), use.names = FALSE)
-      } else {
-        NULL
-      },
-      cvm = if (want_cvm) {
-        unlist(lapply(fallback_chunks, `[[`, "cvm"), use.names = FALSE)
-      } else {
-        NULL
-      },
-      theta = if (keep_bootstrap_thetas) {
-        unlist(lapply(fallback_chunks, `[[`, "theta"), recursive = FALSE, use.names = FALSE)
-      } else {
-        NULL
-      },
-      prep_seconds = sum(vapply(fallback_chunks, function(x) as.numeric(x$prep_seconds %||% 0), numeric(1))),
-      loop_seconds = sum(vapply(fallback_chunks, function(x) as.numeric(x$loop_seconds %||% 0), numeric(1))),
-      derivative_method = NA_character_,
-      derivative_mc_size = NA_integer_,
-      derivative_mc_seed = NA_integer_,
-      vhat_method = NA_character_,
-      fast_ks_mode = NA_character_,
-      fast_cvm_mode = NA_character_,
-      S_obs_dim = NA_integer_,
-      Psi_aux_dim = NA_integer_,
-      D_ks_dim = NA_integer_,
-      D_cvm_dim = NA_integer_,
-      Vhat_dim = NA_integer_,
-      score_mean_aux = NA_real_,
-      score_mean_aux_norm = NA_real_,
-      Vhat_eigenvalues = NA_real_,
-      Vhat_rcond = NA_real_,
-      Vhat_condition_number = NA_real_,
-      fast_parameter_summary = NA_real_,
-      fast_multiplier_backend_requested = fast_backend_requested,
-      fast_multiplier_backend_effective = "r",
-      fast_multiplier_cpp_kernel_requested = cpp_kernel_requested,
-      fast_multiplier_cpp_kernel_effective = "not_used",
-      fast_multiplier_fuse_ks_cvm_requested = fusion_requested,
-      fast_multiplier_fuse_ks_cvm_effective = FALSE,
-      fast_multiplier_cache_corrections_requested = cache_requested,
-      fast_multiplier_cache_corrections_effective = FALSE,
-      fallback_to_reestimated = TRUE,
-      fallback_reason = fast_prep$fallback_reason %||% NA_character_,
-      effective_bootstrap_method = "reestimated"
-    )
-    return(fallback_result)
-  }
-
   prep_start <- proc.time()[["elapsed"]]
   S_obs <- as.matrix(fast_prep$S_obs)
   Vhat <- as.matrix(fast_prep$Vhat)
@@ -256,7 +115,7 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
     NULL
   }
   fast_backend_effective <- if (
-    identical(fast_backend_requested, "cpp") &&
+    identical(fast_options$backend, "cpp") &&
       sample_backend_eligible &&
       !is.null(joint_stream_prep)
   ) {
@@ -272,12 +131,12 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
   if (isTRUE(control$.gof_explicit_cache)) {
     caches <- list(ks_sample_stream_prep$correction_cache, cvm_stream_prep$correction_cache)
     enabled <- any(!vapply(caches, is.null, logical(1L)))
-    if (enabled != (cache_requested == "true")) {
+    if (enabled != (fast_options$cache_corrections == "true")) {
       stop("`control$fast_multiplier_cache_corrections` cannot be honored on this fast route. Use 'auto'.",
            call. = FALSE)
     }
   }
-  fusion_effective <- isTRUE(fusion_requested) &&
+  fusion_effective <- isTRUE(fast_options$fuse_ks_cvm) &&
     want_ks && want_cvm && sample_backend_eligible
   if (want_ks && want_cvm &&
       (!isTRUE(cvm_prep$shared_with_ks) ||
@@ -339,7 +198,7 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
           compute_ks = want_ks,
           compute_cvm = want_cvm,
           fuse_ks_cvm = fusion_effective,
-          cpp_kernel = cpp_kernel_requested
+          cpp_kernel = fast_options$cpp_kernel
         )
       } else {
         compute_fast_sample_ks_cvm_stats_fused_r(
@@ -494,20 +353,13 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
     Vhat_rcond = fast_prep$vhat_diagnostics$Vhat_rcond %||% NA_real_,
     Vhat_condition_number = fast_prep$vhat_diagnostics$Vhat_condition_number %||% NA_real_,
     fast_parameter_summary = fast_prep$vhat_diagnostics$par0 %||% NA_real_,
-    fast_multiplier_backend_requested = fast_backend_requested,
     fast_multiplier_backend_effective = fast_backend_effective,
-    fast_multiplier_cpp_kernel_requested = cpp_kernel_requested,
     fast_multiplier_cpp_kernel_effective = if (
       identical(fast_backend_effective, "cpp")
-    ) cpp_kernel_requested else "not_used",
-    fast_multiplier_fuse_ks_cvm_requested = fusion_requested,
+    ) fast_options$cpp_kernel else "not_used",
     fast_multiplier_fuse_ks_cvm_effective = fusion_effective,
-    fast_multiplier_cache_corrections_requested = cache_requested,
     fast_multiplier_cache_corrections_effective =
-      any(correction_cache_bytes > 0),
-    fallback_to_reestimated = FALSE,
-    fallback_reason = NA_character_,
-    effective_bootstrap_method = "fast_multiplier"
+      any(correction_cache_bytes > 0)
   )
 }
 run_reestimated_bootstrap_chunks <- function(weight_matrix,

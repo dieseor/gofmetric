@@ -42,19 +42,8 @@ multiplier_bootstrap_gof <- function(data,
 
   data_normalized <- spec_normalize_data(spec, data, control)
   n <- spec_n_obs(spec, data_normalized, control)
-  use_lightweight_sample_ks_prep <- identical(bootstrap_method, "fast_multiplier") &&
-    want_ks &&
-    is_sample_unique_distance_ks_grid(ks_grid %||% list()) &&
-    !keep$observed_process
-  use_lightweight_cvm_prep <- identical(bootstrap_method, "fast_multiplier") &&
-    want_cvm &&
-    !keep$observed_process
-
   if (want_ks && is.null(ks_grid)) {
     ks_grid <- make_sample_unique_distance_ks_grid()
-    use_lightweight_sample_ks_prep <- identical(bootstrap_method, "fast_multiplier") &&
-      is_sample_unique_distance_ks_grid(ks_grid) &&
-      !keep$observed_process
   }
 
   multiplier_spec <- resolve_multiplier_spec(multipliers)
@@ -76,6 +65,21 @@ multiplier_bootstrap_gof <- function(data,
   } else {
     observed_theta_hat
   }
+
+  requested_fast <- identical(bootstrap_method, "fast_multiplier")
+  fallback_reason <- NA_character_
+  if (requested_fast && identical(null$type, "composite") &&
+      is.function(spec$fast_multiplier_fallback)) {
+    fallback_reason <- spec$fast_multiplier_fallback(data_normalized, theta_hat, control) %||%
+      NA_character_
+  }
+  fallback_to_reestimated <- !is.na(fallback_reason)
+  use_fast <- requested_fast && !fallback_to_reestimated
+  effective_bootstrap_method <- if (fallback_to_reestimated) "reestimated" else bootstrap_method
+
+  use_lightweight_sample_ks_prep <- use_fast && want_ks &&
+    is_sample_unique_distance_ks_grid(ks_grid) && !keep$observed_process
+  use_lightweight_cvm_prep <- use_fast && want_cvm && !keep$observed_process
 
   ks_prep <- if (want_ks) {
     prepare_ks_observed_data(
@@ -105,7 +109,7 @@ multiplier_bootstrap_gof <- function(data,
         ks_prep = ks_prep,
         control = control
       )
-    } else if (identical(bootstrap_method, "reestimated") &&
+    } else if (!use_fast &&
                isTRUE(want_ks) && !isTRUE(ks_prep$light) &&
                identical(ks_prep$ks_grid_mode %||% "", "sample_points_unique_distances") &&
                !is.function(spec$cvm_prepare) &&
@@ -126,7 +130,7 @@ multiplier_bootstrap_gof <- function(data,
     NULL
   }
 
-  reestimated_fuse_sample_ks_cvm <- if (identical(bootstrap_method, "reestimated")) {
+  reestimated_fuse_sample_ks_cvm <- if (!use_fast) {
     reestimated_sample_ks_cvm_fusion_eligible(
       spec = spec,
       ks_prep = ks_prep,
@@ -158,12 +162,28 @@ multiplier_bootstrap_gof <- function(data,
 
   n_cores_effective <- min(n_cores, B)
 
-  if (identical(bootstrap_method, "fast_multiplier")) {
+  fast_options <- if (requested_fast) {
+    if (!identical(null$type, "composite")) {
+      stop("The fast multiplier branch is only implemented for composite nulls.")
+    }
+    list(
+      backend = normalize_fast_multiplier_backend(control$fast_multiplier_backend %||% "cpp"),
+      cpp_kernel = normalize_fast_multiplier_cpp_kernel(
+        control$fast_multiplier_cpp_kernel %||% "contiguous_double"
+      ),
+      fuse_ks_cvm = normalize_fast_multiplier_fusion(control$fast_multiplier_fuse_ks_cvm %||% TRUE),
+      cache_corrections = normalize_fast_multiplier_cache(
+        control$fast_multiplier_cache_corrections %||% "auto"
+      )
+    )
+  }
+
+  if (use_fast) {
     chunk_results <- list(run_fast_multiplier_bootstrap(
       weight_matrix = normalized_multiplier_matrix,
       spec = spec,
       data = data_normalized,
-      null = null,
+      fast_options = fast_options,
       control = control,
       scale_factor = scale_factor,
       ks_prep = ks_prep,
@@ -195,7 +215,6 @@ multiplier_bootstrap_gof <- function(data,
     )
   }
 
-  effective_bootstrap_method <- chunk_results[[1L]]$effective_bootstrap_method %||% bootstrap_method
   bootstrap_statistics_internal <- list()
   if (want_ks) {
     bootstrap_statistics_internal$ks <- unlist(lapply(chunk_results, `[[`, "ks"), use.names = FALSE)
@@ -241,8 +260,6 @@ multiplier_bootstrap_gof <- function(data,
   elapsed_seconds <- as.numeric(difftime(end_time, start_time, units = "secs"))
   branch_prep_seconds <- sum(vapply(chunk_results, function(x) as.numeric(x$prep_seconds %||% 0), numeric(1)))
   branch_loop_seconds <- sum(vapply(chunk_results, function(x) as.numeric(x$loop_seconds %||% 0), numeric(1)))
-  fallback_to_reestimated <- any(vapply(chunk_results, function(x) isTRUE(x$fallback_to_reestimated), logical(1)))
-  fallback_reason <- chunk_results[[1L]]$fallback_reason %||% NA_character_
 
   result <- list(
     observed = build_observed_output(
@@ -282,11 +299,11 @@ multiplier_bootstrap_gof <- function(data,
       lightweight_cvm_prep = isTRUE(cvm_prep$light),
       shared_sample_ks_cvm_cache = isTRUE(cvm_prep$shared_with_ks),
       reestimated_fuse_ks_cvm_requested =
-        if (identical(bootstrap_method, "reestimated")) {
+        if (!use_fast) {
           isTRUE(control$reestimated_fuse_ks_cvm %||% TRUE)
         } else NA,
       reestimated_fuse_ks_cvm_effective =
-        if (identical(bootstrap_method, "reestimated")) {
+        if (!use_fast) {
           reestimated_fuse_sample_ks_cvm
         } else NA,
       ks_prep_bytes = if (!is.null(ks_prep)) as.numeric(object.size(ks_prep)) else NA_real_,
@@ -341,21 +358,25 @@ multiplier_bootstrap_gof <- function(data,
       sample_correction_cache_bytes = chunk_results[[1L]]$sample_correction_cache_bytes %||% NA_real_,
       shared_sample_correction_cache = chunk_results[[1L]]$shared_sample_correction_cache %||% NA,
       fast_multiplier_backend_requested =
-        chunk_results[[1L]]$fast_multiplier_backend_requested %||% NA_character_,
+        fast_options$backend %||% NA_character_,
       fast_multiplier_backend_effective =
-        chunk_results[[1L]]$fast_multiplier_backend_effective %||% NA_character_,
+        if (fallback_to_reestimated) "r" else
+          chunk_results[[1L]]$fast_multiplier_backend_effective %||% NA_character_,
       fast_multiplier_cpp_kernel_requested =
-        chunk_results[[1L]]$fast_multiplier_cpp_kernel_requested %||% NA_character_,
+        fast_options$cpp_kernel %||% NA_character_,
       fast_multiplier_cpp_kernel_effective =
-        chunk_results[[1L]]$fast_multiplier_cpp_kernel_effective %||% NA_character_,
+        if (fallback_to_reestimated) "not_used" else
+          chunk_results[[1L]]$fast_multiplier_cpp_kernel_effective %||% NA_character_,
       fast_multiplier_fuse_ks_cvm_requested =
-        chunk_results[[1L]]$fast_multiplier_fuse_ks_cvm_requested %||% NA,
+        fast_options$fuse_ks_cvm %||% NA,
       fast_multiplier_fuse_ks_cvm_effective =
-        chunk_results[[1L]]$fast_multiplier_fuse_ks_cvm_effective %||% NA,
+        if (fallback_to_reestimated) FALSE else
+          chunk_results[[1L]]$fast_multiplier_fuse_ks_cvm_effective %||% NA,
       fast_multiplier_cache_corrections_requested =
-        chunk_results[[1L]]$fast_multiplier_cache_corrections_requested %||% NA_character_,
+        fast_options$cache_corrections %||% NA_character_,
       fast_multiplier_cache_corrections_effective =
-        chunk_results[[1L]]$fast_multiplier_cache_corrections_effective %||% NA,
+        if (fallback_to_reestimated) FALSE else
+          chunk_results[[1L]]$fast_multiplier_cache_corrections_effective %||% NA,
       Vhat_dim = chunk_results[[1L]]$Vhat_dim %||% NA_integer_,
       score_mean_aux = chunk_results[[1L]]$score_mean_aux %||% NA_real_,
       score_mean_aux_norm = chunk_results[[1L]]$score_mean_aux_norm %||% NA_real_,
@@ -364,12 +385,12 @@ multiplier_bootstrap_gof <- function(data,
       Vhat_condition_number = chunk_results[[1L]]$Vhat_condition_number %||% NA_real_,
       fast_parameter_summary = chunk_results[[1L]]$fast_parameter_summary %||% NA_real_,
       common_observed_seconds = common_observed_seconds,
-      old_prep_seconds = if (identical(bootstrap_method, "reestimated")) branch_prep_seconds else NA_real_,
-      old_loop_seconds = if (identical(bootstrap_method, "reestimated")) branch_loop_seconds else NA_real_,
-      old_total_seconds = if (identical(bootstrap_method, "reestimated")) common_observed_seconds + branch_prep_seconds + branch_loop_seconds else NA_real_,
-      fast_prep_seconds = if (identical(bootstrap_method, "fast_multiplier")) branch_prep_seconds else NA_real_,
-      fast_loop_seconds = if (identical(bootstrap_method, "fast_multiplier")) branch_loop_seconds else NA_real_,
-      fast_total_seconds = if (identical(bootstrap_method, "fast_multiplier")) common_observed_seconds + branch_prep_seconds + branch_loop_seconds else NA_real_,
+      old_prep_seconds = if (!use_fast) branch_prep_seconds else NA_real_,
+      old_loop_seconds = if (!use_fast) branch_loop_seconds else NA_real_,
+      old_total_seconds = if (!use_fast) common_observed_seconds + branch_prep_seconds + branch_loop_seconds else NA_real_,
+      fast_prep_seconds = if (use_fast) branch_prep_seconds else NA_real_,
+      fast_loop_seconds = if (use_fast) branch_loop_seconds else NA_real_,
+      fast_total_seconds = if (use_fast) common_observed_seconds + branch_prep_seconds + branch_loop_seconds else NA_real_,
       elapsed_seconds = elapsed_seconds
     )
   )

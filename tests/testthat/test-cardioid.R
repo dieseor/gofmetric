@@ -336,6 +336,18 @@ test_that("cardioid rho one uses the fast branch", {
   expect_true(all(is.finite(result$bootstrap$statistics$ks)))
 })
 
+test_that("the cardioid FAST guard keeps its inclusive absolute boundary", {
+  x <- diag(3)
+  spec <- make_cardioid_spec(k = 2)
+  theta <- list(mu = c(0, 0, 1), rho = -1e-8)
+  reason <- "cardioid_rho_zero_nonidentification"
+  expect_identical(spec$fast_multiplier_fallback(x, theta, list()), reason)
+  theta$rho <- 2e-8
+  expect_null(spec$fast_multiplier_fallback(x, theta, list()))
+  control <- list(cardioid_fast_boundary_eps = 2e-8)
+  expect_identical(spec$fast_multiplier_fallback(x, theta, control), reason)
+})
+
 test_that("cardioid rho near zero uses the recorded slow fallback", {
   x_card <- r_sph_car(12, mu = c(0, 0, 1), rho = 0.3, k = 2)
   spec_card <- make_cardioid_spec(k = 2, distance_type = "geodesic", unknown_param = "both")
