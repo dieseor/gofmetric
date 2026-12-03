@@ -424,7 +424,6 @@ test_that("fast runs and simple nulls have no bootstrap refits to retain", {
 })
 
 test_that("parallel reestimated bootstrap reports chunk progress", {
-  skip_on_os("windows")
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
   progress <- capture.output(
     fit <- gof_test(

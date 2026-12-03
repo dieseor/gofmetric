@@ -74,9 +74,7 @@ test_that("the two bootstrap methods agree across worker counts", {
     gof_test(x, "normal", bootstrap = method, B = 6L, seed = 41L, n_cores = n_cores,
              control = control)
   }
-  # On Windows the reestimated route does not use the PSOCK block worker yet.
-  methods <- if (.Platform$OS.type == "windows") "fast" else c("fast", "reestimated")
-  for (method in methods) {
+  for (method in c("fast", "reestimated")) {
     set.seed(82L)
     before <- .Random.seed
     serial <- run(method, 1L)
