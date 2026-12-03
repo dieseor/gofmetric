@@ -447,12 +447,7 @@ make_cardioid_spec <- function(k,
         stop("`data` and `omega` have incompatible ambient dimensions.")
       }
 
-      dot_products <- clip_cardioid_dot_products(x %*% t(omega_matrix))
-      if (identical(distance_type, "chordal")) {
-        sqrt(2 * (1 - dot_products))
-      } else {
-        acos(dot_products)
-      }
+      sphere_distance_matrix_normalized(x, omega_matrix, distance_type)
     },
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_cardioid_theta(theta, k = k)

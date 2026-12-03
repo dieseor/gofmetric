@@ -225,63 +225,13 @@ prepare_vmf_fast_multiplier <- function(data,
         grid_size = grid_size
       )$derivative
     }
-    stack_common_thresholds <- function(centers, thresholds) {
-      centers <- normalize_vmf_data(centers, control, common_radius = FALSE)
-      do.call(rbind, lapply(seq_len(nrow(centers)), function(i) {
-        evaluate_derivative(centers[i, ], thresholds)
-      }))
-    }
-
-    D_ks <- if (is.null(ks_prep)) {
-      NULL
-    } else if (identical(
-      ks_prep$ks_grid_mode %||% "fixed",
-      "sample_points_unique_distances"
-    )) {
-      centers <- normalize_vmf_data(ks_prep$omega_grid, control, common_radius = FALSE)
-      list(
-        mode = "sample_points_unique_distances",
-        derivative_sorted = profile_derivative_stack_centers(
-          centers = centers,
-          thresholds = ks_prep$sorted_distance_matrix,
-          evaluator = evaluate_derivative
-        )
-      )
-    } else {
-      stack_common_thresholds(ks_prep$omega_grid, ks_prep$t_grid)
-    }
-
-    D_cvm <- if (is.null(cvm_prep)) {
-      NULL
-    } else if (isTRUE(cvm_prep$shared_with_ks) &&
-               is.list(D_ks) &&
-               !is.null(D_ks$derivative_sorted)) {
-      list(
-        mode = "sample_points_unique_distances_sorted_rows",
-        derivative_sorted = D_ks$derivative_sorted,
-        shared_with_ks = TRUE
-      )
-    } else if (isTRUE(cvm_prep$light) &&
-               !is.null(cvm_prep$sorted_distance_matrix)) {
-      list(
-        mode = "sample_points_unique_distances_sorted_rows",
-        derivative_sorted = profile_derivative_stack_centers(
-          centers = x,
-          thresholds = cvm_prep$sorted_distance_matrix,
-          evaluator = evaluate_derivative
-        )
-      )
-    } else {
-      observed_distances <- cvm_prep$distance_matrix
-      if (is.null(observed_distances)) {
-        observed_distances <- spec$distance_matrix(x, x, control)
-      }
-      profile_derivative_stack_centers(
-        centers = x,
-        thresholds = observed_distances,
-        evaluator = evaluate_derivative
-      )
-    }
+    tables <- stack_deterministic_profile_derivatives(
+      ks_prep, cvm_prep, normalize_vmf_data(ks_prep$omega_grid, control, common_radius = FALSE),
+      x, evaluate_derivative,
+      cvm_prep$distance_matrix %||% spec$distance_matrix(x, x, control)
+    )
+    D_ks <- tables$D_ks
+    D_cvm <- tables$D_cvm
     vhat_diagnostics <- fast_multiplier_deterministic_vhat_diagnostics(
       S_obs = S_obs,
       Vhat = Vhat,
@@ -388,14 +338,7 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic"),
         stop("`data` and `omega` have incompatible ambient dimensions.")
       }
 
-      dot_products <- x %*% t(omega_matrix)
-      dot_products <- pmax(pmin(dot_products, 1), -1)
-
-      if (identical(distance_type, "chordal")) {
-        sqrt(2 * (1 - dot_products))
-      } else {
-        acos(dot_products)
-      }
+      sphere_distance_matrix_normalized(x, omega_matrix, distance_type)
     },
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_vmf_theta(theta)

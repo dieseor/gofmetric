@@ -388,7 +388,8 @@ distance_profile_small_circle <- function(omega, t_values, mu, kappa, nu,
                                           method = c("legendre", "integral"), l_max = 150L,
                                           quad_n = 1000L, tol = 1e-10,
                                           validate_against_integral = FALSE,
-                                          validation_tol = 5e-6, backend = c("r", "cpp")) {
+                                          validation_tol = 5e-6, backend = c("r", "cpp"),
+                                          get_coefficients = NULL) {
   call_profile_backend(
     .distance_profile_small_circle_impl, match.call(), parent.frame(),
     backend, missing(backend),
@@ -406,7 +407,8 @@ distance_profile_small_circle <- function(omega, t_values, mu, kappa, nu,
                                                 quad_n = 1000L,
                                                 tol = 1e-10,
                                                 validate_against_integral = FALSE,
-                                                validation_tol = 5e-6) {
+                                                validation_tol = 5e-6,
+                                                get_coefficients = NULL) {
   distance_type <- match.arg(distance_type)
   method <- match.arg(method)
   params <- small_circle_validate_parameters(mu = mu, kappa = kappa, nu = nu)
@@ -437,7 +439,8 @@ distance_profile_small_circle <- function(omega, t_values, mu, kappa, nu,
         quad_n = quad_n,
         tol = tol,
         validate_against_integral = validate_against_integral,
-        validation_tol = validation_tol
+        validation_tol = validation_tol,
+        get_coefficients = get_coefficients
       )
     }, numeric(1)))
   }
@@ -474,13 +477,17 @@ distance_profile_small_circle <- function(omega, t_values, mu, kappa, nu,
   }
 
   thresholds <- sphere_distance_to_dot_threshold(t_values[active], distance_type = distance_type)
-  coeffs <- small_circle_legendre_coefficients(
-    kappa = params$kappa,
-    nu = params$nu,
-    l_max = l_max,
-    quad_n = quad_n,
-    tol = tol
-  )$coefficients
+  coeffs <- if (is.null(get_coefficients)) {
+    small_circle_legendre_coefficients(
+      kappa = params$kappa,
+      nu = params$nu,
+      l_max = l_max,
+      quad_n = quad_n,
+      tol = tol
+    )$coefficients
+  } else {
+    get_coefficients(params, l_max, quad_n, tol)
+  }
   cdf_values <- small_circle_projection_cdf_legendre(
     x = thresholds,
     r = sum(omega * params$mu),
@@ -705,7 +712,7 @@ small_circle_weighted_loglik_s2 <- function(mu,
   prob_weights <- if (is.null(prob_weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
-    jp_normalize_probability_weights(prob_weights, nrow(x))
+    normalize_probability_weights(prob_weights, nrow(x))
   }
 
   projections <- as.numeric(x %*% params$mu)
@@ -722,7 +729,7 @@ small_circle_start_theta_s2 <- function(x,
   prob_weights <- if (is.null(weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
-    jp_normalize_probability_weights(weights, nrow(x))
+    normalize_probability_weights(weights, nrow(x))
   }
 
   xbar <- colSums(x * prob_weights)
@@ -749,7 +756,7 @@ small_circle_mle_s2_weighted <- function(x,
   prob_weights <- if (is.null(weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
-    jp_normalize_probability_weights(weights, nrow(x))
+    normalize_probability_weights(weights, nrow(x))
   }
 
   nu_eps <- as.numeric(control$small_circle_nu_eps %||% 1e-6)

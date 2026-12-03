@@ -625,7 +625,7 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
   )
 })
 
-test_that("HvMF score_mc retains its historical parametrizations exactly", {
+test_that("HvMF score_mc uses the same Cartesian scores in H² and higher dimensions", {
   check_case <- function(q, data_seed, derivative_seed) {
     mu <- if (q == 2L) {
       det_hpoint(0.4, 0)
@@ -651,82 +651,37 @@ test_that("HvMF score_mc retains its historical parametrizations exactly", {
       )
     )
 
-    if (q == 2L) {
-      par0 <- c(theta_hat$chi, theta_hat$theta, theta_hat$kappa)
-      state_from_par <- function(par) {
-        normalize_hvmf_theta(list(
-          mu = c(
-            cosh(par[[1L]]),
-            sinh(par[[1L]]) * cos(par[[2L]]),
-            sinh(par[[1L]]) * sin(par[[2L]])
-          ),
-          kappa = par[[3L]]
-        ))
-      }
-      historical_score <- function(sample, par) {
-        state <- state_from_par(par)
-        dmu_dchi <- c(
-          sinh(state$chi),
-          cosh(state$chi) * cos(state$theta),
-          cosh(state$chi) * sin(state$theta)
+    par0 <- c(theta_hat$mu[-1L], log(theta_hat$kappa))
+    state_from_par <- function(par) {
+      hvmf_hq_theta_from_coordinates(par, q = q)
+    }
+    historical_score <- function(sample, par) {
+      state <- state_from_par(par)
+      eta <- state$mu[-1L]
+      mu0 <- state$mu[[1L]]
+      minkowski_mu <- -sample[, 1L] * mu0 +
+        rowSums(
+          sample[, -1L, drop = FALSE] *
+            rep(eta, each = nrow(sample))
         )
-        dmu_dtheta <- c(
-          0,
-          -sinh(state$chi) * sin(state$theta),
-          sinh(state$chi) * cos(state$theta)
+      cbind(
+        state$kappa * (
+          sample[, -1L, drop = FALSE] -
+            tcrossprod(sample[, 1L], eta / mu0)
+        ),
+        state$kappa * (
+          hvmf_mean_resultant_ratio(q, state$kappa) +
+            minkowski_mu
         )
-        cbind(
-          state$kappa * apply(sample, 1L, function(row) {
-            minkowski_inner_product(row, dmu_dchi)
-          }),
-          state$kappa * apply(sample, 1L, function(row) {
-            minkowski_inner_product(row, dmu_dtheta)
-          }),
-          1 / state$kappa + 1 + apply(sample, 1L, function(row) {
-            minkowski_inner_product(row, state$mu)
-          })
-        )
-      }
-      set.seed(derivative_seed)
-      state <- state_from_par(par0)
-      auxiliary <- rhvmf_h2_polar(
-        80L,
-        mu = state$mu,
-        kappa = state$kappa
-      )
-    } else {
-      par0 <- c(theta_hat$mu[-1L], log(theta_hat$kappa))
-      state_from_par <- function(par) {
-        hvmf_hq_theta_from_coordinates(par, q = q)
-      }
-      historical_score <- function(sample, par) {
-        state <- state_from_par(par)
-        eta <- state$mu[-1L]
-        mu0 <- state$mu[[1L]]
-        minkowski_mu <- -sample[, 1L] * mu0 +
-          rowSums(
-            sample[, -1L, drop = FALSE] *
-              rep(eta, each = nrow(sample))
-          )
-        cbind(
-          state$kappa * (
-            sample[, -1L, drop = FALSE] -
-              tcrossprod(sample[, 1L], eta / mu0)
-          ),
-          state$kappa * (
-            hvmf_mean_resultant_ratio(q, state$kappa) +
-              minkowski_mu
-          )
-        )
-      }
-      set.seed(derivative_seed)
-      state <- state_from_par(par0)
-      auxiliary <- rhvmf_polar(
-        80L,
-        mu = state$mu,
-        kappa = state$kappa
       )
     }
+    set.seed(derivative_seed)
+    state <- state_from_par(par0)
+    auxiliary <- rhvmf_polar(
+      80L,
+      mu = state$mu,
+      kappa = state$kappa
+    )
 
     expected_observed_score <- historical_score(data, par0)
     expected_auxiliary_score <- historical_score(auxiliary, par0)

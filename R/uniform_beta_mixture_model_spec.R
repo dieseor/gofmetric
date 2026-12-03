@@ -177,12 +177,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
         stop("`data` and `omega` have incompatible ambient dimensions.")
       }
 
-      dot_products <- pmin(pmax(x %*% t(omega_matrix), -1), 1)
-      if (identical(distance_type, "chordal")) {
-        sqrt(2 * (1 - dot_products))
-      } else {
-        acos(dot_products)
-      }
+      sphere_distance_matrix_normalized(x, omega_matrix, distance_type)
     },
     profile_eval = profile_eval,
     normalize_data = function(data, control) {

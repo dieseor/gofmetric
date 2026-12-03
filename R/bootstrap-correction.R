@@ -931,3 +931,32 @@ profile_derivative_nonnegative_square <- function(value,
   }
   max(value, 0)
 }
+
+stack_deterministic_profile_derivatives <- function(
+    ks_prep, cvm_prep, ks_centers, data_centers, evaluator, dense_distances) {
+  D_ks <- if (is.null(ks_prep)) {
+    NULL
+  } else if (identical(ks_prep$ks_grid_mode %||% "fixed", "sample_points_unique_distances")) {
+    list(mode = "sample_points_unique_distances",
+         derivative_sorted = profile_derivative_stack_centers(
+           ks_centers, ks_prep$sorted_distance_matrix, evaluator))
+  } else {
+    do.call(rbind, lapply(seq_len(nrow(ks_centers)), function(i) {
+      evaluator(ks_centers[i, ], ks_prep$t_grid)
+    }))
+  }
+  D_cvm <- if (is.null(cvm_prep)) {
+    NULL
+  } else if (isTRUE(cvm_prep$shared_with_ks) &&
+             is.list(D_ks) && !is.null(D_ks$derivative_sorted)) {
+    list(mode = "sample_points_unique_distances_sorted_rows",
+         derivative_sorted = D_ks$derivative_sorted, shared_with_ks = TRUE)
+  } else if (isTRUE(cvm_prep$light) && !is.null(cvm_prep$sorted_distance_matrix)) {
+    list(mode = "sample_points_unique_distances_sorted_rows",
+         derivative_sorted = profile_derivative_stack_centers(
+           data_centers, cvm_prep$sorted_distance_matrix, evaluator))
+  } else {
+    profile_derivative_stack_centers(data_centers, dense_distances, evaluator)
+  }
+  list(D_ks = D_ks, D_cvm = D_cvm)
+}

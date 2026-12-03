@@ -458,57 +458,14 @@ theoretical_distance_profile_hvmf <- function(omega, mu, kappa, t_values,
 .theoretical_distance_profile_hvmf_impl <- function(omega, mu, kappa, t_values) {
   omega <- as.numeric(omega)
   mu <- as.numeric(mu)
-  t_values <- as.numeric(t_values)
 
   if (length(omega) != 3L || length(mu) != 3L) {
     stop("`omega` and `mu` must both have length 3.")
   }
 
-  mu_omega <- minkowski_inner_product(mu, omega)
-  q <- length(mu) - 1L
-
-  sapply(t_values, function(t) {
-    density_R <- function(r) {
-      nu <- (q - 1) / 2
-      log_bessel_k <- log(besselK(kappa, nu = nu, expon.scaled = TRUE)) - kappa
-
-      log_sinh_power_term <- (q - 1) * log(sinh(r))
-      log_exp_term <- kappa * mu_omega * cosh(r)
-      log_numerator <- nu * log(kappa) - nu * log(2 * pi) - log(2) - log_bessel_k +
-        log_sinh_power_term + log_exp_term
-
-      mu_omega_sq_minus_1 <- mu_omega^2 - 1
-      if (mu_omega_sq_minus_1 < 0) {
-        if (abs(mu_omega_sq_minus_1) < 1e-12) {
-          mu_omega_sq_term <- 0
-        } else {
-          stop(paste(
-            "Mathematical error: mu_omega^2 - 1 =",
-            mu_omega_sq_minus_1,
-            "unexpected negative value inside square root."
-          ))
-        }
-      } else {
-        mu_omega_sq_term <- mu_omega_sq_minus_1
-      }
-
-      kappa_vmf <- kappa * sinh(r) * sqrt(mu_omega_sq_term)
-      log_denominator <- rotasym::c_vMF(p = q, kappa = kappa_vmf, log = TRUE)
-
-      exp(log_numerator - log_denominator)
-    }
-
-    cdf_result <- integrate(
-      density_R,
-      lower = 0,
-      upper = t,
-      rel.tol = 1e-6,
-      abs.tol = 1e-8,
-      stop.on.error = FALSE
-    )
-
-    cdf_result$value
-  })
+  chi <- acosh(pmax(-hvmf_minkowski_inner_product(mu, omega), 1))
+  hvmf_radial_cdf(t_values, q = 2L, kappa = kappa, chi = chi,
+                 rel.tol = 1e-6, abs.tol = 1e-8)
 }
 hvmf_projection_density_h2 <- function(y, alpha, kappa) {
   y <- as.numeric(y)

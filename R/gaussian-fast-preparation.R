@@ -438,55 +438,15 @@ gaussian_fast_quadrature_tables <- function(data_centers,
     result$derivative
   }
 
-  D_ks <- if (is.null(ks_prep)) {
-    NULL
-  } else if (identical(
-    ks_prep$ks_grid_mode %||% "fixed",
-    "sample_points_unique_distances"
-  )) {
-    list(
-      mode = "sample_points_unique_distances",
-      derivative_sorted = profile_derivative_stack_centers(
-        centers = ks_centers,
-        thresholds = ks_prep$sorted_distance_matrix,
-        evaluator = evaluate_derivative
-      )
-    )
-  } else {
-    do.call(rbind, lapply(seq_len(nrow(ks_centers)), function(i) {
-      evaluate_derivative(ks_centers[i, ], ks_prep$t_grid)
-    }))
-  }
-
-  D_cvm <- if (is.null(cvm_prep)) {
-    NULL
-  } else if (isTRUE(cvm_prep$shared_with_ks) &&
-             is.list(D_ks) && !is.null(D_ks$derivative_sorted)) {
-    list(
-      mode = "sample_points_unique_distances_sorted_rows",
-      derivative_sorted = D_ks$derivative_sorted,
-      shared_with_ks = TRUE
-    )
-  } else if (isTRUE(cvm_prep$light) &&
-             !is.null(cvm_prep$sorted_distance_matrix)) {
-    list(
-      mode = "sample_points_unique_distances_sorted_rows",
-      derivative_sorted = profile_derivative_stack_centers(
-        centers = data_centers,
-        thresholds = cvm_prep$sorted_distance_matrix,
-        evaluator = evaluate_derivative
-      )
-    )
-  } else {
+  tables <- stack_deterministic_profile_derivatives(
+    ks_prep, cvm_prep, ks_centers,
+    data_centers, evaluate_derivative,
     if (is.null(observed_distance_matrix)) {
       stop("Dense Gaussian CvM quadrature requires observed distances.")
-    }
-    profile_derivative_stack_centers(
-      centers = data_centers,
-      thresholds = observed_distance_matrix,
-      evaluator = evaluate_derivative
-    )
-  }
+    } else observed_distance_matrix
+  )
+  D_ks <- tables$D_ks
+  D_cvm <- tables$D_cvm
   list(
     D_ks = D_ks,
     D_cvm = D_cvm,

@@ -125,7 +125,7 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
   } else {
     get_coefficients(theta, l_max, quad_n, tol)
   }
-  out[active] <- 1 - rotational_projection_cdf_legendre(
+  out[active] <- 1 - small_circle_projection_cdf_legendre(
     x = thresholds,
     r = r_value,
     coefficients = coeffs
@@ -317,7 +317,7 @@ distance_profile_uniform_beta_mixture_cvm_grid <- function(X, mu, weight_uniform
     tol = tol
   )$coefficients
   r_values <- as.numeric(X %*% theta$mu)
-  out <- 1 - rotational_projection_cdf_legendre_matrix(
+  out <- 1 - small_circle_projection_cdf_legendre_matrix(
     x_matrix = dot_products,
     r = r_values,
     coefficients = coeffs
@@ -377,7 +377,7 @@ beta_mixture2_moment_match <- function(y,
                                                   shape_floor = 1e-3,
                                                   shape_ceiling = 1e4) {
   y <- rotational_clamp_unit_interval(y, eps = 1e-8)
-  weights <- jp_normalize_probability_weights(weights, length(y))
+  weights <- normalize_probability_weights(weights, length(y))
   m <- min(max(rotational_weighted_mean(y, weights), 1e-4), 1 - 1e-4)
   v <- rotational_weighted_variance(y, weights, center = m)
   max_var <- m * (1 - m) * (1 - 1e-6)
@@ -562,7 +562,7 @@ uniform_beta_mixture_weighted_loglik_s2 <- function(mu,
   prob_weights <- if (is.null(prob_weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
-    jp_normalize_probability_weights(prob_weights, nrow(x))
+    normalize_probability_weights(prob_weights, nrow(x))
   }
 
   y <- rotational_clamp_unit_interval(
@@ -588,7 +588,7 @@ uniform_beta_mixture_start_thetas_s2 <- function(x,
   prob_weights <- if (is.null(weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
-    jp_normalize_probability_weights(weights, nrow(x))
+    normalize_probability_weights(weights, nrow(x))
   }
 
   warm_start <- control$uniform_beta_mixture_start_theta %||%
@@ -693,7 +693,7 @@ uniform_beta_mixture_mle_s2_weighted <- function(x,
   prob_weights <- if (is.null(weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
-    jp_normalize_probability_weights(weights, nrow(x))
+    normalize_probability_weights(weights, nrow(x))
   }
 
   candidate_thetas <- uniform_beta_mixture_start_thetas_s2(

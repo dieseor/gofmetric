@@ -223,7 +223,7 @@ normalize_probability_weights <- function(weights, n_expected = NULL) {
   }
 
   total_weight <- sum(weights)
-  if (total_weight <= 0) {
+  if (!is.finite(total_weight) || total_weight <= 0) {
     stop("`weights` must have strictly positive sum.")
   }
 

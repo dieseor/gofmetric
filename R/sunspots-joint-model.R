@@ -696,8 +696,6 @@ sunspots_time_varying_initial_theta <- function(x, u, nu_eps = 1e-6) {
     c(a = start, b = end - start)
   }
 
-  north_values <- z[z >= 0]
-  south_values <- -z[z < 0]
   north <- path_start(z[z >= 0], early[z >= 0], late[z >= 0])
   south <- path_start(-z[z < 0], early[z < 0], late[z < 0])
   fitted_mean <- ifelse(z >= 0, north[["a"]] + north[["b"]] * u,

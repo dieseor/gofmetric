@@ -190,10 +190,6 @@ normalize_logistic_gaussian_theta <- function(theta,
     rank = sum(positive_idx)
   )
 }
-logistic_gaussian_weighted_covariance <- function(z, prob_weights, center) {
-  centered <- sweep(z, 2L, center, FUN = "-")
-  crossprod(centered * sqrt(prob_weights))
-}
 fit_logistic_gaussian_theta <- function(data,
                                         weights = NULL,
                                         null,
@@ -260,14 +256,14 @@ fit_logistic_gaussian_theta <- function(data,
     )$mu_ilr
     theta_out <- list(
       mu_ilr = fixed_mu,
-      Sigma_ilr = logistic_gaussian_weighted_covariance(z, prob_weights, fixed_mu)
+      Sigma_ilr = mvnormal_weighted_covariance(z, prob_weights, fixed_mu)
     )
     return(normalize_logistic_gaussian_theta(theta_out, ambient_dim = normalized$ambient_dim, control = control))
   }
 
   theta_out <- list(
     mu_ilr = weighted_mean,
-    Sigma_ilr = logistic_gaussian_weighted_covariance(z, prob_weights, weighted_mean)
+    Sigma_ilr = mvnormal_weighted_covariance(z, prob_weights, weighted_mean)
   )
   normalize_logistic_gaussian_theta(theta_out, ambient_dim = normalized$ambient_dim, control = control)
 }

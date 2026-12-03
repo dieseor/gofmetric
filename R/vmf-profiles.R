@@ -795,7 +795,7 @@ distance_profile_vmf_s2_legendre_cvm_grid <- function(X, mu, kappa, l_max = NULL
   dot_products <- pmin(pmax(X %*% t(X), -1), 1)
   r_values <- as.numeric(X %*% mu)
 
-  1 - rotational_projection_cdf_legendre_matrix(
+  1 - small_circle_projection_cdf_legendre_matrix(
     x_matrix = dot_products,
     r = r_values,
     coefficients = coeffs
