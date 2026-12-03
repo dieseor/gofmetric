@@ -62,6 +62,7 @@ test_that("univariate Gaussian F and both derivatives match closed forms", {
 })
 
 test_that("Gaussian dot F matches independent finite differences in vech order", {
+  skip_if_not_installed("numDeriv")
   mu <- c(0.35, -0.25)
   Sigma <- matrix(c(1.1, 0.24, 0.24, 0.65), 2L)
   omega <- c(-0.15, 0.3)
@@ -109,6 +110,7 @@ test_that("q=10 Gaussian dot F matches all independent vech finite differences",
 })
 
 test_that("Gaussian derivative satisfies score and heat identities", {
+  skip_if_not_installed("numDeriv")
   set.seed(8124)
   q <- 2L
   mu <- c(0.3, -0.15)
@@ -143,6 +145,7 @@ test_that("Gaussian derivative satisfies score and heat identities", {
 })
 
 test_that("analytic Gaussian information satisfies all likelihood identities", {
+  skip_if_not_installed("numDeriv")
   set.seed(8125)
   q <- 2L
   mu <- c(0.2, -0.3)
