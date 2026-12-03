@@ -8,7 +8,7 @@ authors:
     orcid: "https://orcid.org/0009-0003-7356-1263"
 license: GPL-3.0-only
 repository-code: "https://github.com/dieseor/gofmetric"
-version: "0.1.0"
+version: "1.0.0.9000"
 references:
   - type: generic
     title: "Goodness-of-fit for distributions on metric spaces"

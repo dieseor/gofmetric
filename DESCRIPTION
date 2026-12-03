@@ -1,6 +1,6 @@
 Package: gofmetric
 Title: Goodness-of-Fit Tests for Distributions on Metric Spaces
-Version: 0.1.0
+Version: 1.0.0.9000
 Authors@R: c(
     person("Diego", "Serrano",
            role = c("aut", "cre"),
