@@ -32,17 +32,17 @@ test_that("numeric controls and selectors reject malformed explicit values", {
                "mvnormal_quadform_eps")
 })
 
-test_that("the retired derivative selector gives model-specific advice", {
+test_that("an invalid derivative selector gives model-specific advice", {
   for (family in c("mvnormal", "logistic_gaussian")) {
     expect_error(gof_test(NULL, family, control = list(derivative_method = "Deterministic")),
-                 "removed.*score_mc")
+                 "deterministic.*Use 'score_mc'")
   }
   for (family in c("vmf", "hvmf")) {
     expect_error(gof_test(NULL, family, control = list(derivative_method = "deterministic")),
-                 "removed.*quadrature")
+                 "deterministic.*Use 'quadrature'")
   }
   expect_error(gof_test(NULL, "normal", control = list(derivative_method = "deterministic")),
-               "removed")
+               "deterministic.*Omit `control\\$derivative_method`")
 })
 
 test_that("multiplier generators validate vector type and scale before coercion", {

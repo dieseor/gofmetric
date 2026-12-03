@@ -313,7 +313,9 @@ Legendre expansions for Small Circle and uniform--beta profiles.
 }
 }
 \value{
-A list with five components:
+A list of class \code{gofmetric_test}. Its \code{print()} method displays a
+brief summary of the model, null hypothesis, sample size, bootstrap and test
+results. The list has five components:
 \describe{
   \item{\code{observed}}{list with fixed or fitted parameters
     (\code{theta_hat}). When retained, the \code{ks} and/or \code{cvm}

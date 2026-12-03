@@ -23,11 +23,11 @@ check_derivative_selector <- function(value, replacement = NULL) {
   if (is.character(value) && length(value) == 1L &&
       identical(tolower(value), "deterministic")) {
     advice <- if (is.null(replacement)) {
-      "Omit it unless selecting a derivative method supported by this model."
+      "Omit `control$derivative_method` to use the model default."
     } else {
-      paste0("Use '", replacement, "' for the historical method.")
+      paste0("Use '", replacement, "'.")
     }
-    stop("`control$derivative_method = 'deterministic'` has been removed. ",
+    stop("Invalid value 'deterministic' for `control$derivative_method`. ",
          advice, call. = FALSE)
   }
   if (!is.null(value)) {
