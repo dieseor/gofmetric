@@ -749,3 +749,18 @@ test_that("memory diagnostics report vector and matrix shapes when enabled", {
   expect_match(paste(messages, collapse = "\n"), "vector: length=3", fixed = TRUE)
   expect_match(paste(messages, collapse = "\n"), "matrix: dim=2x2", fixed = TRUE)
 })
+
+test_that("dense fast CvM H cache estimate matches the stored blocks", {
+  expect_identical(resolve_fast_cvm_h_cache(256L)$bytes, 8 * 256^3)   # 128 MiB exactly
+  expect_true(resolve_fast_cvm_h_cache(256L)$enabled)
+  expect_false(resolve_fast_cvm_h_cache(257L)$enabled)
+  expect_true(resolve_fast_cvm_h_cache(257L, list(fast_multiplier_cache_cvm_h = TRUE))$enabled)
+  set.seed(1L)
+  n <- 10L
+  H <- prepare_fast_cvm_H_blocks(
+    S_obs = matrix(rnorm(2 * n), n), Vhat = diag(2),
+    D_cvm = matrix(rnorm(2 * n * n), n * n),
+    observed_distance_matrix = as.matrix(dist(rnorm(n))),
+    control = list(fast_multiplier_cvm_block_size = 4L))   # the last block is partial
+  expect_identical(8 * sum(lengths(H)), resolve_fast_cvm_h_cache(n)$bytes)
+})

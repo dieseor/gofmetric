@@ -541,7 +541,7 @@ resolve_fast_cvm_h_cache <- function(n, control = list()) {
   if (!is.finite(max_bytes) || max_bytes <= 0) {
     stop("`control$fast_multiplier_cvm_h_cache_max_bytes` must be a positive finite number.")
   }
-  bytes <- as.double(n) * as.double(n) * 8
+  bytes <- as.double(n)^3 * 8   # H_blocks hold n^3 doubles
   list(
     enabled = if (identical(requested, "true")) TRUE else if (identical(requested, "false")) FALSE else bytes <= max_bytes,
     bytes = bytes
