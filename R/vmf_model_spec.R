@@ -17,9 +17,7 @@ normalize_vmf_data <- function(data, control = list(), common_radius = TRUE) {
   if (any(!is.finite(norms) | norms <= 0)) {
     stop("vMF rows must have finite, strictly positive norms.")
   }
-  if (common_radius && 1 - min(norms) / max(norms) > sqrt(.Machine$double.eps)) {
-    stop("vMF observations must lie on a common sphere centered at the origin.")
-  }
+  if (common_radius) check_common_sphere(norms)
 
   data / norms
 }

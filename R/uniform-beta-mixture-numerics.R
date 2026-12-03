@@ -548,14 +548,17 @@ uniform_beta_mixture_weighted_loglik_s2 <- function(mu,
                                                     beta,
                                                     x,
                                                     prob_weights = NULL,
-                                                    eps = 1e-12) {
+                                                    eps = 1e-12,
+                                                    data_normalized = FALSE) {
   params <- uniform_beta_mixture_validate_parameters(
     mu = mu,
     weight_uniform = weight_uniform,
     alpha = alpha,
     beta = beta
   )
-  x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
+  if (!data_normalized) {
+    x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
+  }
   prob_weights <- if (is.null(prob_weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
@@ -577,8 +580,11 @@ uniform_beta_mixture_weighted_loglik_s2 <- function(mu,
 }
 uniform_beta_mixture_start_thetas_s2 <- function(x,
                                                  weights = NULL,
-                                                 control = list()) {
-  x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
+                                                 control = list(),
+                                                 data_normalized = FALSE) {
+  if (!data_normalized) {
+    x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
+  }
   prob_weights <- if (is.null(weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
@@ -679,8 +685,11 @@ uniform_beta_mixture_unpack_par <- function(par,
 }
 uniform_beta_mixture_mle_s2_weighted <- function(x,
                                                  weights = NULL,
-                                                 control = list()) {
-  x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
+                                                 control = list(),
+                                                 data_normalized = FALSE) {
+  if (!data_normalized) {
+    x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
+  }
   prob_weights <- if (is.null(weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
@@ -690,7 +699,8 @@ uniform_beta_mixture_mle_s2_weighted <- function(x,
   candidate_thetas <- uniform_beta_mixture_start_thetas_s2(
     x = x,
     weights = prob_weights,
-    control = control
+    control = control,
+    data_normalized = data_normalized
   )
   candidate_thetas <- candidate_thetas[seq_len(min(length(candidate_thetas), as.integer(control$uniform_beta_mixture_n_starts %||% 12L)))]
 
@@ -703,7 +713,8 @@ uniform_beta_mixture_mle_s2_weighted <- function(x,
       beta = theta$beta,
       x = x,
       prob_weights = prob_weights,
-      eps = as.numeric(control$uniform_beta_mixture_eps %||% 1e-12)
+      eps = as.numeric(control$uniform_beta_mixture_eps %||% 1e-12),
+      data_normalized = data_normalized
     )
     if (!is.finite(value)) {
       .Machine$double.xmax / 100
@@ -741,7 +752,8 @@ uniform_beta_mixture_mle_s2_weighted <- function(x,
     return(uniform_beta_mixture_mle_s2_weighted(
       x = x,
       weights = prob_weights,
-      control = fallback_control
+      control = fallback_control,
+      data_normalized = data_normalized
     ))
   }
 

@@ -163,7 +163,13 @@ jp_normalize_unit_vector <- function(x, arg_name = "`x`", min_length = 3L) {
 
   x / x_norm
 }
-jp_normalize_unit_matrix <- function(x, arg_name = "`x`", min_ncol = 3L) {
+check_common_sphere <- function(norms) {
+  if (1 - min(norms) / max(norms) > sqrt(.Machine$double.eps)) {
+    stop("Observations must lie on a common sphere centered at the origin.", call. = FALSE)
+  }
+}
+jp_normalize_unit_matrix <- function(x, arg_name = "`x`", min_ncol = 3L,
+                                     common_radius = FALSE) {
   if (is.vector(x)) {
     x <- matrix(as.numeric(x), nrow = 1L)
   } else {
@@ -181,6 +187,8 @@ jp_normalize_unit_matrix <- function(x, arg_name = "`x`", min_ncol = 3L) {
   if (any(!is.finite(norms)) || any(norms <= 0)) {
     stop(sprintf("%s must contain rows with strictly positive norm.", arg_name))
   }
+
+  if (common_radius) check_common_sphere(norms)
 
   x / norms
 }

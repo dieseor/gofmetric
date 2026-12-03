@@ -35,8 +35,9 @@ fast_multiplier_small_circle_component_log_density <- function(s,
   -log(fast_multiplier_small_circle_norm_constant(kappa, nu)) -
     kappa * (s - nu)^2
 }
-normalize_small_circle_data <- function(data, control = list()) {
-  x <- jp_normalize_unit_matrix(data, arg_name = "`data`", min_ncol = 3L)
+normalize_small_circle_data <- function(data, control = list(), common_radius = FALSE) {
+  x <- jp_normalize_unit_matrix(data, arg_name = "`data`", min_ncol = 3L,
+                                common_radius = common_radius)
   if (ncol(x) != 3L) {
     stop("Small Circle data must be a non-empty S^2 sample with three columns.")
   }
@@ -200,7 +201,9 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
         validation_tol = as.numeric(control$small_circle_validation_tol %||% 5e-6)
       )
     },
-    normalize_data = normalize_small_circle_data,
+    normalize_data = function(data, control) {
+      normalize_small_circle_data(data, control, common_radius = TRUE)
+    },
     n_obs = function(data, control = list()) {
       nrow(normalize_small_circle_data(data, control))
     },

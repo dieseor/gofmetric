@@ -33,7 +33,7 @@ fast_multiplier_cardioid_legendre_prime <- function(z, k) {
 clip_cardioid_dot_products <- function(dot_products) {
   pmax(pmin(dot_products, 1), -1)
 }
-normalize_cardioid_data <- function(data, control = list()) {
+normalize_cardioid_data <- function(data, control = list(), common_radius = FALSE) {
   if (is.vector(data)) {
     data <- matrix(as.numeric(data), nrow = 1L)
   } else {
@@ -48,9 +48,10 @@ normalize_cardioid_data <- function(data, control = list()) {
   }
 
   norms <- sqrt(rowSums(data^2))
-  if (any(norms <= 0)) {
-    stop("Cardioid data rows must have strictly positive norm.")
+  if (any(!is.finite(norms) | norms <= 0)) {
+    stop("Cardioid data rows must have finite, strictly positive norms.")
   }
+  if (common_radius) check_common_sphere(norms)
 
   data / norms
 }
@@ -464,7 +465,7 @@ make_cardioid_spec <- function(k,
         distance_type = distance_type
       )
     },
-    normalize_data = normalize_cardioid_data,
+    normalize_data = function(data, control) normalize_cardioid_data(data, control, common_radius = TRUE),
     n_obs = function(data, control = list()) {
       nrow(normalize_cardioid_data(data, control))
     },

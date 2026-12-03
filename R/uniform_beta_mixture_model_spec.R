@@ -88,8 +88,9 @@ prepare_uniform_beta_mixture_fast_multiplier <- function(spec,
     sample_fn = sample_fn
   )
 }
-normalize_uniform_beta_mixture_data <- function(data, control = list()) {
-  x <- jp_normalize_unit_matrix(data, arg_name = "`data`", min_ncol = 3L)
+normalize_uniform_beta_mixture_data <- function(data, control = list(), common_radius = FALSE) {
+  x <- jp_normalize_unit_matrix(data, arg_name = "`data`", min_ncol = 3L,
+                                common_radius = common_radius)
   if (ncol(x) != 3L) {
     stop("Rotational uniform-beta-mixture data must be a non-empty S^2 sample with three columns.")
   }
@@ -101,8 +102,9 @@ normalize_uniform_beta_mixture_theta <- function(theta, ambient_dim = 3L) {
 fit_uniform_beta_mixture_theta <- function(data,
                                            weights = NULL,
                                            null,
-                                           control = list()) {
-  x <- normalize_uniform_beta_mixture_data(data, control)
+                                           control = list(),
+                                           data_normalized = FALSE) {
+  x <- if (data_normalized) data else normalize_uniform_beta_mixture_data(data, control)
 
   if (!is.list(null) || is.null(null$type)) {
     stop("`null` must be a list containing at least the field `type`.")
@@ -119,7 +121,8 @@ fit_uniform_beta_mixture_theta <- function(data,
   fit <- uniform_beta_mixture_mle_s2_weighted(
     x = x,
     weights = weights,
-    control = control
+    control = control,
+    data_normalized = data_normalized
   )
 
   if (!is.null(weights)) warn_bootstrap_optim(fit$opt)
@@ -182,12 +185,17 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
       }
     },
     profile_eval = profile_eval,
-    normalize_data = normalize_uniform_beta_mixture_data,
+    normalize_data = function(data, control) {
+      normalize_uniform_beta_mixture_data(data, control, common_radius = TRUE)
+    },
     n_obs = function(data, control = list()) {
       nrow(normalize_uniform_beta_mixture_data(data, control))
     },
     observation_at = observation_at,
     extras = list(
+      fit_observed_theta = function(data, weights, null, control) {
+        fit_uniform_beta_mixture_theta(data, weights, null, control, data_normalized = TRUE)
+      },
       profile_matrix_eval = function(omega_grid, t_grid, theta, control = list()) {
         theta <- normalize_uniform_beta_mixture_theta(theta)
         distance_profile_uniform_beta_mixture_grid(

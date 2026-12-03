@@ -374,3 +374,12 @@ test_that("S1 uniform angular CDF and sphere distances match exact values", {
   expect_equal(as.numeric(make_vmf_spec("geodesic")$distance_matrix(x, y)), pi / 2)
   expect_error(make_vmf_spec("invalid"), "chordal")
 })
+
+test_that("the specialized S2 integrators agree on interior radii", {
+  omega <- c(1, 0.2, -0.1)
+  mu <- c(1, 0.3, -0.2)
+  radii <- c(0.3, 0.8, 1.5)
+  lower_tail <- theoretical_distance_profile_vmf_s2_fast(omega, mu, 2, radii, "geodesic")
+  upper_tail <- distance_profile_vmf_s2_integral(omega, mu, 2, radii, "geodesic")
+  expect_equal(lower_tail, upper_tail, tolerance = 1e-8)
+})
