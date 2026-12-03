@@ -768,8 +768,10 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
   cores <- if (.Platform$OS.type == "unix") min(n_cores, length(ids)) else 1L
   # `psock` (list(fun, state, payload)) is only forced on this condition, so the Unix routes never build it.
   workers <- min(n_cores, length(ids))
+  # A user-supplied normal generator needs the caller's DLL, which PSOCK workers lack: run locally.
   use_psock <- workers > 1L &&
-    (.Platform$OS.type != "unix" || isTRUE(getOption("gofmetric.psock"))) && !is.null(psock)
+    (.Platform$OS.type != "unix" || isTRUE(getOption("gofmetric.psock"))) && !is.null(psock) &&
+    RNGkind()[[2L]] != "user-supplied"
   if (progress) {
     pb <- utils::txtProgressBar(min = 0, max = sum(sizes), style = 3, file = stderr())
     on.exit(close(pb), add = TRUE)
