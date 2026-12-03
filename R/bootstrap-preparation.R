@@ -798,6 +798,9 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
     on.exit(stop_psock_cluster(cl), add = TRUE)
     parallel::clusterCall(cl, .libPaths, .libPaths())
     parallel::clusterCall(cl, loadNamespace, "gofmetric")
+    # Settings that forked workers inherit: the normal generator (Monte Carlo rescue) and the matrix product.
+    parallel::clusterCall(cl, RNGkind, normal.kind = RNGkind()[[2L]])
+    parallel::clusterCall(cl, options, matprod = getOption("matprod"))
     parallel::clusterCall(cl, psock_set_block_state, psock$state)   # once per process
     for (wave in split(ids, ceiling(seq_along(ids) / workers))) {
       items <- lapply(wave, function(i) list(index = i, payload = psock$payload(i)))

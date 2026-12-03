@@ -145,6 +145,20 @@ test_that("PSOCK failures identify the block or the lost worker", {
   }
 })
 
+test_that("PSOCK workers take the caller's normal generator and matrix product", {
+  op <- options(gofmetric.psock = TRUE, matprod = "internal")
+  normal_kind <- RNGkind()[[2L]]
+  on.exit({
+    options(op)
+    RNGkind(normal.kind = normal_kind)
+  }, add = TRUE)
+  RNGkind(normal.kind = "Box-Muller")
+  seen <- in_global(function(state, payload) c(RNGkind()[[2L]], getOption("matprod")))
+  expect_identical(map_checked_blocks(as.list(1:2), identity, 2L, "Fast bootstrap",
+                                      psock = list(fun = seen, state = NULL, payload = identity)),
+                   rep(list(c("Box-Muller", "internal")), 2L))
+})
+
 test_that("stopping a PSOCK cluster survives a lost node", {
   cl <- parallel::makeCluster(2L, useXDR = FALSE)
   close(cl[[1L]]$con)   # as after a lost worker on Windows: writing "DONE" to the node fails
