@@ -210,7 +210,7 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
   fixture <- sorted_cpp_fixture()
   prepared <- spec_sample_profile_sorted_prepare(
     spec = fixture$spec,
-    data = fixture$z,
+    data = spec_normalize_data(fixture$spec, fixture$z, fixture$control),
     sorted_distance_matrix = fixture$sorted_distances,
     theta = fixture$fit,
     control = fixture$control

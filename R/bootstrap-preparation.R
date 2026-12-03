@@ -297,7 +297,7 @@ check_ks_grid <- function(ks_grid) {
   }
 }
 build_sample_omega_grid <- function(spec, data, control = list()) {
-  normalized_data <- spec_normalize_data(spec, data, control)
+  normalized_data <- spec_admitted_data(spec, data, control)
 
   if (is.matrix(normalized_data) || is.data.frame(normalized_data)) {
     return(as.matrix(normalized_data))
@@ -309,7 +309,7 @@ build_sample_omega_grid <- function(spec, data, control = list()) {
   }))
 }
 derive_sample_ks_grid_components <- function(data, spec, control = list()) {
-  normalized_data <- spec_normalize_data(spec, data, control)
+  normalized_data <- spec_admitted_data(spec, data, control)
   omega_grid <- build_sample_omega_grid(spec, data = normalized_data, control = control)
   distance_matrix <- spec$distance_matrix(normalized_data, omega_grid, control)
 
@@ -653,7 +653,7 @@ compute_theoretical_sample_profile_matrix <- function(spec,
 
   n <- nrow(distance_matrix)
   output <- matrix(0, nrow = n, ncol = n)
-  normalized_data <- spec_normalize_data(spec, data, control)
+  normalized_data <- spec_admitted_data(spec, data, control)
 
   for (i in seq_len(n)) {
     omega_i <- spec_observation_at_normalized(spec, normalized_data, i, control)
@@ -999,7 +999,7 @@ prepare_cvm_observed_data <- function(data,
   if (isTRUE(light)) {
     statistic <- compute_cvm_observed_stat_light(
       spec = spec,
-      normalized_data = spec_normalize_data(spec, data, control),
+      normalized_data = spec_admitted_data(spec, data, control),
       sorted_distance_matrix = sorted_distance_matrix,
       theta = theta_hat,
       control = control,
@@ -1070,7 +1070,7 @@ prepare_cvm_observed_data_from_sample_ks <- function(data,
     stop("A lightweight sample-based KS preparation is required to share its CvM cache.")
   }
 
-  normalized_data <- spec_normalize_data(spec, data, control)
+  normalized_data <- spec_admitted_data(spec, data, control)
   n <- spec_n_obs_normalized(spec, normalized_data, control)
   if (!identical(dim(ks_prep$order_matrix), c(n, n)) ||
       !identical(dim(ks_prep$sorted_distance_matrix), c(n, n))) {

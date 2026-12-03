@@ -73,7 +73,7 @@ fit_small_circle_theta <- function(data,
                                    weights = NULL,
                                    null,
                                    control = list()) {
-  x <- normalize_small_circle_data(data, control)
+  x <- data
 
   if (!is.list(null) || is.null(null$type)) {
     stop("`null` must be a list containing at least the field `type`.")
@@ -104,7 +104,7 @@ prepare_small_circle_fast_multiplier <- function(spec,
                                                  ks_prep = NULL,
                                                  cvm_prep = NULL,
                                                  control = list()) {
-  x <- normalize_small_circle_data(data, control)
+  x <- data
   theta_hat <- normalize_small_circle_theta(theta_hat, ambient_dim = ncol(x))
   chart <- fast_multiplier_sphere_chart(theta_hat$mu)
   par0 <- c(0, 0, theta_hat$kappa, theta_hat$nu)
@@ -119,7 +119,6 @@ prepare_small_circle_fast_multiplier <- function(spec,
 
   score_matrix_fn <- function(sample, par) {
     theta_state <- state_from_par(par)
-    sample <- normalize_small_circle_data(sample, control)
     jac_mu <- fast_multiplier_sphere_chart_jacobian(chart, par[1:2])
     z <- pmin(pmax(as.numeric(sample %*% theta_state$mu), -1), 1)
     coeff_mu <- -2 * theta_state$kappa * (z - theta_state$nu)
@@ -136,12 +135,12 @@ prepare_small_circle_fast_multiplier <- function(spec,
 
   sample_fn <- function(n_aux, par) {
     theta_state <- state_from_par(par)
-    r_sph_small_circle(
+    normalize_small_circle_data(r_sph_small_circle(
       n = n_aux,
       mu = theta_state$mu,
       kappa = theta_state$kappa,
       nu = theta_state$nu
-    )
+    ), control)
   }
 
   prepare_fast_multiplier_score_model(
@@ -189,26 +188,20 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
       )
     },
     distance_matrix = function(data, omega, control = list()) {
-      x <- normalize_small_circle_data(data, control)
-      omega_matrix <- normalize_small_circle_data(omega, control)
-
-      if (ncol(x) != ncol(omega_matrix)) {
+      if (ncol(data) != ncol(omega)) {
         stop("`data` and `omega` have incompatible ambient dimensions.")
       }
 
-      sphere_distance_matrix_normalized(x, omega_matrix, distance_type)
+      sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     profile_eval = profile_eval,
     normalize_data = function(data, control) {
       normalize_small_circle_data(data, control, common_radius = TRUE)
     },
-    n_obs = function(data, control = list()) {
-      nrow(normalize_small_circle_data(data, control))
-    },
-    observation_at = function(data, idx, control = list()) {
-      normalize_small_circle_data(data, control)[idx, , drop = TRUE]
-    },
+    n_obs = function(data, control = list()) nrow(data),
+    observation_at = function(data, idx, control = list()) data[idx, , drop = TRUE],
     extras = list(
+      normalize_centers = function(omega, control = list()) normalize_small_circle_data(omega, control),
       profile_matrix_eval = function(omega_grid, t_grid, theta, control = list()) {
         theta <- normalize_small_circle_theta(theta)
         distance_profile_small_circle_grid(
@@ -238,9 +231,8 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
 
           n <- nrow(distance_matrix)
           output <- matrix(0, nrow = n, ncol = n)
-          normalized_data <- normalize_small_circle_data(data, control, common_radius = TRUE)
           for (i in seq_len(n)) {
-            omega_i <- normalize_small_circle_data(normalized_data, control)[i, , drop = TRUE]
+            omega_i <- data[i, , drop = TRUE]
             output[i, ] <- as.numeric(profile_eval(
               omega_i, distance_matrix[i, ], theta, control, get_coefficients
             ))

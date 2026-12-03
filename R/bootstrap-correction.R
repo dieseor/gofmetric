@@ -717,7 +717,7 @@ fast_multiplier_compute_D_cvm <- function(spec,
     return(NULL)
   }
 
-  data_normalized <- spec_normalize_data(spec, data, control)
+  data_normalized <- spec_admitted_data(spec, data, control)
   aux_distance_matrix <- spec$distance_matrix(aux_sample, data_normalized, control)
   if (isTRUE(cvm_prep$light) &&
       !is.null(cvm_prep$order_matrix) &&
@@ -815,7 +815,7 @@ prepare_fast_multiplier_score_model <- function(spec,
   }
   vhat_control <- fast_multiplier_parse_vhat_control(control)
   allow_invalid_vhat_diagnostics <- isTRUE(control$fast_multiplier_allow_singular_vhat_diagnostics %||% FALSE)
-  data_normalized <- spec_normalize_data(spec, data, control)
+  data_normalized <- spec_admitted_data(spec, data, control)
   par0 <- as.numeric(par0)
 
   S_obs <- as.matrix(score_matrix_fn(data_normalized, par0))

@@ -5,16 +5,19 @@ fit_sunspots_cycle23_joint_time_space <- function(x, s,
                                                    hemisphere_regression = "asymmetric",
                                                    control = list(),
                                                    eta_hat = NULL,
-                                                   theta_hat = NULL) {
-  data <- sunspots_joint_validate_data(x, s)
+                                                   theta_hat = NULL,
+                                                   data_normalized = FALSE) {
+  data <- if (data_normalized) list(x = x, s = s) else sunspots_joint_validate_data(x, s)
   if (is.null(eta_hat)) eta_hat <- fit_sunspots_joint_time_beta_mixture2(data$s, control)
   if (is.null(theta_hat)) {
     theta_hat <- fit_sunspots_time_varying_asymmetric_mixture(
-      data$x, data$s, hemisphere_regression = hemisphere_regression, control = control
+      data$x, data$s, hemisphere_regression = hemisphere_regression, control = control,
+      data_normalized = data_normalized
     )
   }
   temporal_loglik <- sum(sunspots_joint_time_log_density(data$s, eta_hat, control))
-  conditional_loglik <- sunspots_time_varying_loglik(data$x, data$s, theta_hat)
+  conditional_loglik <- sunspots_time_varying_loglik(data$x, data$s, theta_hat,
+                                                     data_normalized = data_normalized)
   n_parameters <- 5L + theta_hat$n_parameters
   list(
     eta_hat = eta_hat,
@@ -58,7 +61,6 @@ sunspots_joint_pack_par <- function(fit, control = list()) {
   )
 }
 sunspots_joint_score_matrix <- function(data, par, control = list()) {
-  data <- sunspots_joint_validate_data(data$x, data$s)
   state <- sunspots_joint_state_from_par(par, control)
   cbind(
     sunspots_joint_time_score_matrix(data$s, state$eta_par, control),
@@ -242,8 +244,9 @@ fit_sunspots_joint_time_beta_mixture2 <- function(s, control = list()) {
 fit_sunspots_time_varying_asymmetric_mixture <- function(x,
                                                           u,
                                                           hemisphere_regression = "asymmetric",
-                                                          control = list()) {
-  x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
+                                                          control = list(),
+                                                          data_normalized = FALSE) {
+  if (!data_normalized) x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
   u <- as.numeric(u)
   if (length(u) != nrow(x)) stop("`u` must have one entry per row of `x`.")
   if (any(!is.finite(u)) || any(u <= 0) || any(u >= 1)) stop("`u` must lie in (0, 1).")
@@ -280,7 +283,8 @@ fit_sunspots_time_varying_asymmetric_mixture <- function(x,
       par, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
       hemisphere_regression = hemisphere_regression
     )
-    value <- -sunspots_time_varying_loglik(x = x, u = u, theta = theta)
+    value <- -sunspots_time_varying_loglik(x = x, u = u, theta = theta,
+                                           data_normalized = data_normalized)
     if (is.finite(value)) value else .Machine$double.xmax / 100
   }
 
@@ -316,8 +320,9 @@ sunspots_joint_time_log_density <- function(s, eta, control = list()) {
   log2 <- stats::dbeta(s, eta$alpha2, eta$beta2, log = TRUE)
   rotational_logsumexp2(log(eta$weight1) + log1, log1p(-eta$weight1) + log2)
 }
-sunspots_time_varying_loglik <- function(x, u, theta) {
-  sum(sunspots_time_varying_log_density(x = x, u = u, theta = theta))
+sunspots_time_varying_loglik <- function(x, u, theta, data_normalized = FALSE) {
+  sum(sunspots_time_varying_log_density(x = x, u = u, theta = theta,
+                                        data_normalized = data_normalized))
 }
 sunspots_joint_time_pack_eta <- function(eta, control = list()) {
   eta <- sunspots_joint_time_canonicalize_eta(eta, control)
@@ -384,7 +389,6 @@ sunspots_joint_time_score_matrix <- function(s, par, control = list()) {
   )
 }
 sunspots_time_gof_score_matrix <- function(data, par, control = list()) {
-  data <- normalize_sunspots_time_gof_data(data$x, data$u)
   state <- sunspots_time_gof_state_from_par(par, control)
   theta <- state$theta
   north_path <- sunspots_time_gof_path_state(par[[1L]], par[[2L]], data$u, state$nu_eps)
@@ -759,8 +763,8 @@ sunspots_time_varying_unpack_par <- function(par,
     hemisphere_regression = hemisphere_regression
   )
 }
-sunspots_time_varying_log_density <- function(x, u, theta) {
-  x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
+sunspots_time_varying_log_density <- function(x, u, theta, data_normalized = FALSE) {
+  if (!data_normalized) x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
   u <- as.numeric(u)
   if (length(u) != nrow(x)) {
     stop("`u` must have one entry per row of `x`.")

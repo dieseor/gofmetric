@@ -173,13 +173,12 @@ theoretical_distance_profile_cardioid <- function(omega, mu, rho, k, t_values,
                                                         t_values,
                                                         distance_type = c("geodesic", "chordal")) {
   distance_type <- match.arg(distance_type)
-  omega <- normalize_cardioid_data(omega)
+  omega_vec <- as.numeric(omega)
   theta <- normalize_cardioid_theta(
     list(mu = mu, rho = rho, k = k),
-    ambient_dim = ncol(omega)
+    ambient_dim = length(omega_vec)
   )
 
-  omega_vec <- as.numeric(omega[1L, , drop = TRUE])
   t_values <- as.numeric(t_values)
   output <- numeric(length(t_values))
 
@@ -218,7 +217,6 @@ mle_sph_car_weighted <- function(X,
                                  rho0 = NULL,
                                  theta_start = NULL,
                                  control = list()) {
-  X <- normalize_cardioid_data(X, control)
   p <- ncol(X)
   n <- nrow(X)
   rho_bounds <- cardioid_rho_bounds(k)
@@ -320,7 +318,7 @@ fit_cardioid_theta <- function(data,
                                null,
                                unknown_param = "both",
                                control = list()) {
-  X <- normalize_cardioid_data(data, control)
+  X <- data
 
   if (!is.list(null) || is.null(null$type)) {
     stop("`null` must be a list containing at least the field `type`.")
@@ -361,7 +359,7 @@ prepare_cardioid_fast_multiplier <- function(spec,
                                              cvm_prep = NULL,
                                              control = list(),
                                              k) {
-  x <- normalize_cardioid_data(data, control)
+  x <- data
   theta_hat <- normalize_cardioid_theta(theta_hat, k = k, ambient_dim = ncol(x))
   chart <- fast_multiplier_sphere_chart(theta_hat$mu)
   par0 <- c(0, 0, theta_hat$rho)
@@ -385,7 +383,6 @@ prepare_cardioid_fast_multiplier <- function(spec,
 
   score_matrix_fn <- function(sample, par) {
     theta_state <- state_from_par(par)
-    sample <- normalize_cardioid_data(sample, control)
     jac_mu <- fast_multiplier_sphere_chart_jacobian(chart, par[1:2])
     z <- clip_cardioid_dot_products(as.numeric(sample %*% theta_state$mu))
     qk <- fast_multiplier_cardioid_legendre(z, k = k)
@@ -400,12 +397,12 @@ prepare_cardioid_fast_multiplier <- function(spec,
 
   sample_fn <- function(n_aux, par) {
     theta_state <- state_from_par(par)
-    r_sph_car(
+    normalize_cardioid_data(r_sph_car(
       n = n_aux,
       mu = theta_state$mu,
       rho = theta_state$rho,
       k = theta_state$k
-    )
+    ), control)
   }
 
   prepare_fast_multiplier_score_model(
@@ -440,14 +437,11 @@ make_cardioid_spec <- function(k,
       )
     },
     distance_matrix = function(data, omega, control = list()) {
-      x <- normalize_cardioid_data(data, control)
-      omega_matrix <- normalize_cardioid_data(omega, control)
-
-      if (ncol(x) != ncol(omega_matrix)) {
+      if (ncol(data) != ncol(omega)) {
         stop("`data` and `omega` have incompatible ambient dimensions.")
       }
 
-      sphere_distance_matrix_normalized(x, omega_matrix, distance_type)
+      sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_cardioid_theta(theta, k = k)
@@ -461,13 +455,10 @@ make_cardioid_spec <- function(k,
       )
     },
     normalize_data = function(data, control) normalize_cardioid_data(data, control, common_radius = TRUE),
-    n_obs = function(data, control = list()) {
-      nrow(normalize_cardioid_data(data, control))
-    },
-    observation_at = function(data, idx, control = list()) {
-      normalize_cardioid_data(data, control)[idx, , drop = TRUE]
-    },
+    n_obs = function(data, control = list()) nrow(data),
+    observation_at = function(data, idx, control = list()) data[idx, , drop = TRUE],
     extras = list(
+      normalize_centers = function(omega, control = list()) normalize_cardioid_data(omega, control),
       distance_type = distance_type,
       unknown_param = unknown_param,
       k = k,

@@ -44,6 +44,11 @@ normalize_sunspots_joint_spec_data <- function(data, control = list(), common_ra
     common_radius = common_radius
   )
 }
+# Admitted data are a list with `x` and `s`; admitted centers are rows (x1, x2, x3, s).
+sunspots_joint_spec_parts <- function(data) {
+  if (is.list(data)) return(data)
+  list(x = data[, 1:3, drop = FALSE], s = data[, 4L])
+}
 sunspots_joint_spec_obs_row <- function(data, idx) {
   c(data$x[idx, , drop = TRUE], data$s[idx])
 }
@@ -52,7 +57,7 @@ fit_sunspots_joint_spec_theta <- function(data,
                                           null,
                                           control = list()) {
   require_sunspots_joint_spec_dependencies()
-  normalized <- normalize_sunspots_joint_spec_data(data, control)
+  normalized <- data
 
   if (!is.list(null) || is.null(null$type)) {
     stop("`null` must be a list containing at least `type`.")
@@ -69,7 +74,8 @@ fit_sunspots_joint_spec_theta <- function(data,
       hemisphere_regression = control$hemisphere_regression %||% "asymmetric",
       control = control,
       eta_hat = theta_simple$eta_hat,
-      theta_hat = theta_simple$theta_hat
+      theta_hat = theta_simple$theta_hat,
+      data_normalized = TRUE
     ))
   }
 
@@ -85,14 +91,15 @@ fit_sunspots_joint_spec_theta <- function(data,
     x = normalized$x,
     s = normalized$s,
     hemisphere_regression = control$hemisphere_regression %||% "asymmetric",
-    control = control
+    control = control,
+    data_normalized = TRUE
   )
 }
 sunspots_joint_spec_distance_matrix <- function(data, omega, control = list()) {
   require_sunspots_joint_spec_dependencies()
 
-  left <- normalize_sunspots_joint_spec_data(data, control)
-  right <- normalize_sunspots_joint_spec_data(omega, control)
+  left <- sunspots_joint_spec_parts(data)
+  right <- sunspots_joint_spec_parts(omega)
 
   block_size <- as.integer(control$center_block_size %||% 8L)
   if (length(block_size) != 1L || !is.finite(block_size) || block_size <= 0L) {
@@ -124,10 +131,7 @@ sunspots_joint_spec_profile_eval <- function(omega, t, theta, control = list()) 
   if (length(omega) != 4L || any(!is.finite(omega))) {
     stop("`omega` must be a finite vector with four entries (x1, x2, x3, s).")
   }
-  center <- sunspots_joint_validate_data(
-    x = matrix(omega[1:3], nrow = 1L),
-    s = omega[[4L]]
-  )
+  center <- list(x = matrix(omega[1:3], nrow = 1L), s = omega[[4L]])
   fit <- theta
   if (!is.list(fit) || is.null(fit$eta_hat) || is.null(fit$theta_hat)) {
     stop("`theta` must be the fitted joint object containing `eta_hat` and `theta_hat`.")
@@ -202,7 +206,7 @@ sunspots_joint_spec_sample_profile_sorted_prepare <- function(
     control = list()) {
   require_sunspots_joint_spec_dependencies()
 
-  normalized <- normalize_sunspots_joint_spec_data(data, control)
+  normalized <- data
   fit <- theta
   if (!is.list(fit) ||
       is.null(fit$eta_hat) ||
@@ -319,7 +323,7 @@ prepare_sunspots_joint_fast_multiplier <- function(spec,
                                                    cvm_prep = NULL,
                                                    control = list()) {
   require_sunspots_joint_spec_dependencies()
-  normalized <- normalize_sunspots_joint_spec_data(data, control)
+  normalized <- data
 
   if (!is.list(theta_hat) || is.null(theta_hat$eta_hat) || is.null(theta_hat$theta_hat)) {
     stop("`theta_hat` must be a fitted joint object containing `eta_hat` and `theta_hat`.")
@@ -352,7 +356,8 @@ prepare_sunspots_joint_fast_multiplier <- function(spec,
       sunspots_joint_score_matrix(data, par, control = control)
     },
     sample_fn = function(n_aux, par) {
-      sample_sunspots_joint_time_space(n_aux, par, control = control)
+      normalize_sunspots_joint_spec_data(sample_sunspots_joint_time_space(n_aux, par, control = control),
+                                         control)
     }
   )
 }
@@ -393,15 +398,13 @@ make_sunspots_joint_time_space_spec <- function(
       ))
       normalize_sunspots_joint_spec_data(data, control = control, common_radius = TRUE)
     },
-    n_obs = function(data, control = list()) {
-      normalized <- normalize_sunspots_joint_spec_data(data, control)
-      nrow(normalized$x)
-    },
-    observation_at = function(data, idx, control = list()) {
-      normalized <- normalize_sunspots_joint_spec_data(data, control)
-      sunspots_joint_spec_obs_row(normalized, idx)
-    },
+    n_obs = function(data, control = list()) nrow(data$x),
+    observation_at = function(data, idx, control = list()) sunspots_joint_spec_obs_row(data, idx),
     extras = list(
+      normalize_centers = function(omega, control = list()) {
+        centers <- normalize_sunspots_joint_spec_data(omega, control)
+        cbind(centers$x, centers$s)
+      },
       sample_profile_matrix_eval = function(data, distance_matrix, theta, control = list()) {
         control <- utils::modifyList(control, list(
           hemisphere_regression = hemisphere_regression

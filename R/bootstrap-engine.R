@@ -52,8 +52,14 @@
   start_time <- Sys.time()
   common_observed_start <- proc.time()[["elapsed"]]
 
+  # Fixed centers are admitted once; the result keeps the grid as supplied.
+  ks_grid_admitted <- ks_grid
+  if (want_ks && !is_sample_unique_distance_ks_grid(ks_grid) &&
+      is.function(spec$normalize_centers)) {
+    ks_grid_admitted$omega_grid <- spec$normalize_centers(ks_grid[["omega_grid"]], control)
+  }
   fixed_ks_distances <- if (want_ks && !is_sample_unique_distance_ks_grid(ks_grid)) {
-    fixed_ks_distance_matrix(data_normalized, spec, ks_grid[["omega_grid"]], control)
+    fixed_ks_distance_matrix(data_normalized, spec, ks_grid_admitted[["omega_grid"]], control)
   }
   theta_hat <- if (is.null(observed_theta_hat)) {
     fit_theta <- spec$fit_theta
@@ -90,7 +96,7 @@
       data = data_normalized,
       spec = spec,
       theta_hat = theta_hat,
-      ks_grid = ks_grid,
+      ks_grid = ks_grid_admitted,
       control = control,
       light = use_lightweight_sample_ks_prep,
       share_cvm_statistic = use_lightweight_sample_ks_prep &&
