@@ -110,15 +110,20 @@ test_that("PSOCK blocks keep order, indices, progress and the caller's RNG", {
   expect_match(paste(progress, collapse = "\n"), "100%", fixed = TRUE)
 
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
-  run <- function(n_cores) {
-    gof_test(x, "normal", B = 6L, seed = 41L, n_cores = n_cores,
-             control = list(bootstrap_chunk_size = 2L, derivative_mc_size = 80L))
+  run <- function(method, n_cores) {
+    control <- list(bootstrap_chunk_size = 2L)
+    if (method == "fast") control$derivative_mc_size <- 80L
+    gof_test(x, "normal", bootstrap = method, B = 6L, seed = 41L, n_cores = n_cores,
+             control = control)
   }
-  serial <- run(1L)
-  parallel <- run(2L)
-  expect_identical(.Random.seed, before)
-  expect_identical(parallel$bootstrap$statistics, serial$bootstrap$statistics)
-  expect_identical(parallel$inference, serial$inference)
+  for (method in c("fast", "reestimated")) {
+    serial <- run(method, 1L)
+    parallel <- run(method, 2L)
+    expect_identical(.Random.seed, before)
+    expect_identical(parallel$bootstrap$used, method)
+    expect_identical(parallel$bootstrap$statistics, serial$bootstrap$statistics)
+    expect_identical(parallel$inference, serial$inference)
+  }
 })
 
 test_that("PSOCK failures identify the block or the lost worker", {

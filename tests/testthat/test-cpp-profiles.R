@@ -244,7 +244,6 @@ test_that("normal complete tests are bitwise identical for simple and composite 
 })
 
 test_that("parallel and sequential C++ execution preserve exact results", {
-  skip_on_os("windows")
   set.seed(2026072206)
   x <- rnorm(28L, mean = -0.2, sd = 0.8)
   common <- list(

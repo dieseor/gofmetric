@@ -435,93 +435,35 @@ run_reestimated_bootstrap_chunks <- function(weight_matrix,
     weight_matrix[indices, , drop = FALSE]
   })
   replicate_index_chunks <- unname(chunk_ids)
-  task_fun <- function(i) {
-    run_bootstrap_chunk(
-      weight_chunk = weight_chunks[[i]],
-      spec = spec,
-      data = data,
-      null = null,
-      control = control,
-      scale_factor = scale_factor,
-      ks_prep = ks_prep,
-      cvm_prep = cvm_prep,
-      want_ks = want_ks,
-      want_cvm = want_cvm,
-      fuse_sample_ks_cvm = fuse_sample_ks_cvm,
-      keep_bootstrap_thetas = keep_bootstrap_thetas,
-      theta_start = theta_hat,
-      replicate_indices = replicate_index_chunks[[i]],
-      zero_multiplier_rows = zero_multiplier_rows
-    )
-  }
-
-  if (n_cores_effective == 1L || .Platform$OS.type == "unix") {
-    return(map_checked_blocks(chunk_ids, task_fun, n_cores_effective,
-                              "Reestimated bootstrap", show_progress, progress_label))
-  }
-
-  cl <- parallel::makeCluster(n_cores_effective)
-  on.exit(parallel::stopCluster(cl), add = TRUE)
-  parallel::clusterEvalQ(cl, { library(gofmetric); NULL })
-
-  worker_symbols <- c(
-    "spec",
-    "data",
-    "control",
-    "ks_prep",
-    "cvm_prep",
-    "want_ks",
-    "want_cvm",
-    "fuse_sample_ks_cvm",
-    "scale_factor",
-    "run_bootstrap_chunk",
-    "compute_grid_weighted_profile",
-    "compute_theoretical_profile_matrix",
-    "compute_theoretical_sample_profile_matrix",
-    "compute_weighted_sample_profile_matrix",
-    "spec_observation_at",
-    "grid_n_points",
-    "grid_point_at",
-    "ensure_profile_matrix",
-    "null",
-    "keep_bootstrap_thetas",
-    "theta_hat",
-    "zero_multiplier_rows",
-    "clip_cardioid_dot_products",
-    "normalize_cardioid_data",
-    "normalize_cardioid_theta",
-    "weighted_cardioid_resultant",
-    "normalize_cardioid_mle_weights",
-    "cardioid_distance_threshold",
-    "theoretical_distance_profile_cardioid",
-    "mle_sph_car_weighted",
-    "fit_cardioid_theta",
-    "normalize_small_circle_data",
-    "normalize_small_circle_theta",
-    "fit_small_circle_theta",
-    "make_small_circle_spec"
+  reest_state <- list(
+    spec = spec, data = data, null = null, control = control, scale_factor = scale_factor,
+    ks_prep = ks_prep, cvm_prep = cvm_prep, want_ks = want_ks, want_cvm = want_cvm,
+    fuse_sample_ks_cvm = fuse_sample_ks_cvm, keep_bootstrap_thetas = keep_bootstrap_thetas,
+    theta_hat = theta_hat, zero_multiplier_rows = zero_multiplier_rows)
+  reest_payload <- function(i) list(weights = weight_chunks[[i]],
+                                    indices = replicate_index_chunks[[i]])
+  task_fun <- function(i) run_reestimated_bootstrap_block(reest_state, reest_payload(i))
+  map_checked_blocks(chunk_ids, task_fun, n_cores_effective, "Reestimated bootstrap",
+                     show_progress, progress_label,
+                     psock = list(fun = run_reestimated_bootstrap_block, state = reest_state,
+                                  payload = reest_payload))
+}
+run_reestimated_bootstrap_block <- function(state, payload) {
+  run_bootstrap_chunk(
+    weight_chunk = payload$weights,
+    spec = state$spec,
+    data = state$data,
+    null = state$null,
+    control = state$control,
+    scale_factor = state$scale_factor,
+    ks_prep = state$ks_prep,
+    cvm_prep = state$cvm_prep,
+    want_ks = state$want_ks,
+    want_cvm = state$want_cvm,
+    fuse_sample_ks_cvm = state$fuse_sample_ks_cvm,
+    keep_bootstrap_thetas = state$keep_bootstrap_thetas,
+    theta_start = state$theta_hat,
+    replicate_indices = payload$indices,
+    zero_multiplier_rows = state$zero_multiplier_rows
   )
-
-  parallel::clusterExport(cl, worker_symbols, envir = environment())
-  parallel::clusterExport(cl, c("replicate_index_chunks", "weight_chunks"), envir = environment())
-
-  parallel::parLapply(cl, seq_along(weight_chunks), function(i) {
-    run_bootstrap_chunk(
-      weight_chunk = weight_chunks[[i]],
-      spec = spec,
-      data = data,
-      null = null,
-      control = control,
-      scale_factor = scale_factor,
-      ks_prep = ks_prep,
-      cvm_prep = cvm_prep,
-      want_ks = want_ks,
-      want_cvm = want_cvm,
-      fuse_sample_ks_cvm = fuse_sample_ks_cvm,
-      keep_bootstrap_thetas = keep_bootstrap_thetas,
-      theta_start = theta_hat,
-      replicate_indices = replicate_index_chunks[[i]],
-      zero_multiplier_rows = zero_multiplier_rows
-    )
-  })
 }
