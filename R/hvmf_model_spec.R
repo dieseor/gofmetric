@@ -154,75 +154,26 @@ prepare_hvmf_quadrature_fast_multiplier <- function(spec,
   xi_hat <- theta_hat$xi
   S_obs <- hvmf_canonical_score_matrix(x, xi = xi_hat)
 
+  grid_size <- as.integer(
+    control$hvmf_derivative_n_y %||%
+      4097L
+  )
   evaluate_derivative <- function(omega, thresholds) {
     hvmf_profile_and_derivative_xi(
       omega = omega,
       xi = xi_hat,
       t_values = thresholds,
-      grid_size = as.integer(
-        control$hvmf_derivative_n_y %||%
-          4097L
-      )
+      grid_size = grid_size
     )$derivative
   }
 
-  grid_size <- as.integer(
-    control$hvmf_derivative_n_y %||%
-      4097L
+  tables <- stack_deterministic_profile_derivatives(
+    ks_prep, cvm_prep, normalize_hvmf_data(ks_prep$omega_grid, control),
+    x, evaluate_derivative,
+    cvm_prep$distance_matrix %||% spec$distance_matrix(x, x, control)
   )
-  D_ks <- if (is.null(ks_prep)) {
-    NULL
-  } else if (identical(
-    ks_prep$ks_grid_mode %||% "fixed",
-    "sample_points_unique_distances"
-  )) {
-    centers <- normalize_hvmf_data(ks_prep$omega_grid, control)
-    list(
-      mode = "sample_points_unique_distances",
-      derivative_sorted = profile_derivative_stack_centers(
-        centers = centers,
-        thresholds = ks_prep$sorted_distance_matrix,
-        evaluator = evaluate_derivative
-      )
-    )
-  } else {
-    centers <- normalize_hvmf_data(ks_prep$omega_grid, control)
-    do.call(rbind, lapply(seq_len(nrow(centers)), function(i) {
-      evaluate_derivative(centers[i, ], ks_prep$t_grid)
-    }))
-  }
-
-  D_cvm <- if (is.null(cvm_prep)) {
-    NULL
-  } else if (isTRUE(cvm_prep$shared_with_ks) &&
-             is.list(D_ks) &&
-             !is.null(D_ks$derivative_sorted)) {
-    list(
-      mode = "sample_points_unique_distances_sorted_rows",
-      derivative_sorted = D_ks$derivative_sorted,
-      shared_with_ks = TRUE
-    )
-  } else if (isTRUE(cvm_prep$light) &&
-             !is.null(cvm_prep$sorted_distance_matrix)) {
-    list(
-      mode = "sample_points_unique_distances_sorted_rows",
-      derivative_sorted = profile_derivative_stack_centers(
-        centers = x,
-        thresholds = cvm_prep$sorted_distance_matrix,
-        evaluator = evaluate_derivative
-      )
-    )
-  } else {
-    observed_distances <- cvm_prep$distance_matrix
-    if (is.null(observed_distances)) {
-      observed_distances <- spec$distance_matrix(x, x, control)
-    }
-    profile_derivative_stack_centers(
-      centers = x,
-      thresholds = observed_distances,
-      evaluator = evaluate_derivative
-    )
-  }
+  D_ks <- tables$D_ks
+  D_cvm <- tables$D_cvm
   Vhat <- hvmf_canonical_information(xi_hat)
   vhat_diagnostics <- fast_multiplier_deterministic_vhat_diagnostics(
     S_obs = S_obs,
@@ -232,7 +183,7 @@ prepare_hvmf_quadrature_fast_multiplier <- function(spec,
   fast_multiplier_validate_vhat(
     Vhat = Vhat,
     diagnostics = vhat_diagnostics,
-    label = "Monte Carlo HvMF fast multiplier preparation",
+    label = "HvMF quadrature fast multiplier preparation",
     rcond_tol = as.numeric(control$fast_multiplier_vhat_rcond_tol %||% 1e-12)
   )
   list(
@@ -291,88 +242,14 @@ prepare_hvmf_fast_multiplier <- function(spec,
     ))
   }
 
-  if (!identical(unknown_param, "both")) {
-    stop("The fast HvMF multiplier bootstrap currently supports only `unknown_param = 'both'`.")
-  }
-  x <- normalize_hvmf_data(data, control)
-  theta_hat <- normalize_hvmf_theta(theta_hat, control = control)
-  if (theta_hat$q != 2L) {
-    return(prepare_hvmf_hq_fast_multiplier(
-      spec = spec,
-      data = x,
-      theta_hat = theta_hat,
-      ks_prep = ks_prep,
-      cvm_prep = cvm_prep,
-      control = control,
-      unknown_param = unknown_param
-    ))
-  }
-  par0 <- c(theta_hat$chi, theta_hat$theta, theta_hat$kappa)
-
-  state_from_par <- function(par) {
-    chi <- as.numeric(par[[1L]])
-    theta_angle <- as.numeric(par[[2L]])
-    kappa <- as.numeric(par[[3L]])
-    mu <- c(
-      cosh(chi),
-      sinh(chi) * cos(theta_angle),
-      sinh(chi) * sin(theta_angle)
-    )
-    normalize_hvmf_theta(list(mu = mu, kappa = kappa), control = control)
-  }
-  dmu_dchi <- function(chi, theta_angle) {
-    c(
-      sinh(chi),
-      cosh(chi) * cos(theta_angle),
-      cosh(chi) * sin(theta_angle)
-    )
-  }
-  dmu_dtheta <- function(chi, theta_angle) {
-    c(
-      0,
-      -sinh(chi) * sin(theta_angle),
-      sinh(chi) * cos(theta_angle)
-    )
-  }
-  score_matrix_fn <- function(sample, par) {
-    theta_state <- state_from_par(par)
-    sample <- normalize_hvmf_data(sample, control)
-    chi <- theta_state$chi
-    theta_angle <- theta_state$theta
-    mu <- theta_state$mu
-    kappa <- theta_state$kappa
-    dchi_vec <- dmu_dchi(chi, theta_angle)
-    dtheta_vec <- dmu_dtheta(chi, theta_angle)
-    mink_mu <- apply(sample, 1L, function(row) {
-      minkowski_inner_product(row, mu)
-    })
-    score_loc_chi <- kappa * apply(sample, 1L, function(row) {
-      minkowski_inner_product(row, dchi_vec)
-    })
-    score_loc_theta <- kappa * apply(sample, 1L, function(row) {
-      minkowski_inner_product(row, dtheta_vec)
-    })
-    cbind(
-      score_loc_chi,
-      score_loc_theta,
-      1 / kappa + 1 + mink_mu
-    )
-  }
-  sample_fn <- function(n_aux, par) {
-    theta_state <- state_from_par(par)
-    rhvmf_h2_polar(n_aux, mu = theta_state$mu, kappa = theta_state$kappa)
-  }
-
-  prepare_fast_multiplier_score_model(
+  prepare_hvmf_hq_fast_multiplier(
     spec = spec,
-    data = x,
+    data = data,
     theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
-    par0 = par0,
-    score_matrix_fn = score_matrix_fn,
-    sample_fn = sample_fn
+    unknown_param = unknown_param
   )
 }
 make_hvmf_spec <- function(unknown_param = "both") {
@@ -489,7 +366,7 @@ hvmf_mle_h2 <- function(data, weights = NULL, tol = 1e-10) {
   }
 
   S <- colSums(data * weights)
-  S_inner <- minkowski_inner_product(S, S)
+  S_inner <- hvmf_minkowski_inner_product(S, S)
   R_sq <- -S_inner
   if (!is.finite(R_sq) || R_sq <= 0) {
     stop("The weighted resultant has non-positive or non-finite hyperbolic norm.")
@@ -504,7 +381,7 @@ hvmf_mle_h2 <- function(data, weights = NULL, tol = 1e-10) {
   }
 
   xi_hat <- S / R
-  xi_inner <- minkowski_inner_product(xi_hat, xi_hat)
+  xi_inner <- hvmf_minkowski_inner_product(xi_hat, xi_hat)
   if (!is.finite(xi_inner) || abs(xi_inner + 1) > 100 * tol) {
     stop("Internal HvMF MLE check failed: the estimated `xi` is not on H^2.")
   }

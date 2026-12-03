@@ -36,28 +36,7 @@ fast_multiplier_sphere_chart_jacobian <- function(chart,
 # Mathematical and numerical helpers: directional.
 
 normalize_hvmf_h2_data <- function(data, tol = 1e-10) {
-  if (is.vector(data)) {
-    data <- matrix(as.numeric(data), nrow = 1L)
-  } else {
-    data <- as.matrix(data)
-  }
-
-  if (nrow(data) == 0L || ncol(data) != 3L) {
-    stop("`data` must be a non-empty n x 3 matrix with rows in H^2.")
-  }
-  if (any(!is.finite(data))) {
-    stop("HvMF data must be finite.")
-  }
-  if (any(data[, 1L] <= 0)) {
-    stop("HvMF data rows must satisfy x[1] > 0.")
-  }
-
-  minkowski_norms <- -data[, 1L]^2 + rowSums(data[, -1L, drop = FALSE]^2)
-  if (any(abs(minkowski_norms + 1) > tol)) {
-    stop("HvMF data rows must satisfy <x, x>_M = -1 up to tolerance.")
-  }
-
-  data
+  normalize_hvmf_hq_data(data, q = 2L, tol = tol)
 }
 normalize_hvmf_hq_data <- function(data, q = NULL, tol = 1e-10, for_distance = FALSE) {
   if (is.vector(data)) {
@@ -116,6 +95,9 @@ hvmf_distance_matrix_hq <- function(omega_grid, data, tol = 1e-12) {
   omega_matrix <- normalize_hvmf_hq_data(omega_grid, tol = tol, for_distance = TRUE)
   data_matrix <- normalize_hvmf_hq_data(data, q = ncol(omega_matrix) - 1L,
                                        tol = tol, for_distance = TRUE)
+  hvmf_distance_matrix_normalized(omega_matrix, data_matrix)
+}
+hvmf_distance_matrix_normalized <- function(omega_matrix, data_matrix) {
   minkowski_data <- data_matrix
   minkowski_data[, 1L] <- -minkowski_data[, 1L]
   acosh(pmax(-(omega_matrix %*% t(minkowski_data)), 1))
@@ -123,12 +105,15 @@ hvmf_distance_matrix_hq <- function(omega_grid, data, tol = 1e-12) {
 hvmf_distance_matrix <- function(omega_grid, data, tol = 1e-12) {
   omega_matrix <- normalize_hvmf_h2_data(omega_grid, tol = tol)
   data_matrix <- normalize_hvmf_h2_data(data, tol = tol)
-
-  minkowski_weighted_data <- data_matrix
-  minkowski_weighted_data[, 1L] <- -minkowski_weighted_data[, 1L]
-
-  inner_products <- omega_matrix %*% t(minkowski_weighted_data)
-  acosh(pmax(-inner_products, 1))
+  hvmf_distance_matrix_normalized(omega_matrix, data_matrix)
+}
+sphere_distance_matrix_normalized <- function(data, centers, distance_type) {
+  dot_products <- pmax(pmin(data %*% t(centers), 1), -1)
+  if (identical(distance_type, "chordal")) {
+    sqrt(2 * (1 - dot_products))
+  } else {
+    acos(dot_products)
+  }
 }
 sphere_distance_to_dot_threshold <- function(t, distance_type = "chordal") {
   distance_type <- match.arg(distance_type, choices = c("chordal", "geodesic"))
@@ -250,11 +235,7 @@ minkowski_inner_product <- function(x, y) {
   if (length(x) != 3L || length(y) != 3L) {
     stop("`x` and `y` must both have length 3.")
   }
-  if (any(!is.finite(x)) || any(!is.finite(y))) {
-    stop("`x` and `y` must be finite.")
-  }
-
-  -x[[1]] * y[[1]] + sum(x[-1L] * y[-1L])
+  hvmf_minkowski_inner_product(x, y)
 }
 generate_canonical_lattice <- function(n, dim = 3) {
   if (dim == 3) {

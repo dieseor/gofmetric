@@ -1,4 +1,4 @@
-multiplier_bootstrap_gof <- function(data,
+.multiplier_bootstrap_gof_backend_implementation <- function(data,
                                      spec,
                                      null,
                                      statistics = c("ks", "cvm"),
@@ -424,7 +424,6 @@ multiplier_bootstrap_gof <- function(data,
   class(result) <- c("multiplier_bootstrap_gof_result", "list")
   result
 }
-.multiplier_bootstrap_gof_backend_implementation <- multiplier_bootstrap_gof
 multiplier_bootstrap_gof <- function(data,
                                      spec,
                                      null,

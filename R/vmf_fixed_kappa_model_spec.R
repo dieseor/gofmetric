@@ -109,53 +109,13 @@ prepare_vmf_fixed_kappa_fast_multiplier <- function(data, theta_hat, spec,
       distance_type = distance_type, grid_size = grid_size
     )
   }
-  stack_common_thresholds <- function(centers, thresholds) {
-    centers <- normalize_vmf_data(centers, control, common_radius = FALSE)
-    do.call(rbind, lapply(seq_len(nrow(centers)), function(i) {
-      evaluate_derivative(centers[i, ], thresholds)
-    }))
-  }
-
-  D_ks <- if (is.null(ks_prep)) {
-    NULL
-  } else if (identical(ks_prep$ks_grid_mode %||% "fixed", "sample_points_unique_distances")) {
-    centers <- normalize_vmf_data(ks_prep$omega_grid, control, common_radius = FALSE)
-    list(
-      mode = "sample_points_unique_distances",
-      derivative_sorted = profile_derivative_stack_centers(
-        centers = centers,
-        thresholds = ks_prep$sorted_distance_matrix,
-        evaluator = evaluate_derivative
-      )
-    )
-  } else {
-    stack_common_thresholds(ks_prep$omega_grid, ks_prep$t_grid)
-  }
-
-  D_cvm <- if (is.null(cvm_prep)) {
-    NULL
-  } else if (isTRUE(cvm_prep$shared_with_ks) && is.list(D_ks) && !is.null(D_ks$derivative_sorted)) {
-    list(
-      mode = "sample_points_unique_distances_sorted_rows",
-      derivative_sorted = D_ks$derivative_sorted,
-      shared_with_ks = TRUE
-    )
-  } else if (isTRUE(cvm_prep$light) && !is.null(cvm_prep$sorted_distance_matrix)) {
-    list(
-      mode = "sample_points_unique_distances_sorted_rows",
-      derivative_sorted = profile_derivative_stack_centers(
-        centers = x,
-        thresholds = cvm_prep$sorted_distance_matrix,
-        evaluator = evaluate_derivative
-      )
-    )
-  } else {
-    profile_derivative_stack_centers(
-      centers = x,
-      thresholds = cvm_prep$distance_matrix %||% spec$distance_matrix(x, x, control),
-      evaluator = evaluate_derivative
-    )
-  }
+  tables <- stack_deterministic_profile_derivatives(
+    ks_prep, cvm_prep, normalize_vmf_data(ks_prep$omega_grid, control, common_radius = FALSE),
+    x, evaluate_derivative,
+    cvm_prep$distance_matrix %||% spec$distance_matrix(x, x, control)
+  )
+  D_ks <- tables$D_ks
+  D_cvm <- tables$D_cvm
 
   list(
     S_obs = S_obs,

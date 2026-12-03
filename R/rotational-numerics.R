@@ -1,26 +1,6 @@
 # Mutable caches and numerical constants from utils.R.
 small_circle_gauss_legendre_cache <- new.env(parent = emptyenv())
 
-jp_normalize_probability_weights <- function(weights, n_expected) {
-  weights <- as.numeric(weights)
-
-  if (length(weights) != n_expected) {
-    stop("`weights` has incompatible length.")
-  }
-  if (any(!is.finite(weights))) {
-    stop("`weights` must be finite.")
-  }
-  if (any(weights < 0)) {
-    stop("`weights` must be nonnegative.")
-  }
-
-  total_weight <- sum(weights)
-  if (!is.finite(total_weight) || total_weight <= 0) {
-    stop("`weights` must have strictly positive sum.")
-  }
-
-  weights / total_weight
-}
 small_circle_gauss_legendre <- function(n) {
   n <- as.integer(n)
   if (length(n) != 1L || !is.finite(n) || n < 2L) {
@@ -175,111 +155,6 @@ rotational_gauss_legendre <- function(n) {
 }
 rotational_legendre_matrix <- function(x, l_max) {
   small_circle_legendre_matrix(x, l_max)
-}
-rotational_projection_cdf_legendre <- function(x,
-                                               r,
-                                               coefficients,
-                                               enforce_bounds = TRUE) {
-  x <- pmin(pmax(as.numeric(x), -1), 1)
-  r <- pmin(pmax(as.numeric(r), -1), 1)
-  coefficients <- as.numeric(coefficients)
-  l_max <- length(coefficients) - 1L
-
-  if (length(r) != 1L || !is.finite(r)) {
-    stop("`r` must be a finite scalar.")
-  }
-
-  out <- (x + 1) / 2
-  if (l_max < 1L) {
-    return(out)
-  }
-
-  p_r <- as.numeric(rotational_legendre_matrix(r, l_max = l_max))
-  p_x <- rotational_legendre_matrix(x, l_max = l_max + 1L)
-  basis_matrix <- matrix(0, nrow = length(x), ncol = l_max)
-  for (ell in seq_len(l_max)) {
-    basis_matrix[, ell] <- (p_x[, ell + 2L] - p_x[, ell]) / (2 * (2 * ell + 1))
-  }
-
-  out <- out + as.numeric(basis_matrix %*% (coefficients[-1L] * p_r[-1L]))
-  if (isTRUE(enforce_bounds)) {
-    out <- pmin(pmax(out, 0), 1)
-  }
-  out
-}
-rotational_projection_cdf_legendre_matrix <- function(x_matrix,
-                                                      r,
-                                                      coefficients,
-                                                      enforce_bounds = TRUE) {
-  x_matrix <- as.matrix(x_matrix)
-  r <- pmin(pmax(as.numeric(r), -1), 1)
-  coefficients <- as.numeric(coefficients)
-  l_max <- length(coefficients) - 1L
-
-  if (length(r) != nrow(x_matrix) || any(!is.finite(r))) {
-    stop("`r` must be a finite vector of length nrow(`x_matrix`).")
-  }
-
-  x_matrix <- pmin(pmax(x_matrix, -1), 1)
-  out <- (x_matrix + 1) / 2
-  if (l_max < 1L) {
-    return(out)
-  }
-
-  p_r <- rotational_legendre_matrix(r, l_max = l_max)
-  p_x <- rotational_legendre_matrix(as.numeric(x_matrix), l_max = l_max + 1L)
-
-  for (ell in seq_len(l_max)) {
-    basis_ell <- matrix(
-      (p_x[, ell + 2L] - p_x[, ell]) / (2 * (2 * ell + 1)),
-      nrow = nrow(x_matrix),
-      ncol = ncol(x_matrix)
-    )
-    out <- out + sweep(
-      basis_ell,
-      1L,
-      coefficients[[ell + 1L]] * p_r[, ell + 1L],
-      FUN = "*"
-    )
-  }
-
-  if (isTRUE(enforce_bounds)) {
-    out <- pmin(pmax(out, 0), 1)
-  }
-  out
-}
-rotational_profile_legendre <- function(t,
-                                        omega,
-                                        mu,
-                                        coeffs,
-                                        Lmax = length(coeffs) - 1L,
-                                        distance_type = c("geodesic", "chordal")) {
-  distance_type <- match.arg(distance_type)
-  omega <- jp_normalize_unit_vector(omega, arg_name = "`omega`", min_length = 3L)
-  mu <- jp_normalize_unit_vector(mu, arg_name = "`mu`", min_length = length(omega))
-  coeffs <- as.numeric(coeffs)
-  Lmax <- as.integer(Lmax)
-  if (Lmax != length(coeffs) - 1L) {
-    stop("`Lmax` must match `length(coeffs) - 1`.")
-  }
-
-  t <- as.numeric(t)
-  upper_bound <- if (identical(distance_type, "geodesic")) pi else 2
-  out <- numeric(length(t))
-  out[t <= 0] <- 0
-  out[t >= upper_bound] <- 1
-  active <- which(is.finite(t) & t > 0 & t < upper_bound)
-  if (length(active) == 0L) {
-    return(out)
-  }
-
-  thresholds <- sphere_distance_to_dot_threshold(t[active], distance_type = distance_type)
-  out[active] <- 1 - rotational_projection_cdf_legendre(
-    x = thresholds,
-    r = sum(omega * mu),
-    coefficients = coeffs
-  )
-  small_circle_monotone_clip(t_values = t, values = out, upper_bound = upper_bound)
 }
 
 beta_mixture2_gauss_jacobi <- function(n, alpha, beta) {

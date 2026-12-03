@@ -228,10 +228,9 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
     }
 
     for (j in seq_along(block_indices)) {
-      b <- block_indices[[j]]
-      centered_weights <- as.numeric(centered_weight_block[j, ])
       if (is.null(joint_stats) && want_ks &&
           is.null(ks_sample_stream_prep)) {
+        centered_weights <- as.numeric(centered_weight_block[j, ])
         process_ks <- scale_factor * drop(crossprod(centered_weights, H_ks)) / sqrt(nrow(S_obs))
         out_ks[[j]] <- max(abs(process_ks))
       }
