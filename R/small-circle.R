@@ -204,7 +204,6 @@ small_circle_sample_profile_matrix_legendre <- function(X,
                                                         mu,
                                                         coeffs,
                                                         l_max = length(coeffs) - 1L) {
-  X <- jp_normalize_unit_matrix(X, arg_name = "`X`", min_ncol = 3L)
   mu <- jp_normalize_unit_vector(mu, arg_name = "`mu`", min_length = ncol(X))
   coeffs <- as.numeric(coeffs)
   l_max <- as.integer(l_max)
@@ -256,7 +255,6 @@ distance_profile_small_circle <- function(omega, t_values, mu, kappa, nu,
   t_values <- as.numeric(t_values)
 
   if (is.matrix(omega)) {
-    omega <- jp_normalize_unit_matrix(omega, arg_name = "`omega`", min_ncol = 3L)
     if (ncol(omega) != 3L) {
       stop("`omega` must have three columns for Small Circle profiles on S^2.")
     }
@@ -283,7 +281,7 @@ distance_profile_small_circle <- function(omega, t_values, mu, kappa, nu,
     }, numeric(1)))
   }
 
-  omega <- jp_normalize_unit_vector(omega, arg_name = "`omega`", min_length = 3L)
+  omega <- as.numeric(omega)
   upper_bound <- if (identical(distance_type, "geodesic")) pi else 2
   out <- numeric(length(t_values))
   out[t_values <= 0] <- 0
@@ -340,7 +338,6 @@ distance_profile_small_circle_cvm_grid <- function(X, mu, kappa, nu,
                                                          l_max = 150L,
                                                          quad_n = 1000L,
                                                          tol = 1e-10) {
-  X <- jp_normalize_unit_matrix(X, arg_name = "`X`", min_ncol = 3L)
   params <- small_circle_validate_parameters(mu = mu, kappa = kappa, nu = nu)
 
   if (params$kappa <= 0) {
@@ -408,7 +405,6 @@ small_circle_weighted_loglik_s2 <- function(mu,
                                             x,
                                             prob_weights = NULL) {
   params <- small_circle_validate_parameters(mu = mu, kappa = kappa, nu = nu)
-  x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
   prob_weights <- if (is.null(prob_weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
@@ -425,7 +421,6 @@ small_circle_start_theta_s2 <- function(x,
                                         nu_eps = 1e-6,
                                         kappa_min = 1e-8,
                                         kappa_max = 1e6) {
-  x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
   prob_weights <- if (is.null(weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
@@ -452,7 +447,6 @@ small_circle_start_theta_s2 <- function(x,
 small_circle_mle_s2_weighted <- function(x,
                                          weights = NULL,
                                          control = list()) {
-  x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
   prob_weights <- if (is.null(weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {

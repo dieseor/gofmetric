@@ -124,7 +124,7 @@ fit_vmf_theta <- function(data,
                           null,
                           unknown_param = "xi",
                           control = list()) {
-  x <- normalize_vmf_data(data, control)
+  x <- data
 
   if (!is.list(null) || is.null(null$type)) {
     stop("`null` must be a list containing at least the field `type`.")
@@ -171,7 +171,7 @@ prepare_vmf_fast_multiplier <- function(data,
                                         cvm_prep = NULL,
                                         control = list(),
                                         distance_type = "geodesic") {
-  x <- normalize_vmf_data(data, control)
+  x <- data
   theta_hat <- normalize_vmf_theta(theta_hat, ambient_dim = ncol(x))
   p <- length(theta_hat$xi)
   q <- theta_hat$q
@@ -226,7 +226,7 @@ prepare_vmf_fast_multiplier <- function(data,
       )$derivative
     }
     tables <- stack_deterministic_profile_derivatives(
-      ks_prep, cvm_prep, normalize_vmf_data(ks_prep$omega_grid, control, common_radius = FALSE),
+      ks_prep, cvm_prep, ks_prep$omega_grid,
       x, evaluate_derivative,
       cvm_prep$distance_matrix %||% spec$distance_matrix(x, x, control)
     )
@@ -331,22 +331,14 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic"),
       )
     },
     distance_matrix = function(data, omega, control = list()) {
-      x <- normalize_vmf_data(data, control, common_radius = FALSE)
-      omega_matrix <- normalize_vmf_data(omega, control, common_radius = FALSE)
-
-      if (ncol(x) != ncol(omega_matrix)) {
+      if (ncol(data) != ncol(omega)) {
         stop("`data` and `omega` have incompatible ambient dimensions.")
       }
 
-      sphere_distance_matrix_normalized(x, omega_matrix, distance_type)
+      sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_vmf_theta(theta)
-      # Keep the existing arithmetic for unit centers, including roundoff.
-      omega_norm <- sqrt(sum(omega^2))
-      if (abs(omega_norm - 1) > 1e-8) {
-        omega <- drop(normalize_vmf_data(omega, control, common_radius = FALSE))
-      }
       theoretical_distance_profile_vmf(
         omega = omega,
         mu = theta$mu,
@@ -356,13 +348,12 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic"),
       )
     },
     normalize_data = normalize_vmf_data,
-    n_obs = function(data, control = list()) {
-      nrow(normalize_vmf_data(data, control))
-    },
-    observation_at = function(data, idx, control = list()) {
-      normalize_vmf_data(data, control)[idx, , drop = TRUE]
-    },
+    n_obs = function(data, control = list()) nrow(data),
+    observation_at = function(data, idx, control = list()) data[idx, , drop = TRUE],
     extras = list(
+      normalize_centers = function(omega, control = list()) {
+        normalize_vmf_data(omega, control, common_radius = FALSE)
+      },
       fast_multiplier_prepare = function(data,
                                          theta_hat,
                                          ks_prep = NULL,

@@ -41,7 +41,7 @@ normalize_vmf_fixed_kappa_theta <- function(theta, kappa, ambient_dim = NULL) {
   list(mu = mu, kappa = kappa, q = length(mu) - 1L)
 }
 fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null, control = list()) {
-  x <- normalize_vmf_data(data, control)
+  x <- data
   if (!is.list(null) || is.null(null$type)) {
     stop("`null` must specify `type` for the fixed-kappa vMF model.", call. = FALSE)
   }
@@ -64,7 +64,7 @@ fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null, control = list
   normalize_vmf_fixed_kappa_theta(resultant, kappa, ncol(x))
 }
 vmf_fixed_kappa_score_matrix <- function(data, theta) {
-  x <- normalize_vmf_data(data)
+  x <- data
   theta <- normalize_vmf_fixed_kappa_theta(theta, theta$kappa, ncol(x))
   tangent_basis <- vmf_fixed_kappa_tangent_basis(theta$mu)
   theta$kappa * x %*% tangent_basis
@@ -94,7 +94,7 @@ prepare_vmf_fixed_kappa_fast_multiplier <- function(data, theta_hat, spec,
                                                       ks_prep = NULL, cvm_prep = NULL,
                                                       control = list(),
                                                       distance_type = "geodesic") {
-  x <- normalize_vmf_data(data, control)
+  x <- data
   theta_hat <- normalize_vmf_fixed_kappa_theta(theta_hat, theta_hat$kappa, ncol(x))
   grid_size <- as.integer(control$vmf_derivative_n_u %||% 4097L)
   if (!is.finite(grid_size) || grid_size < 33L) {
@@ -110,7 +110,7 @@ prepare_vmf_fixed_kappa_fast_multiplier <- function(data, theta_hat, spec,
     )
   }
   tables <- stack_deterministic_profile_derivatives(
-    ks_prep, cvm_prep, normalize_vmf_data(ks_prep$omega_grid, control, common_radius = FALSE),
+    ks_prep, cvm_prep, ks_prep$omega_grid,
     x, evaluate_derivative,
     cvm_prep$distance_matrix %||% spec$distance_matrix(x, x, control)
   )
@@ -162,6 +162,7 @@ make_vmf_fixed_kappa_spec <- function(kappa,
     n_obs = base_spec$n_obs,
     observation_at = base_spec$observation_at,
     extras = list(
+      normalize_centers = base_spec$normalize_centers,
       fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL, cvm_prep = NULL,
                                          control = list()) {
         prepare_vmf_fixed_kappa_fast_multiplier(

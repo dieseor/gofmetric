@@ -79,8 +79,14 @@ spec_n_obs_normalized <- function(spec, normalized_data, control = list()) {
 
   length(normalized_data)
 }
+# Families with `normalize_centers` compute on observations admitted once by
+# `spec_normalize_data` and on centers admitted once by `normalize_centers`.
+# The other families re-admit their inputs.
+spec_admitted_data <- function(spec, data, control = list()) {
+  if (is.function(spec$normalize_centers)) data else spec_normalize_data(spec, data, control)
+}
 spec_n_obs <- function(spec, data, control = list()) {
-  normalized_data <- spec_normalize_data(spec, data, control)
+  normalized_data <- spec_admitted_data(spec, data, control)
   spec_n_obs_normalized(spec, normalized_data, control)
 }
 spec_observation_at_normalized <- function(spec, normalized_data, idx, control = list()) {
@@ -95,7 +101,7 @@ spec_observation_at_normalized <- function(spec, normalized_data, idx, control =
   normalized_data[[idx]]
 }
 spec_observation_at <- function(spec, data, idx, control = list()) {
-  normalized_data <- spec_normalize_data(spec, data, control)
+  normalized_data <- spec_admitted_data(spec, data, control)
   spec_observation_at_normalized(spec, normalized_data, idx, control)
 }
 spec_profile_matrix_eval <- function(spec,
