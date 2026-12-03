@@ -29,6 +29,9 @@ test_that("public fallback omits FAST-only diagnostics and keeps its provenance"
   expect_identical(fallback$bootstrap[c("requested", "used", "fallback", "fallback_reason")],
                    list(requested = "fast", used = "reestimated", fallback = TRUE,
                         fallback_reason = "cardioid_rho_zero_nonidentification"))
+  output <- capture.output(print(fallback))
+  expect_true("Bootstrap: reestimated (B = 2, fallback from fast)" %in% output)
+  expect_true(all(c("KS", "CvM") %in% sub(":.*", "", output)))
   expect_false(any(c("fast_multiplier_backend_effective", "fast_multiplier_cache_corrections_effective",
                      "derivative_method_effective", "vhat_method", "Vhat_rcond") %in%
                    names(fallback$diagnostics)))

@@ -343,7 +343,7 @@ test_that("NULL preserves bootstrap defaults for simple and composite nulls", {
   theta <- list(mu = 0, sigma = 1)
   expect_identical(run(theta = theta, bootstrap = NULL)$bootstrap, run(theta = theta)$bootstrap)
   expect_identical(run(bootstrap = NULL)$bootstrap, run()$bootstrap)
-  expect_error(run(unknown_param = NULL), "unknown_param.*no longer")
+  expect_error(run(unknown_param = NULL), "Unknown name `unknown_param`", fixed = TRUE)
   expect_error(run(theta = theta, unknown_param = "mu"), "unknown_param.*null\\$fixed")
 })
 

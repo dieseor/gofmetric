@@ -70,7 +70,8 @@ gof_test <- function(data,
   wrapper <- get(paste0("multiplier_bootstrap_", h0), mode = "function")
   extra <- list(...)
   if ("unknown_param" %in% names(extra)) {
-    stop("`unknown_param` is no longer an argument. For a partially specified composite null, supply the known parameter in `null$fixed`.",
+    stop("Unknown name `unknown_param` in `...` arguments. ",
+         "For a partially specified composite null, supply the known parameter in `null$fixed`.",
          call. = FALSE)
   }
   advanced <- setdiff(names(formals(wrapper)), c(
@@ -103,7 +104,8 @@ gof_test <- function(data,
   }
   if (is.list(null)) {
     if (h0 == "cardioid" && "theta_start" %in% names(null)) {
-      stop("`null$theta_start` is no longer accepted. Use `control$theta_start` for the observed fit.",
+      stop("Unknown name `theta_start` in `null` fields. ",
+           "Use `control$theta_start` for the observed fit.",
            call. = FALSE)
     }
     fields <- c("type", "theta", "fixed", if (h0 == "vmf_fixed_kappa") "kappa")
@@ -247,5 +249,26 @@ gof_test <- function(data,
     function(value) length(value) > 0L && !all(is.na(value)),
     diagnostics[intersect(fields, names(diagnostics))]
   )
+  class(result) <- c("gofmetric_test", class(result))
   result
+}
+
+print.gofmetric_test <- function(x, ...) {
+  digits <- max(1L, getOption("digits") - 3L)
+  diagnostics <- x$diagnostics
+  bootstrap <- x$bootstrap
+  cat("Distance-profile goodness-of-fit test\n\n",
+      "Model: ", diagnostics$spec_name, " (", diagnostics$null_type, " null)\n",
+      "Sample size: ", diagnostics$n, "\n",
+      "Bootstrap: ", bootstrap$used, " (B = ", bootstrap$B,
+      if (bootstrap$fallback) paste0(", fallback from ", bootstrap$requested),
+      ")\n\n", sep = "")
+
+  labels <- c(ks = "KS", cvm = "CvM")
+  for (name in names(x$inference)) {
+    stat <- x$inference[[name]]
+    cat(labels[[name]], ": statistic = ", format(stat$observed, digits = digits),
+        ", p-value = ", format.pval(stat$p_value, digits = digits), "\n", sep = "")
+  }
+  invisible(x)
 }
