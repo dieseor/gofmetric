@@ -7,13 +7,11 @@ observed_fit_sample <- function() {
 test_that("observed optimizer warnings are distinct from reestimated refit warnings", {
   skip_if_not_installed("rotasym")
   x <- observed_fit_sample()
+  maxit <- list(observed = list(maxit = 1L), refit = list(optim = list(maxit = 1L)))
   controls <- list(
-    cardioid = list(cardioid_optim_control = list(maxit = 1L)),
-    small_circle = list(small_circle_optim_control = list(maxit = 1L),
-                        small_circle_L_max = 24L, small_circle_quad_n = 48L),
-    uniform_beta_mixture = list(uniform_beta_mixture_optim_control = list(maxit = 1L),
-      uniform_beta_mixture_bootstrap_optim_control = list(maxit = 1L),
-      uniform_beta_mixture_L_max = 24L, uniform_beta_mixture_quad_n = 48L)
+    cardioid = list(optim_control = maxit),
+    small_circle = list(optim_control = maxit, profile_l_max = 24L, profile_quad_n = 48L),
+    uniform_beta_mixture = list(optim_control = maxit, profile_l_max = 24L, profile_quad_n = 48L)
   )
   for (family in names(controls)) {
     args <- list(data = x, h0 = family, bootstrap = "reestimated", statistics = "ks",
@@ -31,7 +29,9 @@ test_that("observed optimizer warnings are distinct from reestimated refit warni
     expect_identical(refits$replicate, 1:2)
     expect_true(all(grepl("^optim convergence code 1: iteration limit reached", refits$message)))
 
+    # A simple null rejects optimizer controls; the profile options still apply.
     args$theta <- result$observed$theta_hat
+    args$control$optim_control <- NULL
     expect_no_warning(do.call(gof_test, args))
   }
 })

@@ -38,8 +38,10 @@ test_that("the retired derivative selector gives model-specific advice", {
                  "removed.*score_mc")
   }
   for (family in c("vmf", "hvmf", "vmf_fixed_kappa")) {
-    expect_error(gof_test(NULL, family, control = list(derivative_method = "deterministic")),
-                 "removed.*quadrature")
+    # `vmf_fixed_kappa` needs its known concentration before the selector is checked.
+    args <- list(NULL, family, control = list(derivative_method = "deterministic"))
+    if (family == "vmf_fixed_kappa") args$kappa <- 3
+    expect_error(do.call(gof_test, args), "removed.*quadrature")
   }
   expect_error(gof_test(NULL, "normal", control = list(derivative_method = "deterministic")),
                "removed")

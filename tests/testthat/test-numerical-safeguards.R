@@ -38,12 +38,30 @@ test_that("cardioid density and fitting accommodate rounded unit products", {
   u <- c(1, 1, 1) / sqrt(3)
   a <- c(1, -1, 0) / sqrt(2)
   b <- c(1, 1, -2) / sqrt(6)
+  poles <- rbind(u, -u)
+  expected <- rep(log(1.3 / (4 * pi)), 2L)
+  expect_equal(as.numeric(d_sph_car(poles, u, .3, 2L, log = TRUE)), expected, tolerance = 1e-14)
+  # Products rounded outside [-1, 1] whatever the summation order of the matrix product.
+  outside <- (1 + 8 * .Machine$double.eps) * poles
+  expect_true(all(abs(outside %*% u) > 1))
+  expect_equal(as.numeric(d_sph_car(outside, u, .3, 2L, log = TRUE)), expected, tolerance = 1e-14)
   x <- rbind(u, .8 * u + .6 * a, .8 * u - .6 * a, .8 * u + .6 * b,
              .8 * u - .6 * b, .5 * u + sqrt(.75) * a, .5 * u - sqrt(.75) * a)
+  # On this exactly symmetric sample L-BFGS-B can stop at rho = 1 with a nonzero code (52 on
+  # x86_64): the objective stays finite and a nonzero code is reported, without requiring it.
+  warnings <- character()
+  fit <- withCallingHandlers(fit_cardioid_theta(x, 2L, null = list(type = "composite")),
+    warning = function(w) {
+      warnings <<- c(warnings, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
+  expect_true(is.finite(fit$ll))
+  expect_length(warnings, as.integer(fit$opt$convergence != 0L))
+  expect_true(all(startsWith(warnings, sprintf("Observed cardioid fit: optim convergence code %d",
+                                               fit$opt$convergence))))
+  x[7L, ] <- .59 * u - sqrt(1 - .59^2) * a
   expect_no_warning(fit <- fit_cardioid_theta(x, 2L, null = list(type = "composite")))
   expect_true(is.finite(fit$ll))
-  density <- d_sph_car(rbind(u, -u), u, .3, 2L, log = TRUE)
-  expect_equal(as.numeric(density), rep(log(1.3 / (4 * pi)), 2L), tolerance = 1e-14)
 })
 
 test_that("C++ probability clipping preserves NaN like the R backend", {

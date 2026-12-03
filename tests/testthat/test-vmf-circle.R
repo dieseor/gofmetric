@@ -129,7 +129,7 @@ test_that("circular FAST quadrature works through the public GOF interface", {
         fit <- do.call(gof_test,args)
         expect_identical(.Random.seed,rng)
         expect_identical(fit$bootstrap$used,"fast")
-        expect_identical(fit$diagnostics$derivative_method,"quadrature")
+        expect_identical(fit$diagnostics[["derivative_method_effective"]],"quadrature")
         expect_identical(unique(used_grids), controls$derivative_grid_size)
         expect_named(fit$inference,stats)
         for (stat in stats) {
@@ -149,7 +149,7 @@ test_that("circular FAST quadrature works through the public GOF interface", {
       used_grids <- integer()
       fit <- do.call(gof_test,args)
       expect_identical(fit$diagnostics$fast_multiplier_backend_effective,"r")
-      expect_identical(fit$diagnostics$derivative_method,"quadrature")
+      expect_identical(fit$diagnostics[["derivative_method_effective"]],"quadrature")
       expect_identical(unique(used_grids), 4097L)
       profile <- fit$observed$ks$theoretical_profile
       expect_true(all(profile[,1L]==0))
