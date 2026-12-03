@@ -51,7 +51,7 @@ See `?gof_test` for supported models and options.
 
 ## Replicability
 
-The code and materials to reproduce the numerical experiments and real-data applications in the paper and its Supplementary Material are available in [goodness_of_fit_metric_spaces](https://github.com/dieseor/goodness_of_fit_metric_spaces).
+The code and materials to reproduce the numerical experiments and real-data applications in the paper and its Supplementary Material are available in [paper_gofmetric](https://github.com/dieseor/paper_gofmetric).
 
 ## Citation
 
