@@ -363,32 +363,23 @@ theoretical_distance_profile_vmf <- function(omega, mu, kappa, t_values,
     }
     return(profile)
   }
-  rho <- sum(mu * omega)
-  p <- length(mu)
-  log_normalizing_constant <- rotasym::c_vMF(
-    p = p,
-    kappa = kappa,
-    log = TRUE
-  )
-  sapply(t_values, function(t) {
-    if (isTRUE(vmf_full_profile_radius(t, distance_type))) return(1)
-    threshold <- ifelse(distance_type == "chordal", 1 - (t^2)/2, cos(t))
-    density_T <- function(s) {
-      exp(
-        log_normalizing_constant +
-          kappa * rho * s +
-          ((p - 3) / 2) * log(1 - s^2) -
-          rotasym::c_vMF(
-            p = p - 1L,
-            kappa = kappa * sqrt((1 - s^2) * (1 - rho^2)),
-            log = TRUE
-          )
-      )
-    }
-    cdf_at_threshold <- integrate(density_T, lower = -1 + 1e-8, upper = threshold,
-                                 rel.tol = 1e-8, abs.tol = 1e-10)$value
-    return(1 - cdf_at_threshold)
-  })
+  t_values <- as.numeric(t_values)
+  if (anyNA(t_values)) stop("`t_values` cannot contain missing values.")
+  full <- vmf_full_profile_radius(t_values, distance_type)
+  profile <- as.numeric(full)
+  inside <- t_values > 0 & !full
+  if (!any(inside)) return(profile)
+
+  angle <- t_values[inside]
+  if (identical(distance_type, "chordal")) angle <- 2 * asin(angle / 2)
+  state <- vmf_projected_density_canonical_state(xi = kappa * mu, omega = omega)
+  # s = cos(u) integrates the upper tail and gives a smooth angular integrand.
+  density <- function(u) vmf_projected_density_canonical(cos(u), state = state)$density * sin(u)
+  profile[inside] <- vapply(angle, function(u) {
+    min(1, integrate(density, lower = 0, upper = u,
+                     rel.tol = 1e-8, abs.tol = 1e-10)$value)
+  }, numeric(1L))
+  profile
 }
 theoretical_distance_profile_vmf_s2_fast <- function(omega, mu, kappa, t_values,
                                                      distance_type = "chordal", rel.tol = 1e-8,
