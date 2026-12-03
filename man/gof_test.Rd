@@ -242,8 +242,7 @@ Legendre expansions for Small Circle and uniform--beta profiles.
   \item{\code{observed_profile_n_cores}, \code{fast_multiplier_backend},
     \code{fast_multiplier_cache_corrections}, \code{fast_multiplier_cvm_block_size}}{
     Fast bootstrap execution options. The observed-profile worker count
-    defaults to one and applies to sample-based observed profiles
-    (serial on Windows).
+    defaults to one and applies to sample-based observed profiles.
     The replication backend defaults to the automatic policy (\code{"auto"})
     that uses C++ where eligible and R otherwise. An explicit \code{"cpp"}
     requires an eligible fast route; \code{"r"} selects R. A statistical

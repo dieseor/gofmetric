@@ -313,7 +313,6 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
 
 test_that("parallel lightweight observed statistics equal serial statistics", {
   skip_if_not_installed("Rcpp")
-  skip_on_os("windows")
 
   fixture <- sorted_cpp_fixture(n = 20L, seed = 20260806L)
   serial_control <- utils::modifyList(

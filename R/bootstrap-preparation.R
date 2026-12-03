@@ -846,7 +846,8 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
 
 map_observed_profile_blocks <- function(row_blocks,
                                         worker,
-                                        n_cores = 1L, joint = FALSE, keep_profiles = FALSE) {
+                                        n_cores = 1L, joint = FALSE, keep_profiles = FALSE,
+                                        psock = NULL) {
   if (!is.list(row_blocks) || length(row_blocks) == 0L) {
     stop("`row_blocks` must be a non-empty list.")
   }
@@ -860,18 +861,47 @@ map_observed_profile_blocks <- function(row_blocks,
   )
 
   map_checked_blocks(row_blocks, function(i) {
-    value <- worker(row_blocks[[i]])
-    summary <- if (keep_profiles && is.list(value)) value$summary else value
-    valid <- if (joint) {
-      is.list(summary) && identical(names(summary), c("ks", "cvm_sum")) &&
-        is_block_vector(summary$ks, 1L) && is_block_vector(summary$cvm_sum, 1L)
-    } else {
-      is_block_vector(summary, 1L)
-    }
-    if (!valid) stop("missing or incompatible observed-profile summary.")
-    value
-  }, n_cores, "Observed-profile", mc_set_seed = FALSE)
+    check_observed_profile_block(worker(row_blocks[[i]]), joint, keep_profiles)
+  }, n_cores, "Observed-profile", mc_set_seed = FALSE, psock = psock)
 }
+check_observed_profile_block <- function(value, joint, keep_profiles) {
+  summary <- if (keep_profiles && is.list(value)) value$summary else value
+  valid <- if (joint) {
+    is.list(summary) && identical(names(summary), c("ks", "cvm_sum")) &&
+      is_block_vector(summary$ks, 1L) && is_block_vector(summary$cvm_sum, 1L)
+  } else {
+    is_block_vector(summary, 1L)
+  }
+  if (!valid) stop("missing or incompatible observed-profile summary.")
+  value
+}
+observed_profile_block <- function(state, row_indices) {
+  empirical <- compute_sorted_empirical_profile_block(
+    sorted_distance_matrix = state$sorted_distance_matrix,
+    row_indices = row_indices
+  )
+  theoretical <- compute_theoretical_sample_profile_sorted_block(
+    spec = state$spec,
+    normalized_data = state$normalized_data,
+    sorted_distance_matrix = state$sorted_distance_matrix,
+    theta = state$theta,
+    row_indices = row_indices,
+    prepared = state$prepared,
+    control = state$control
+  )
+  summary <- state$summarize(sqrt(state$n) * (empirical - theoretical))
+  if (!state$keep_profiles) return(summary)
+  list(summary = summary, empirical = empirical, theoretical = theoretical)
+}
+# PSOCK only: set the caller's profile backend, which forked workers inherit.
+observed_profile_psock_block <- function(state, row_indices) {
+  with_distance_profile_backend(state$backend, check_observed_profile_block(
+    observed_profile_block(state, row_indices), state$joint, state$keep_profiles))
+}
+# Named summaries are serialized by reference.
+observed_profile_summary_ks <- function(process) max(abs(process))
+observed_profile_summary_ks_cvm <- function(process) list(ks = max(abs(process)), cvm_sum = sum(process^2))
+observed_profile_summary_cvm <- function(process) sum(process^2)
 compute_sample_observed_profile_blocks <- function(
     spec, normalized_data, sorted_distance_matrix, theta, control, block_size,
     summarize, order_matrix, joint = FALSE) {
@@ -886,28 +916,19 @@ compute_sample_observed_profile_blocks <- function(
   )
   row_blocks <- make_observed_profile_row_blocks(n, block_size)
 
+  obs_state <- list(spec = spec, normalized_data = normalized_data,
+                    sorted_distance_matrix = sorted_distance_matrix, theta = theta,
+                    prepared = prepared, control = control, n = n, summarize = summarize,
+                    keep_profiles = keep_profiles, joint = joint)
   blocks <- map_observed_profile_blocks(
     row_blocks = row_blocks,
     joint = joint, keep_profiles = keep_profiles,
     n_cores = control$observed_profile_n_cores %||% 1L,
-    worker = function(row_indices) {
-      empirical <- compute_sorted_empirical_profile_block(
-        sorted_distance_matrix = sorted_distance_matrix,
-        row_indices = row_indices
-      )
-      theoretical <- compute_theoretical_sample_profile_sorted_block(
-        spec = spec,
-        normalized_data = normalized_data,
-        sorted_distance_matrix = sorted_distance_matrix,
-        theta = theta,
-        row_indices = row_indices,
-        prepared = prepared,
-        control = control
-      )
-      summary <- summarize(sqrt(n) * (empirical - theoretical))
-      if (!keep_profiles) return(summary)
-      list(summary = summary, empirical = empirical, theoretical = theoretical)
-    }
+    worker = function(row_indices) observed_profile_block(obs_state, row_indices),
+    # Only forced in the PSOCK branch.
+    psock = list(fun = observed_profile_psock_block,
+                 state = c(obs_state, list(backend = distance_profile_backend_current())),
+                 payload = function(i) row_blocks[[i]])
   )
   if (!keep_profiles) return(list(summaries = blocks))
 
@@ -945,7 +966,7 @@ compute_sample_ks_observed_stat_light <- function(spec,
   )
   blocks <- compute_sample_observed_profile_blocks(
     spec, normalized_data, sorted_distance_matrix, theta, control, block_size,
-    summarize = function(process) max(abs(process)),
+    summarize = observed_profile_summary_ks,
     order_matrix = order_matrix
   )
   statistic <- max(unlist(blocks$summaries, use.names = FALSE))
@@ -971,7 +992,7 @@ compute_sample_ks_cvm_observed_stats_light <- function(
   block_size <- min(ks_block_size, cvm_block_size)
   blocks <- compute_sample_observed_profile_blocks(
     spec, normalized_data, sorted_distance_matrix, theta, control, block_size,
-    summarize = function(process) list(ks = max(abs(process)), cvm_sum = sum(process^2)),
+    summarize = observed_profile_summary_ks_cvm,
     order_matrix = order_matrix, joint = TRUE
   )
   statistics <- list(
@@ -994,7 +1015,7 @@ compute_cvm_observed_stat_light <- function(spec,
   )
   blocks <- compute_sample_observed_profile_blocks(
     spec, normalized_data, sorted_distance_matrix, theta, control, block_size,
-    summarize = function(process) sum(process^2),
+    summarize = observed_profile_summary_cvm,
     order_matrix = order_matrix
   )
   statistic <- sum(unlist(blocks$summaries, use.names = FALSE)) / (n * n)
