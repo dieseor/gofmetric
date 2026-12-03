@@ -5,7 +5,7 @@ prepare_uniform_beta_mixture_fast_multiplier <- function(spec,
                                                          ks_prep = NULL,
                                                          cvm_prep = NULL,
                                                          control = list()) {
-  x <- normalize_uniform_beta_mixture_data(data, control)
+  x <- data
   theta_hat <- normalize_uniform_beta_mixture_theta(theta_hat, ambient_dim = ncol(x))
   chart <- fast_multiplier_sphere_chart(theta_hat$mu)
   par0 <- c(
@@ -35,7 +35,6 @@ prepare_uniform_beta_mixture_fast_multiplier <- function(spec,
 
   score_matrix_fn <- function(sample, par) {
     theta_state <- state_from_par(par)
-    sample <- normalize_uniform_beta_mixture_data(sample, control)
     jac_mu <- fast_multiplier_sphere_chart_jacobian(chart, par[1:2])
     z <- pmin(pmax(as.numeric(sample %*% theta_state$mu), -1), 1)
     y <- rotational_clamp_unit_interval((z + 1) / 2, eps = y_eps)
@@ -67,13 +66,13 @@ prepare_uniform_beta_mixture_fast_multiplier <- function(spec,
 
   sample_fn <- function(n_aux, par) {
     theta_state <- state_from_par(par)
-    r_sph_uniform_beta_mixture(
+    normalize_uniform_beta_mixture_data(r_sph_uniform_beta_mixture(
       n = n_aux,
       mu = theta_state$mu,
       weight_uniform = theta_state$weight_uniform,
       alpha = theta_state$alpha,
       beta = theta_state$beta
-    )
+    ), control)
   }
 
   prepare_fast_multiplier_score_model(
@@ -155,9 +154,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
     )
   }
 
-  observation_at <- function(data, idx, control = list()) {
-    normalize_uniform_beta_mixture_data(data, control)[idx, , drop = TRUE]
-  }
+  observation_at <- function(data, idx, control = list()) data[idx, , drop = TRUE]
 
   new_model_spec(
     name = sprintf("uniform_beta_mixture_%s", distance_type),
@@ -166,31 +163,25 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
         data = data,
         weights = weights,
         null = null,
-        control = control
+        control = control,
+        data_normalized = TRUE
       )
     },
     distance_matrix = function(data, omega, control = list()) {
-      x <- normalize_uniform_beta_mixture_data(data, control)
-      omega_matrix <- normalize_uniform_beta_mixture_data(omega, control)
-
-      if (ncol(x) != ncol(omega_matrix)) {
+      if (ncol(data) != ncol(omega)) {
         stop("`data` and `omega` have incompatible ambient dimensions.")
       }
 
-      sphere_distance_matrix_normalized(x, omega_matrix, distance_type)
+      sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     profile_eval = profile_eval,
     normalize_data = function(data, control) {
       normalize_uniform_beta_mixture_data(data, control, common_radius = TRUE)
     },
-    n_obs = function(data, control = list()) {
-      nrow(normalize_uniform_beta_mixture_data(data, control))
-    },
+    n_obs = function(data, control = list()) nrow(data),
     observation_at = observation_at,
     extras = list(
-      fit_observed_theta = function(data, weights, null, control) {
-        fit_uniform_beta_mixture_theta(data, weights, null, control, data_normalized = TRUE)
-      },
+      normalize_centers = function(omega, control = list()) normalize_uniform_beta_mixture_data(omega, control),
       profile_matrix_eval = function(omega_grid, t_grid, theta, control = list()) {
         theta <- normalize_uniform_beta_mixture_theta(theta)
         distance_profile_uniform_beta_mixture_grid(
@@ -226,9 +217,8 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
 
           n <- nrow(distance_matrix)
           output <- matrix(0, nrow = n, ncol = n)
-          normalized_data <- normalize_uniform_beta_mixture_data(data, control)
           for (i in seq_len(n)) {
-            omega_i <- observation_at(normalized_data, i, control)
+            omega_i <- observation_at(data, i, control)
             output[i, ] <- as.numeric(profile_eval(
               omega_i, distance_matrix[i, ], theta, control, get_coefficients
             ))

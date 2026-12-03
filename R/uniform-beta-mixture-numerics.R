@@ -37,7 +37,6 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
   )
 
   if (is.matrix(omega)) {
-    omega <- jp_normalize_unit_matrix(omega, arg_name = "`omega`", min_ncol = 3L)
     if (length(t_values) == 1L) {
       t_values <- rep(t_values, nrow(omega))
     }
@@ -64,7 +63,7 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
     }, numeric(1)))
   }
 
-  omega <- jp_normalize_unit_vector(omega, arg_name = "`omega`", min_length = 3L)
+  omega <- as.numeric(omega)
   t_values <- as.numeric(t_values)
   upper_bound <- if (identical(distance_type, "geodesic")) pi else 2
   out <- numeric(length(t_values))
@@ -195,7 +194,6 @@ distance_profile_uniform_beta_mixture_grid <- function(omega_grid, mu, weight_un
   )
 
   if (identical(method, "integral")) {
-    omega_grid <- jp_normalize_unit_matrix(omega_grid, arg_name = "`omega_grid`", min_ncol = 3L)
     quad <- rotational_gauss_legendre(as.integer(quad_n))
     weighted_density <- quad$weights * uniform_beta_mixture_density_gz(
       z = quad$nodes,
@@ -281,7 +279,6 @@ distance_profile_uniform_beta_mixture_cvm_grid <- function(X, mu, weight_uniform
     beta = beta
   )
 
-  X <- jp_normalize_unit_matrix(X, arg_name = "`X`", min_ncol = 3L)
   if (is.null(distance_matrix)) {
     dot_products <- pmin(pmax(X %*% t(X), -1), 1)
     distance_matrix <- acos(dot_products)
@@ -726,29 +723,30 @@ uniform_beta_mixture_mle_s2_weighted <- function(x,
   optim_method <- control$uniform_beta_mixture_optim_method %||% "BFGS"
   optim_control <- control$uniform_beta_mixture_optim_control %||% list(maxit = 400L, reltol = 1e-9)
 
-  best <- NULL
-  for (theta0 in candidate_thetas) {
+  fits <- lapply(candidate_thetas, function(theta0) {
     par0 <- uniform_beta_mixture_pack_par(theta0, control = control)$par
-    opt <- try(stats::optim(
+    try(stats::optim(
       par = par0,
       fn = objective,
       method = optim_method,
       control = optim_control
     ), silent = TRUE)
-    if (inherits(opt, "try-error")) {
-      next
-    }
-
-    theta_hat <- uniform_beta_mixture_unpack_par(opt$par, control = control)
-    if (is.null(best) || opt$value < best$opt$value) {
-      best <- list(theta = theta_hat, opt = opt, start_theta = theta0)
-    }
+  })
+  selection <- select_optim_candidate(fits)
+  best <- if (!is.null(selection)) {
+    list(
+      theta = uniform_beta_mixture_unpack_par(selection$fit$par, control = control),
+      opt = selection$fit,
+      start_theta = candidate_thetas[[selection$index]]
+    )
   }
 
   if ((is.null(best) || isTRUE(best$opt$convergence != 0L)) &&
       isTRUE(control$uniform_beta_mixture_warm_start_only %||% FALSE)) {
     fallback_control <- control
     fallback_control$uniform_beta_mixture_warm_start_only <- FALSE
+    # The warm start then leads the default multistart of up to 12 candidates.
+    fallback_control$uniform_beta_mixture_n_starts <- NULL
     return(uniform_beta_mixture_mle_s2_weighted(
       x = x,
       weights = prob_weights,
