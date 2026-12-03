@@ -29,7 +29,8 @@ gof_test(data, h0, theta = NULL, bootstrap = c("fast", "reestimated"),
   \item{n_cores}{number of bootstrap workers, a positive integer capped at
     \code{B}. Defaults to \code{1} (serial execution). Workers are forked
     processes on Unix-alikes and a socket cluster on Windows, where each
-    worker receives a copy of the prepared bootstrap data.}
+    worker receives a copy of the prepared bootstrap data. The number of
+    workers is also capped by the number of bootstrap blocks.}
   \item{\dots}{named model arguments and options. See \sQuote{Models} and
     \sQuote{Advanced options}.}
 }
