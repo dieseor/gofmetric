@@ -752,6 +752,14 @@ psock_run_block <- function(item, fun) {
   tryCatch(list(index = item$index, value = fun(.psock_block_state$value, item$payload)),
            error = identity)
 }
+# On Windows, stopCluster() fails on a lost worker and skips the rest: stop each node on its own.
+stop_psock_cluster <- function(cl) {
+  for (i in seq_along(cl)) {
+    if (inherits(try(parallel::stopCluster(cl[i]), silent = TRUE), "try-error")) {
+      try(close(cl[[i]]$con), silent = TRUE)
+    }
+  }
+}
 
 map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
                                progress_label = label, mc_set_seed = TRUE, psock = NULL) {
@@ -787,7 +795,7 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
 
   if (use_psock) {
     cl <- parallel::makeCluster(workers, useXDR = FALSE)
-    on.exit(parallel::stopCluster(cl), add = TRUE)
+    on.exit(stop_psock_cluster(cl), add = TRUE)
     parallel::clusterCall(cl, .libPaths, .libPaths())
     parallel::clusterCall(cl, loadNamespace, "gofmetric")
     parallel::clusterCall(cl, psock_set_block_state, psock$state)   # once per process

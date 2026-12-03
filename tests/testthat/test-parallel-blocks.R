@@ -145,6 +145,13 @@ test_that("PSOCK failures identify the block or the lost worker", {
   }
 })
 
+test_that("stopping a PSOCK cluster survives a lost node", {
+  cl <- parallel::makeCluster(2L, useXDR = FALSE)
+  close(cl[[1L]]$con)   # as after a lost worker on Windows: writing "DONE" to the node fails
+  expect_silent(stop_psock_cluster(cl))
+  expect_error(parallel::clusterCall(cl[2L], identity, 1L))
+})
+
 test_that("serial and fork routes never evaluate the PSOCK description", {
   psock_forced <- function() stop("psock was evaluated")
   expect_identical(map_checked_blocks(list(1L, 2L), identity, 1L, "Fast bootstrap",
