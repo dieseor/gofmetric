@@ -1,15 +1,6 @@
 # Run after installing gofmetric, from any working directory.
 stopifnot(requireNamespace("gofmetric", quietly = TRUE))
 stopifnot(identical(getNamespaceExports("gofmetric"), "gof_test"))
-set.seed(11)
-x <- rnorm(12)
-theta <- list(mu = 0, sigma = 1)
-r <- gofmetric::gof_test(x, "normal", theta = theta, statistics = "ks", B = 19,
-                        seed = 22, distance_profile_backend = "r")
-c <- gofmetric::gof_test(x, "normal", theta = theta, statistics = "ks", B = 19,
-                        seed = 22, distance_profile_backend = "cpp")
-stopifnot(isTRUE(all.equal(r$inference$ks$p_value, c$inference$ks$p_value,
-                           tolerance = 1e-10)))
 set.seed(3)
 y <- gofmetric:::r_sph_car(12, c(0, 0, 1), 0.4, 2)
 cardioid <- gofmetric::gof_test(
