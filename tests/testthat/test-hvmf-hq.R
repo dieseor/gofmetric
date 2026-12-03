@@ -80,7 +80,8 @@ test_that("Hq geodesic distances have the defining scalar-product form", {
   }))
 
   expect_equal(distances, manual, tolerance = 5e-8)
-  expect_equal(diag(distances), rep(0, nrow(x)), tolerance = 5e-8)
+  # acosh(1 + d) ~ sqrt(2 d): a few ulps of <x, x> already give ~1e-7 on the diagonal (OpenBLAS, aarch64 gcc).
+  expect_equal(diag(distances), rep(0, nrow(x)), tolerance = 1e-6)
   expect_equal(distances, t(distances), tolerance = 5e-8)
 })
 
