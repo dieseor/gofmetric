@@ -325,6 +325,7 @@ test_that("valid partial estimation and consistent restrictions are preserved", 
   expect_identical(fit$observed$theta_hat$mu_ilr, 0)
 
   sphere <- rbind(c(1, 0, 0), c(0, 0, 1), c(0, 1, 0), c(.3, .3, 1))
+  sphere <- sphere / sqrt(rowSums(sphere^2))
   fit <- gof_test(sphere, "vmf_fixed_kappa", kappa = 3, null = list(kappa = 3),
                   bootstrap = "reestimated", statistics = "ks", B = 2L, seed = 7L)
   expect_identical(fit$observed$theta_hat$kappa, 3)

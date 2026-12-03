@@ -55,8 +55,14 @@ KS grid, where the model supports re-estimation.
 \section{Models}{
 Let \eqn{n} be the sample size and \eqn{p} the number of coordinates per
 observation. For spherical and hyperbolic models, the intrinsic dimension
-is \eqn{p - 1}. Spherical observations must have nonzero norm and are
-rescaled to unit length. The parameter lists below specify \code{theta}
+is \eqn{p - 1}. Spherical observations must have finite, positive norms
+and lie on a common sphere centered at the origin. The relative spread
+\code{1 - min(r) / max(r)} of their norms \code{r} must be at most
+\code{sqrt(.Machine$double.eps)}. Samples with larger spread are rejected.
+Admitted observations are rescaled row by row to unit length. For joint
+sunspots data this applies only to the spatial coordinates. Fixed KS centers
+are evaluation directions and may have different finite, positive norms.
+The parameter lists below specify \code{theta}
 for a simple null. Their dimensions must match the data.
 
 \describe{
@@ -81,12 +87,8 @@ for a simple null. Their dimensions must match the data.
     and a positive scalar \code{sigma}.}
   \item{\code{"vmf"}}{von Mises--Fisher on a sphere. Data are a matrix of
     dimension \code{c(n, p)}
-    with \code{p >= 2}. Observations must have finite positive norms
-    agreeing to numerical tolerance, so they lie on a common sphere
-    centered at the origin. They are normalized radially before fitting,
-    and both chordal and geodesic distances refer to the unit sphere.
-    Fixed KS centers may have distinct positive norms and are interpreted
-    by their directions. Parameters are \code{list(mu = ..., kappa = ...)} with a
+    with \code{p >= 2}. Chordal and geodesic distances refer to the unit
+    sphere. Parameters are \code{list(mu = ..., kappa = ...)} with a
     nonzero
     direction and nonnegative concentration. The natural parameter
     \eqn{\kappa\mu}{kappa times the unit direction} can also be supplied as a

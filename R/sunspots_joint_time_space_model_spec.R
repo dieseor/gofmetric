@@ -27,10 +27,10 @@ require_sunspots_joint_spec_dependencies <- function() {
   }
   invisible(TRUE)
 }
-normalize_sunspots_joint_spec_data <- function(data, control = list()) {
+normalize_sunspots_joint_spec_data <- function(data, control = list(), common_radius = FALSE) {
   require_sunspots_joint_spec_dependencies()
   if (is.list(data) && !is.null(data$x) && !is.null(data$s)) {
-    return(sunspots_joint_validate_data(data$x, data$s))
+    return(sunspots_joint_validate_data(data$x, data$s, common_radius = common_radius))
   }
 
   mat <- as.matrix(data)
@@ -40,7 +40,8 @@ normalize_sunspots_joint_spec_data <- function(data, control = list()) {
 
   sunspots_joint_validate_data(
     x = mat[, 1:3, drop = FALSE],
-    s = mat[, 4L]
+    s = mat[, 4L],
+    common_radius = common_radius
   )
 }
 sunspots_joint_spec_obs_row <- function(data, idx) {
@@ -390,7 +391,7 @@ make_sunspots_joint_time_space_spec <- function(
       control <- utils::modifyList(control, list(
         hemisphere_regression = hemisphere_regression
       ))
-      normalize_sunspots_joint_spec_data(data, control = control)
+      normalize_sunspots_joint_spec_data(data, control = control, common_radius = TRUE)
     },
     n_obs = function(data, control = list()) {
       normalized <- normalize_sunspots_joint_spec_data(data, control)

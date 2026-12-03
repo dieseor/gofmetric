@@ -56,7 +56,11 @@ multiplier_bootstrap_gof <- function(data,
     fixed_ks_distance_matrix(data_normalized, spec, ks_grid[["omega_grid"]], control)
   }
   theta_hat <- if (is.null(observed_theta_hat)) {
-    spec$fit_theta(
+    fit_theta <- spec$fit_theta
+    if (identical(null$type, "composite")) {
+      fit_theta <- spec$fit_observed_theta %||% fit_theta
+    }
+    fit_theta(
       data = data_normalized,
       weights = NULL,
       null = null,

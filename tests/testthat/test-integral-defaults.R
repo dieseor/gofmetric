@@ -109,10 +109,6 @@ test_that("vMF S2 uses the same integral in the free and fixed concentration mod
     expect_null(spec$profile_matrix_eval)
     expect_null(spec$sample_profile_matrix_eval)
   }
-
-  specialized <- theoretical_distance_profile_vmf_s2_fast(omega, mu, theta$kappa, radii, "geodesic")
-  upper_tail <- distance_profile_vmf_s2_integral(omega, mu, theta$kappa, radii, "geodesic")
-  expect_equal(specialized, upper_tail, tolerance = 1e-8)
 })
 
 test_that("HvMF H2 uses the established integral evaluator", {

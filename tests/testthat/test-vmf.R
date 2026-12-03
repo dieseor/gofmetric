@@ -204,8 +204,8 @@ test_that("vMF score-MC derivative sign agrees with a finite-difference sanity c
     theta_plus <- normalize_vmf_theta(xi_plus)
     theta_minus <- normalize_vmf_theta(xi_minus)
     fd_value <- (
-      theoretical_distance_profile_vmf_s2_fast(ks_grid$omega_grid[1, ], theta_plus$mu, theta_plus$kappa, ks_grid$t_grid[1], "geodesic") -
-        theoretical_distance_profile_vmf_s2_fast(ks_grid$omega_grid[1, ], theta_minus$mu, theta_minus$kappa, ks_grid$t_grid[1], "geodesic")
+      theoretical_distance_profile_vmf(ks_grid$omega_grid[1, ], theta_plus$mu, theta_plus$kappa, ks_grid$t_grid[1], "geodesic") -
+        theoretical_distance_profile_vmf(ks_grid$omega_grid[1, ], theta_minus$mu, theta_minus$kappa, ks_grid$t_grid[1], "geodesic")
     ) / (2 * eps)
     expect_lt(abs(prep$D_ks[1, j] - fd_value), 0.08)
   }

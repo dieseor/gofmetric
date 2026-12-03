@@ -35,8 +35,9 @@ sunspots_time_varying_normalize_hemisphere_regression <- function(hemisphere_reg
   }
   hemisphere_regression
 }
-sunspots_joint_validate_data <- function(x, s) {
-  x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
+sunspots_joint_validate_data <- function(x, s, common_radius = FALSE) {
+  x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L,
+                                common_radius = common_radius)
   if (ncol(x) != 3L) stop("The joint sunspots model supports only S^2 data.")
   s <- as.numeric(s)
   if (length(s) != nrow(x) || any(!is.finite(s)) || any(s <= 0 | s >= 1)) {
