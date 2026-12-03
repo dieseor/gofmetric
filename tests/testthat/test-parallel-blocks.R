@@ -82,3 +82,70 @@ test_that("a progress worker error cleans up only this call's children", {
   expect_false(tools::pskill(as.integer(readLines(worker_pid)), signal = 0L))
   expect_identical(unname(parallel::mccollect(unrelated)), list(19L))
 })
+
+# PSOCK block functions are serialized with their environment; keep the test frame out of it.
+in_global <- function(f) {
+  environment(f) <- globalenv()
+  f
+}
+
+test_that("PSOCK blocks keep order, indices, progress and the caller's RNG", {
+  op <- options(gofmetric.psock = TRUE)
+  on.exit(options(op), add = TRUE)
+  psock <- list(fun = in_global(function(state, payload) {
+    list(pid = Sys.getpid(), value = state$offset + payload)
+  }), state = list(offset = 10L), payload = function(i) i)
+  set.seed(5L)
+  before <- .Random.seed
+  progress <- capture.output(
+    values <- map_checked_blocks(as.list(1:5), function(i) stop("not the PSOCK route"),
+                                 2L, "Fast bootstrap", progress = TRUE, psock = psock),
+    type = "message"
+  )
+  expect_identical(.Random.seed, before)
+  expect_identical(lapply(values, `[[`, "value"), as.list(11:15))
+  pids <- vapply(values, `[[`, integer(1L), "pid")
+  expect_false(Sys.getpid() %in% pids)
+  expect_length(unique(pids), 2L)
+  expect_match(paste(progress, collapse = "\n"), "100%", fixed = TRUE)
+
+  x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
+  run <- function(n_cores) {
+    gof_test(x, "normal", B = 6L, seed = 41L, n_cores = n_cores,
+             control = list(bootstrap_chunk_size = 2L, derivative_mc_size = 80L))
+  }
+  serial <- run(1L)
+  parallel <- run(2L)
+  expect_identical(.Random.seed, before)
+  expect_identical(parallel$bootstrap$statistics, serial$bootstrap$statistics)
+  expect_identical(parallel$inference, serial$inference)
+})
+
+test_that("PSOCK failures identify the block or the lost worker", {
+  op <- options(gofmetric.psock = TRUE)
+  on.exit(options(op), add = TRUE)
+  fail <- in_global(function(state, payload) if (payload == 2L) stop("sentinel") else payload)
+  crash <- in_global(function(state, payload) {
+    if (payload == 2L) tools::pskill(Sys.getpid(), tools::SIGKILL)
+    payload
+  })
+  for (progress in c(FALSE, TRUE)) {
+    expect_error(map_checked_blocks(as.list(1:4), identity, 2L, "Fast bootstrap", progress,
+                                    psock = list(fun = fail, state = NULL, payload = identity)),
+                 "Fast bootstrap block 2 failed: sentinel", fixed = TRUE)
+    expect_error(map_checked_blocks(as.list(1:4), identity, 2L, "Fast bootstrap", progress,
+                                    psock = list(fun = crash, state = NULL, payload = identity)),
+                 "Fast bootstrap: PSOCK worker failed", fixed = TRUE)
+  }
+})
+
+test_that("serial and fork routes never evaluate the PSOCK description", {
+  psock_forced <- function() stop("psock was evaluated")
+  expect_identical(map_checked_blocks(list(1L, 2L), identity, 1L, "Fast bootstrap",
+                                      psock = psock_forced()), list(1L, 2L))
+  skip_on_os("windows")
+  op <- options(gofmetric.psock = NULL)
+  on.exit(options(op), add = TRUE)
+  expect_identical(map_checked_blocks(list(1L, 2L), identity, 2L, "Fast bootstrap",
+                                      psock = psock_forced()), list(1L, 2L))
+})

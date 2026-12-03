@@ -743,11 +743,25 @@ is_block_vector <- function(x, n) {
   is.numeric(x) && is.null(dim(x)) && length(x) == n
 }
 
+.psock_block_state <- new.env(parent = emptyenv())
+psock_set_block_state <- function(state) {
+  .psock_block_state$value <- state
+  invisible(NULL)
+}
+psock_run_block <- function(item, fun) {
+  tryCatch(list(index = item$index, value = fun(.psock_block_state$value, item$payload)),
+           error = identity)
+}
+
 map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
-                               progress_label = label, mc_set_seed = TRUE) {
+                               progress_label = label, mc_set_seed = TRUE, psock = NULL) {
   ids <- seq_along(blocks)
   sizes <- lengths(blocks)
   cores <- if (.Platform$OS.type == "unix") min(n_cores, length(ids)) else 1L
+  # `psock` (list(fun, state, payload)) is only forced on this condition, so the Unix routes never build it.
+  workers <- min(n_cores, length(ids))
+  use_psock <- workers > 1L &&
+    (.Platform$OS.type != "unix" || isTRUE(getOption("gofmetric.psock"))) && !is.null(psock)
   if (progress) {
     pb <- utils::txtProgressBar(min = 0, max = sum(sizes), style = 3, file = stderr())
     on.exit(close(pb), add = TRUE)
@@ -771,7 +785,21 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
     }
   }
 
-  if (cores <= 1L) {
+  if (use_psock) {
+    cl <- parallel::makeCluster(workers, useXDR = FALSE)
+    on.exit(parallel::stopCluster(cl), add = TRUE)
+    parallel::clusterCall(cl, .libPaths, .libPaths())
+    parallel::clusterCall(cl, loadNamespace, "gofmetric")
+    parallel::clusterCall(cl, psock_set_block_state, psock$state)   # once per process
+    for (wave in split(ids, ceiling(seq_along(ids) / workers))) {
+      items <- lapply(wave, function(i) list(index = i, payload = psock$payload(i)))
+      done <- tryCatch(
+        parallel::clusterApply(cl, items, psock_run_block, psock$fun),
+        error = function(e) stop(sprintf("%s: PSOCK worker failed: %s", label,
+                                         conditionMessage(e)), call. = FALSE))
+      for (k in seq_along(wave)) store(wave[[k]], done[[k]])
+    }
+  } else if (cores <= 1L) {
     for (i in ids) store(i, run(i))
   } else if (!progress) {
     batch <- parallel::mclapply(ids, run, mc.cores = cores, mc.set.seed = mc_set_seed)

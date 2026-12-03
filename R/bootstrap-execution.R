@@ -186,75 +186,24 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
   } else {
     split(seq_len(n_reps), ceiling(seq_len(n_reps) / chunk_size))
   }
-  run_fast_block <- function(block_indices) {
-    out_ks <- if (want_ks) numeric(length(block_indices)) else NULL
-    out_cvm <- if (want_cvm) numeric(length(block_indices)) else NULL
-    centered_weight_block <- weight_matrix[block_indices, , drop = FALSE] - 1
-    joint_stats <- NULL
-
-    if (!is.null(joint_stream_prep) &&
-        (identical(fast_backend_effective, "cpp") ||
-          isTRUE(fusion_effective))) {
-      joint_stats <- if (identical(fast_backend_effective, "cpp")) {
-        compute_fast_sample_ks_cvm_stats_cpp(
-          centered_weight_block = centered_weight_block,
-          stream_prep = joint_stream_prep,
-          scale_factor = scale_factor,
-          compute_ks = want_ks,
-          compute_cvm = want_cvm,
-          fuse_ks_cvm = fusion_effective,
-          cpp_kernel = fast_options$cpp_kernel
-        )
-      } else {
-        compute_fast_sample_ks_cvm_stats_fused_r(
-          centered_weight_block = centered_weight_block,
-          stream_prep = joint_stream_prep,
-          scale_factor = scale_factor,
-          compute_ks = want_ks,
-          compute_cvm = want_cvm
-        )
-      }
-      if (want_ks) {
-        out_ks <- joint_stats$ks
-      }
-      if (want_cvm) {
-        out_cvm <- joint_stats$cvm
-      }
-    }
-
-    if (is.null(joint_stats) && want_ks &&
-        !is.null(ks_sample_stream_prep)) {
-      out_ks <- compute_fast_ks_sample_stats_streamed(
-        centered_weight_block = centered_weight_block,
-        ks_sample_stream_prep = ks_sample_stream_prep,
-        scale_factor = scale_factor,
-        control = control
-      )
-    }
-
-    for (j in seq_along(block_indices)) {
-      if (is.null(joint_stats) && want_ks &&
-          is.null(ks_sample_stream_prep)) {
-        centered_weights <- as.numeric(centered_weight_block[j, ])
-        process_ks <- scale_factor * drop(crossprod(centered_weights, H_ks)) / sqrt(nrow(S_obs))
-        out_ks[[j]] <- max(abs(process_ks))
-      }
-    }
-    if (is.null(joint_stats) && want_cvm) {
-      out_cvm <- compute_fast_cvm_stats_streamed(
-        centered_weight_block = centered_weight_block,
-        cvm_stream_prep = cvm_stream_prep,
-        scale_factor = scale_factor
-      )
-    }
-    list(indices = block_indices, ks = out_ks, cvm = out_cvm)
-  }
+  fast_state <- list(   # references to the prepared objects, not copies
+    want_ks = want_ks, want_cvm = want_cvm, scale_factor = scale_factor, control = control,
+    backend = fast_backend_effective, fusion = fusion_effective,
+    cpp_kernel = fast_options$cpp_kernel, n_obs = nrow(S_obs),
+    use_joint = !is.null(joint_stream_prep) &&
+      (identical(fast_backend_effective, "cpp") || isTRUE(fusion_effective)),
+    joint_stream_prep = joint_stream_prep, ks_sample_stream_prep = ks_sample_stream_prep,
+    cvm_stream_prep = cvm_stream_prep, H_ks = H_ks)
+  fast_payload <- function(i) list(indices = replicate_blocks[[i]],
+                                   weights = weight_matrix[replicate_blocks[[i]], , drop = FALSE])
+  run_fast_block <- function(i) run_fast_bootstrap_block(fast_state, fast_payload(i))
   show_progress <- isTRUE(control$progress_bar %||% FALSE)
   progress_label <- as.character(control$progress_label %||% "bootstrap")
   loop_start <- proc.time()[["elapsed"]]
   block_results <- map_checked_blocks(
-    replicate_blocks, function(i) run_fast_block(replicate_blocks[[i]]),
-    n_cores, "Fast bootstrap", show_progress, progress_label
+    replicate_blocks, run_fast_block, n_cores, "Fast bootstrap", show_progress, progress_label,
+    psock = list(fun = run_fast_bootstrap_block, state = prune_fast_state(fast_state),
+                 payload = fast_payload)
   )
   for (i in seq_along(replicate_blocks)) {
     block_result <- block_results[[i]]
@@ -365,6 +314,86 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
     fast_multiplier_cache_corrections_effective =
       any(correction_cache_bytes > 0)
   )
+}
+run_fast_bootstrap_block <- function(state, payload) {
+  out_ks <- if (state$want_ks) numeric(length(payload$indices)) else NULL
+  out_cvm <- if (state$want_cvm) numeric(length(payload$indices)) else NULL
+  centered_weight_block <- payload$weights - 1
+  joint_stats <- NULL
+
+  if (state$use_joint) {
+    joint_stats <- if (identical(state$backend, "cpp")) {
+      compute_fast_sample_ks_cvm_stats_cpp(
+        centered_weight_block = centered_weight_block,
+        stream_prep = state$joint_stream_prep,
+        scale_factor = state$scale_factor,
+        compute_ks = state$want_ks,
+        compute_cvm = state$want_cvm,
+        fuse_ks_cvm = state$fusion,
+        cpp_kernel = state$cpp_kernel
+      )
+    } else {
+      compute_fast_sample_ks_cvm_stats_fused_r(
+        centered_weight_block = centered_weight_block,
+        stream_prep = state$joint_stream_prep,
+        scale_factor = state$scale_factor,
+        compute_ks = state$want_ks,
+        compute_cvm = state$want_cvm
+      )
+    }
+    if (state$want_ks) {
+      out_ks <- joint_stats$ks
+    }
+    if (state$want_cvm) {
+      out_cvm <- joint_stats$cvm
+    }
+  }
+
+  if (is.null(joint_stats) && state$want_ks &&
+      !is.null(state$ks_sample_stream_prep)) {
+    out_ks <- compute_fast_ks_sample_stats_streamed(
+      centered_weight_block = centered_weight_block,
+      ks_sample_stream_prep = state$ks_sample_stream_prep,
+      scale_factor = state$scale_factor,
+      control = state$control
+    )
+  }
+
+  for (j in seq_along(payload$indices)) {
+    if (is.null(joint_stats) && state$want_ks &&
+        is.null(state$ks_sample_stream_prep)) {
+      centered_weights <- as.numeric(centered_weight_block[j, ])
+      process_ks <- state$scale_factor * drop(crossprod(centered_weights, state$H_ks)) /
+        sqrt(state$n_obs)
+      out_ks[[j]] <- max(abs(process_ks))
+    }
+  }
+  if (is.null(joint_stats) && state$want_cvm) {
+    out_cvm <- compute_fast_cvm_stats_streamed(
+      centered_weight_block = centered_weight_block,
+      cvm_stream_prep = state$cvm_stream_prep,
+      scale_factor = state$scale_factor
+    )
+  }
+  list(indices = payload$indices, ks = out_ks, cvm = out_cvm)
+}
+# PSOCK only: send what the block reads; serialize() does not keep shared references.
+prune_fast_state <- function(state) {
+  drop_aux <- function(prep) {   # auxiliary matrices are unused once the correction cache exists
+    if (!is.null(prep$correction_cache)) {
+      prep[c("Psi_aux_solved", "aux_order_matrix", "aux_sorted_distance_matrix")] <- list(NULL)
+    }
+    prep
+  }
+  if (state$use_joint) {
+    state[c("ks_sample_stream_prep", "cvm_stream_prep", "H_ks")] <- list(NULL)
+    state$joint_stream_prep <- drop_aux(state$joint_stream_prep)
+  } else {
+    state["joint_stream_prep"] <- list(NULL)
+    state$ks_sample_stream_prep <- drop_aux(state$ks_sample_stream_prep)
+    state$cvm_stream_prep <- drop_aux(state$cvm_stream_prep)
+  }
+  state
 }
 run_reestimated_bootstrap_chunks <- function(weight_matrix,
                                              spec,
