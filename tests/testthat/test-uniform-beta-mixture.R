@@ -306,3 +306,60 @@ test_that("uniform-beta fallback shares the direct reestimated preparation and r
   expect_identical(fallback$diagnostics$fallback_reason, "uniform_beta_mixture_shape_nonregular")
   expect_true(fallback$diagnostics$reestimated_fuse_ks_cvm_effective)
 })
+
+test_that("uniform-beta keeps the best valid candidate, retries failed warm starts, warns and fails", {
+  x <- rbind(c(.2, 1, .3), c(-.4, .1, 1), c(.8, .45, -.1), c(.3, .8, .7),
+             c(-.2, .7, .9), c(.9, -.2, .8), c(-.6, -.3, .8), c(.1, .8, .6))
+  x <- x / sqrt(rowSums(x^2))
+  weights <- seq_len(nrow(x))
+  calls <- 0L
+  converged_call <- 2L
+  invalid <- FALSE
+  # Each call reaches a lower objective than the previous one; only `converged_call` converges.
+  local_mocked_bindings(optim = function(par, fn, method, control, ...) {
+    calls <<- calls + 1L
+    list(par = par, value = if (invalid) .Machine$double.xmax / 100 else -as.numeric(calls),
+         convergence = if (calls == converged_call) 0L else 1L, counts = c(1L, 1L), message = NULL)
+  }, .package = "stats")
+  n_observed <- min(12L, length(uniform_beta_mixture_start_thetas_s2(x)))
+  n_weighted <- min(12L, length(uniform_beta_mixture_start_thetas_s2(x, weights)))
+  expect_gt(n_observed, converged_call)
+
+  observed <- uniform_beta_mixture_mle_s2_weighted(x)
+  expect_identical(calls, n_observed)
+  expect_identical(observed$opt$value, -as.numeric(n_observed))
+  expect_identical(observed$opt$convergence, 1L)
+
+  calls <- 0L
+  weighted <- uniform_beta_mixture_mle_s2_weighted(x, weights)
+  expect_identical(weighted$opt$value, -as.numeric(n_weighted))
+  expect_identical(weighted$opt$convergence, 1L)
+
+  calls <- 0L
+  converged_call <- 0L
+  warm <- list(uniform_beta_mixture_start_theta = weighted, uniform_beta_mixture_warm_start_only = TRUE,
+               uniform_beta_mixture_n_starts = 1L)
+  n_fallback <- min(12L, length(uniform_beta_mixture_start_thetas_s2(
+    x, weights, control = list(uniform_beta_mixture_start_theta = weighted))))
+  refit <- uniform_beta_mixture_mle_s2_weighted(x, weights, control = warm)
+  expect_identical(n_fallback, 12L)
+  expect_identical(calls, 1L + n_fallback)
+  expect_identical(refit$opt$value, -(1 + n_fallback))
+  expect_identical(refit$opt$convergence, 1L)
+
+  calls <- 0L
+  expect_warning(
+    fit_uniform_beta_mixture_theta(x, null = list(type = "composite")),
+    "Observed uniform-beta fit: optim convergence code 1"
+  )
+  calls <- 0L
+  converged_call <- n_observed
+  expect_no_warning(fit_uniform_beta_mixture_theta(x, null = list(type = "composite")))
+
+  invalid <- TRUE
+  expect_error(uniform_beta_mixture_mle_s2_weighted(x), "failed for all starting values")
+  calls <- 0L
+  expect_error(uniform_beta_mixture_mle_s2_weighted(x, weights, control = warm),
+               "failed for all starting values")
+  expect_identical(calls, 1L + n_fallback)
+})

@@ -219,8 +219,10 @@ fit_sunspots_joint_time_beta_mixture2 <- function(s, control = list()) {
       ), silent = TRUE)
     })
   }), recursive = FALSE)
-  selection <- sunspots_joint_time_select_fit(fits)
+  selection <- select_optim_candidate(fits)
+  if (is.null(selection)) stop("All temporal two-beta-mixture optimizations failed.", call. = FALSE)
   best <- selection$fit
+  warn_bootstrap_optim(best, "Observed sunspots temporal fit")
   eta_hat <- sunspots_joint_time_unpack_eta(best$par, control)
   boundary <- sunspots_joint_time_boundary_flags(eta_hat, control)
   boundary_diagnostics <- sunspots_joint_time_parameter_boundaries(eta_hat, control)
@@ -234,8 +236,8 @@ fit_sunspots_joint_time_beta_mixture2 <- function(s, control = list()) {
     loglik = -best$value,
     opt = best,
     n_starts = length(starts),
-    n_successful_starts = selection$n_finite_fits,
-    n_converged_starts = selection$n_converged_fits,
+    n_successful_starts = selection$n_valid,
+    n_converged_starts = selection$n_converged,
     selected_converged = selection$selected_converged,
     boundary_flags = boundary,
     boundary_diagnostics = boundary_diagnostics
@@ -295,10 +297,9 @@ fit_sunspots_time_varying_asymmetric_mixture <- function(x,
     )
     try(stats::optim(par = par0, fn = objective, method = "BFGS", control = optim_control), silent = TRUE)
   })
-  fits <- Filter(function(fit) !inherits(fit, "try-error") && is.finite(fit$value), fits)
-  if (length(fits) == 0L) stop("All time-varying mixture optimizations failed.")
-
-  best <- fits[[which.min(vapply(fits, `[[`, numeric(1L), "value"))]]
+  selection <- select_optim_candidate(fits)
+  if (is.null(selection)) stop("All time-varying mixture optimizations failed.")
+  best <- selection$fit
   theta_hat <- sunspots_time_varying_unpack_par(
     best$par, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
     hemisphere_regression = hemisphere_regression
@@ -308,7 +309,7 @@ fit_sunspots_time_varying_asymmetric_mixture <- function(x,
     loglik = -best$value,
     opt = best,
     n_starts = length(start_thetas),
-    n_successful_starts = length(fits),
+    n_successful_starts = selection$n_valid,
     start_theta = base_start
   ))
 }
@@ -609,43 +610,6 @@ sunspots_joint_time_parameter_boundaries <- function(eta, control = list(), tol 
     near_upper_bound = distance_upper <= tol,
     near_any_bound = distance_lower <= tol | distance_upper <= tol,
     stringsAsFactors = FALSE
-  )
-}
-sunspots_joint_time_select_fit <- function(fits) {
-  finite_fits <- Filter(function(fit) {
-    !inherits(fit, "try-error") &&
-      is.list(fit) &&
-      length(fit$value) == 1L &&
-      is.finite(fit$value)
-  }, fits)
-
-  is_converged <- function(fit) {
-    convergence <- as.integer(fit$convergence %||% NA_integer_)
-    length(convergence) == 1L &&
-      !is.na(convergence) &&
-      convergence == 0L
-  }
-  converged_fits <- Filter(is_converged, finite_fits)
-
-  if (length(converged_fits) == 0L) {
-    stop(
-      paste(
-        "No temporal two-beta-mixture optimization converged",
-        "with `optim$convergence == 0`."
-      ),
-      call. = FALSE
-    )
-  }
-
-  best <- converged_fits[[
-    which.min(vapply(converged_fits, `[[`, numeric(1L), "value"))
-  ]]
-
-  list(
-    fit = best,
-    n_finite_fits = length(finite_fits),
-    n_converged_fits = length(converged_fits),
-    selected_converged = TRUE
   )
 }
 sunspots_joint_time_start_etas <- function(s, control = list()) {

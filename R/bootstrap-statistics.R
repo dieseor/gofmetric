@@ -8,6 +8,22 @@ warn_bootstrap_optim <- function(opt, context = NULL) {
                   collapse = ": "), call. = FALSE)
   }
 }
+# Multistart selection of the uniform-beta and sunspots estimators: the valid candidate with the
+# lowest objective, whatever its convergence code. A candidate is valid when optim returned finite
+# parameters and a finite objective below the sentinel that the objectives return for invalid
+# evaluations; their parametrizations map finite parameters to admissible ones. NULL when no
+# candidate is valid.
+select_optim_candidate <- function(fits) {
+  valid <- which(vapply(fits, function(fit) {
+    is.list(fit) && length(fit$value) == 1L && is.finite(fit$value) &&
+      fit$value < .Machine$double.xmax / 100 && length(fit$par) > 0L && all(is.finite(fit$par))
+  }, logical(1L)))
+  if (!length(valid)) return(NULL)
+  converged <- vapply(fits[valid], function(fit) identical(as.integer(fit$convergence), 0L), logical(1L))
+  best <- which.min(vapply(fits[valid], `[[`, numeric(1L), "value"))
+  list(index = valid[[best]], fit = fits[[valid[[best]]]], n_valid = length(valid),
+       n_converged = sum(converged), selected_converged = converged[[best]])
+}
 
 run_bootstrap_chunk <- function(weight_chunk,
                                 spec,

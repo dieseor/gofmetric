@@ -53,31 +53,74 @@ test_that("two-beta time law is normalized, canonically ordered, and has analyti
   expect_gte(fit$n_successful_starts, 1L)
 })
 
-test_that("temporal beta-mixture selection only accepts converged fits", {
+test_that("multistart selection keeps the valid fit with the highest likelihood", {
   fits <- list(
     list(value = 1, convergence = 1L, par = rep(0, 5L), message = "iteration limit"),
-    list(value = 2, convergence = 0L, par = rep(0, 5L), message = "converged")
+    list(value = 2, convergence = 0L, par = rep(0, 5L), message = "converged"),
+    list(value = 0, convergence = 0L, par = c(NaN, rep(0, 4L))),
+    list(value = .Machine$double.xmax / 100, convergence = 0L, par = rep(0, 5L)),
+    list(value = Inf, convergence = 0L, par = rep(0, 5L)),
+    structure("Error in optim", class = "try-error")
   )
 
-  selected <- sunspots_joint_time_select_fit(fits)
+  selected <- select_optim_candidate(fits)
+  expect_identical(selected$index, 1L)
+  expect_identical(selected$fit$value, 1)
+  expect_identical(selected$n_valid, 2L)
+  expect_identical(selected$n_converged, 1L)
+  expect_false(selected$selected_converged)
 
-  expect_identical(selected$fit$convergence, 0L)
-  expect_equal(selected$fit$value, 2)
-  expect_identical(selected$n_finite_fits, 2L)
-  expect_identical(selected$n_converged_fits, 1L)
+  fits[[1L]]$value <- 3
+  selected <- select_optim_candidate(fits)
+  expect_identical(selected$index, 2L)
   expect_true(selected$selected_converged)
+  expect_null(select_optim_candidate(fits[3:6]))
+  expect_null(select_optim_candidate(list()))
 })
 
-test_that("temporal beta-mixture selection fails if no fit converges", {
-  fits <- list(
-    list(value = 1, convergence = 1L, par = rep(0, 5L), message = "iteration limit"),
-    list(value = 2, convergence = 52L, par = rep(0, 5L), message = "line-search failure")
-  )
+test_that("the temporal fit keeps the best valid candidate, warns if it did not converge and fails without one", {
+  set.seed(330)
+  s <- sample_sunspots_joint_time_beta_mixture2(60L, joint_test_eta())
+  control <- list(time_beta_n_starts = 2L)
+  code <- 1L
+  invalid <- FALSE
+  k <- 0L
+  # Two starts give four L-BFGS-B runs; the last reaches the lowest objective and only its code varies.
+  local_mocked_bindings(optim = function(par, fn, method, ...) {
+    if (method != "L-BFGS-B") return(list(par = par, value = fn(par), convergence = 0L))
+    k <<- k + 1L
+    list(par = par, value = if (invalid) .Machine$double.xmax / 100 else -as.numeric(k),
+         convergence = if (k == 4L) code else 0L, counts = c(1L, 1L), message = NULL)
+  }, .package = "stats")
+  catch <- function(expr) {
+    warnings <- character()
+    value <- withCallingHandlers(expr, warning = function(w) {
+      warnings <<- c(warnings, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
+    list(value = value, warnings = warnings)
+  }
 
-  expect_error(
-    sunspots_joint_time_select_fit(fits),
-    "No temporal two-beta-mixture optimization converged"
-  )
+  out <- catch(fit_sunspots_joint_time_beta_mixture2(s, control))
+  expect_identical(k, 4L)
+  expect_identical(out$value$opt$value, -4)
+  expect_identical(out$value$n_successful_starts, 4L)
+  expect_identical(out$value$n_converged_starts, 3L)
+  expect_false(out$value$selected_converged)
+  expect_true("Observed sunspots temporal fit: optim convergence code 1: iteration limit reached" %in%
+                out$warnings)
+
+  k <- 0L
+  code <- 0L
+  out <- catch(fit_sunspots_joint_time_beta_mixture2(s, control))
+  expect_identical(out$value$opt$value, -4)
+  expect_true(out$value$selected_converged)
+  expect_false(any(grepl("optim convergence", out$warnings)))
+
+  k <- 0L
+  invalid <- TRUE
+  expect_error(suppressWarnings(fit_sunspots_joint_time_beta_mixture2(s, control)),
+               "All temporal two-beta-mixture optimizations failed")
 })
 
 test_that("the compiled joint profile agrees with the R reference by blocks", {
