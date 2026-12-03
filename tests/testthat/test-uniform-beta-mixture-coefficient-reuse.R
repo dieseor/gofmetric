@@ -1,6 +1,7 @@
 test_that("chordal sample profiles reuse only the coefficients of their own fit", {
   spec <- make_uniform_beta_mixture_spec("chordal")
-  x <- rbind(c(0, 0, 2), c(0, 0, -3), c(1, 2, 3), c(-1, 3, 5))
+  # Unit rows (common sphere): two poles of mu and two directions whose squares sum exactly to 1.
+  x <- rbind(c(0, 0, 1), c(0, 0, -1), c(0.6, 0, 0.8), c(0, 0.8, 0.6))
   radii <- matrix(rep(c(0, 0.4, 1.6, 2.1), each = nrow(x)), nrow = nrow(x))
   control <- list(uniform_beta_mixture_L_max = 12L, uniform_beta_mixture_quad_n = 16L)
   theta <- list(mu = c(0, 0, 1), weight_uniform = 0.2, alpha = 4, beta = 1.8)

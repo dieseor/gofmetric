@@ -47,12 +47,18 @@ test_that("public rescue controls preserve internal defaults", {
 })
 
 test_that("main rejects selectors for profiles and corrections with a single method", {
+  # `vmf_fixed_kappa` needs its known concentration before the selectors are checked.
+  call_family <- function(family, control) {
+    args <- list(NULL, family, control = control)
+    if (family == "vmf_fixed_kappa") args$kappa <- 3
+    do.call(gof_test, args)
+  }
   for (family in c("vmf", "hvmf", "vmf_fixed_kappa", "small_circle", "uniform_beta_mixture")) {
-    expect_error(gof_test(NULL, family, control = list(profile_method = "auto")),
+    expect_error(call_family(family, list(profile_method = "auto")),
                  "profile_method.*does not apply")
   }
   for (family in c("normal", "vmf_fixed_kappa", "cardioid", "normal_sigma_Id")) {
-    expect_error(gof_test(NULL, family, control = list(derivative_method = "auto")),
+    expect_error(call_family(family, list(derivative_method = "auto")),
                  "derivative_method.*is not configurable")
   }
   for (name in c("profile_normalization_tol", "logistic_gaussian_simplex_tol")) {

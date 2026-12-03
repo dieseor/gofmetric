@@ -313,10 +313,18 @@ test_that("static profile interfaces preserve defaults and quoted calls", {
   expect_true(all(c("distance_profile_small_circle", "distance_profile_small_circle_cvm_grid",
                     "distance_profile_uniform_beta_mixture",
                     "distance_profile_uniform_beta_mixture_cvm_grid") %in% profiles))
+  # These wrappers kept `backend` in its earlier position when `get_coefficients` was appended.
+  with_coefficients <- c("distance_profile_small_circle", "distance_profile_uniform_beta_mixture")
+  expect_true(all(with_coefficients %in% profiles))
   for (name in profiles) {
-    impl <- ns[[paste0(".", name, "_impl")]]
-    expect_identical(as.list(formals(ns[[name]])),
-                     c(formals(impl), alist(backend = c("r", "cpp"))))
+    impl <- as.list(formals(ns[[paste0(".", name, "_impl")]]))
+    expected <- c(impl, alist(backend = c("r", "cpp")))
+    if (name %in% with_coefficients) {
+      n <- length(impl)
+      expect_identical(impl[n], list(get_coefficients = NULL))
+      expected <- c(impl[-n], alist(backend = c("r", "cpp")), impl[n])
+    }
+    expect_identical(as.list(formals(ns[[name]])), expected)
   }
   expect_identical(theoretical_distance_profile_normal(0, 0, 1, quote(0.4 + 0.6)),
                    theoretical_distance_profile_normal(0, 0, 1, 1))
