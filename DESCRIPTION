@@ -21,7 +21,7 @@ License: GPL-3
 URL: https://github.com/dieseor/gofmetric
 BugReports: https://github.com/dieseor/gofmetric/issues
 Encoding: UTF-8
-Depends: R (>= 3.5.0)
+Depends: R (>= 4.1.0)
 Imports: Rcpp, stats, utils, parallel, movMF, rotasym,
     mvtnorm, CompQuadForm
 Suggests: testthat, numDeriv
