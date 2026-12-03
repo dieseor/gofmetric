@@ -1,0 +1,33 @@
+name: Minimum R
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Ubuntu / R 4.1.0 (minimum)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.1.0'
+          use-public-rspm: false
+      - name: Install system libraries for gmp and Rmpfr
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgmp-dev libmpfr-dev
+      - name: Install compatible dependencies
+        run: |
+          Rscript -e 'install.packages(c("Rcpp", "movMF", "rotasym", "mvtnorm", "CompQuadForm"), repos = "https://cloud.r-project.org", dependencies = c("Depends", "Imports", "LinkingTo"))'
+      - name: Build, install, and smoke test
+        run: |
+          R CMD build .
+          R CMD INSTALL gofmetric_*.tar.gz
+          Rscript --vanilla .github/check_package.R
