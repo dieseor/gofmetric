@@ -220,7 +220,6 @@ test_that("observed profiles retain the effective KS and CvM calculation", {
 })
 
 test_that("retained profile blocks preserve column order and ties across workers", {
-  skip_on_os("windows")
   tied <- c(3, -1, 1, 3, 0, -1, 0, 2, 1)
   run <- function(retain, workers) {
     set.seed(104L)

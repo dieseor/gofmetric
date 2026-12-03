@@ -155,3 +155,29 @@ test_that("serial and fork routes never evaluate the PSOCK description", {
   expect_identical(map_checked_blocks(list(1L, 2L), identity, 2L, "Fast bootstrap",
                                       psock = psock_forced()), list(1L, 2L))
 })
+
+test_that("PSOCK observed-profile blocks match serial blocks and keep their validation", {
+  op <- options(gofmetric.psock = TRUE)
+  on.exit(options(op), add = TRUE)
+  set.seed(4L)
+  x <- round(rnorm(150L), 1)   # ties; the default block size of 64 rows gives 3 blocks
+  set.seed(5L)
+  before <- .Random.seed
+  run <- function(workers) {
+    gof_test(x, "normal", B = 4L, seed = 41L, keep = list(observed_profiles = TRUE),
+             control = list(observed_profile_n_cores = workers, derivative_mc_size = 80L))
+  }
+  serial <- run(1L)
+  parallel <- run(2L)
+  expect_identical(.Random.seed, before)
+  expect_identical(parallel$observed, serial$observed)
+  expect_identical(parallel$inference, serial$inference)
+
+  invalid <- in_global(function(state, rows) {
+    gofmetric:::check_observed_profile_block(list(ks = 1), joint = TRUE, keep_profiles = FALSE)
+  })
+  expect_error(map_observed_profile_blocks(list(1:2, 3:4), identity, 2L, joint = TRUE,
+                                           psock = list(fun = invalid, state = NULL,
+                                                        payload = function(i) i)),
+               "Observed-profile block 1.*incompatible")
+})
