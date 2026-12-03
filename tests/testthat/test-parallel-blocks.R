@@ -131,7 +131,8 @@ test_that("PSOCK failures identify the block or the lost worker", {
   on.exit(options(op), add = TRUE)
   fail <- in_global(function(state, payload) if (payload == 2L) stop("sentinel") else payload)
   crash <- in_global(function(state, payload) {
-    if (payload == 2L) tools::pskill(Sys.getpid(), tools::SIGKILL)
+    # Windows defines no SIGKILL; there pskill() ends the process with TerminateProcess.
+    if (payload == 2L) tools::pskill(Sys.getpid(), if (is.na(tools::SIGKILL)) tools::SIGTERM else tools::SIGKILL)
     payload
   })
   for (progress in c(FALSE, TRUE)) {
