@@ -22,9 +22,9 @@ URL: https://github.com/dieseor/gofmetric
 BugReports: https://github.com/dieseor/gofmetric/issues
 Encoding: UTF-8
 Depends: R (>= 4.1.0)
-Imports: Rcpp, stats, utils, parallel, movMF, rotasym,
+Imports: Rcpp, stats, utils, parallel, movMF, rotasym (>= 1.0.8),
     mvtnorm, CompQuadForm
-Suggests: testthat, numDeriv
+Suggests: testthat (>= 3.2.0), numDeriv
 LinkingTo: Rcpp
 NeedsCompilation: yes
 Config/testthat/edition: 3
