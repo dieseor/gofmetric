@@ -67,7 +67,6 @@ test_that("the auxiliary seed is local and the bootstrap seed retains the legacy
 })
 
 test_that("the two bootstrap methods agree across worker counts", {
-  skip_on_os("windows")
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
   run <- function(method, n_cores) {
     control <- list(bootstrap_chunk_size = 2L)
@@ -75,7 +74,9 @@ test_that("the two bootstrap methods agree across worker counts", {
     gof_test(x, "normal", bootstrap = method, B = 6L, seed = 41L, n_cores = n_cores,
              control = control)
   }
-  for (method in c("fast", "reestimated")) {
+  # On Windows the reestimated route does not use the PSOCK block worker yet.
+  methods <- if (.Platform$OS.type == "windows") "fast" else c("fast", "reestimated")
+  for (method in methods) {
     set.seed(82L)
     before <- .Random.seed
     serial <- run(method, 1L)

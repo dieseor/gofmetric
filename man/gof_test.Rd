@@ -27,7 +27,9 @@ gof_test(data, h0, theta = NULL, bootstrap = c("fast", "reestimated"),
   \item{seed}{integer random seed, or \code{NULL} (default). If supplied,
     the RNG state is restored on exit.}
   \item{n_cores}{number of bootstrap workers, a positive integer capped at
-    \code{B}. Defaults to \code{1} (serial execution).}
+    \code{B}. Defaults to \code{1} (serial execution). Workers are forked
+    processes on Unix-alikes and a socket cluster on Windows, where each
+    worker receives a copy of the prepared bootstrap data.}
   \item{\dots}{named model arguments and options. See \sQuote{Models} and
     \sQuote{Advanced options}.}
 }
@@ -235,7 +237,8 @@ Legendre expansions for Small Circle and uniform--beta profiles.
   \item{\code{observed_profile_n_cores},
     \code{fast_multiplier_cache_corrections}}{
     Fast bootstrap execution options. The observed-profile worker count
-    defaults to one and applies to sample-based observed profiles.
+    defaults to one and applies to sample-based observed profiles
+    (serial on Windows).
     FAST replications use C++ on eligible routes and R otherwise.
     Distance profiles use R except in the joint sunspots model, which
     uses C++. For correction caching,
