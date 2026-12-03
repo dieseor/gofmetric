@@ -129,6 +129,11 @@ test_that("PSOCK blocks keep order, indices, progress and the caller's RNG", {
 test_that("PSOCK failures identify the block or the lost worker", {
   op <- options(gofmetric.psock = TRUE)
   on.exit(options(op), add = TRUE)
+  if (.Platform$OS.type == "windows") {   # a killed worker leaves its Rscript front-end's script file
+    scripts <- function() list.files(dirname(tempdir()), "^Rscript", full.names = TRUE)
+    before <- scripts()
+    on.exit(unlink(setdiff(scripts(), before)), add = TRUE)
+  }
   fail <- in_global(function(state, payload) if (payload == 2L) stop("sentinel") else payload)
   crash <- in_global(function(state, payload) {
     # Windows defines no SIGKILL; there pskill() ends the process with TerminateProcess.
