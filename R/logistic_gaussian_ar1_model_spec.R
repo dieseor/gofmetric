@@ -526,8 +526,6 @@ make_logistic_gaussian_ar1_spec <- function() {
     fit_logistic_gaussian_ar1_theta(data, weights, null, control)
   }
 
-  spec$normalize_data <- normalize_logistic_gaussian_data
-
   spec$profile_eval <- function(omega, t, theta, control = list()) {
     fitted <- normalize_logistic_gaussian_ar1_theta(
       theta,

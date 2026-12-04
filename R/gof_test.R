@@ -2,7 +2,7 @@ gof_test_families <- function() {
   c("normal", "mvnormal", "restricted_spiked_normal", "normal_sigma_Id",
     "vmf", "vmf_fixed_kappa", "hvmf", "logistic_gaussian",
     "logistic_gaussian_ar1", "cardioid", "small_circle",
-    "uniform_beta_mixture", "sunspots_joint_time_space")
+    "uniform_beta_mixture", "spherical_time_mixture")
 }
 
 check_gof_argument_names <- function(args, allowed, label) {
@@ -118,8 +118,8 @@ gof_test <- function(data,
          call. = FALSE)
   }
   simple_null <- identical(null$type, "simple")
-  if (simple_null && h0 == "sunspots_joint_time_space") {
-    stop("The joint sunspots test requires a composite null.", call. = FALSE)
+  if (simple_null && h0 == "spherical_time_mixture") {
+    stop("The spherical time mixture test requires a composite null.", call. = FALSE)
   }
   if (!simple_null && !is.null(null[["theta"]])) {
     stop("`null$theta` requires a simple null.", call. = FALSE)
@@ -148,8 +148,8 @@ gof_test <- function(data,
            call. = FALSE)
     }
   }
-  if (h0 == "sunspots_joint_time_space" && bootstrap != "fast") {
-    stop("The joint sunspots model supports only bootstrap = 'fast'.", call. = FALSE)
+  if (h0 == "spherical_time_mixture" && bootstrap != "fast") {
+    stop("The spherical time mixture model supports only bootstrap = 'fast'.", call. = FALSE)
   }
   extra$control <- resolve_gof_control(control, h0, null, bootstrap, statistics, ks_grid, data)
 

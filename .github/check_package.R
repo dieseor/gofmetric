@@ -7,5 +7,5 @@ cardioid <- gofmetric::gof_test(
   y, "cardioid", theta = list(mu = c(0, 0, 1), rho = 0.4, k = 2),
   k = 2, statistics = "ks", B = 9, seed = 7)
 stopifnot(is.finite(cardioid$inference$ks$p_value))
-stopifnot(inherits(gofmetric:::make_sunspots_joint_time_space_spec("shared"), "gof_model_spec"))
+stopifnot(inherits(gofmetric:::make_spherical_time_mixture_spec("shared"), "gof_model_spec"))
 cat("Package smoke checks passed.\n")

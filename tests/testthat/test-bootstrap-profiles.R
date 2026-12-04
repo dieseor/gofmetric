@@ -41,6 +41,22 @@ test_that("KS cached grid profiles match the naive computation", {
   expect_equal(fast_weighted, slow_weighted, tolerance = 1e-12)
 })
 
+test_that("fixed KS handles one radius or one observation with multiple centers", {
+  run <- function(x, radii) {
+    gof_test(x, h0 = "normal", theta = list(mu = 0, sigma = 1),
+             statistics = "ks", ks_grid = list(omega_grid = c(0, 2), t_grid = radii),
+             B = 2L, seed = 1L, keep = list(observed_profiles = TRUE))
+  }
+
+  one_radius <- run(c(-1, 0, 2), 1)
+  expect_identical(one_radius$observed$ks$empirical_profile, matrix(c(2, 1) / 3, 2L))
+  expect_length(one_radius$bootstrap$statistics$ks, 2L)
+
+  one_observation <- run(0, c(0.5, 1))
+  expect_identical(one_observation$observed$ks$empirical_profile, matrix(c(1, 0), 2L, 2L))
+  expect_identical(one_observation$bootstrap$statistics$ks, c(0, 0))
+})
+
 test_that("KS defaults to the sample-based candidate set when no grid is supplied", {
   x <- c(-1.2, -0.5, 0.2, 0.9, 1.4, 2.1)
   null <- list(type = "simple", theta = list(mu = 0, sigma = 1))

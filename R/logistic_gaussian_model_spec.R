@@ -29,9 +29,12 @@ coerce_logistic_gaussian_simplex_matrix <- function(data) {
     if (length(data) == 0L) {
       stop("`data` cannot be empty.")
     }
-    data <- do.call(rbind, lapply(data, as.numeric))
+    if (length(unique(lengths(data))) != 1L) {
+      stop("Logistic Gaussian observations must have the same dimension.")
+    }
+    data <- do.call(rbind, data)
   } else if (is.vector(data)) {
-    data <- matrix(as.numeric(data), nrow = 1L)
+    data <- matrix(data, nrow = 1L)
   } else {
     data <- as.matrix(data)
   }
@@ -42,21 +45,23 @@ coerce_logistic_gaussian_simplex_matrix <- function(data) {
 
   data
 }
-normalize_logistic_gaussian_data <- function(data, control = list()) {
+normalize_logistic_gaussian_data <- function(data, control = list(), common_scale = FALSE,
+                                             reference_scale = NULL, keep_scale = FALSE) {
   if (inherits(data, "logistic_gaussian_simplex_data")) {
+    if (keep_scale) attr(data, "input_scale") <- 1
     return(data)
   }
 
   simplex <- coerce_logistic_gaussian_simplex_matrix(data)
+  if (!is.numeric(simplex) || is.complex(simplex) || any(!is.finite(simplex))) {
+    stop("Logistic Gaussian data must have finite numeric coordinates.")
+  }
   simplex <- matrix(
     as.numeric(simplex),
     nrow = nrow(simplex),
     ncol = ncol(simplex)
   )
 
-  if (any(!is.finite(simplex))) {
-    stop("Logistic Gaussian data must be finite.")
-  }
   if (any(simplex <= 0)) {
     stop("Logistic Gaussian data must lie in the interior of the simplex.")
   }
@@ -66,7 +71,16 @@ normalize_logistic_gaussian_data <- function(data, control = list()) {
   if (length(tol) != 1L || !is.finite(tol) || tol <= 0) {
     stop("`control$logistic_gaussian_simplex_tol` must be a strictly positive finite scalar.")
   }
-  if (any(abs(row_sums - 1) > tol)) {
+  if (any(!is.finite(row_sums))) {
+    stop("Logistic Gaussian data rows must have finite sums.", call. = FALSE)
+  }
+  if (!is.null(reference_scale)) {
+    check_fixed_center_scale(row_sums, reference_scale, tol)
+  } else if (common_scale) {
+    if (!all(abs(row_sums - 1) <= tol) && !has_common_scale(row_sums, tol)) {
+      stop("Logistic Gaussian observations must have a common row sum.", call. = FALSE)
+    }
+  } else if (any(abs(row_sums - 1) > tol)) {
     stop("Logistic Gaussian data rows must sum to 1 up to tolerance.")
   }
 
@@ -76,7 +90,7 @@ normalize_logistic_gaussian_data <- function(data, control = list()) {
   basis <- logistic_gaussian_ilr_basis(ncol(simplex))
   ilr_matrix <- clr_matrix %*% basis
 
-  structure(
+  normalized <- structure(
     list(
       simplex = simplex,
       ilr = ilr_matrix,
@@ -86,6 +100,8 @@ normalize_logistic_gaussian_data <- function(data, control = list()) {
     ),
     class = c("logistic_gaussian_simplex_data", "list")
   )
+  if (keep_scale) attr(normalized, "input_scale") <- max(row_sums)
+  normalized
 }
 logistic_gaussian_ilr_matrix <- function(data, control = list()) {
   normalize_logistic_gaussian_data(data, control)$ilr
@@ -541,7 +557,9 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
         control = mvnormal_quadform_with_label(control, "logistic-Gaussian ilr distance profile")
       )
     },
-    normalize_data = normalize_logistic_gaussian_data,
+    normalize_data = function(data, control, keep_scale = FALSE) {
+      normalize_logistic_gaussian_data(data, control, common_scale = TRUE, keep_scale = keep_scale)
+    },
     n_obs = function(data, control = list()) {
       nrow(normalize_logistic_gaussian_data(data, control)$simplex)
     },
@@ -549,6 +567,9 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
       normalize_logistic_gaussian_data(data, control)$simplex[idx, , drop = TRUE]
     },
     extras = list(
+      normalize_centers = function(omega, control, reference_scale) {
+        normalize_logistic_gaussian_data(omega, control, reference_scale = reference_scale)
+      },
       profile_matrix_eval = function(omega_grid, t_grid, theta, control = list()) {
         theta <- normalize_logistic_gaussian_theta(theta, control = control)
         omega_normalized <- normalize_logistic_gaussian_data(omega_grid, control)

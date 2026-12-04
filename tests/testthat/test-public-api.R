@@ -4,7 +4,7 @@ test_that("the public model list is explicit", {
   models <- c("normal", "mvnormal", "restricted_spiked_normal", "normal_sigma_Id",
               "vmf", "vmf_fixed_kappa", "hvmf", "logistic_gaussian",
               "logistic_gaussian_ar1", "cardioid", "small_circle",
-              "uniform_beta_mixture", "sunspots_joint_time_space")
+              "uniform_beta_mixture", "spherical_time_mixture")
   expect_identical(getNamespaceExports("gofmetric"), "gof_test")
   expect_identical(gof_test_families(), models)
   expect_true(all(vapply(paste0("multiplier_bootstrap_", models), exists, logical(1),
@@ -101,16 +101,16 @@ test_that("the generic engine accepts backend information in internal control", 
 test_that("the joint shared model rejects unavailable re-estimation", {
   x <- cbind(matrix(rep(c(0, 0, 1), 3), ncol = 3, byrow = TRUE),
              c(0.2, 0.5, 0.8))
-  expect_error(gof_test(x, "sunspots_joint_time_space", bootstrap = "reestimated"),
+  expect_error(gof_test(x, "spherical_time_mixture", bootstrap = "reestimated"),
                "only.*fast")
   expect_error(gof_test(
-    x, "sunspots_joint_time_space", control = list(hemisphere_regression = "asymmetric")),
+    x, "spherical_time_mixture", control = list(hemisphere_regression = "asymmetric")),
     "Unknown name `hemisphere_regression`")
-  expect_error(gof_test(x, "sunspots_joint_time_space", theta = list()),
+  expect_error(gof_test(x, "spherical_time_mixture", theta = list()),
                "requires.*composite")
 })
 
-test_that("joint sunspots KS and CvM agree for list and matrix inputs", {
+test_that("spherical time mixture KS and CvM agree for list and matrix inputs", {
   set.seed(1)
   x <- matrix(rnorm(36), ncol = 3)
   x <- x / sqrt(rowSums(x * x))
@@ -122,10 +122,10 @@ test_that("joint sunspots KS and CvM agree for list and matrix inputs", {
   run <- function(data, ...) {
     spatial_warnings <- character()
     result <- withCallingHandlers(
-      gof_test(data, "sunspots_joint_time_space", B = 3L, seed = 7L, control = control, ...),
+      gof_test(data, "spherical_time_mixture", B = 3L, seed = 7L, control = control, ...),
       warning = function(w) {
         message <- conditionMessage(w)
-        if (startsWith(message, "Observed sunspots spatial fit:")) {
+        if (startsWith(message, "Observed spherical mixture spatial fit:")) {
           spatial_warnings <<- c(spatial_warnings, message)
           invokeRestart("muffleWarning")
         }
@@ -156,4 +156,27 @@ test_that("joint sunspots KS and CvM agree for list and matrix inputs", {
     expect_identical(from_list$inference[[stat]]$p_value,
                      from_matrix$inference[[stat]]$p_value)
   }
+})
+
+test_that("the spherical time mixture uses canonical positions in fixed KS", {
+  set.seed(1)
+  x <- matrix(rnorm(36), ncol = 3)
+  x <- x / sqrt(rowSums(x * x))
+  s <- seq(0.1, 0.9, length.out = nrow(x))
+  locations <- cbind(rbind(c(0, 0, 1), c(1, 0, 0)), c(.35, .65))
+  run <- function(data, centers) {
+    suppressWarnings(gof_test(
+      data, "spherical_time_mixture", statistics = "ks", B = 2L, seed = 7L,
+      ks_grid = list(omega_grid = centers, t_grid = c(.1, .3, .7)),
+      control = list(profile_l_max = 4L, profile_quad_n = 16L,
+                     time_quad_n = 3L, derivative_mc_size = 30L,
+                     derivative_mc_seed = 13L, optim_control = list(observed = list(maxit = 10L)))
+    ))
+  }
+  fields <- c("observed", "inference", "bootstrap")
+  unit <- run(cbind(x, s), locations)
+  expect_identical(unit[fields], run(list(x = 2 * x, s = s), locations)[fields])
+  expect_identical(unit[fields], run(cbind(2 * x, s), sweep(locations, 2L, c(2, 2, 2, 1), "*"))[fields])
+  expect_error(run(cbind(2 * x, s), locations * c(1, 2)), "observation scale")
+  expect_error(run(cbind(2 * x, s), cbind(locations[, 1:3], c(.1, 1))), "one finite value")
 })

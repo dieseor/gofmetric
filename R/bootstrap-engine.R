@@ -40,7 +40,9 @@
   want_cvm <- "cvm" %in% statistics
   if (want_ks) check_ks_grid(ks_grid)
 
-  data_normalized <- spec_normalize_data(spec, data, control)
+  admit_fixed_centers <- want_ks && !is.null(ks_grid) &&
+    !is_sample_unique_distance_ks_grid(ks_grid) && is.function(spec$normalize_centers)
+  data_normalized <- spec_normalize_data(spec, data, control, keep_scale = admit_fixed_centers)
   n <- spec_n_obs(spec, data_normalized, control)
   if (want_ks && is.null(ks_grid)) {
     ks_grid <- make_sample_unique_distance_ks_grid()
@@ -54,12 +56,16 @@
 
   # Fixed centers are admitted once; the result keeps the grid as supplied.
   ks_grid_admitted <- ks_grid
-  if (want_ks && !is_sample_unique_distance_ks_grid(ks_grid) &&
-      is.function(spec$normalize_centers)) {
-    ks_grid_admitted$omega_grid <- spec$normalize_centers(ks_grid[["omega_grid"]], control)
+  if (admit_fixed_centers) {
+    reference_scale <- attr(data_normalized, "input_scale", exact = TRUE)
+    attr(data_normalized, "input_scale") <- NULL
+    ks_grid_admitted$omega_grid <- spec$normalize_centers(
+      ks_grid[["omega_grid"]], control, reference_scale
+    )
   }
   fixed_ks_distances <- if (want_ks && !is_sample_unique_distance_ks_grid(ks_grid)) {
-    fixed_ks_distance_matrix(data_normalized, spec, ks_grid_admitted[["omega_grid"]], control)
+    fixed_ks_distance_matrix(data_normalized, spec, ks_grid_admitted[["omega_grid"]], control,
+                             omega_input = ks_grid[["omega_grid"]])
   }
   theta_hat <- if (is.null(observed_theta_hat)) {
     fit_theta <- spec$fit_theta

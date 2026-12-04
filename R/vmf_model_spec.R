@@ -1,25 +1,9 @@
 
-normalize_vmf_data <- function(data, control = list(), common_radius = TRUE) {
-  if (is.vector(data)) {
-    data <- matrix(as.numeric(data), nrow = 1)
-  } else {
-    data <- as.matrix(data)
-  }
-
-  if (nrow(data) == 0 || ncol(data) < 2L) {
-    stop("vMF data must be a non-empty matrix with at least two columns.")
-  }
-  if (any(!is.finite(data))) {
-    stop("vMF data must be finite.")
-  }
-
-  norms <- sqrt(rowSums(data^2))
-  if (any(!is.finite(norms) | norms <= 0)) {
-    stop("vMF rows must have finite, strictly positive norms.")
-  }
-  if (common_radius) check_common_sphere(norms)
-
-  data / norms
+normalize_vmf_data <- function(data, control = list(), common_radius = TRUE,
+                               reference_scale = NULL, keep_scale = FALSE) {
+  jp_normalize_unit_matrix(data, "vMF data", min_ncol = 2L,
+                           common_radius = common_radius,
+                           reference_scale = reference_scale, keep_scale = keep_scale)
 }
 default_unit_vector <- function(dim) {
   output <- rep(0, dim)
@@ -381,8 +365,8 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic"),
     n_obs = function(data, control = list()) nrow(data),
     observation_at = function(data, idx, control = list()) data[idx, , drop = TRUE],
     extras = list(
-      normalize_centers = function(omega, control = list()) {
-        normalize_vmf_data(omega, control, common_radius = FALSE)
+      normalize_centers = function(omega, control, reference_scale) {
+        normalize_vmf_data(omega, control, reference_scale = reference_scale)
       },
       profile_matrix_eval = function(omega_grid, t_grid, theta, control = list()) {
         theta <- normalize_vmf_theta(theta)

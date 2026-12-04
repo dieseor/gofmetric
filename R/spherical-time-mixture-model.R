@@ -1,22 +1,21 @@
-# Functions required by the joint sunspot model adapter.
-# Extracted from the three real_data/sunspots model modules; unused runner code omitted.
+# Fitting, sampling and profiles for the spherical time mixture.
 
-fit_sunspots_cycle23_joint_time_space <- function(x, s,
+fit_spherical_time_mixture <- function(x, s,
                                                    hemisphere_regression = "asymmetric",
                                                    control = list(),
                                                    eta_hat = NULL,
                                                    theta_hat = NULL,
                                                    data_normalized = FALSE) {
-  data <- if (data_normalized) list(x = x, s = s) else sunspots_joint_validate_data(x, s)
-  if (is.null(eta_hat)) eta_hat <- fit_sunspots_joint_time_beta_mixture2(data$s, control)
+  data <- if (data_normalized) list(x = x, s = s) else spherical_time_validate_data(x, s)
+  if (is.null(eta_hat)) eta_hat <- fit_spherical_time_temporal_beta_mixture2(data$s, control)
   if (is.null(theta_hat)) {
-    theta_hat <- fit_sunspots_time_varying_asymmetric_mixture(
+    theta_hat <- fit_spherical_time_spatial_asymmetric_mixture(
       data$x, data$s, hemisphere_regression = hemisphere_regression, control = control,
       data_normalized = data_normalized
     )
   }
-  temporal_loglik <- sum(sunspots_joint_time_log_density(data$s, eta_hat, control))
-  conditional_loglik <- sunspots_time_varying_loglik(data$x, data$s, theta_hat,
+  temporal_loglik <- sum(spherical_time_temporal_log_density(data$s, eta_hat, control))
+  conditional_loglik <- spherical_time_spatial_loglik(data$x, data$s, theta_hat,
                                                      data_normalized = data_normalized)
   n_parameters <- 5L + theta_hat$n_parameters
   list(
@@ -30,7 +29,7 @@ fit_sunspots_cycle23_joint_time_space <- function(x, s,
     bic = n_parameters * log(nrow(data$x)) - 2 * (temporal_loglik + conditional_loglik)
   )
 }
-sunspots_time_varying_normalize_hemisphere_regression <- function(hemisphere_regression = "asymmetric") {
+spherical_time_spatial_normalize_hemisphere_regression <- function(hemisphere_regression = "asymmetric") {
   hemisphere_regression <- tolower(as.character(hemisphere_regression))
   if (length(hemisphere_regression) != 1L ||
       !hemisphere_regression %in% c("asymmetric", "shared")) {
@@ -38,20 +37,27 @@ sunspots_time_varying_normalize_hemisphere_regression <- function(hemisphere_reg
   }
   hemisphere_regression
 }
-sunspots_joint_validate_data <- function(x, s, common_radius = FALSE) {
-  x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L,
-                                common_radius = common_radius)
-  if (ncol(x) != 3L) stop("The joint sunspots model supports only S^2 data.")
-  s <- as.numeric(s)
-  if (length(s) != nrow(x) || any(!is.finite(s)) || any(s <= 0 | s >= 1)) {
+spherical_time_validate_data <- function(x, s, common_radius = FALSE,
+                                         reference_scale = NULL, keep_scale = FALSE) {
+  x <- jp_normalize_unit_matrix(x, common_radius = common_radius,
+                               reference_scale = reference_scale, keep_scale = keep_scale)
+  if (ncol(x) != 3L) stop("The spherical time mixture model supports only S^2 data.")
+  if (!is.numeric(s) || is.complex(s) || length(s) != nrow(x) ||
+      any(!is.finite(s)) || any(s <= 0 | s >= 1)) {
     stop("`s` must contain one finite value in (0, 1) for each row of `x`.")
   }
-  list(x = x, s = s)
+  s <- as.numeric(s)
+  data <- list(x = x, s = s)
+  if (keep_scale) {
+    attr(data, "input_scale") <- attr(x, "input_scale", exact = TRUE)
+    attr(data$x, "input_scale") <- NULL
+  }
+  data
 }
-sunspots_joint_pack_par <- function(fit, control = list()) {
+spherical_time_pack_par <- function(fit, control = list()) {
   c(
-    sunspots_joint_time_pack_eta(fit$eta_hat, control),
-    sunspots_time_varying_pack_theta(
+    spherical_time_temporal_pack_eta(fit$eta_hat, control),
+    spherical_time_spatial_pack_theta(
       fit$theta_hat,
       nu_eps = as.numeric(control$nu_eps %||% 1e-6),
       c_min = as.numeric(control$c_min %||% 1e-8),
@@ -60,19 +66,19 @@ sunspots_joint_pack_par <- function(fit, control = list()) {
     )
   )
 }
-sunspots_joint_score_matrix <- function(data, par, control = list()) {
-  state <- sunspots_joint_state_from_par(par, control)
+spherical_time_score_matrix <- function(data, par, control = list()) {
+  state <- spherical_time_state_from_par(par, control)
   cbind(
-    sunspots_joint_time_score_matrix(data$s, state$eta_par, control),
-    sunspots_time_gof_score_matrix(list(x = data$x, u = data$s), state$theta_par, control)
+    spherical_time_temporal_score_matrix(data$s, state$eta_par, control),
+    spherical_time_spatial_score_matrix(list(x = data$x, u = data$s), state$theta_par, control)
   )
 }
-sample_sunspots_joint_time_space <- function(n, par, control = list()) {
+sample_spherical_time_mixture <- function(n, par, control = list()) {
   n <- as.integer(n)
   if (!is.finite(n) || n <= 0L) stop("`n` must be a positive integer.")
-  state <- sunspots_joint_state_from_par(par, control)
-  s <- sample_sunspots_joint_time_beta_mixture2(n, state$eta, control)
-  nu <- sunspots_time_varying_nu(s, state$theta)
+  state <- spherical_time_state_from_par(par, control)
+  s <- sample_spherical_time_temporal_beta_mixture2(n, state$eta, control)
+  nu <- spherical_time_spatial_nu(s, state$theta)
   north <- stats::runif(n) <= 0.5
   x <- matrix(0, nrow = n, ncol = 3L)
   for (i in seq_len(n)) {
@@ -83,10 +89,10 @@ sample_sunspots_joint_time_space <- function(n, par, control = list()) {
   }
   list(x = x, s = s)
 }
-sunspots_joint_time_quadrature <- function(eta, n_nodes = 64L, control = list()) {
+spherical_time_temporal_quadrature <- function(eta, n_nodes = 64L, control = list()) {
   n_nodes <- as.integer(n_nodes)
   if (!is.finite(n_nodes) || n_nodes < 2L) stop("`n_nodes` must be an integer >= 2.")
-  eta <- sunspots_joint_time_canonicalize_eta(eta, control)
+  eta <- spherical_time_temporal_canonicalize_eta(eta, control)
   component_rule <- function(alpha, beta, mixture_weight) {
     rule <- beta_mixture2_gauss_jacobi(n_nodes, alpha = beta - 1, beta = alpha - 1)
     list(
@@ -104,9 +110,9 @@ sunspots_joint_time_quadrature <- function(eta, n_nodes = 64L, control = list())
     mass_error = abs(sum(c(first$weights, second$weights)) - 1)
   )
 }
-sunspots_joint_conditional_legendre_coefficients <- function(theta, time_nodes,
+spherical_time_conditional_legendre_coefficients <- function(theta, time_nodes,
                                                              l_max = 100L, quad_n = 400L) {
-  theta <- sunspots_time_varying_validate_theta(theta)
+  theta <- spherical_time_spatial_validate_theta(theta)
   time_nodes <- as.numeric(time_nodes)
   if (length(time_nodes) == 0L || any(!is.finite(time_nodes)) || any(time_nodes <= 0 | time_nodes >= 1)) {
     stop("`time_nodes` must be finite and lie in (0, 1).")
@@ -114,7 +120,7 @@ sunspots_joint_conditional_legendre_coefficients <- function(theta, time_nodes,
   quadrature <- small_circle_gauss_legendre(as.integer(quad_n))
   z_nodes <- quadrature$nodes
   legendre <- small_circle_legendre_matrix(z_nodes, l_max = as.integer(l_max))
-  nu <- sunspots_time_varying_nu(time_nodes, theta)
+  nu <- spherical_time_spatial_nu(time_nodes, theta)
   north_log_density <- sweep(
     -theta$c * outer(z_nodes, nu$north, FUN = "-")^2,
     2L, log(2) + small_circle_log_norm_constant(theta$c, nu$north), FUN = "-"
@@ -130,19 +136,19 @@ sunspots_joint_conditional_legendre_coefficients <- function(theta, time_nodes,
   coefficients[, 1L] <- 1
   coefficients
 }
-sunspots_joint_profile_block <- function(radii, rho, center_s, time_nodes,
+spherical_time_profile_block <- function(radii, rho, center_s, time_nodes,
                                          time_weights, coefficients, backend = "auto") {
-  backend <- sunspots_joint_effective_backend(backend)
+  backend <- spherical_time_effective_backend(backend)
   if (identical(backend, "r")) {
-    return(sunspots_joint_profile_block_r(radii, rho, center_s, time_nodes, time_weights, coefficients))
+    return(spherical_time_profile_block_r(radii, rho, center_s, time_nodes, time_weights, coefficients))
   }
   with_distance_profile_backend("cpp", distance_profile_cpp_call(
-    "cpp_sunspots_joint_profile_block",
+    "cpp_spherical_time_profile_block",
     as.matrix(radii), as.numeric(rho), as.numeric(center_s), as.numeric(time_nodes),
     as.numeric(time_weights), as.matrix(coefficients)
   ))
 }
-sunspots_joint_profile_block_sorted <- function(
+spherical_time_profile_block_sorted <- function(
     radii,
     rho,
     center_s,
@@ -150,9 +156,9 @@ sunspots_joint_profile_block_sorted <- function(
     time_weights,
     coefficients,
     backend = "auto") {
-  backend <- sunspots_joint_effective_backend(backend)
+  backend <- spherical_time_effective_backend(backend)
   if (identical(backend, "r")) {
-    return(sunspots_joint_profile_block_r(
+    return(spherical_time_profile_block_r(
       radii,
       rho,
       center_s,
@@ -165,7 +171,7 @@ sunspots_joint_profile_block_sorted <- function(
   with_distance_profile_backend(
     "cpp",
     distance_profile_cpp_call(
-      "cpp_sunspots_joint_profile_block_sorted",
+      "cpp_spherical_time_profile_block_sorted",
       as.matrix(radii),
       as.numeric(rho),
       as.numeric(center_s),
@@ -175,19 +181,19 @@ sunspots_joint_profile_block_sorted <- function(
     )
   )
 }
-sunspots_joint_effective_backend <- function(backend = "auto") {
-  backend <- sunspots_joint_normalize_backend(backend)
+spherical_time_effective_backend <- function(backend = "auto") {
+  backend <- spherical_time_normalize_backend(backend)
   if (!identical(backend, "auto")) return(backend)
   if (!requireNamespace("Rcpp", quietly = TRUE)) return("r")
   loaded <- try(ensure_distance_profile_cpp_loaded(), silent = TRUE)
   if (inherits(loaded, "try-error")) "r" else "cpp"
 }
-fit_sunspots_joint_time_beta_mixture2 <- function(s, control = list()) {
+fit_spherical_time_temporal_beta_mixture2 <- function(s, control = list()) {
   s <- as.numeric(s)
   if (length(s) < 4L || any(!is.finite(s)) || any(s <= 0 | s >= 1)) {
     stop("`s` must contain at least four values in (0, 1).")
   }
-  starts <- sunspots_joint_time_start_etas(s, control)
+  starts <- spherical_time_temporal_start_etas(s, control)
   n_starts <- as.integer(control$time_beta_n_starts %||% length(starts))
   if (!is.finite(n_starts) || n_starts < 1L) stop("`time_beta_n_starts` must be a positive integer.")
   starts <- starts[seq_len(min(length(starts), n_starts))]
@@ -195,16 +201,16 @@ fit_sunspots_joint_time_beta_mixture2 <- function(s, control = list()) {
     list(maxit = 4000L, reltol = 1e-10)
   lbfgsb_control <- control$time_beta_optim_control %||%
     list(maxit = 1500L, factr = 1e7, pgtol = 1e-8)
-  bounds <- sunspots_joint_time_control(control)
+  bounds <- spherical_time_temporal_control(control)
   lower <- c(stats::qlogis(bounds$weight_eps), rep(log(bounds$shape_lower), 4L))
   upper <- c(stats::qlogis(1 - bounds$weight_eps), rep(log(bounds$shape_upper), 4L))
   objective <- function(par) {
-    eta <- sunspots_joint_time_unpack_eta(par, control)
-    value <- -sum(sunspots_joint_time_log_density(s, eta, control))
+    eta <- spherical_time_temporal_unpack_eta(par, control)
+    value <- -sum(spherical_time_temporal_log_density(s, eta, control))
     if (is.finite(value)) value else .Machine$double.xmax / 100
   }
   fits <- unlist(lapply(starts, function(start) {
-    par0 <- pmin(pmax(sunspots_joint_time_pack_eta(start, control), lower), upper)
+    par0 <- pmin(pmax(spherical_time_temporal_pack_eta(start, control), lower), upper)
     exploratory <- try(stats::optim(
       par0, objective, method = "Nelder-Mead", control = nelder_mead_control
     ), silent = TRUE)
@@ -222,10 +228,10 @@ fit_sunspots_joint_time_beta_mixture2 <- function(s, control = list()) {
   selection <- select_optim_candidate(fits)
   if (is.null(selection)) stop("All temporal two-beta-mixture optimizations failed.", call. = FALSE)
   best <- selection$fit
-  warn_bootstrap_optim(best, "Observed sunspots temporal fit")
-  eta_hat <- sunspots_joint_time_unpack_eta(best$par, control)
-  boundary <- sunspots_joint_time_boundary_flags(eta_hat, control)
-  boundary_diagnostics <- sunspots_joint_time_parameter_boundaries(eta_hat, control)
+  warn_bootstrap_optim(best, "Observed spherical mixture temporal fit")
+  eta_hat <- spherical_time_temporal_unpack_eta(best$par, control)
+  boundary <- spherical_time_temporal_boundary_flags(eta_hat, control)
+  boundary_diagnostics <- spherical_time_temporal_parameter_boundaries(eta_hat, control)
   if (any(unlist(boundary, use.names = FALSE))) {
     warning(
       "The temporal beta-mixture MLE reached an admissible boundary; inspect the fit before using regular asymptotics.",
@@ -243,7 +249,7 @@ fit_sunspots_joint_time_beta_mixture2 <- function(s, control = list()) {
     boundary_diagnostics = boundary_diagnostics
   ))
 }
-fit_sunspots_time_varying_asymmetric_mixture <- function(x,
+fit_spherical_time_spatial_asymmetric_mixture <- function(x,
                                                           u,
                                                           hemisphere_regression = "asymmetric",
                                                           control = list(),
@@ -256,16 +262,16 @@ fit_sunspots_time_varying_asymmetric_mixture <- function(x,
   nu_eps <- as.numeric(control$nu_eps %||% 1e-6)
   c_min <- as.numeric(control$c_min %||% 1e-8)
   c_max <- as.numeric(control$c_max %||% 1e6)
-  hemisphere_regression <- sunspots_time_varying_normalize_hemisphere_regression(hemisphere_regression)
+  hemisphere_regression <- spherical_time_spatial_normalize_hemisphere_regression(hemisphere_regression)
   optim_control <- control$optim_control %||% list(maxit = 500L, reltol = 1e-10)
   base_start <- control$start_theta %||%
-    sunspots_time_varying_initial_theta(x = x, u = u, nu_eps = nu_eps)
+    spherical_time_spatial_initial_theta(x = x, u = u, nu_eps = nu_eps)
   if (identical(hemisphere_regression, "shared")) {
-    base_start <- sunspots_time_varying_shared_theta(
+    base_start <- spherical_time_spatial_shared_theta(
       base_start, nu_eps = nu_eps, c_min = c_min, c_max = c_max
     )
   }
-  base_start <- sunspots_time_varying_validate_theta(
+  base_start <- spherical_time_spatial_validate_theta(
     base_start, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
     hemisphere_regression = hemisphere_regression
   )
@@ -276,22 +282,22 @@ fit_sunspots_time_varying_asymmetric_mixture <- function(x,
     modifyList(base_start, list(c = 30)),
     modifyList(base_start, list(c = 60))
   )
-  start_thetas <- lapply(start_thetas, sunspots_time_varying_validate_theta,
+  start_thetas <- lapply(start_thetas, spherical_time_spatial_validate_theta,
                          nu_eps = nu_eps, c_min = c_min, c_max = c_max,
                          hemisphere_regression = hemisphere_regression)
 
   objective <- function(par) {
-    theta <- sunspots_time_varying_unpack_par(
+    theta <- spherical_time_spatial_unpack_par(
       par, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
       hemisphere_regression = hemisphere_regression
     )
-    value <- -sunspots_time_varying_loglik(x = x, u = u, theta = theta,
+    value <- -spherical_time_spatial_loglik(x = x, u = u, theta = theta,
                                            data_normalized = data_normalized)
     if (is.finite(value)) value else .Machine$double.xmax / 100
   }
 
   fits <- lapply(start_thetas, function(start_theta) {
-    par0 <- sunspots_time_varying_pack_theta(
+    par0 <- spherical_time_spatial_pack_theta(
       start_theta, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
       hemisphere_regression = hemisphere_regression
     )
@@ -300,11 +306,11 @@ fit_sunspots_time_varying_asymmetric_mixture <- function(x,
   selection <- select_optim_candidate(fits)
   if (is.null(selection)) stop("All time-varying mixture optimizations failed.")
   best <- selection$fit
-  theta_hat <- sunspots_time_varying_unpack_par(
+  theta_hat <- spherical_time_spatial_unpack_par(
     best$par, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
     hemisphere_regression = hemisphere_regression
   )
-  warn_bootstrap_optim(best, "Observed sunspots spatial fit")
+  warn_bootstrap_optim(best, "Observed spherical mixture spatial fit")
   c(theta_hat, list(
     loglik = -best$value,
     opt = best,
@@ -313,29 +319,29 @@ fit_sunspots_time_varying_asymmetric_mixture <- function(x,
     start_theta = base_start
   ))
 }
-sunspots_joint_time_log_density <- function(s, eta, control = list()) {
+spherical_time_temporal_log_density <- function(s, eta, control = list()) {
   s <- as.numeric(s)
   if (any(!is.finite(s)) || any(s <= 0 | s >= 1)) stop("`s` must lie in (0, 1).")
-  eta <- sunspots_joint_time_canonicalize_eta(eta, control)
+  eta <- spherical_time_temporal_canonicalize_eta(eta, control)
   log1 <- stats::dbeta(s, eta$alpha1, eta$beta1, log = TRUE)
   log2 <- stats::dbeta(s, eta$alpha2, eta$beta2, log = TRUE)
   rotational_logsumexp2(log(eta$weight1) + log1, log1p(-eta$weight1) + log2)
 }
-sunspots_time_varying_loglik <- function(x, u, theta, data_normalized = FALSE) {
-  sum(sunspots_time_varying_log_density(x = x, u = u, theta = theta,
+spherical_time_spatial_loglik <- function(x, u, theta, data_normalized = FALSE) {
+  sum(spherical_time_spatial_log_density(x = x, u = u, theta = theta,
                                         data_normalized = data_normalized))
 }
-sunspots_joint_time_pack_eta <- function(eta, control = list()) {
-  eta <- sunspots_joint_time_canonicalize_eta(eta, control)
+spherical_time_temporal_pack_eta <- function(eta, control = list()) {
+  eta <- spherical_time_temporal_canonicalize_eta(eta, control)
   c(stats::qlogis(eta$weight1), log(eta$alpha1), log(eta$beta1), log(eta$alpha2), log(eta$beta2))
 }
-sunspots_time_varying_pack_theta <- function(theta,
+spherical_time_spatial_pack_theta <- function(theta,
                                              nu_eps = 1e-6,
                                              c_min = 1e-8,
                                              c_max = 1e6,
                                              hemisphere_regression = "asymmetric") {
-  hemisphere_regression <- sunspots_time_varying_normalize_hemisphere_regression(hemisphere_regression)
-  theta <- sunspots_time_varying_validate_theta(
+  hemisphere_regression <- spherical_time_spatial_normalize_hemisphere_regression(hemisphere_regression)
+  theta <- spherical_time_spatial_validate_theta(
     theta, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
     hemisphere_regression = hemisphere_regression
   )
@@ -347,22 +353,22 @@ sunspots_time_varying_pack_theta <- function(theta,
   if (identical(hemisphere_regression, "shared")) {
     return(c(
       encode_path(theta$a_N, theta$nu_N_end),
-      sunspots_time_varying_inverse_softplus(theta$c)
+      spherical_time_spatial_inverse_softplus(theta$c)
     ))
   }
   c(encode_path(theta$a_N, theta$nu_N_end), encode_path(theta$a_S, theta$nu_S_end),
-    sunspots_time_varying_inverse_softplus(theta$c))
+    spherical_time_spatial_inverse_softplus(theta$c))
 }
-sunspots_joint_state_from_par <- function(par, control = list()) {
-  hemisphere_regression <- sunspots_time_varying_normalize_hemisphere_regression(
+spherical_time_state_from_par <- function(par, control = list()) {
+  hemisphere_regression <- spherical_time_spatial_normalize_hemisphere_regression(
     control$hemisphere_regression %||% "asymmetric"
   )
   spatial_length <- if (identical(hemisphere_regression, "shared")) 3L else 5L
   par <- as.numeric(par)
   if (length(par) != 5L + spatial_length) stop("Joint parameter vector has an incompatible length.")
   list(
-    eta = sunspots_joint_time_unpack_eta(par[seq_len(5L)], control),
-    theta = sunspots_time_varying_unpack_par(
+    eta = spherical_time_temporal_unpack_eta(par[seq_len(5L)], control),
+    theta = spherical_time_spatial_unpack_par(
       par[5L + seq_len(spatial_length)],
       nu_eps = as.numeric(control$nu_eps %||% 1e-6),
       c_min = as.numeric(control$c_min %||% 1e-8),
@@ -373,9 +379,9 @@ sunspots_joint_state_from_par <- function(par, control = list()) {
     theta_par = par[5L + seq_len(spatial_length)]
   )
 }
-sunspots_joint_time_score_matrix <- function(s, par, control = list()) {
+spherical_time_temporal_score_matrix <- function(s, par, control = list()) {
   s <- as.numeric(s)
-  eta <- sunspots_joint_time_unpack_eta(par, control)
+  eta <- spherical_time_temporal_unpack_eta(par, control)
   log1 <- stats::dbeta(s, eta$alpha1, eta$beta1, log = TRUE)
   log2 <- stats::dbeta(s, eta$alpha2, eta$beta2, log = TRUE)
   log_mix <- rotational_logsumexp2(log(eta$weight1) + log1, log1p(-eta$weight1) + log2)
@@ -389,19 +395,19 @@ sunspots_joint_time_score_matrix <- function(s, par, control = list()) {
     eta$beta2 * responsibility2 * (log1p(-s) - digamma(eta$beta2) + digamma(eta$alpha2 + eta$beta2))
   )
 }
-sunspots_time_gof_score_matrix <- function(data, par, control = list()) {
-  state <- sunspots_time_gof_state_from_par(par, control)
+spherical_time_spatial_score_matrix <- function(data, par, control = list()) {
+  state <- spherical_time_spatial_state_from_par(par, control)
   theta <- state$theta
-  north_path <- sunspots_time_gof_path_state(par[[1L]], par[[2L]], data$u, state$nu_eps)
+  north_path <- spherical_time_spatial_path_state(par[[1L]], par[[2L]], data$u, state$nu_eps)
   south_path <- if (identical(state$hemisphere_regression, "shared")) {
     north_path
   } else {
-    sunspots_time_gof_path_state(par[[3L]], par[[4L]], data$u, state$nu_eps)
+    spherical_time_spatial_path_state(par[[3L]], par[[4L]], data$u, state$nu_eps)
   }
   z <- pmin(pmax(data$x[, 3L], -1), 1)
 
-  log_north <- sunspots_time_varying_component_log_axis_density(z, theta$c, north_path$nu)
-  log_south <- sunspots_time_varying_component_log_axis_density(-z, theta$c, south_path$nu)
+  log_north <- spherical_time_spatial_component_log_axis_density(z, theta$c, north_path$nu)
+  log_south <- spherical_time_spatial_component_log_axis_density(-z, theta$c, south_path$nu)
   log_mix <- rotational_logsumexp2(log(0.5) + log_north, log(0.5) + log_south)
   responsibility_north <- exp(log(0.5) + log_north - log_mix)
   responsibility_south <- 1 - responsibility_north
@@ -433,29 +439,29 @@ sunspots_time_gof_score_matrix <- function(data, par, control = list()) {
     score_c
   )
 }
-sample_sunspots_joint_time_beta_mixture2 <- function(n, eta, control = list()) {
+sample_spherical_time_temporal_beta_mixture2 <- function(n, eta, control = list()) {
   n <- as.integer(n)
   if (!is.finite(n) || n <= 0L) stop("`n` must be a positive integer.")
-  eta <- sunspots_joint_time_canonicalize_eta(eta, control)
+  eta <- spherical_time_temporal_canonicalize_eta(eta, control)
   component1 <- stats::runif(n) <= eta$weight1
   out <- numeric(n)
   out[component1] <- stats::rbeta(sum(component1), eta$alpha1, eta$beta1)
   out[!component1] <- stats::rbeta(sum(!component1), eta$alpha2, eta$beta2)
   rotational_clamp_unit_interval(out, eps = .Machine$double.eps)
 }
-sunspots_time_varying_nu <- function(u, theta) {
+spherical_time_spatial_nu <- function(u, theta) {
   u <- as.numeric(u)
   if (any(!is.finite(u)) || any(u <= 0) || any(u >= 1)) {
     stop("`u` must contain finite values in (0, 1).")
   }
-  theta <- sunspots_time_varying_validate_theta(theta)
+  theta <- spherical_time_spatial_validate_theta(theta)
   list(
     north = theta$a_N + theta$b_N * u,
     south = theta$a_S + theta$b_S * u
   )
 }
-sunspots_joint_time_canonicalize_eta <- function(eta, control = list()) {
-  eta <- sunspots_joint_time_validate_eta(eta, control)
+spherical_time_temporal_canonicalize_eta <- function(eta, control = list()) {
+  eta <- spherical_time_temporal_validate_eta(eta, control)
   mean1 <- eta$alpha1 / (eta$alpha1 + eta$beta1)
   mean2 <- eta$alpha2 / (eta$alpha2 + eta$beta2)
   if (mean1 <= mean2) {
@@ -475,12 +481,12 @@ sunspots_joint_time_canonicalize_eta <- function(eta, control = list()) {
     component_swapped = TRUE
   ))
 }
-sunspots_time_varying_validate_theta <- function(theta,
+spherical_time_spatial_validate_theta <- function(theta,
                                                   nu_eps = 1e-6,
                                                   c_min = 1e-8,
                                                   c_max = 1e6,
                                                   hemisphere_regression = "asymmetric") {
-  hemisphere_regression <- sunspots_time_varying_normalize_hemisphere_regression(hemisphere_regression)
+  hemisphere_regression <- spherical_time_spatial_normalize_hemisphere_regression(hemisphere_regression)
   if (identical(hemisphere_regression, "shared") &&
       all(c("a", "b", "c") %in% names(theta)) &&
       !all(c("a_N", "b_N", "a_S", "b_S") %in% names(theta))) {
@@ -527,7 +533,7 @@ sunspots_time_varying_validate_theta <- function(theta,
     n_parameters = if (identical(hemisphere_regression, "shared")) 3L else 5L
   ))
 }
-sunspots_joint_profile_block_r <- function(radii, rho, center_s, time_nodes,
+spherical_time_profile_block_r <- function(radii, rho, center_s, time_nodes,
                                             time_weights, coefficients) {
   radii <- as.matrix(radii)
   rho <- pmin(pmax(as.numeric(rho), -1), 1)
@@ -549,7 +555,7 @@ sunspots_joint_profile_block_r <- function(radii, rho, center_s, time_nodes,
   }
   pmin(pmax(out, 0), 1)
 }
-sunspots_joint_normalize_backend <- function(backend = c("auto", "r", "cpp")) {
+spherical_time_normalize_backend <- function(backend = c("auto", "r", "cpp")) {
   backend <- tolower(as.character(backend))
   if (length(backend) > 1L) backend <- backend[[1L]]
   if (length(backend) != 1L || is.na(backend) || !backend %in% c("auto", "r", "cpp")) {
@@ -557,15 +563,15 @@ sunspots_joint_normalize_backend <- function(backend = c("auto", "r", "cpp")) {
   }
   backend
 }
-sunspots_joint_time_boundary_flags <- function(eta, control = list(), tol = 1e-5) {
-  diagnostics <- sunspots_joint_time_parameter_boundaries(eta, control, tol = tol)
+spherical_time_temporal_boundary_flags <- function(eta, control = list(), tol = 1e-5) {
+  diagnostics <- spherical_time_temporal_parameter_boundaries(eta, control, tol = tol)
   list(
     weight = diagnostics$near_any_bound[diagnostics$parameter == "weight1"],
     shape_lower = any(diagnostics$near_lower_bound[diagnostics$parameter != "weight1"]),
     shape_upper = any(diagnostics$near_upper_bound[diagnostics$parameter != "weight1"])
   )
 }
-sunspots_joint_time_control <- function(control = list()) {
+spherical_time_temporal_control <- function(control = list()) {
   shape_lower <- as.numeric(control$time_beta_shape_lower %||% 1e-6)
   shape_upper <- as.numeric(control$time_beta_shape_upper %||% 1e3)
   weight_eps <- as.numeric(control$time_beta_weight_eps %||% 0.01)
@@ -586,9 +592,9 @@ sunspots_joint_time_control <- function(control = list()) {
     weight_eps = weight_eps
   )
 }
-sunspots_joint_time_parameter_boundaries <- function(eta, control = list(), tol = 1e-5) {
-  eta <- sunspots_joint_time_canonicalize_eta(eta, control)
-  bounds <- sunspots_joint_time_control(control)
+spherical_time_temporal_parameter_boundaries <- function(eta, control = list(), tol = 1e-5) {
+  eta <- spherical_time_temporal_canonicalize_eta(eta, control)
+  bounds <- spherical_time_temporal_control(control)
   tol <- as.numeric(tol)
   if (length(tol) != 1L || !is.finite(tol) || tol < 0) {
     stop("`tol` must be one nonnegative finite value.")
@@ -612,7 +618,7 @@ sunspots_joint_time_parameter_boundaries <- function(eta, control = list(), tol 
     stringsAsFactors = FALSE
   )
 }
-sunspots_joint_time_start_etas <- function(s, control = list()) {
+spherical_time_temporal_start_etas <- function(s, control = list()) {
   s <- as.numeric(s)
   split_probs <- c(0.2, 0.35, 0.5, 0.65, 0.8)
   candidates <- list()
@@ -620,27 +626,27 @@ sunspots_joint_time_start_etas <- function(s, control = list()) {
     cutoff <- stats::quantile(s, probs = split_prob, names = FALSE)
     group1 <- s <= cutoff
     if (all(group1) || !any(group1)) next
-    comp1 <- sunspots_joint_time_moment_match(s[group1], control)
-    comp2 <- sunspots_joint_time_moment_match(s[!group1], control)
-    candidates[[length(candidates) + 1L]] <- sunspots_joint_time_canonicalize_eta(list(
+    comp1 <- spherical_time_temporal_moment_match(s[group1], control)
+    comp2 <- spherical_time_temporal_moment_match(s[!group1], control)
+    candidates[[length(candidates) + 1L]] <- spherical_time_temporal_canonicalize_eta(list(
       weight1 = mean(group1), alpha1 = comp1$alpha, beta1 = comp1$beta,
       alpha2 = comp2$alpha, beta2 = comp2$beta
     ), control)
   }
   if (length(candidates) == 0L) {
-    component <- sunspots_joint_time_moment_match(s, control)
-    candidates[[1L]] <- sunspots_joint_time_canonicalize_eta(list(
+    component <- spherical_time_temporal_moment_match(s, control)
+    candidates[[1L]] <- spherical_time_temporal_canonicalize_eta(list(
       weight1 = 0.5, alpha1 = component$alpha, beta1 = component$beta,
       alpha2 = component$alpha, beta2 = component$beta
     ), control)
   }
   candidates
 }
-sunspots_joint_time_unpack_eta <- function(par, control = list()) {
+spherical_time_temporal_unpack_eta <- function(par, control = list()) {
   par <- as.numeric(par)
   if (length(par) != 5L || any(!is.finite(par))) stop("The time-beta parameter vector must have five finite entries.")
-  bounds <- sunspots_joint_time_control(control)
-  sunspots_joint_time_canonicalize_eta(list(
+  bounds <- spherical_time_temporal_control(control)
+  spherical_time_temporal_canonicalize_eta(list(
     weight1 = rotational_bounded_weight(par[[1L]], weight_eps = bounds$weight_eps),
     alpha1 = rotational_positive_parameter(par[[2L]], lower = bounds$shape_lower, upper = bounds$shape_upper),
     beta1 = rotational_positive_parameter(par[[3L]], lower = bounds$shape_lower, upper = bounds$shape_upper),
@@ -648,7 +654,7 @@ sunspots_joint_time_unpack_eta <- function(par, control = list()) {
     beta2 = rotational_positive_parameter(par[[5L]], lower = bounds$shape_lower, upper = bounds$shape_upper)
   ), control)
 }
-sunspots_time_varying_initial_theta <- function(x, u, nu_eps = 1e-6) {
+spherical_time_spatial_initial_theta <- function(x, u, nu_eps = 1e-6) {
   z <- pmin(pmax(as.numeric(x[, 3L]), -1), 1)
   early <- u <= stats::quantile(u, probs = 1 / 3, names = FALSE)
   late <- u >= stats::quantile(u, probs = 2 / 3, names = FALSE)
@@ -674,11 +680,11 @@ sunspots_time_varying_initial_theta <- function(x, u, nu_eps = 1e-6) {
   list(a_N = north[["a"]], b_N = north[["b"]],
        a_S = south[["a"]], b_S = south[["b"]], c = c_value)
 }
-sunspots_time_varying_shared_theta <- function(theta,
+spherical_time_spatial_shared_theta <- function(theta,
                                                 nu_eps = 1e-6,
                                                 c_min = 1e-8,
                                                 c_max = 1e6) {
-  theta <- sunspots_time_varying_validate_theta(
+  theta <- spherical_time_spatial_validate_theta(
     theta, nu_eps = nu_eps, c_min = c_min, c_max = c_max
   )
   list(
@@ -689,12 +695,12 @@ sunspots_time_varying_shared_theta <- function(theta,
     c = theta$c
   )
 }
-sunspots_time_varying_unpack_par <- function(par,
+spherical_time_spatial_unpack_par <- function(par,
                                              nu_eps = 1e-6,
                                              c_min = 1e-8,
                                              c_max = 1e6,
                                              hemisphere_regression = "asymmetric") {
-  hemisphere_regression <- sunspots_time_varying_normalize_hemisphere_regression(hemisphere_regression)
+  hemisphere_regression <- spherical_time_spatial_normalize_hemisphere_regression(hemisphere_regression)
   par <- as.numeric(par)
   expected_length <- if (identical(hemisphere_regression, "shared")) 3L else 5L
   if (length(par) != expected_length || any(!is.finite(par))) {
@@ -720,41 +726,41 @@ sunspots_time_varying_unpack_par <- function(par,
     b_N = north[["b"]],
     a_S = south[["a"]],
     b_S = south[["b"]],
-    c = min(max(sunspots_time_varying_softplus(par[[c_index]]), c_min), c_max)
+    c = min(max(spherical_time_spatial_softplus(par[[c_index]]), c_min), c_max)
   )
-  sunspots_time_varying_validate_theta(
+  spherical_time_spatial_validate_theta(
     theta, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
     hemisphere_regression = hemisphere_regression
   )
 }
-sunspots_time_varying_log_density <- function(x, u, theta, data_normalized = FALSE) {
+spherical_time_spatial_log_density <- function(x, u, theta, data_normalized = FALSE) {
   if (!data_normalized) x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
   u <- as.numeric(u)
   if (length(u) != nrow(x)) {
     stop("`u` must have one entry per row of `x`.")
   }
-  theta <- sunspots_time_varying_validate_theta(theta)
-  nu <- sunspots_time_varying_nu(u, theta)
+  theta <- spherical_time_spatial_validate_theta(theta)
+  nu <- spherical_time_spatial_nu(u, theta)
   z <- pmin(pmax(x[, 3L], -1), 1)
 
-  log_north <- sunspots_time_varying_component_log_axis_density(z, theta$c, nu$north)
-  log_south <- sunspots_time_varying_component_log_axis_density(-z, theta$c, nu$south)
+  log_north <- spherical_time_spatial_component_log_axis_density(z, theta$c, nu$north)
+  log_south <- spherical_time_spatial_component_log_axis_density(-z, theta$c, nu$south)
   -log(2 * pi) + rotational_logsumexp2(log(0.5) + log_north, log(0.5) + log_south)
 }
-sunspots_time_varying_inverse_softplus <- function(x) {
+spherical_time_spatial_inverse_softplus <- function(x) {
   x <- as.numeric(x)
   ifelse(x > 30, x, log(expm1(x)))
 }
-normalize_sunspots_time_gof_data <- function(x, u) {
+normalize_spherical_time_spatial_data <- function(x, u) {
   x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
-  if (ncol(x) != 3L) stop("The conditional sunspots GOF supports only S^2 data.")
+  if (ncol(x) != 3L) stop("The conditional spherical model supports only S^2 data.")
   u <- as.numeric(u)
   if (length(u) != nrow(x) || any(!is.finite(u)) || any(u <= 0) || any(u >= 1)) {
     stop("`u` must have one finite value in (0, 1) for each row of `x`.")
   }
   list(x = x, u = u)
 }
-sunspots_time_gof_path_state <- function(start_raw, end_raw, u, nu_eps) {
+spherical_time_spatial_path_state <- function(start_raw, end_raw, u, nu_eps) {
   prob_eps <- sqrt(.Machine$double.eps)
   p_start <- pmin(pmax(stats::plogis(start_raw), prob_eps), 1 - prob_eps)
   p_end <- pmin(pmax(stats::plogis(end_raw), prob_eps), 1 - prob_eps)
@@ -771,14 +777,14 @@ sunspots_time_gof_path_state <- function(start_raw, end_raw, u, nu_eps) {
     d_end_raw = u * d_end_end
   )
 }
-sunspots_time_gof_state_from_par <- function(par, control = list()) {
+spherical_time_spatial_state_from_par <- function(par, control = list()) {
   nu_eps <- as.numeric(control$nu_eps %||% 1e-6)
   c_min <- as.numeric(control$c_min %||% 1e-8)
   c_max <- as.numeric(control$c_max %||% 1e6)
-  hemisphere_regression <- sunspots_time_varying_normalize_hemisphere_regression(
+  hemisphere_regression <- spherical_time_spatial_normalize_hemisphere_regression(
     control$hemisphere_regression %||% "asymmetric"
   )
-  theta <- sunspots_time_varying_unpack_par(
+  theta <- spherical_time_spatial_unpack_par(
     par, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
     hemisphere_regression = hemisphere_regression
   )
@@ -790,7 +796,7 @@ sunspots_time_gof_state_from_par <- function(par, control = list()) {
     hemisphere_regression = hemisphere_regression
   )
 }
-sunspots_time_varying_component_log_axis_density <- function(z, c_value, nu) {
+spherical_time_spatial_component_log_axis_density <- function(z, c_value, nu) {
   z <- as.numeric(z)
   nu <- as.numeric(nu)
   if (length(z) != length(nu)) {
@@ -799,8 +805,8 @@ sunspots_time_varying_component_log_axis_density <- function(z, c_value, nu) {
   log_norm <- small_circle_log_norm_constant(kappa = c_value, nu = nu)
   -log(2) - log_norm - c_value * (z - nu)^2
 }
-sunspots_joint_time_validate_eta <- function(eta, control = list()) {
-  bounds <- sunspots_joint_time_control(control)
+spherical_time_temporal_validate_eta <- function(eta, control = list()) {
+  bounds <- spherical_time_temporal_control(control)
   required <- c("weight1", "alpha1", "beta1", "alpha2", "beta2")
   if (!is.list(eta) || !all(required %in% names(eta))) {
     stop("`eta` must contain weight1, alpha1, beta1, alpha2, and beta2.")
@@ -816,8 +822,8 @@ sunspots_joint_time_validate_eta <- function(eta, control = list()) {
   }
   c(as.list(values), list(n_parameters = 5L))
 }
-sunspots_joint_time_moment_match <- function(s, control = list()) {
-  bounds <- sunspots_joint_time_control(control)
+spherical_time_temporal_moment_match <- function(s, control = list()) {
+  bounds <- spherical_time_temporal_control(control)
   s <- rotational_clamp_unit_interval(s, eps = 1e-10)
   mean_s <- min(max(mean(s), 1e-5), 1 - 1e-5)
   variance_s <- stats::var(s)
@@ -830,7 +836,7 @@ sunspots_joint_time_moment_match <- function(s, control = list()) {
     beta = min(max((1 - mean_s) * precision, bounds$shape_lower), bounds$shape_upper)
   )
 }
-sunspots_time_varying_softplus <- function(x) {
+spherical_time_spatial_softplus <- function(x) {
   x <- as.numeric(x)
   pmax(x, 0) + log1p(exp(-abs(x)))
 }

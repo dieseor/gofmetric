@@ -7,6 +7,9 @@ normalize_normal_data <- function(data, control = list()) {
     data <- as.matrix(data)[, 1]
   }
 
+  if (!is.numeric(data) || is.complex(data)) {
+    stop("Normal data must have real numeric coordinates.")
+  }
   data <- as.numeric(data)
   if (length(data) == 0) {
     stop("`data` cannot be empty.")

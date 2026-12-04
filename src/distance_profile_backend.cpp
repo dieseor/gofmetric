@@ -728,7 +728,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
 // profiles are represented by a row of Legendre coefficients at each time
 // quadrature node.
 // [[Rcpp::export]]
-Rcpp::NumericMatrix cpp_sunspots_joint_profile_block(
+Rcpp::NumericMatrix cpp_spherical_time_profile_block(
     Rcpp::NumericMatrix radii,
     Rcpp::NumericVector rho,
     Rcpp::NumericVector center_s,
@@ -828,7 +828,7 @@ Rcpp::NumericMatrix cpp_sunspots_joint_profile_block(
 // radius >= (1 + delta) / 2.  Binary searches isolate the only interval
 // requiring the Legendre recurrence.
 // [[Rcpp::export]]
-Rcpp::NumericMatrix cpp_sunspots_joint_profile_block_sorted(
+Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
     Rcpp::NumericMatrix radii,
     Rcpp::NumericVector rho,
     Rcpp::NumericVector center_s,

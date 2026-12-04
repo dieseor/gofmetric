@@ -41,12 +41,12 @@ cpp_fast_sample_ks_cvm_stats_contiguous_double <- function(centered_weights, sco
     .Call(`_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double`, centered_weights, score_block, obs_order_matrix, tie_end_matrix, correction_matrix, scale_factor, compute_ks, compute_cvm)
 }
 
-cpp_sunspots_joint_profile_block <- function(radii, rho, center_s, time_nodes, time_weights, coefficients) {
-    .Call(`_gofmetric_cpp_sunspots_joint_profile_block`, radii, rho, center_s, time_nodes, time_weights, coefficients)
+cpp_spherical_time_profile_block <- function(radii, rho, center_s, time_nodes, time_weights, coefficients) {
+    .Call(`_gofmetric_cpp_spherical_time_profile_block`, radii, rho, center_s, time_nodes, time_weights, coefficients)
 }
 
-cpp_sunspots_joint_profile_block_sorted <- function(radii, rho, center_s, time_nodes, time_weights, coefficients) {
-    .Call(`_gofmetric_cpp_sunspots_joint_profile_block_sorted`, radii, rho, center_s, time_nodes, time_weights, coefficients)
+cpp_spherical_time_profile_block_sorted <- function(radii, rho, center_s, time_nodes, time_weights, coefficients) {
+    .Call(`_gofmetric_cpp_spherical_time_profile_block_sorted`, radii, rho, center_s, time_nodes, time_weights, coefficients)
 }
 
 cpp_gegen_polyn <- function(theta, k, p) {

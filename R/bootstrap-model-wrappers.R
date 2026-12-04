@@ -806,7 +806,7 @@ multiplier_bootstrap_restricted_spiked_normal <- function(data,
   result
 }
 
-multiplier_bootstrap_sunspots_joint_time_space <- function(
+multiplier_bootstrap_spherical_time_mixture <- function(
     data,
     null,
     statistics = c("ks", "cvm"),
@@ -826,24 +826,24 @@ multiplier_bootstrap_sunspots_joint_time_space <- function(
     distance_profile_backend = "cpp") {
   check_distance_profile_backend_argument(control)
   if (!identical(bootstrap_method, "fast_multiplier")) {
-    stop("The joint sunspots model supports only `bootstrap_method = 'fast_multiplier'`.",
+    stop("The spherical time mixture model supports only `bootstrap_method = 'fast_multiplier'`.",
          call. = FALSE)
   }
   if (!is.list(null) || !identical(null$type, "composite")) {
-    stop("The fast joint sunspots test currently requires `null = list(type = 'composite')`.",
+    stop("The fast spherical time mixture test currently requires `null = list(type = 'composite')`.",
          call. = FALSE)
   }
   if (!is.list(control)) stop("`control` must be a list.", call. = FALSE)
   if (!is.null(control$hemisphere_regression) &&
       !identical(control$hemisphere_regression, "shared")) {
-    stop("The published joint sunspots model requires `hemisphere_regression = 'shared'`.",
+    stop("The spherical time mixture requires `hemisphere_regression = 'shared'`.",
          call. = FALSE)
   }
   control$hemisphere_regression <- "shared"
   if (is.null(ks_grid)) ks_grid <- make_sample_unique_distance_ks_grid()
   multiplier_bootstrap_gof(
     data = data,
-    spec = make_sunspots_joint_time_space_spec("shared"),
+    spec = make_spherical_time_mixture_spec("shared"),
     null = null,
     statistics = statistics,
     ks_grid = ks_grid,

@@ -260,7 +260,7 @@ test_that("null fields are validated and the normalized type reaches the wrapper
                "`type` at most once")
   expect_error(gof_test(x, "normal", null = list(type = "simple", thetas = list())),
                "Unknown name `thetas`")
-  expect_error(gof_test(NULL, "sunspots_joint_time_space", null = list(type = "COMPOSITE"),
+  expect_error(gof_test(NULL, "spherical_time_mixture", null = list(type = "COMPOSITE"),
                         control = list(hemisphere_regression = "asymmetric")), "Unknown name `hemisphere_regression`")
 })
 

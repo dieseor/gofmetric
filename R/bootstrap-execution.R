@@ -147,7 +147,7 @@ run_fast_multiplier_bootstrap <- function(weight_matrix,
         "Joint fast-multiplier KS and CvM were requested, but their shared",
         "sample preparation and fused evaluation are not active.",
         "Use the sample-points unique-distance KS grid or request a single statistic.",
-        if (!startsWith(spec$name, "sunspots_joint_time_space")) {
+        if (!startsWith(spec$name, "spherical_time_mixture")) {
           "To use a fixed KS grid with both statistics, set `bootstrap = 'reestimated'`."
         }
       ),
