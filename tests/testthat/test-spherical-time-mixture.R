@@ -1,7 +1,7 @@
-sunspots_joint_time_density <- function(s, eta) exp(sunspots_joint_time_log_density(s, eta))
+spherical_time_temporal_density <- function(s, eta) exp(spherical_time_temporal_log_density(s, eta))
 
 joint_test_eta <- function() {
-  sunspots_joint_time_canonicalize_eta(list(
+  spherical_time_temporal_canonicalize_eta(list(
     weight1 = 0.42, alpha1 = 3.5, beta1 = 8.5, alpha2 = 8, beta2 = 3.2
   ))
 }
@@ -19,34 +19,34 @@ joint_test_fit <- function(shared = FALSE) {
 
 test_that("two-beta time law is normalized, canonically ordered, and has analytic scores", {
   eta <- joint_test_eta()
-  quadrature <- sunspots_joint_time_quadrature(eta, n_nodes = 64L)
+  quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 64L)
   expect_equal(sum(quadrature$weights), 1, tolerance = 1e-12)
   expect_lt(quadrature$mass_error, 1e-12)
   expect_lte(eta$mean1, eta$mean2)
 
   high_precision <- integrate(
-    function(s) exp(s) * sunspots_joint_time_density(s, eta), lower = 0, upper = 1,
+    function(s) exp(s) * spherical_time_temporal_density(s, eta), lower = 0, upper = 1,
     subdivisions = 2000L, rel.tol = 1e-11
   )$value
   expect_equal(sum(quadrature$weights * exp(quadrature$nodes)), high_precision, tolerance = 1e-10)
 
   set.seed(330)
-  s <- sample_sunspots_joint_time_beta_mixture2(60L, eta)
-  par <- sunspots_joint_time_pack_eta(eta)
-  analytic <- sunspots_joint_time_score_matrix(s, par)
+  s <- sample_spherical_time_temporal_beta_mixture2(60L, eta)
+  par <- spherical_time_temporal_pack_eta(eta)
+  analytic <- spherical_time_temporal_score_matrix(s, par)
   step <- 1e-6
   numeric <- vapply(seq_along(par), function(index) {
     plus <- par
     minus <- par
     plus[[index]] <- plus[[index]] + step
     minus[[index]] <- minus[[index]] - step
-    (sunspots_joint_time_log_density(s, sunspots_joint_time_unpack_eta(plus)) -
-       sunspots_joint_time_log_density(s, sunspots_joint_time_unpack_eta(minus))) / (2 * step)
+    (spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_eta(plus)) -
+       spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_eta(minus))) / (2 * step)
   }, numeric(length(s)))
   expect_equal(as.numeric(analytic), as.numeric(numeric), tolerance = 1e-5)
 
-  fit <- suppressWarnings(fit_sunspots_joint_time_beta_mixture2(
-    sample_sunspots_joint_time_beta_mixture2(120L, eta),
+  fit <- suppressWarnings(fit_spherical_time_temporal_beta_mixture2(
+    sample_spherical_time_temporal_beta_mixture2(120L, eta),
     control = list(time_beta_n_starts = 3L, time_beta_nelder_mead_control = list(maxit = 1000L, reltol = 1e-8))
   ))
   expect_true(is.finite(fit$loglik))
@@ -80,7 +80,7 @@ test_that("multistart selection keeps the valid fit with the highest likelihood"
 
 test_that("the temporal fit keeps the best valid candidate, warns if it did not converge and fails without one", {
   set.seed(330)
-  s <- sample_sunspots_joint_time_beta_mixture2(60L, joint_test_eta())
+  s <- sample_spherical_time_temporal_beta_mixture2(60L, joint_test_eta())
   control <- list(time_beta_n_starts = 2L)
   code <- 1L
   invalid <- FALSE
@@ -101,25 +101,25 @@ test_that("the temporal fit keeps the best valid candidate, warns if it did not 
     list(value = value, warnings = warnings)
   }
 
-  out <- catch(fit_sunspots_joint_time_beta_mixture2(s, control))
+  out <- catch(fit_spherical_time_temporal_beta_mixture2(s, control))
   expect_identical(k, 4L)
   expect_identical(out$value$opt$value, -4)
   expect_identical(out$value$n_successful_starts, 4L)
   expect_identical(out$value$n_converged_starts, 3L)
   expect_false(out$value$selected_converged)
-  expect_true("Observed sunspots temporal fit: optim convergence code 1: iteration limit reached" %in%
+  expect_true("Observed spherical mixture temporal fit: optim convergence code 1: iteration limit reached" %in%
                 out$warnings)
 
   k <- 0L
   code <- 0L
-  out <- catch(fit_sunspots_joint_time_beta_mixture2(s, control))
+  out <- catch(fit_spherical_time_temporal_beta_mixture2(s, control))
   expect_identical(out$value$opt$value, -4)
   expect_true(out$value$selected_converged)
   expect_false(any(grepl("optim convergence", out$warnings)))
 
   k <- 0L
   invalid <- TRUE
-  expect_error(suppressWarnings(fit_sunspots_joint_time_beta_mixture2(s, control)),
+  expect_error(suppressWarnings(fit_spherical_time_temporal_beta_mixture2(s, control)),
                "All temporal two-beta-mixture optimizations failed")
 })
 
@@ -127,25 +127,25 @@ test_that("the compiled joint profile agrees with the R reference by blocks", {
   skip_if_not_installed("Rcpp")
   eta <- joint_test_eta()
   theta <- joint_test_theta()
-  quadrature <- sunspots_joint_time_quadrature(eta, n_nodes = 18L)
-  coefficients <- sunspots_joint_conditional_legendre_coefficients(
+  quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 18L)
+  coefficients <- spherical_time_conditional_legendre_coefficients(
     theta, quadrature$nodes, l_max = 40L, quad_n = 180L
   )
   set.seed(331)
   radii <- matrix(runif(35L), nrow = 5L)
   rho <- runif(5L, -1, 1)
   center_s <- runif(5L)
-  reference <- sunspots_joint_profile_block(
+  reference <- spherical_time_profile_block(
     radii, rho, center_s, quadrature$nodes, quadrature$weights, coefficients, backend = "r"
   )
-  compiled <- sunspots_joint_profile_block(
+  compiled <- spherical_time_profile_block(
     radii, rho, center_s, quadrature$nodes, quadrature$weights, coefficients, backend = "cpp"
   )
   expect_equal(compiled, reference, tolerance = 1e-12)
 })
 
 test_that("two-beta temporal formulas support positive shapes below one", {
-  eta <- sunspots_joint_time_canonicalize_eta(list(
+  eta <- spherical_time_temporal_canonicalize_eta(list(
     weight1 = 0.4,
     alpha1 = 0.7,
     beta1 = 2.5,
@@ -154,7 +154,7 @@ test_that("two-beta temporal formulas support positive shapes below one", {
   ))
 
   normalization <- stats::integrate(
-    function(s) sunspots_joint_time_density(s, eta),
+    function(s) spherical_time_temporal_density(s, eta),
     lower = 0,
     upper = 1,
     subdivisions = 4000L,
@@ -163,14 +163,14 @@ test_that("two-beta temporal formulas support positive shapes below one", {
   )$value
   expect_equal(normalization, 1, tolerance = 1e-8)
 
-  quadrature <- sunspots_joint_time_quadrature(eta, n_nodes = 96L)
+  quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 96L)
   expect_equal(sum(quadrature$weights), 1, tolerance = 1e-12)
   expect_lt(quadrature$mass_error, 1e-12)
 
   set.seed(20260806)
-  s <- sample_sunspots_joint_time_beta_mixture2(80L, eta)
-  par <- sunspots_joint_time_pack_eta(eta)
-  analytic <- sunspots_joint_time_score_matrix(s, par)
+  s <- sample_spherical_time_temporal_beta_mixture2(80L, eta)
+  par <- spherical_time_temporal_pack_eta(eta)
+  analytic <- spherical_time_temporal_score_matrix(s, par)
 
   step <- 1e-6
   numeric <- vapply(seq_along(par), function(index) {
@@ -179,13 +179,13 @@ test_that("two-beta temporal formulas support positive shapes below one", {
     plus[[index]] <- plus[[index]] + step
     minus[[index]] <- minus[[index]] - step
     (
-      sunspots_joint_time_log_density(
+      spherical_time_temporal_log_density(
         s,
-        sunspots_joint_time_unpack_eta(plus)
+        spherical_time_temporal_unpack_eta(plus)
       ) -
-      sunspots_joint_time_log_density(
+      spherical_time_temporal_log_density(
         s,
-        sunspots_joint_time_unpack_eta(minus)
+        spherical_time_temporal_unpack_eta(minus)
       )
     ) / (2 * step)
   }, numeric(length(s)))
@@ -208,7 +208,7 @@ sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
     cvm_block_size = 4L,
     distance_profile_backend = "cpp"
   )
-  eta <- sunspots_joint_time_canonicalize_eta(
+  eta <- spherical_time_temporal_canonicalize_eta(
     list(
       weight1 = 0.42,
       alpha1 = 3.5,
@@ -228,11 +228,11 @@ sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
       c = 16
     )
   )
-  par <- sunspots_joint_pack_par(fit, control = control)
+  par <- spherical_time_pack_par(fit, control = control)
   set.seed(seed)
-  simulated <- sample_sunspots_joint_time_space(n, par, control = control)
+  simulated <- sample_spherical_time_mixture(n, par, control = control)
   z <- cbind(simulated$x, simulated$s)
-  spec <- make_sunspots_joint_time_space_spec("asymmetric")
+  spec <- make_spherical_time_mixture_spec("asymmetric")
   distances <- spec$distance_matrix(z, z, control)
   sorted_distances <- sort_distance_matrix_rows(
     distances
@@ -261,7 +261,7 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
   rows <- 1:4
   radii <- fixture$sorted_distances[rows, , drop = FALSE]
 
-  optimized <- sunspots_joint_profile_block_sorted(
+  optimized <- spherical_time_profile_block_sorted(
     radii = radii,
     rho = prepared$rho[rows],
     center_s = prepared$center_s[rows],
@@ -270,7 +270,7 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
     coefficients = prepared$coefficients,
     backend = "cpp"
   )
-  generic_cpp <- sunspots_joint_profile_block(
+  generic_cpp <- spherical_time_profile_block(
     radii = radii,
     rho = prepared$rho[rows],
     center_s = prepared$center_s[rows],
@@ -279,7 +279,7 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
     coefficients = prepared$coefficients,
     backend = "cpp"
   )
-  reference_r <- sunspots_joint_profile_block(
+  reference_r <- spherical_time_profile_block(
     radii = radii,
     rho = prepared$rho[rows],
     center_s = prepared$center_s[rows],
@@ -298,7 +298,7 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
     unsorted[1L, 1L] <- unsorted[1L, 2L] + 0.1
   }
   expect_error(
-    sunspots_joint_profile_block_sorted(
+    spherical_time_profile_block_sorted(
       radii = unsorted,
       rho = prepared$rho[rows],
       center_s = prepared$center_s[rows],
@@ -352,12 +352,12 @@ test_that("parallel lightweight observed statistics equal serial statistics", {
 })
 
 
-test_that("joint sunspots specs are certified for the generic C++ backend", {
+test_that("spherical time mixture specs are certified for the generic C++ backend", {
   expect_true(distance_profile_cpp_supports_spec(
-    make_sunspots_joint_time_space_spec("asymmetric")$name
+    make_spherical_time_mixture_spec("asymmetric")$name
   ))
   expect_true(distance_profile_cpp_supports_spec(
-    make_sunspots_joint_time_space_spec("shared")$name
+    make_spherical_time_mixture_spec("shared")$name
   ))
 })
 
@@ -379,4 +379,14 @@ test_that("Gauss-Jacobi quadrature rejects invalid inputs", {
     expect_error(beta_mixture2_gauss_jacobi(1L, 0, shape),
                  "finite and greater than -1", fixed = TRUE)
   }
+})
+
+test_that("a uniform spherical profile at the center time reduces to a spherical cap", {
+  radii <- matrix(c(0, 0.125, 0.25, 0.5, 1), nrow = 1L)
+  profile <- spherical_time_profile_block_r(
+    radii, rho = 0.3, center_s = 0.5, time_nodes = 0.5,
+    time_weights = 1, coefficients = matrix(1)
+  )
+  cap_probability <- (1 - cos(pi * pmin(2 * radii, 1))) / 2
+  expect_equal(profile, cap_probability, tolerance = 1e-14)
 })

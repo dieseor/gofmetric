@@ -38,9 +38,11 @@ fast_multiplier_sphere_chart_jacobian <- function(chart,
 normalize_hvmf_h2_data <- function(data, tol = 1e-10) {
   normalize_hvmf_hq_data(data, q = 2L, tol = tol)
 }
-normalize_hvmf_hq_data <- function(data, q = NULL, tol = 1e-10, for_distance = FALSE) {
+normalize_hvmf_hq_data <- function(data, q = NULL, tol = 1e-10, for_distance = FALSE,
+                                    common_scale = FALSE, reference_scale = NULL,
+                                    keep_scale = FALSE) {
   if (is.vector(data)) {
-    data <- matrix(as.numeric(data), nrow = 1L)
+    data <- matrix(data, nrow = 1L)
   } else {
     data <- as.matrix(data)
   }
@@ -64,15 +66,23 @@ normalize_hvmf_hq_data <- function(data, q = NULL, tol = 1e-10, for_distance = F
     }
   }
 
-  if (any(!is.finite(data))) {
-    stop("HvMF data must be finite.")
+  if (!is.numeric(data) || is.complex(data) || any(!is.finite(data))) {
+    stop("HvMF data must have finite numeric coordinates.")
   }
   if (any(data[, 1L] <= 0)) {
     stop("HvMF data rows must satisfy x[1] > 0.")
   }
 
-  minkowski_norms <- -data[, 1L]^2 + rowSums(data[, -1L, drop = FALSE]^2)
-  if (any(abs(minkowski_norms + 1) > tol)) {
+  squared_radii <- data[, 1L]^2 - rowSums(data[, -1L, drop = FALSE]^2)
+  if (any(!is.finite(squared_radii) | squared_radii <= 0)) {
+    stop("HvMF data must have a finite, negative squared Minkowski norm.", call. = FALSE)
+  }
+  unit <- all(abs(squared_radii - 1) <= tol)
+  if (!is.null(reference_scale)) {
+    check_fixed_center_scale(squared_radii, reference_scale, tol)
+  } else if (common_scale && !unit && !has_common_scale(squared_radii, tol)) {
+    stop("HvMF observations must lie on a common hyperboloid.", call. = FALSE)
+  } else if (!common_scale && !unit) {
     if (for_distance) {
       stop("HvMF distance calculation requires rows to satisfy <x, x>_M = -1 within tolerance ",
            format(tol, scientific = TRUE), ".", call. = FALSE)
@@ -80,6 +90,8 @@ normalize_hvmf_hq_data <- function(data, q = NULL, tol = 1e-10, for_distance = F
     stop("HvMF data rows must satisfy <x, x>_M = -1 up to tolerance.")
   }
 
+  if (!unit) data <- data / sqrt(squared_radii)
+  if (keep_scale) attr(data, "input_scale") <- max(squared_radii)
   data
 }
 hvmf_minkowski_inner_product <- function(x, y) {
@@ -148,15 +160,21 @@ jp_normalize_unit_vector <- function(x, arg_name = "`x`", min_length = 3L) {
 
   x / x_norm
 }
-check_common_sphere <- function(norms) {
-  if (1 - min(norms) / max(norms) > sqrt(.Machine$double.eps)) {
-    stop("Observations must lie on a common sphere centered at the origin.", call. = FALSE)
+has_common_scale <- function(scales, tol) {
+  1 - min(scales) / max(scales) <= tol
+}
+check_fixed_center_scale <- function(scales, reference_scale, tol) {
+  if (!all(abs(scales - 1) <= tol) &&
+      !all(abs(scales / reference_scale - 1) <= tol)) {
+    stop("Fixed KS centers must all have the observation scale or all have unit scale.",
+         call. = FALSE)
   }
 }
 jp_normalize_unit_matrix <- function(x, arg_name = "`x`", min_ncol = 3L,
-                                     common_radius = FALSE) {
+                                     common_radius = FALSE, reference_scale = NULL,
+                                     keep_scale = FALSE) {
   if (is.vector(x)) {
-    x <- matrix(as.numeric(x), nrow = 1L)
+    x <- matrix(x, nrow = 1L)
   } else {
     x <- as.matrix(x)
   }
@@ -164,18 +182,25 @@ jp_normalize_unit_matrix <- function(x, arg_name = "`x`", min_ncol = 3L,
   if (nrow(x) == 0L || ncol(x) < min_ncol) {
     stop(sprintf("%s must be a non-empty matrix with at least %d columns.", arg_name, min_ncol))
   }
-  if (any(!is.finite(x))) {
-    stop(sprintf("%s must be finite.", arg_name))
+  if (!is.numeric(x) || is.complex(x) || any(!is.finite(x))) {
+    stop(sprintf("%s must have finite numeric coordinates.", arg_name))
   }
 
   norms <- sqrt(rowSums(x^2))
   if (any(!is.finite(norms)) || any(norms <= 0)) {
-    stop(sprintf("%s must contain rows with strictly positive norm.", arg_name))
+    stop(sprintf("%s must contain rows with finite, strictly positive norms.", arg_name))
   }
 
-  if (common_radius) check_common_sphere(norms)
+  tol <- sqrt(.Machine$double.eps)
+  if (!is.null(reference_scale)) {
+    check_fixed_center_scale(norms, reference_scale, tol)
+  } else if (common_radius && !has_common_scale(norms, tol)) {
+    stop("Observations must lie on a common sphere centered at the origin.", call. = FALSE)
+  }
 
-  x / norms
+  x <- x / norms
+  if (keep_scale) attr(x, "input_scale") <- max(norms)
+  x
 }
 jp_uniform_sphere <- function(n, ambient_dim) {
   z <- matrix(stats::rnorm(n * ambient_dim), nrow = n, ncol = ambient_dim)

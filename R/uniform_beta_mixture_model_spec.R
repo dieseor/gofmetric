@@ -87,9 +87,10 @@ prepare_uniform_beta_mixture_fast_multiplier <- function(spec,
     sample_fn = sample_fn
   )
 }
-normalize_uniform_beta_mixture_data <- function(data, control = list(), common_radius = FALSE) {
-  x <- jp_normalize_unit_matrix(data, arg_name = "`data`", min_ncol = 3L,
-                                common_radius = common_radius)
+normalize_uniform_beta_mixture_data <- function(data, control = list(), common_radius = FALSE,
+                                                reference_scale = NULL, keep_scale = FALSE) {
+  x <- jp_normalize_unit_matrix(data, arg_name = "`data`", common_radius = common_radius,
+                               reference_scale = reference_scale, keep_scale = keep_scale)
   if (ncol(x) != 3L) {
     stop("Rotational uniform-beta-mixture data must be a non-empty S^2 sample with three columns.")
   }
@@ -171,13 +172,15 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     profile_eval = profile_eval,
-    normalize_data = function(data, control) {
-      normalize_uniform_beta_mixture_data(data, control, common_radius = TRUE)
+    normalize_data = function(data, control, keep_scale = FALSE) {
+      normalize_uniform_beta_mixture_data(data, control, common_radius = TRUE, keep_scale = keep_scale)
     },
     n_obs = function(data, control = list()) nrow(data),
     observation_at = observation_at,
     extras = list(
-      normalize_centers = function(omega, control = list()) normalize_uniform_beta_mixture_data(omega, control),
+      normalize_centers = function(omega, control, reference_scale) {
+        normalize_uniform_beta_mixture_data(omega, control, reference_scale = reference_scale)
+      },
       sample_profile_matrix_eval = function(data, distance_matrix, theta, control = list()) {
         if (!identical(distance_type, "geodesic")) {
           # All centers in this matrix share the coefficients of the same fit.

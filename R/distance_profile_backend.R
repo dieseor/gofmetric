@@ -66,7 +66,7 @@ distance_profile_cpp_supports_spec <- function(spec_name) {
   spec_name <- as.character(spec_name)
   length(spec_name) == 1L && !is.na(spec_name) && (
     identical(spec_name, "normal") ||
-      grepl("^sunspots_joint_time_space_(asymmetric|shared)$", spec_name)
+      grepl("^spherical_time_mixture_(asymmetric|shared)$", spec_name)
   )
 }
 assert_distance_profile_cpp_spec_available <- function(spec_name) {

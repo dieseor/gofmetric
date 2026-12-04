@@ -8,7 +8,7 @@ warn_bootstrap_optim <- function(opt, context = NULL) {
                   collapse = ": "), call. = FALSE)
   }
 }
-# Multistart selection of the uniform-beta and sunspots estimators: the valid candidate with the
+# Multistart selection of the uniform-beta and spherical time mixture estimators: the valid candidate with the
 # lowest objective, whatever its convergence code. A candidate is valid when optim returned finite
 # parameters and a finite objective below the sentinel that the objectives return for invalid
 # evaluations; their parametrizations map finite parameters to admissible ones. NULL when no

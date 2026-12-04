@@ -1,4 +1,4 @@
-test_that("spherical observations share a radius while fixed centers are directions", {
+test_that("spherical observations and fixed KS centers use a common radius", {
   x <- rbind(c(1, 0, 0), c(0, 1, 0), c(0, 0, 1))
   times <- c(0.25, 0.5, 0.75)
   cases <- list(
@@ -7,11 +7,11 @@ test_that("spherical observations share a radius while fixed centers are directi
     cardioid = make_cardioid_spec(2L, "geodesic"),
     small_circle = make_small_circle_spec("geodesic"),
     uniform_beta_mixture = make_uniform_beta_mixture_spec("geodesic"),
-    sunspots_joint_time_space = make_sunspots_joint_time_space_spec("shared")
+    spherical_time_mixture = make_spherical_time_mixture_spec("shared")
   )
   for (family in names(cases)) {
     spec <- cases[[family]]
-    as_model_data <- if (family == "sunspots_joint_time_space") {
+    as_model_data <- if (family == "spherical_time_mixture") {
       function(x) cbind(x, times)
     } else {
       identity
@@ -23,9 +23,11 @@ test_that("spherical observations share a radius while fixed centers are directi
       unit
     )
     expect_identical(
-      spec$distance_matrix(unit, as_model_data(x * c(1, 2, 4))),
-      spec$distance_matrix(unit, as_model_data(x))
+      spec$normalize_centers(as_model_data(2 * x), list(), 2),
+      spec$normalize_centers(as_model_data(x), list(), 2)
     )
+    expect_error(spec$normalize_centers(as_model_data(x * c(1, 2, 4)), list(), 2),
+                 "observation scale")
     extra <- switch(family, cardioid = list(k = 2L), vmf_fixed_kappa = list(kappa = 2), list())
     test <- function(data) do.call(gof_test, c(list(data = as_model_data(data), h0 = family,
                                                      B = 1L), extra))
@@ -34,6 +36,9 @@ test_that("spherical observations share a radius while fixed centers are directi
     expect_error(test(x * c(1, 0, 1)), "positive norm")
     expect_error(test(x * c(1, 1e200, 1)), "positive norm")
   }
-  expect_error(spec_normalize_data(cases$sunspots_joint_time_space, list(x = x, s = c(0.1, 1, 0.9))),
+  expect_error(spec_normalize_data(cases$spherical_time_mixture, list(x = x, s = c(0.1, 1, 0.9))),
                "one finite value")
+  expect_error(cases$spherical_time_mixture$normalize_centers(
+    cbind(2 * x, c(0.1, 1, 0.9)), list(), 2
+  ), "one finite value")
 })

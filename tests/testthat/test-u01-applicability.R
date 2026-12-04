@@ -76,9 +76,9 @@ test_that("Gaussian numerical controls apply only where the corresponding route 
 })
 
 test_that("time quadrature and the HvMF distance report their actual limits", {
-  expect_error(gof_test(NULL, "sunspots_joint_time_space", control = list(time_quad_n = 1L)),
+  expect_error(gof_test(NULL, "spherical_time_mixture", control = list(time_quad_n = 1L)),
                "time_quad_n.*between 2")
-  expect_identical(resolve_gof_control(list(time_quad_n = 2L), "sunspots_joint_time_space",
+  expect_identical(resolve_gof_control(list(time_quad_n = 2L), "spherical_time_mixture",
                                      list(type = "composite"), "fast", "ks", NULL, NULL)$time_quad_n,
                    2L)
   uv <- cbind(c(-.3, -.1, .2, .27), c(-.15, .22, .11, .08))
@@ -86,7 +86,7 @@ test_that("time quadrature and the HvMF distance report their actual limits", {
   x[1L, 1L] <- x[1L, 1L] + 1e-8
   expect_error(gof_test(x, "hvmf", theta = list(mu = c(1, 0, 0), kappa = 3),
                         B = 2L, seed = 41L, control = list(hvmf_tol = 1e-7)),
-               "HvMF distance calculation.*1e-12")
+               "common hyperboloid")
 })
 
 test_that("Gauss-Jacobi integrates beta moments at a removable singularity", {
@@ -109,7 +109,7 @@ test_that("Gauss-Jacobi integrates beta moments at a removable singularity", {
   expect_true(all(is.finite(statistics)))
 
   eta <- list(weight1 = .4, alpha1 = .4, beta1 = .6, alpha2 = 2, beta2 = 1)
-  temporal <- sunspots_joint_time_quadrature(eta, n_nodes = 2L)
+  temporal <- spherical_time_temporal_quadrature(eta, n_nodes = 2L)
   expect_equal(sum(temporal$weights), 1, tolerance = 2e-14)
   expect_equal(sum(temporal$weights * temporal$nodes^2),
                .4 * (.4 * 1.4 / 2) + .6 * (2 * 3 / (3 * 4)), tolerance = 2e-14)

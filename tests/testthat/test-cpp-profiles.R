@@ -37,12 +37,12 @@ test_that("distance-profile backend selection normalizes and validates inputs", 
 })
 
 test_that("C++ distance-profile support is restricted to retained specs", {
-  for (name in c("normal", "sunspots_joint_time_space_shared",
-                 "sunspots_joint_time_space_asymmetric")) {
+  for (name in c("normal", "spherical_time_mixture_shared",
+                 "spherical_time_mixture_asymmetric")) {
     expect_true(distance_profile_cpp_supports_spec(name))
     expect_identical(assert_distance_profile_cpp_spec_available(name), TRUE)
   }
-  for (name in list("mvnormal_euclidean", "normal_extra", "sunspots_joint_time_space",
+  for (name in list("mvnormal_euclidean", "normal_extra", "spherical_time_mixture",
                    NA_character_, character(), c("normal", "mvnormal"))) {
     expect_false(distance_profile_cpp_supports_spec(name))
   }

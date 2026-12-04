@@ -1,7 +1,7 @@
 
 normalize_mvnormal_data <- function(data, control = list()) {
   if (is.vector(data)) {
-    data <- matrix(as.numeric(data), nrow = 1L)
+    data <- matrix(data, nrow = 1L)
   } else {
     data <- as.matrix(data)
   }
@@ -10,6 +10,9 @@ normalize_mvnormal_data <- function(data, control = list()) {
     stop("Multivariate normal data must be a non-empty matrix.")
   }
 
+  if (!is.numeric(data) || is.complex(data)) {
+    stop("Multivariate normal data must have real numeric coordinates.")
+  }
   data <- matrix(
     as.numeric(data),
     nrow = nrow(data),

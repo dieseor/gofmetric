@@ -289,14 +289,17 @@ make_hvmf_spec <- function(unknown_param = "both") {
         t_values = as.numeric(t)
       )
     },
-    normalize_data = normalize_hvmf_data,
-    n_obs = function(data, control = list()) {
-      nrow(normalize_hvmf_data(data, control))
+    normalize_data = function(data, control, keep_scale = FALSE) {
+      tol <- min(control$hvmf_tol %||% 1e-10, 1e-12)
+      normalize_hvmf_hq_data(data, tol = tol, common_scale = TRUE, keep_scale = keep_scale)
     },
-    observation_at = function(data, idx, control = list()) {
-      normalize_hvmf_data(data, control)[idx, , drop = TRUE]
-    },
+    n_obs = function(data, control = list()) nrow(data),
+    observation_at = function(data, idx, control = list()) data[idx, , drop = TRUE],
     extras = list(
+      normalize_centers = function(omega, control, reference_scale) {
+        tol <- min(control$hvmf_tol %||% 1e-10, 1e-12)
+        normalize_hvmf_hq_data(omega, tol = tol, reference_scale = reference_scale)
+      },
       distance_type = "geodesic",
       unknown_param = unknown_param,
       fast_multiplier_prepare = function(data,

@@ -32,7 +32,7 @@ resolve_gof_profile <- function(control, h0, fast, gaussian, derivative) {
 resolve_gof_fit_control <- function(control, h0, null, fast) {
   start <- control$theta_start
   optim <- control$optim_control
-  allowed <- c("cardioid", "small_circle", "uniform_beta_mixture", "sunspots_joint_time_space")
+  allowed <- c("cardioid", "small_circle", "uniform_beta_mixture", "spherical_time_mixture")
   for (name in c("theta_start", "optim_control")) {
     if (!is.null(control[[name]])) {
       if (null$type == "simple") gof_control_error(name, "requires a composite null.")
@@ -42,8 +42,8 @@ resolve_gof_fit_control <- function(control, h0, null, fast) {
 
   start_key <- switch(h0, cardioid = "theta_start", small_circle = "small_circle_mle_start_theta",
                       uniform_beta_mixture = "uniform_beta_mixture_start_theta",
-                      sunspots_joint_time_space = "start_theta")
-  opt_key <- if (h0 == "sunspots_joint_time_space") "optim_control" else paste0(h0, "_optim_control")
+                      spherical_time_mixture = "start_theta")
+  opt_key <- if (h0 == "spherical_time_mixture") "optim_control" else paste0(h0, "_optim_control")
   result <- list()
   if (!is.null(start)) result[start_key] <- list(start)
   if (!is.null(optim)) {
@@ -71,7 +71,7 @@ resolve_gof_fit_control <- function(control, h0, null, fast) {
       result[opt_key] <- list(optim$observed)
     }
     if (!is.null(optim$refit)) {
-      if (h0 == "sunspots_joint_time_space" || (fast && h0 == "small_circle")) {
+      if (h0 == "spherical_time_mixture" || (fast && h0 == "small_circle")) {
         gof_control_error("optim_control$refit", "requires a route that can re-estimate the model.")
       }
       if (!is.list(optim$refit) || is.data.frame(optim$refit)) {
@@ -125,7 +125,7 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics, ks_gri
   angular <- h0 %in% c("vmf", "vmf_fixed_kappa")
   directional <- angular || h0 == "hvmf"
   rotational <- h0 %in% c("small_circle", "uniform_beta_mixture")
-  sunspots <- h0 == "sunspots_joint_time_space"
+  spherical_time <- h0 == "spherical_time_mixture"
   sample_grid <- is.null(ks_grid) || is_sample_unique_distance_ks_grid(ks_grid)
   want_ks <- "ks" %in% statistics
   want_cvm <- "cvm" %in% statistics
@@ -149,9 +149,9 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics, ks_gri
   profile <- resolve_gof_profile(control, h0, fast, gaussian, derivative)
   applicable("gaussian_quadrature_abs_tol", profile == "gaussian_quadrature",
              "requires the Gaussian quadrature preparation.")
-  applicable(c("profile_l_max", "profile_quad_n"), rotational || sunspots,
+  applicable(c("profile_l_max", "profile_quad_n"), rotational || spherical_time,
              "requires a Legendre profile in this family.")
-  applicable("time_quad_n", sunspots, "applies only to joint sunspots profiles.")
+  applicable("time_quad_n", spherical_time, "applies only to spherical time mixture profiles.")
   applicable("hvmf_tol", h0 == "hvmf", "applies only to HvMF.")
   compositional <- h0 %in% c("logistic_gaussian", "logistic_gaussian_ar1")
   applicable("covariance_tol", gaussian || h0 %in% c("logistic_gaussian_ar1", "normal_sigma_Id"),
@@ -160,7 +160,7 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics, ks_gri
              fast, "requires the fast bootstrap.")
   applicable("observed_profile_n_cores", fast && (want_cvm || (want_ks && sample_grid)),
              "requires a fast sample-based observed profile.")
-  if (!is.null(control$bootstrap_chunk_size) && !fast && sunspots) {
+  if (!is.null(control$bootstrap_chunk_size) && !fast && spherical_time) {
     gof_control_error("bootstrap_chunk_size", "requires an available bootstrap procedure.")
   }
   progress <- control$progress_bar

@@ -62,7 +62,8 @@ validate_model_spec <- function(spec) {
 
   invisible(spec)
 }
-spec_normalize_data <- function(spec, data, control = list()) {
+spec_normalize_data <- function(spec, data, control = list(), keep_scale = FALSE) {
+  if (keep_scale) return(spec$normalize_data(data, control, keep_scale = TRUE))
   if (is.function(spec$normalize_data)) {
     return(spec$normalize_data(data, control))
   }

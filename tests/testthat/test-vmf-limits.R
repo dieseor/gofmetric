@@ -64,7 +64,7 @@ test_that("vMF profiles and canonical derivatives saturate before transforming r
   }
 })
 
-test_that("observations require a common positive radius while fixed centers use directions", {
+test_that("spherical observations and fixed centers use admissible radii", {
   x <- rbind(c(1, 0), c(0, 1))
   expect_identical(normalize_vmf_data(x), x)
   expect_identical(normalize_vmf_data(2 * x), x)
@@ -88,9 +88,12 @@ test_that("observations require a common positive radius while fixed centers use
             B = 2L, seed = 9L, keep = list(observed_profiles = TRUE)), kappa))
         }
         fit <- run(data, centers)
-        rescaled <- run(2 * data, centers * c(2, 4))
+        rescaled <- run(2 * data, 2 * centers)
         fields <- c("observed", "inference", "bootstrap")
         expect_identical(fit[fields], rescaled[fields])
+        expect_identical(fit[fields], run(2 * data, centers)[fields])
+        expect_error(run(2 * data, centers * c(1, 2)), "observation scale")
+        expect_error(run(2 * data, 4 * centers), "observation scale")
         expect_true(all(fit$observed$ks$theoretical_profile[, -1L] == 1))
         expect_error(run(data * c(1, 2, 1, 1, 1, 1), centers), "common sphere")
       }

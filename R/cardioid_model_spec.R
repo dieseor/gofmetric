@@ -33,27 +33,11 @@ fast_multiplier_cardioid_legendre_prime <- function(z, k) {
 clip_cardioid_dot_products <- function(dot_products) {
   pmax(pmin(dot_products, 1), -1)
 }
-normalize_cardioid_data <- function(data, control = list(), common_radius = FALSE) {
-  if (is.vector(data)) {
-    data <- matrix(as.numeric(data), nrow = 1L)
-  } else {
-    data <- as.matrix(data)
-  }
-
-  if (nrow(data) == 0L || ncol(data) < 2L) {
-    stop("Cardioid data must be a non-empty matrix with at least two columns.")
-  }
-  if (any(!is.finite(data))) {
-    stop("Cardioid data must be finite.")
-  }
-
-  norms <- sqrt(rowSums(data^2))
-  if (any(!is.finite(norms) | norms <= 0)) {
-    stop("Cardioid data rows must have finite, strictly positive norms.")
-  }
-  if (common_radius) check_common_sphere(norms)
-
-  data / norms
+normalize_cardioid_data <- function(data, control = list(), common_radius = FALSE,
+                                    reference_scale = NULL, keep_scale = FALSE) {
+  jp_normalize_unit_matrix(data, "Cardioid data", min_ncol = 2L,
+                           common_radius = common_radius,
+                           reference_scale = reference_scale, keep_scale = keep_scale)
 }
 normalize_cardioid_theta <- function(theta,
                                      k = NULL,
@@ -454,11 +438,15 @@ make_cardioid_spec <- function(k,
         distance_type = distance_type
       )
     },
-    normalize_data = function(data, control) normalize_cardioid_data(data, control, common_radius = TRUE),
+    normalize_data = function(data, control, keep_scale = FALSE) {
+      normalize_cardioid_data(data, control, common_radius = TRUE, keep_scale = keep_scale)
+    },
     n_obs = function(data, control = list()) nrow(data),
     observation_at = function(data, idx, control = list()) data[idx, , drop = TRUE],
     extras = list(
-      normalize_centers = function(omega, control = list()) normalize_cardioid_data(omega, control),
+      normalize_centers = function(omega, control, reference_scale) {
+        normalize_cardioid_data(omega, control, reference_scale = reference_scale)
+      },
       distance_type = distance_type,
       unknown_param = unknown_param,
       k = k,

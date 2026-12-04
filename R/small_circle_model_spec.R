@@ -29,9 +29,10 @@ fast_multiplier_small_circle_component_scores_natural <- function(s,
     -fast_multiplier_small_circle_dlogc_dnu(kappa, nu) + 2 * kappa * (s - nu)
   )
 }
-normalize_small_circle_data <- function(data, control = list(), common_radius = FALSE) {
-  x <- jp_normalize_unit_matrix(data, arg_name = "`data`", min_ncol = 3L,
-                                common_radius = common_radius)
+normalize_small_circle_data <- function(data, control = list(), common_radius = FALSE,
+                                        reference_scale = NULL, keep_scale = FALSE) {
+  x <- jp_normalize_unit_matrix(data, arg_name = "`data`", common_radius = common_radius,
+                               reference_scale = reference_scale, keep_scale = keep_scale)
   if (ncol(x) != 3L) {
     stop("Small Circle data must be a non-empty S^2 sample with three columns.")
   }
@@ -186,13 +187,15 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     profile_eval = profile_eval,
-    normalize_data = function(data, control) {
-      normalize_small_circle_data(data, control, common_radius = TRUE)
+    normalize_data = function(data, control, keep_scale = FALSE) {
+      normalize_small_circle_data(data, control, common_radius = TRUE, keep_scale = keep_scale)
     },
     n_obs = function(data, control = list()) nrow(data),
     observation_at = function(data, idx, control = list()) data[idx, , drop = TRUE],
     extras = list(
-      normalize_centers = function(omega, control = list()) normalize_small_circle_data(omega, control),
+      normalize_centers = function(omega, control, reference_scale) {
+        normalize_small_circle_data(omega, control, reference_scale = reference_scale)
+      },
       sample_profile_matrix_eval = function(data, distance_matrix, theta, control = list()) {
         if (!identical(distance_type, "geodesic")) {
           coefficients <- NULL

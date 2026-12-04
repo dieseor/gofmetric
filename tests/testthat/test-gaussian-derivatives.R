@@ -358,3 +358,19 @@ test_that("mvnormal auto and default derivative selection use score_mc", {
     "model_default"
   )
 })
+
+test_that("Gaussian quadrature handles nearly repeated eigenvalues and limiting radii", {
+  Sigma <- diag(c(1, 1 + 1e-11, 0.4))
+  mu <- c(1, 2, 3) / 15
+  omega <- rev(mu) / 3
+  radii <- c(0.2, 1, 3)
+  result <- gaussian_ball_profile_quadrature(
+    omega, mu, Sigma, c(0, radii, Inf),
+    control = list(gaussian_quadrature_abs_tol = 1e-6)
+  )
+  reference <- vapply(radii, function(radius) {
+    gaussian_test_reference_F(omega, mu, Sigma, radius)
+  }, numeric(1))
+  expect_equal(result$F, c(0, reference, 1), tolerance = 3e-8)
+  expect_true(all(is.finite(result$derivative)))
+})

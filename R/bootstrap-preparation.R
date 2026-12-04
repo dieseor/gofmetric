@@ -236,6 +236,9 @@ ensure_profile_matrix <- function(values, n_rows, n_cols) {
   matrix(as.numeric(values), nrow = n_rows, ncol = n_cols)
 }
 grid_n_points <- function(omega_grid) {
+  if (inherits(omega_grid, "logistic_gaussian_simplex_data")) {
+    return(nrow(omega_grid$simplex))
+  }
   if (is.matrix(omega_grid) || is.data.frame(omega_grid)) {
     return(nrow(omega_grid))
   }
@@ -435,18 +438,14 @@ precompute_ks_grid_cache <- function(distance_matrix, t_grid) {
   n <- nrow(distance_matrix)
   n_omega <- ncol(distance_matrix)
 
-  order_matrix <- t(vapply(seq_len(n_omega), function(j) {
-    as.integer(order(distance_matrix[, j]))
-  }, integer(n)))
-
+  order_matrix <- matrix(0L, nrow = n_omega, ncol = n)
   sorted_distance_matrix <- matrix(0, nrow = n_omega, ncol = n)
+  threshold_index_matrix <- matrix(0L, nrow = n_omega, ncol = length(t_grid))
   for (j in seq_len(n_omega)) {
+    order_matrix[j, ] <- order(distance_matrix[, j])
     sorted_distance_matrix[j, ] <- distance_matrix[order_matrix[j, ], j]
+    threshold_index_matrix[j, ] <- findInterval(t_grid, sorted_distance_matrix[j, ])
   }
-
-  threshold_index_matrix <- t(vapply(seq_len(n_omega), function(j) {
-    as.integer(findInterval(t_grid, sorted_distance_matrix[j, ]))
-  }, integer(length(t_grid))))
 
   list(
     order_matrix = order_matrix,
@@ -481,7 +480,12 @@ compute_theoretical_profile_matrix <- function(spec, omega_grid, t_grid, theta, 
 
   output
 }
-fixed_ks_distance_matrix <- function(data, spec, omega_grid, control) {
+fixed_ks_distance_matrix <- function(data, spec, omega_grid, control, omega_input = NULL) {
+  # Preserve zero self-distances when the fixed grid equals the closed sample.
+  if (inherits(data, "logistic_gaussian_simplex_data") &&
+      identical(omega_input, data$simplex)) {
+    omega_grid <- data
+  }
   distances <- tryCatch(
     spec$distance_matrix(data, omega_grid, control),
     error = function(e) stop("Could not compute distances for the fixed KS grid: ",

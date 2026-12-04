@@ -138,9 +138,9 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// cpp_sunspots_joint_profile_block
-Rcpp::NumericMatrix cpp_sunspots_joint_profile_block(Rcpp::NumericMatrix radii, Rcpp::NumericVector rho, Rcpp::NumericVector center_s, Rcpp::NumericVector time_nodes, Rcpp::NumericVector time_weights, Rcpp::NumericMatrix coefficients);
-RcppExport SEXP _gofmetric_cpp_sunspots_joint_profile_block(SEXP radiiSEXP, SEXP rhoSEXP, SEXP center_sSEXP, SEXP time_nodesSEXP, SEXP time_weightsSEXP, SEXP coefficientsSEXP) {
+// cpp_spherical_time_profile_block
+Rcpp::NumericMatrix cpp_spherical_time_profile_block(Rcpp::NumericMatrix radii, Rcpp::NumericVector rho, Rcpp::NumericVector center_s, Rcpp::NumericVector time_nodes, Rcpp::NumericVector time_weights, Rcpp::NumericMatrix coefficients);
+RcppExport SEXP _gofmetric_cpp_spherical_time_profile_block(SEXP radiiSEXP, SEXP rhoSEXP, SEXP center_sSEXP, SEXP time_nodesSEXP, SEXP time_weightsSEXP, SEXP coefficientsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -150,13 +150,13 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type time_nodes(time_nodesSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type time_weights(time_weightsSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type coefficients(coefficientsSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_sunspots_joint_profile_block(radii, rho, center_s, time_nodes, time_weights, coefficients));
+    rcpp_result_gen = Rcpp::wrap(cpp_spherical_time_profile_block(radii, rho, center_s, time_nodes, time_weights, coefficients));
     return rcpp_result_gen;
 END_RCPP
 }
-// cpp_sunspots_joint_profile_block_sorted
-Rcpp::NumericMatrix cpp_sunspots_joint_profile_block_sorted(Rcpp::NumericMatrix radii, Rcpp::NumericVector rho, Rcpp::NumericVector center_s, Rcpp::NumericVector time_nodes, Rcpp::NumericVector time_weights, Rcpp::NumericMatrix coefficients);
-RcppExport SEXP _gofmetric_cpp_sunspots_joint_profile_block_sorted(SEXP radiiSEXP, SEXP rhoSEXP, SEXP center_sSEXP, SEXP time_nodesSEXP, SEXP time_weightsSEXP, SEXP coefficientsSEXP) {
+// cpp_spherical_time_profile_block_sorted
+Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(Rcpp::NumericMatrix radii, Rcpp::NumericVector rho, Rcpp::NumericVector center_s, Rcpp::NumericVector time_nodes, Rcpp::NumericVector time_weights, Rcpp::NumericMatrix coefficients);
+RcppExport SEXP _gofmetric_cpp_spherical_time_profile_block_sorted(SEXP radiiSEXP, SEXP rhoSEXP, SEXP center_sSEXP, SEXP time_nodesSEXP, SEXP time_weightsSEXP, SEXP coefficientsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -166,7 +166,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type time_nodes(time_nodesSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type time_weights(time_weightsSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type coefficients(coefficientsSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_sunspots_joint_profile_block_sorted(radii, rho, center_s, time_nodes, time_weights, coefficients));
+    rcpp_result_gen = Rcpp::wrap(cpp_spherical_time_profile_block_sorted(radii, rho, center_s, time_nodes, time_weights, coefficients));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -194,8 +194,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_gofmetric_cpp_dp_weighted_sample_profile_linear", (DL_FUNC) &_gofmetric_cpp_dp_weighted_sample_profile_linear, 3},
     {"_gofmetric_cpp_fast_sample_ks_cvm_stats", (DL_FUNC) &_gofmetric_cpp_fast_sample_ks_cvm_stats, 8},
     {"_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double", (DL_FUNC) &_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double, 8},
-    {"_gofmetric_cpp_sunspots_joint_profile_block", (DL_FUNC) &_gofmetric_cpp_sunspots_joint_profile_block, 6},
-    {"_gofmetric_cpp_sunspots_joint_profile_block_sorted", (DL_FUNC) &_gofmetric_cpp_sunspots_joint_profile_block_sorted, 6},
+    {"_gofmetric_cpp_spherical_time_profile_block", (DL_FUNC) &_gofmetric_cpp_spherical_time_profile_block, 6},
+    {"_gofmetric_cpp_spherical_time_profile_block_sorted", (DL_FUNC) &_gofmetric_cpp_spherical_time_profile_block_sorted, 6},
     {"_gofmetric_cpp_gegen_polyn", (DL_FUNC) &_gofmetric_cpp_gegen_polyn, 3},
     {NULL, NULL, 0}
 };

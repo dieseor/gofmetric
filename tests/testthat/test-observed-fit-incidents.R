@@ -36,7 +36,7 @@ test_that("observed optimizer warnings are distinct from reestimated refit warni
   }
 })
 
-test_that("sunspots warns only for the selected spatial optimization", {
+test_that("the spherical time mixture warns only for the selected spatial optimization", {
   x <- observed_fit_sample()
   s <- c(.08, .12, .19, .24, .51, .65, .73, .91)
   start <- list(a_N = .59, b_N = -.21, a_S = .51, b_S = -.15, c = 16)
@@ -50,19 +50,19 @@ test_that("sunspots warns only for the selected spatial optimization", {
   }, .package = "stats")
   warnings <- character()
   fit <- withCallingHandlers(
-    fit_sunspots_time_varying_asymmetric_mixture(x, s, control = list(start_theta = start)),
+    fit_spherical_time_spatial_asymmetric_mixture(x, s, control = list(start_theta = start)),
     warning = function(w) {
       warnings <<- c(warnings, conditionMessage(w))
       invokeRestart("muffleWarning")
     }
   )
-  expect_identical(warnings, "Observed sunspots spatial fit: optim convergence code 1: iteration limit reached")
+  expect_identical(warnings, "Observed spherical mixture spatial fit: optim convergence code 1: iteration limit reached")
   expect_identical(fit$opt$value, 1)
   expect_identical(i, 4L)
 
   i <- 0L
   winner_code <- 0L
-  expect_no_warning(fit <- fit_sunspots_time_varying_asymmetric_mixture(
+  expect_no_warning(fit <- fit_spherical_time_spatial_asymmetric_mixture(
     x, s, control = list(start_theta = start)
   ))
   expect_identical(fit$opt$value, 1)

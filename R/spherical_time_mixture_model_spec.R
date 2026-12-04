@@ -1,22 +1,22 @@
 
-require_sunspots_joint_spec_dependencies <- function() {
+require_spherical_time_spec_dependencies <- function() {
   required <- c(
-    "sunspots_joint_validate_data",
-    "fit_sunspots_cycle23_joint_time_space",
-    "sunspots_joint_time_quadrature",
-    "sunspots_joint_conditional_legendre_coefficients",
-    "sunspots_joint_profile_block",
-    "sunspots_joint_pack_par",
-    "sunspots_joint_score_matrix",
-    "sample_sunspots_joint_time_space"
+    "spherical_time_validate_data",
+    "fit_spherical_time_mixture",
+    "spherical_time_temporal_quadrature",
+    "spherical_time_conditional_legendre_coefficients",
+    "spherical_time_profile_block",
+    "spherical_time_pack_par",
+    "spherical_time_score_matrix",
+    "sample_spherical_time_mixture"
   )
   missing <- required[!vapply(required, exists, logical(1L), mode = "function",
-                              envir = environment(require_sunspots_joint_spec_dependencies))]
+                              envir = environment(require_spherical_time_spec_dependencies))]
   if (length(missing) > 0L) {
     stop(
       sprintf(
         paste(
-          "Sunspots joint model dependencies are missing:",
+          "Spherical time mixture dependencies are missing:",
           "%s.",
           "Install a complete gofmetric package before constructing this spec."
         ),
@@ -27,36 +27,40 @@ require_sunspots_joint_spec_dependencies <- function() {
   }
   invisible(TRUE)
 }
-normalize_sunspots_joint_spec_data <- function(data, control = list(), common_radius = FALSE) {
-  require_sunspots_joint_spec_dependencies()
+normalize_spherical_time_spec_data <- function(data, control = list(), common_radius = FALSE,
+                                               reference_scale = NULL, keep_scale = FALSE) {
+  require_spherical_time_spec_dependencies()
   if (is.list(data) && !is.null(data$x) && !is.null(data$s)) {
-    return(sunspots_joint_validate_data(data$x, data$s, common_radius = common_radius))
+    return(spherical_time_validate_data(data$x, data$s, common_radius,
+                                        reference_scale, keep_scale))
   }
 
   mat <- as.matrix(data)
   if (!is.matrix(mat) || ncol(mat) != 4L || nrow(mat) == 0L || any(!is.finite(mat))) {
-    stop("Joint sunspots data must be a non-empty finite matrix with four columns (x1, x2, x3, s), or a list with fields `x` and `s`.")
+    stop("Spherical time mixture data must be a non-empty finite matrix with four columns (x1, x2, x3, s), or a list with fields `x` and `s`.")
   }
 
-  sunspots_joint_validate_data(
+  spherical_time_validate_data(
     x = mat[, 1:3, drop = FALSE],
     s = mat[, 4L],
-    common_radius = common_radius
+    common_radius = common_radius,
+    reference_scale = reference_scale,
+    keep_scale = keep_scale
   )
 }
 # Admitted data are a list with `x` and `s`; admitted centers are rows (x1, x2, x3, s).
-sunspots_joint_spec_parts <- function(data) {
+spherical_time_spec_parts <- function(data) {
   if (is.list(data)) return(data)
   list(x = data[, 1:3, drop = FALSE], s = data[, 4L])
 }
-sunspots_joint_spec_obs_row <- function(data, idx) {
+spherical_time_spec_obs_row <- function(data, idx) {
   c(data$x[idx, , drop = TRUE], data$s[idx])
 }
-fit_sunspots_joint_spec_theta <- function(data,
+fit_spherical_time_spec_theta <- function(data,
                                           weights = NULL,
                                           null,
                                           control = list()) {
-  require_sunspots_joint_spec_dependencies()
+  require_spherical_time_spec_dependencies()
   normalized <- data
 
   if (!is.list(null) || is.null(null$type)) {
@@ -68,7 +72,7 @@ fit_sunspots_joint_spec_theta <- function(data,
     if (!is.list(theta_simple) || is.null(theta_simple$eta_hat) || is.null(theta_simple$theta_hat)) {
       stop("For `null$type = 'simple'`, `null$theta` must contain `eta_hat` and `theta_hat`.")
     }
-    return(fit_sunspots_cycle23_joint_time_space(
+    return(fit_spherical_time_mixture(
       x = normalized$x,
       s = normalized$s,
       hemisphere_regression = control$hemisphere_regression %||% "asymmetric",
@@ -84,10 +88,10 @@ fit_sunspots_joint_spec_theta <- function(data,
   }
 
   if (!is.null(weights)) {
-    stop("The sunspots joint model spec only supports `bootstrap_method = 'fast_multiplier'`; weighted composite refits are not implemented.")
+    stop("The spherical time mixture spec only supports `bootstrap_method = 'fast_multiplier'`; weighted composite refits are not implemented.")
   }
 
-  fit_sunspots_cycle23_joint_time_space(
+  fit_spherical_time_mixture(
     x = normalized$x,
     s = normalized$s,
     hemisphere_regression = control$hemisphere_regression %||% "asymmetric",
@@ -95,11 +99,11 @@ fit_sunspots_joint_spec_theta <- function(data,
     data_normalized = TRUE
   )
 }
-sunspots_joint_spec_distance_matrix <- function(data, omega, control = list()) {
-  require_sunspots_joint_spec_dependencies()
+spherical_time_spec_distance_matrix <- function(data, omega, control = list()) {
+  require_spherical_time_spec_dependencies()
 
-  left <- sunspots_joint_spec_parts(data)
-  right <- sunspots_joint_spec_parts(omega)
+  left <- spherical_time_spec_parts(data)
+  right <- spherical_time_spec_parts(omega)
 
   block_size <- as.integer(control$center_block_size %||% 8L)
   if (length(block_size) != 1L || !is.finite(block_size) || block_size <= 0L) {
@@ -125,8 +129,8 @@ sunspots_joint_spec_distance_matrix <- function(data, omega, control = list()) {
 
   out
 }
-sunspots_joint_spec_profile_eval <- function(omega, t, theta, control = list()) {
-  require_sunspots_joint_spec_dependencies()
+spherical_time_spec_profile_eval <- function(omega, t, theta, control = list()) {
+  require_spherical_time_spec_dependencies()
   omega <- as.numeric(omega)
   if (length(omega) != 4L || any(!is.finite(omega))) {
     stop("`omega` must be a finite vector with four entries (x1, x2, x3, s).")
@@ -138,19 +142,19 @@ sunspots_joint_spec_profile_eval <- function(omega, t, theta, control = list()) 
   }
 
   t <- as.numeric(t)
-  quadrature <- sunspots_joint_time_quadrature(
+  quadrature <- spherical_time_temporal_quadrature(
     fit$eta_hat,
     n_nodes = as.integer(control$time_quad_n %||% 64L),
     control = control
   )
-  coefficients <- sunspots_joint_conditional_legendre_coefficients(
+  coefficients <- spherical_time_conditional_legendre_coefficients(
     fit$theta_hat,
     quadrature$nodes,
     l_max = as.integer(control$profile_l_max %||% 100L),
     quad_n = as.integer(control$profile_quad_n %||% 400L)
   )
 
-  as.numeric(sunspots_joint_profile_block(
+  as.numeric(spherical_time_profile_block(
     radii = matrix(t, nrow = 1L),
     rho = center$x[1L, 3L],
     center_s = center$s,
@@ -160,11 +164,11 @@ sunspots_joint_spec_profile_eval <- function(omega, t, theta, control = list()) 
     backend = control$distance_profile_backend %||% "auto"
   ))
 }
-sunspots_joint_spec_sample_profile_matrix_eval <- function(data,
+spherical_time_spec_sample_profile_matrix_eval <- function(data,
                                                            distance_matrix,
                                                            theta,
                                                            control = list()) {
-  prepared <- sunspots_joint_spec_sample_profile_sorted_prepare(
+  prepared <- spherical_time_spec_sample_profile_sorted_prepare(
     data = data,
     sorted_distance_matrix = distance_matrix,
     theta = theta,
@@ -186,7 +190,7 @@ sunspots_joint_spec_sample_profile_matrix_eval <- function(data,
   for (block_start in seq.int(1L, n, by = block_size)) {
     block_end <- min(block_start + block_size - 1L, n)
     row_indices <- block_start:block_end
-    out[row_indices, ] <- sunspots_joint_profile_block(
+    out[row_indices, ] <- spherical_time_profile_block(
       radii = distance_matrix[row_indices, , drop = FALSE],
       rho = prepared$rho[row_indices],
       center_s = prepared$center_s[row_indices],
@@ -199,12 +203,12 @@ sunspots_joint_spec_sample_profile_matrix_eval <- function(data,
 
   out
 }
-sunspots_joint_spec_sample_profile_sorted_prepare <- function(
+spherical_time_spec_sample_profile_sorted_prepare <- function(
     data,
     sorted_distance_matrix,
     theta,
     control = list()) {
-  require_sunspots_joint_spec_dependencies()
+  require_spherical_time_spec_dependencies()
 
   normalized <- data
   fit <- theta
@@ -230,19 +234,19 @@ sunspots_joint_spec_sample_profile_sorted_prepare <- function(
     )
   }
 
-  quadrature <- sunspots_joint_time_quadrature(
+  quadrature <- spherical_time_temporal_quadrature(
     fit$eta_hat,
     n_nodes = as.integer(control$time_quad_n %||% 64L),
     control = control
   )
-  coefficients <- sunspots_joint_conditional_legendre_coefficients(
+  coefficients <- spherical_time_conditional_legendre_coefficients(
     fit$theta_hat,
     quadrature$nodes,
     l_max = as.integer(control$profile_l_max %||% 100L),
     quad_n = as.integer(control$profile_quad_n %||% 400L)
   )
 
-  backend <- sunspots_joint_effective_backend(
+  backend <- spherical_time_effective_backend(
     control$distance_profile_backend %||% "r"
   )
   if (identical(backend, "cpp")) {
@@ -259,14 +263,14 @@ sunspots_joint_spec_sample_profile_sorted_prepare <- function(
     backend = backend
   )
 }
-sunspots_joint_spec_sample_profile_sorted_block_eval <- function(
+spherical_time_spec_sample_profile_sorted_block_eval <- function(
     data,
     sorted_distance_matrix,
     theta,
     row_indices,
     prepared = NULL,
     control = list()) {
-  require_sunspots_joint_spec_dependencies()
+  require_spherical_time_spec_dependencies()
 
   sorted_distance_matrix <- as.matrix(sorted_distance_matrix)
   n <- nrow(sorted_distance_matrix)
@@ -285,7 +289,7 @@ sunspots_joint_spec_sample_profile_sorted_block_eval <- function(
   }
 
   if (is.null(prepared)) {
-    prepared <- sunspots_joint_spec_sample_profile_sorted_prepare(
+    prepared <- spherical_time_spec_sample_profile_sorted_prepare(
       data = data,
       sorted_distance_matrix = sorted_distance_matrix,
       theta = theta,
@@ -300,7 +304,7 @@ sunspots_joint_spec_sample_profile_sorted_block_eval <- function(
     stop("The prepared sample-profile context is incompatible.")
   }
 
-  values <- sunspots_joint_profile_block_sorted(
+  values <- spherical_time_profile_block_sorted(
     radii = sorted_distance_matrix[row_indices, , drop = FALSE],
     rho = prepared$rho[row_indices],
     center_s = prepared$center_s[row_indices],
@@ -316,13 +320,13 @@ sunspots_joint_spec_sample_profile_sorted_block_eval <- function(
     ncol = n
   )
 }
-prepare_sunspots_joint_fast_multiplier <- function(spec,
+prepare_spherical_time_fast_multiplier <- function(spec,
                                                    data,
                                                    theta_hat,
                                                    ks_prep = NULL,
                                                    cvm_prep = NULL,
                                                    control = list()) {
-  require_sunspots_joint_spec_dependencies()
+  require_spherical_time_spec_dependencies()
   normalized <- data
 
   if (!is.list(theta_hat) || is.null(theta_hat$eta_hat) || is.null(theta_hat$theta_hat)) {
@@ -342,7 +346,7 @@ prepare_sunspots_joint_fast_multiplier <- function(spec,
     )
   }
 
-  par0 <- sunspots_joint_pack_par(theta_hat, control = control)
+  par0 <- spherical_time_pack_par(theta_hat, control = control)
 
   prepare_fast_multiplier_score_model(
     spec = spec,
@@ -353,27 +357,27 @@ prepare_sunspots_joint_fast_multiplier <- function(spec,
     control = control,
     par0 = par0,
     score_matrix_fn = function(data, par) {
-      sunspots_joint_score_matrix(data, par, control = control)
+      spherical_time_score_matrix(data, par, control = control)
     },
     sample_fn = function(n_aux, par) {
-      normalize_sunspots_joint_spec_data(sample_sunspots_joint_time_space(n_aux, par, control = control),
+      normalize_spherical_time_spec_data(sample_spherical_time_mixture(n_aux, par, control = control),
                                          control)
     }
   )
 }
-make_sunspots_joint_time_space_spec <- function(
+make_spherical_time_mixture_spec <- function(
     hemisphere_regression = c("asymmetric", "shared")) {
-  hemisphere_regression <- sunspots_time_varying_normalize_hemisphere_regression(
+  hemisphere_regression <- spherical_time_spatial_normalize_hemisphere_regression(
     match.arg(hemisphere_regression)
   )
 
   new_model_spec(
-    name = sprintf("sunspots_joint_time_space_%s", hemisphere_regression),
+    name = sprintf("spherical_time_mixture_%s", hemisphere_regression),
     fit_theta = function(data, weights = NULL, null, control = list()) {
       control <- utils::modifyList(control, list(
         hemisphere_regression = hemisphere_regression
       ))
-      fit_sunspots_joint_spec_theta(
+      fit_spherical_time_spec_theta(
         data = data,
         weights = weights,
         null = null,
@@ -384,32 +388,32 @@ make_sunspots_joint_time_space_spec <- function(
       control <- utils::modifyList(control, list(
         hemisphere_regression = hemisphere_regression
       ))
-      sunspots_joint_spec_distance_matrix(data, omega, control = control)
+      spherical_time_spec_distance_matrix(data, omega, control = control)
     },
     profile_eval = function(omega, t, theta, control = list()) {
       control <- utils::modifyList(control, list(
         hemisphere_regression = hemisphere_regression
       ))
-      sunspots_joint_spec_profile_eval(omega, t, theta, control = control)
+      spherical_time_spec_profile_eval(omega, t, theta, control = control)
     },
-    normalize_data = function(data, control = list()) {
+    normalize_data = function(data, control = list(), keep_scale = FALSE) {
       control <- utils::modifyList(control, list(
         hemisphere_regression = hemisphere_regression
       ))
-      normalize_sunspots_joint_spec_data(data, control = control, common_radius = TRUE)
+      normalize_spherical_time_spec_data(data, control, common_radius = TRUE, keep_scale = keep_scale)
     },
     n_obs = function(data, control = list()) nrow(data$x),
-    observation_at = function(data, idx, control = list()) sunspots_joint_spec_obs_row(data, idx),
+    observation_at = function(data, idx, control = list()) spherical_time_spec_obs_row(data, idx),
     extras = list(
-      normalize_centers = function(omega, control = list()) {
-        centers <- normalize_sunspots_joint_spec_data(omega, control)
+      normalize_centers = function(omega, control, reference_scale) {
+        centers <- normalize_spherical_time_spec_data(omega, control, reference_scale = reference_scale)
         cbind(centers$x, centers$s)
       },
       sample_profile_matrix_eval = function(data, distance_matrix, theta, control = list()) {
         control <- utils::modifyList(control, list(
           hemisphere_regression = hemisphere_regression
         ))
-        sunspots_joint_spec_sample_profile_matrix_eval(
+        spherical_time_spec_sample_profile_matrix_eval(
           data = data,
           distance_matrix = distance_matrix,
           theta = theta,
@@ -424,7 +428,7 @@ make_sunspots_joint_time_space_spec <- function(
         control <- utils::modifyList(control, list(
           hemisphere_regression = hemisphere_regression
         ))
-        sunspots_joint_spec_sample_profile_sorted_prepare(
+        spherical_time_spec_sample_profile_sorted_prepare(
           data = data,
           sorted_distance_matrix = sorted_distance_matrix,
           theta = theta,
@@ -441,7 +445,7 @@ make_sunspots_joint_time_space_spec <- function(
         control <- utils::modifyList(control, list(
           hemisphere_regression = hemisphere_regression
         ))
-        sunspots_joint_spec_sample_profile_sorted_block_eval(
+        spherical_time_spec_sample_profile_sorted_block_eval(
           data = data,
           sorted_distance_matrix = sorted_distance_matrix,
           theta = theta,
@@ -459,8 +463,8 @@ make_sunspots_joint_time_space_spec <- function(
         control <- utils::modifyList(control, list(
           hemisphere_regression = hemisphere_regression
         ))
-        prepare_sunspots_joint_fast_multiplier(
-          spec = make_sunspots_joint_time_space_spec(
+        prepare_spherical_time_fast_multiplier(
+          spec = make_spherical_time_mixture_spec(
             hemisphere_regression = hemisphere_regression
           ),
           data = data,

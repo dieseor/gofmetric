@@ -17,34 +17,31 @@ remotes::install_github("dieseor/gofmetric")
 
 ## Examples
 
-A 3-dimensional multivariate normal sample:
+A sample from a trivariate normal distribution.
 
 ``` r
 library(gofmetric)
 set.seed(1)
 x <- matrix(rnorm(100 * 3), ncol = 3)
 fit <- gof_test(x, h0 = "mvnormal", B = 999, seed = 1, n_cores = 3)
+print(fit)
 fit$inference$ks$p_value
-fit$inference$cvm$p_value
 ```
 
-Omitting `theta` defines a composite null; supplying `theta` defines a simple null with fixed parameters.
-
-For the same sample, test the simple null N₃(0, I):
+Supply `theta` to test a simple null. Here the null is N₃(0, I).
 
 ``` r
 fit_simple <- gof_test(x, h0 = "mvnormal", theta = list(mu = rep(0, 3), Sigma = diag(3)),
                        B = 999, seed = 1, n_cores = 3)
 ```
 
-A von Mises–Fisher sample on the two-dimensional sphere:
+A von Mises–Fisher sample on the two-dimensional sphere.
 
 ``` r
 set.seed(1)
 x <- rotasym::r_vMF(100, mu = c(0, 0, 1), kappa = 3)
 fit <- gof_test(x, h0 = "vmf", B = 999, seed = 1, n_cores = 3)
-fit$inference$ks$p_value
-fit$inference$cvm$p_value
+print(fit)
 ```
 
 See `?gof_test` for supported models and options.
