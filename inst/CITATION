@@ -1,14 +1,34 @@
-citation(auto = meta)
+
+year <- sub("-.*", "", meta$Date)
+note <- paste("R package version", meta$Version)
+
+citHeader("To cite gofmetric in publications use:")
 
 bibentry(
-  bibtype = "Misc",
-  title = "Goodness-of-fit for distributions on metric spaces",
-  author = c(
-    person("Diego", "Serrano"),
-    person("Eduardo", "García-Portugués"),
-    person("Ingrid", "Van Keilegom")
-  ),
-  year = "2026",
-  note = "arXiv:2609.38158",
-  doi = "10.48550/arXiv.2609.38158"
+  bibtype      = "Manual",
+  title        = paste("{gofmetric}: Goodness-of-Fit Tests for Distributions",
+                       "on Metric Spaces"),
+  author       = c(person(given = "Diego", family = "Serrano")),
+  year         = year,
+  note         = note,
+  url          = "https://github.com/dieseor/gofmetric",
+  textVersion  =
+  paste(paste0("Serrano, D. (", year, ")."),
+        "gofmetric: Goodness-of-Fit Tests for Distributions on Metric Spaces.",
+        paste0(note, "."), "https://github.com/dieseor/gofmetric")
+)
+
+bibentry(
+  bibtype      = "Article",
+  title        = "Goodness-of-fit for distributions on metric spaces",
+  author       = c(person(given = "Diego", family = "Serrano"),
+                   person(given = "Eduardo", family = "García-Portugués"),
+                   person(given = "Ingrid", family = "Van Keilegom")),
+  journal      = "arXiv:2609.38158",
+  year         = "2026",
+  doi          = "10.48550/arXiv.2609.38158",
+  textVersion  =
+  paste("Serrano, D., García-Portugués, E., and Van Keilegom, I. (2026).",
+        "Goodness-of-fit for distributions on metric spaces.",
+        "arXiv:2609.38158. https://doi.org/10.48550/arXiv.2609.38158")
 )

@@ -1,13 +1,14 @@
 Package: gofmetric
+Type: Package
 Title: Goodness-of-Fit Tests for Distributions on Metric Spaces
 Version: 1.0.0
+Date: 2026-12-06
 Authors@R: c(
-    person("Diego", "Serrano",
-           role = c("aut", "cre"),
+    person(given = "Diego", family = "Serrano", role = c("aut", "cre"),
            email = "dieserra@est-econ.uc3m.es",
            comment = c(ORCID = "0009-0003-7356-1263")),
-    person("Eduardo", "García-Portugués",
-           role = c("ctb", "ths"),
+    person(given = "Eduardo", family = "García-Portugués",
+           role = c("ctb", "ths"), email = "edgarcia@est-econ.uc3m.es",
            comment = c(ORCID = "0000-0002-9224-4111"))
     )
 Description: Implementation of Kolmogorov-Smirnov and Cramer-von Mises
@@ -18,13 +19,23 @@ Description: Implementation of Kolmogorov-Smirnov and Cramer-von Mises
     where supported, with the fast procedure limited to composite nulls.
     Companion package to Serrano et al. (2026) <doi:10.48550/arXiv.2609.38158>.
 License: GPL-3
+Depends:
+    R (>= 4.1.0)
+Imports:
+    CompQuadForm,
+    movMF,
+    mvtnorm,
+    parallel,
+    Rcpp,
+    rotasym (>= 1.0.8),
+    stats,
+    utils
+Suggests:
+    numDeriv,
+    testthat (>= 3.2.0)
+LinkingTo: Rcpp
 URL: https://github.com/dieseor/gofmetric
 BugReports: https://github.com/dieseor/gofmetric/issues
 Encoding: UTF-8
-Depends: R (>= 4.1.0)
-Imports: Rcpp, stats, utils, parallel, movMF, rotasym (>= 1.0.8),
-    mvtnorm, CompQuadForm
-Suggests: testthat (>= 3.2.0), numDeriv
-LinkingTo: Rcpp
-NeedsCompilation: yes
+RoxygenNote: 7.3.3
 Config/testthat/edition: 3
