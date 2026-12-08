@@ -63,7 +63,9 @@ test_that("workers retain valid fits and aggregate each emitted refit warning", 
 
 test_that("a non-finite bootstrap statistic prevents inference", {
   spec <- make_normal_spec("both")
-  spec$cvm_bootstrap_stat <- function(...) Inf
+  local_mocked_bindings(
+    weighted_sample_profile_matrix = function(...) matrix(Inf, 3L, 3L)
+  )
   expect_error(multiplier_bootstrap_gof(c(-1, 0, 1), spec,
                                         list(type = "composite"), B = 2L,
                                         statistics = "cvm", seed = 3L),

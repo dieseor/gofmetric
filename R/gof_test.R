@@ -403,7 +403,7 @@ gof_test <- function(data,
                      seed = NULL,
                      n_cores = 1,
                      ...) {
-  # Check h0
+  ## Arguments
   families <- gof_test_families()
   if (missing(h0) || length(h0) != 1L || !h0 %in% families) {
     stop("`h0` must be one of: ", paste(sort(families), collapse = ", "), ".",
@@ -423,7 +423,6 @@ gof_test <- function(data,
                 if (h0 %in% spherical) "distance_type",
                 if (h0 == "cardioid") "k", if (h0 == "vmf_fixed_kappa") "kappa")
   check_gof_argument_names(extra, advanced, "`...` arguments")
-  # Check the names in control
   control <- extra[["control"]]
   if (!is.null(control)) {
     if (!is.list(control) || is.data.frame(control)) {
@@ -528,8 +527,6 @@ gof_test <- function(data,
     }
     keep_defaults[names(keep)] <- keep
   }
-  # The observed process is not returned, only the profiles if asked
-  keep_defaults$observed_process <- FALSE
   # Derivative of the distance profile, by model
   control <- extra$control
   method <- control$derivative_method
@@ -563,8 +560,7 @@ gof_test <- function(data,
   }
   if (h0 == "spherical_time_mixture") control$hemisphere_regression <- "shared"
 
-  ## Test
-  # Model specification
+  ## Model and bootstrap
   distance_type <- match.arg(extra$distance_type, c("chordal", "geodesic"))
   spec <- switch(h0,
     normal = make_normal_spec(unknown_param),
@@ -582,7 +578,6 @@ gof_test <- function(data,
     spherical_time_mixture = make_spherical_time_mixture_spec("shared")
   )
 
-  # Bootstrap test
   result <- multiplier_bootstrap_gof(
     data = data, spec = spec, null = null, statistics = statistics,
     ks_grid = ks_grid, B = B, alpha = if ("alpha" %in% names(extra)) extra$alpha else 0.05,
@@ -591,13 +586,7 @@ gof_test <- function(data,
       "reestimated",
     keep = keep_defaults, control = control
   )
-  # Drop internal quantities of the observed statistics
-  for (stat in intersect(c("ks", "cvm"), names(result$observed))) {
-    result$observed[[stat]][c("statistic", "process_matrix", "distance_matrix")] <- NULL
-    if (!length(result$observed[[stat]])) result$observed[[stat]] <- NULL
-  }
-
-  # Bootstrap used, and why if it is not the requested one
+  ## Result
   used <- if (identical(result$diagnostics$effective_bootstrap_method,
                         "fast_multiplier")) {
     "fast"
@@ -828,7 +817,7 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics,
   }
   replacement <-
     if (gaussian) "score_mc" else if (h0 %in% c("vmf", "hvmf")) "quadrature"
-  check_derivative_selector(control$derivative_method, replacement)
+  check_deriv_selector(control$derivative_method, replacement)
   applicable(
     "derivative_method", fast, "requires the fast composite bootstrap.")
   applicable("derivative_method", gaussian || h0 %in% c("vmf", "hvmf"),

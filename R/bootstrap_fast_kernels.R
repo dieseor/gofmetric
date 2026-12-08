@@ -27,7 +27,7 @@ resolve_fast_sample_correction_cache <- function(n_centers,
          "integers.")
   }
 
-  requested <- normalize_fast_multiplier_cache(
+  requested <- normalize_fast_cache(
     control$fast_multiplier_cache_corrections %||% "auto"
   )
   n_max <- 500L
@@ -74,14 +74,14 @@ build_fast_sample_correction_cache <- function(Psi_aux_solved, aux_order_matrix,
   }
 
   values <- matrix(0, nrow = n_centers * n_thresholds, ncol = n_parameters)
-  for (center_idx in seq_len(n_centers)) {
+  for (k in seq_len(n_centers)) {
     aux_cumpsi_solved <- col_cumsums_base(
-      Psi_aux_solved[aux_order_matrix[center_idx, ], , drop = FALSE]
+      Psi_aux_solved[aux_order_matrix[k, ], , drop = FALSE]
     ) / n_aux
     aux_basis_full <- rbind(0, aux_cumpsi_solved)
-    selected_counts <- findInterval(obs_sorted_distance_matrix[center_idx, ],
-                                    aux_sorted_distance_matrix[center_idx, ])
-    idx <- ((center_idx - 1L) * n_thresholds + 1L):(center_idx * n_thresholds)
+    selected_counts <- findInterval(obs_sorted_distance_matrix[k, ],
+                                    aux_sorted_distance_matrix[k, ])
+    idx <- ((k - 1L) * n_thresholds + 1L):(k * n_thresholds)
     values[idx, ] <- aux_basis_full[selected_counts + 1L, , drop = FALSE]
   }
 
@@ -107,73 +107,74 @@ get_fast_sample_correction <- function(stream_prep, center_idx) {
   )
   aux_basis_full[selected_counts + 1L, , drop = FALSE]
 }
-prepare_fast_ks_sample_stream_prep <- function(S_obs, Vhat, Psi_aux, ks_prep,
-                                            D_ks_info, control = list()) {
-  if (!identical(D_ks_info$mode %||% "", "sample_points_unique_distances")) {
-    stop("The sample-based KS stream prep requires `D_ks_info$mode = ",
-         "'sample_points_unique_distances'`.")
+prep_fast_sample_stream <- function(S_obs, Vhat, Psi_aux, sample_grid,
+                                        derivative_prep, stat, control = list()) {
+  label <- if (stat == "ks") "sample-KS" else "CvM"
+  if (stat == "cvm" &&
+      (!is.list(derivative_prep) ||
+       !identical(derivative_prep$mode,
+                  "sample_points_unique_distances_sorted_rows") ||
+       is.null(sample_grid))) {
+    stop("Fast CvM requires sorted sample distances.")
   }
-
-  vhat_inverse <- fast_multiplier_solve_vhat(Vhat, diag(ncol(Vhat)),
-                                  label = "the fast sample-KS inverse")
-  if (!is.null(D_ks_info$derivative_sorted)) {
-    derivative_sorted <- as.matrix(D_ks_info$derivative_sorted)
-    n_centers <- nrow(ks_prep$sorted_distance_matrix)
-    n_thresholds <- ncol(ks_prep$sorted_distance_matrix)
+  vhat_inverse <- fast_solve_vhat(
+    Vhat, diag(ncol(Vhat)), label = paste("the fast", label, "inverse")
+  )
+  sorted_distances <- sample_grid$sorted_distance_matrix
+  if (!is.null(derivative_prep$derivative_sorted)) {
+    derivative_sorted <- as.matrix(derivative_prep$derivative_sorted)
+    n_centers <- nrow(sorted_distances)
+    n_thresholds <- ncol(sorted_distances)
     if (!identical(dim(derivative_sorted),
                    c(n_centers * n_thresholds, ncol(S_obs)))) {
-      stop("The deterministic sample-KS derivative table has incompatible ",
-           "dimensions.")
+      label <- if (stat == "ks") label else "streamed CvM"
+      stop("The deterministic ", label, " derivative table has ",
+           "incompatible dimensions.")
     }
     correction_values <- derivative_sorted %*% t(vhat_inverse)
-    return(list(
-      mode = "sample_points_unique_distances_streamed",
-      S_obs = as.matrix(S_obs),
-      Psi_aux_solved = NULL,
-      aux_order_matrix = NULL,
-      aux_sorted_distance_matrix = NULL,
-      obs_order_matrix = ks_prep$order_matrix,
-      obs_sorted_distance_matrix = ks_prep$sorted_distance_matrix,
-      tie_end_matrix = build_sorted_tie_end_matrix(
-        ks_prep$sorted_distance_matrix
-      ),
-      n = nrow(S_obs),
-      n_aux = 0L,
-      correction_cache = list(values = correction_values,
-                              bytes = as.double(length(correction_values)) * 8,
-                              requested = "deterministic", n_max = n_centers)
-    ))
-  }
-  Psi_aux_solved <- as.matrix(Psi_aux) %*% t(vhat_inverse)
-  list(
-    mode = "sample_points_unique_distances_streamed",
-    S_obs = as.matrix(S_obs),
-    Psi_aux_solved = Psi_aux_solved,
-    aux_order_matrix = D_ks_info$aux_order_matrix,
-    aux_sorted_distance_matrix = D_ks_info$aux_sorted_distance_matrix,
-    obs_order_matrix = ks_prep$order_matrix,
-    obs_sorted_distance_matrix = ks_prep$sorted_distance_matrix,
-    tie_end_matrix = build_sorted_tie_end_matrix(
-      ks_prep$sorted_distance_matrix
-    ),
-    n = nrow(S_obs),
-    n_aux = nrow(Psi_aux),
-    correction_cache = build_fast_sample_correction_cache(
+    correction_cache <- list(
+      values = correction_values,
+      bytes = as.double(length(correction_values)) * 8,
+      requested = "deterministic", n_max = n_centers
+    )
+    Psi_aux_solved <- NULL
+    n_aux <- 0L
+  } else {
+    if (stat == "cvm" && is.null(Psi_aux)) {
+      stop("The Monte Carlo streamed CvM prep requires `Psi_aux`.")
+    }
+    Psi_aux_solved <- as.matrix(Psi_aux) %*% t(vhat_inverse)
+    n_aux <- nrow(Psi_aux)
+    correction_cache <- build_fast_sample_correction_cache(
       Psi_aux_solved = Psi_aux_solved,
-      aux_order_matrix = D_ks_info$aux_order_matrix,
-      aux_sorted_distance_matrix = D_ks_info$aux_sorted_distance_matrix,
-      obs_sorted_distance_matrix = ks_prep$sorted_distance_matrix,
+      aux_order_matrix = derivative_prep$aux_order_matrix,
+      aux_sorted_distance_matrix = derivative_prep$aux_sorted_distance_matrix,
+      obs_sorted_distance_matrix = sorted_distances,
       control = control
     )
+  }
+  list(
+    mode = if (stat == "ks") "sample_points_unique_distances_streamed" else
+      "sample_points_unique_distances_sorted_rows",
+    S_obs = as.matrix(S_obs),
+    Psi_aux_solved = Psi_aux_solved,
+    aux_order_matrix = derivative_prep$aux_order_matrix,
+    aux_sorted_distance_matrix = derivative_prep$aux_sorted_distance_matrix,
+    obs_order_matrix = sample_grid$order_matrix,
+    obs_sorted_distance_matrix = sorted_distances,
+    tie_end_matrix = build_sorted_tie_end_matrix(sorted_distances),
+    n = nrow(S_obs),
+    n_aux = n_aux,
+    correction_cache = correction_cache
   )
 }
-compute_fast_sample_ks_cvm_stats_cpp <- function(centered_weight_block, stream_prep,
+fast_sample_ks_cvm_stats_cpp <- function(centered_weight_block, stream_prep,
                                          scale_factor, compute_ks = TRUE,
                                          compute_cvm = TRUE) {
   if (!isTRUE(compute_ks) && !isTRUE(compute_cvm)) {
     stop("At least one fast statistic must be requested.")
   }
-  score_block <- centered_weight_block %*% stream_prep$S_obs
+  weighted_scores <- centered_weight_block %*% stream_prep$S_obs
   n_reps <- nrow(centered_weight_block)
   ks <- if (compute_ks) rep.int(0, n_reps) else NULL
   cvm_sum <- if (compute_cvm) rep.int(0, n_reps) else NULL
@@ -182,7 +183,7 @@ compute_fast_sample_ks_cvm_stats_cpp <- function(centered_weight_block, stream_p
                           want_ks, want_cvm) {
     cpp_fast_sample_ks_cvm_stats_contiguous_double(
       centered_weights = centered_weight_block,
-      score_block = score_block,
+      score_block = weighted_scores,
       obs_order_matrix = obs_order_matrix,
       tie_end_matrix = tie_end_matrix,
       correction_matrix = correction_matrix,
@@ -244,165 +245,4 @@ compute_fast_sample_ks_cvm_stats_cpp <- function(centered_weight_block, stream_p
       NULL
     }
   )
-}
-build_fast_cvm_H_block <- function(block_start, correction_obs, D_cvm,
-                                   observed_distance_matrix, block_size) {
-  n <- nrow(correction_obs)
-  if (nrow(D_cvm) != n * n) {
-    stop("The fast multiplier CvM derivative matrix has incompatible ",
-         "dimensions.")
-  }
-  observed_distance_matrix <- as.matrix(observed_distance_matrix)
-  block_end <- min(block_start + block_size - 1L, n)
-  block_rows <- block_end - block_start + 1L
-  idx_flat <- ((block_start - 1L) * n + 1L):(block_end * n)
-  D_block <- D_cvm[idx_flat, , drop = FALSE]
-  Y_block <- matrix(0, nrow = n, ncol = block_rows * n)
-
-  for (offset in seq_len(block_rows)) {
-    center_idx <- block_start + offset - 1L
-    thresholds <- observed_distance_matrix[center_idx, ]
-    distance_to_center <- matrix(
-      rep.int(observed_distance_matrix[center_idx, ], n),
-      nrow = n,
-      ncol = n,
-      byrow = FALSE
-    )
-    Y_block[, ((offset - 1L) * n + 1L):(offset * n)] <- (distance_to_center <=
-      matrix(thresholds, nrow = n, ncol = n, byrow = TRUE)) * 1
-  }
-
-  Y_block - correction_obs %*% t(D_block)
-}
-prepare_fast_cvm_H_blocks <- function(S_obs, Vhat, D_cvm, observed_distance_matrix,
-                                   control = list()) {
-  n <- nrow(S_obs)
-  block_size <- as.integer(default_fast_multiplier_cvm_block_size(n))
-  correction_obs <- t(fast_multiplier_solve_vhat(t(Vhat), t(S_obs),
-                                      label = "the fast CvM correction"))
-
-  H_blocks <- vector("list", ceiling(n / block_size))
-  block_id <- 1L
-  for (block_start in seq.int(1L, n, by = block_size)) {
-    H_blocks[[block_id]] <- build_fast_cvm_H_block(
-      block_start = block_start,
-      correction_obs = correction_obs,
-      D_cvm = D_cvm,
-      observed_distance_matrix = observed_distance_matrix,
-      block_size = block_size
-    )
-    block_id <- block_id + 1L
-  }
-  H_blocks
-}
-resolve_fast_cvm_h_cache <- function(n, control = list()) {
-  n <- as.integer(n)
-  if (!is.finite(n) || n <= 0L) {
-    stop("`n` must be a strictly positive integer for the fast CvM H cache.")
-  }
-  bytes <- as.double(n)^3 * 8   # H_blocks hold n^3 doubles
-  list(enabled = bytes <= 128 * 1024^2, bytes = bytes)
-}
-prepare_fast_cvm_stream_prep <- function(S_obs, Vhat, D_cvm,
-                                      observed_distance_matrix, Psi_aux = NULL,
-                                      cvm_prep = NULL, correction_cache = NULL,
-                                      control = list()) {
-  n <- nrow(S_obs)
-  block_size <- as.integer(default_fast_multiplier_cvm_block_size(n))
-
-  if (is.list(D_cvm) &&
-      identical(
-        D_cvm$mode %||% "", "sample_points_unique_distances_sorted_rows")) {
-    if (is.null(cvm_prep)) {
-      stop("The streamed fast CvM prep requires `cvm_prep` in lightweight ",
-           "mode.")
-    }
-    vhat_inverse <- fast_multiplier_solve_vhat(Vhat, diag(ncol(Vhat)),
-                                    label = "the fast CvM inverse")
-    if (!is.null(D_cvm$derivative_sorted)) {
-      derivative_sorted <- as.matrix(D_cvm$derivative_sorted)
-      n_centers <- nrow(cvm_prep$sorted_distance_matrix)
-      n_thresholds <- ncol(cvm_prep$sorted_distance_matrix)
-      if (!identical(dim(derivative_sorted),
-                     c(n_centers * n_thresholds, ncol(S_obs)))) {
-        stop("The deterministic streamed CvM derivative table has ",
-             "incompatible dimensions.")
-      }
-      if (is.null(correction_cache)) {
-        correction_values <- derivative_sorted %*% t(vhat_inverse)
-        correction_cache <- list(
-          values = correction_values,
-          bytes = as.double(length(correction_values)) * 8,
-          requested = "deterministic",
-          n_max = n_centers
-        )
-      }
-      return(list(
-        mode = "sample_points_unique_distances_sorted_rows",
-        S_obs = as.matrix(S_obs),
-        Psi_aux_solved = NULL,
-        aux_order_matrix = NULL,
-        aux_sorted_distance_matrix = NULL,
-        obs_order_matrix = cvm_prep$order_matrix,
-        obs_sorted_distance_matrix = cvm_prep$sorted_distance_matrix,
-        tie_end_matrix = build_sorted_tie_end_matrix(
-          cvm_prep$sorted_distance_matrix
-        ),
-        n = n,
-        n_aux = 0L,
-        block_size = block_size,
-        correction_cache = correction_cache
-      ))
-    }
-    if (is.null(Psi_aux)) {
-      stop("The Monte Carlo streamed CvM prep requires `Psi_aux`.")
-    }
-    Psi_aux_solved <- as.matrix(Psi_aux) %*% t(vhat_inverse)
-    if (is.null(correction_cache)) {
-      correction_cache <- build_fast_sample_correction_cache(
-        Psi_aux_solved = Psi_aux_solved,
-        aux_order_matrix = D_cvm$aux_order_matrix,
-        aux_sorted_distance_matrix = D_cvm$aux_sorted_distance_matrix,
-        obs_sorted_distance_matrix = cvm_prep$sorted_distance_matrix,
-        control = control
-      )
-    }
-    return(list(
-      mode = "sample_points_unique_distances_sorted_rows",
-      S_obs = as.matrix(S_obs),
-      Psi_aux_solved = Psi_aux_solved,
-      aux_order_matrix = D_cvm$aux_order_matrix,
-      aux_sorted_distance_matrix = D_cvm$aux_sorted_distance_matrix,
-      obs_order_matrix = cvm_prep$order_matrix,
-      obs_sorted_distance_matrix = cvm_prep$sorted_distance_matrix,
-      tie_end_matrix = build_sorted_tie_end_matrix(
-        cvm_prep$sorted_distance_matrix
-      ),
-      n = n,
-      n_aux = nrow(Psi_aux),
-      block_size = block_size,
-      correction_cache = correction_cache
-    ))
-  }
-
-  if (nrow(D_cvm) != n * n) {
-    stop("The fast multiplier CvM derivative matrix has incompatible ",
-         "dimensions.")
-  }
-  correction_obs <- t(fast_multiplier_solve_vhat(t(Vhat), t(S_obs),
-                                      label = "the fast CvM correction"))
-
-  h_cache <- resolve_fast_cvm_h_cache(n, control)
-  H_blocks <- if (isTRUE(h_cache$enabled)) {
-    prepare_fast_cvm_H_blocks(S_obs = S_obs, Vhat = Vhat, D_cvm = D_cvm,
-                           observed_distance_matrix = observed_distance_matrix,
-                           control = control)
-  } else {
-    NULL
-  }
-
-  list(mode = "dense_matrix", correction_obs = correction_obs, D_cvm = D_cvm,
-       observed_distance_matrix = as.matrix(observed_distance_matrix), n = n,
-       block_size = block_size, H_blocks = H_blocks,
-       H_cache_bytes = if (isTRUE(h_cache$enabled)) h_cache$bytes else 0)
 }

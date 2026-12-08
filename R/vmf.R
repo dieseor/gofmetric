@@ -113,7 +113,7 @@ fit_vmf_theta <- function(data, weights = NULL, null, unknown_param = "xi",
   }
 
   if (is.null(weights)) {
-    xi_hat <- compute_mle_xi(x)
+    xi_hat <- mle_xi(x)
     return(normalize_vmf_theta(xi_hat, ambient_dim = ncol(x)))
   }
 
@@ -132,7 +132,7 @@ fit_vmf_theta <- function(data, weights = NULL, null, unknown_param = "xi",
   normalize_vmf_theta(list(mu = mu_hat, kappa = kappa_hat),
                       ambient_dim = ncol(x))
 }
-prepare_vmf_fast_multiplier <- function(data, theta_hat, spec, ks_prep = NULL,
+prep_vmf_fast <- function(data, theta_hat, spec, ks_prep = NULL,
                           cvm_prep = NULL, control = list(),
                           distance_type = "geodesic") {
   x <- data
@@ -152,7 +152,7 @@ prepare_vmf_fast_multiplier <- function(data, theta_hat, spec, ks_prep = NULL,
       call. = FALSE
     )
   }
-  derivative_control <- fast_multiplier_parse_derivative_control(control,
+  derivative_control <- fast_parse_deriv_control(control,
                                                  default_method = "quadrature")
 
   S_obs <- t(vapply(seq_len(nrow(x)), function(i) {
@@ -170,19 +170,18 @@ prepare_vmf_fast_multiplier <- function(data, theta_hat, spec, ks_prep = NULL,
   if (identical(derivative_control$derivative_method, "quadrature")) {
     grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
     evaluate_derivative <- function(omega, thresholds) {
-      vmf_profile_and_derivative_xi(omega = omega, xi = theta_hat$xi,
+      vmf_profile_and_deriv_xi(omega = omega, xi = theta_hat$xi,
                                t_values = thresholds,
                                distance_type = distance_type,
                                grid_size = grid_size)$derivative
     }
-    tables <- stack_deterministic_profile_derivatives(
+    tables <- stack_deterministic_profile_derivs(
       ks_prep, cvm_prep, ks_prep$omega_grid,
-      x, evaluate_derivative,
-      cvm_prep$distance_matrix %||% spec$distance_matrix(x, x, control)
+      x, evaluate_derivative
     )
     D_ks <- tables$D_ks
     D_cvm <- tables$D_cvm
-    vhat_diagnostics <- fast_multiplier_deterministic_vhat_diagnostics(S_obs = S_obs, Vhat = Vhat,
+    vhat_diagnostics <- fast_deterministic_vhat_diagnostics(S_obs = S_obs, Vhat = Vhat,
                                                      par0 = theta_hat$xi)
 
     return(list(
@@ -192,12 +191,6 @@ prepare_vmf_fast_multiplier <- function(data, theta_hat, spec, ks_prep = NULL,
       vhat_method = "analytic_fisher_information",
       vhat_diagnostics = vhat_diagnostics,
       correction_representation = "score",
-      observed_cvm_distance_matrix = if (!is.null(cvm_prep) &&
-                                         !isTRUE(cvm_prep$light)) {
-        cvm_prep$distance_matrix %||% spec$distance_matrix(x, x, control)
-      } else {
-        NULL
-      },
       derivative_method = "quadrature",
       derivative_mc_size = NA_integer_,
       derivative_mc_seed = NA_integer_,
@@ -219,11 +212,11 @@ prepare_vmf_fast_multiplier <- function(data, theta_hat, spec, ks_prep = NULL,
     psi_xi(aux_sample[i, ], theta_hat$xi, q)
   }, numeric(p)))
 
-  D_ks <- fast_multiplier_compute_D_ks(spec = spec, aux_sample = aux_sample, Psi_aux = Psi_aux,
+  D_ks <- fast_D_ks(spec = spec, aux_sample = aux_sample, Psi_aux = Psi_aux,
                     ks_prep = ks_prep, control = control)
-  D_cvm <- fast_multiplier_reuse_sample_ks_derivative_for_cvm(D_ks, cvm_prep)
+  D_cvm <- fast_reuse_sample_ks_deriv_for_cvm(D_ks, cvm_prep)
   if (is.null(D_cvm)) {
-    D_cvm <- fast_multiplier_compute_D_cvm(spec = spec, aux_sample = aux_sample, Psi_aux = Psi_aux,
+    D_cvm <- fast_D_cvm(spec = spec, aux_sample = aux_sample, Psi_aux = Psi_aux,
                         data = x, cvm_prep = cvm_prep, control = control)
   }
 
@@ -258,7 +251,7 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic"),
     },
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_vmf_theta(theta)
-      theoretical_distance_profile_vmf(omega = omega, mu = theta$mu, kappa = theta$kappa,
+      profile_vmf(omega = omega, mu = theta$mu, kappa = theta$kappa,
                   t_values = as.numeric(t), distance_type = distance_type)
     },
     normalize_data = normalize_vmf_data,
@@ -275,7 +268,7 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic"),
                "`unknown_param = 'xi'`.")
         }
 
-        prepare_vmf_fast_multiplier(
+        prep_vmf_fast(
           data = data,
           theta_hat = theta_hat,
           spec = make_vmf_spec(distance_type = distance_type,
@@ -292,7 +285,7 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic"),
   )
 }
 
-compute_mle_xi <- function(data) {
+mle_xi <- function(data) {
   # movMF expects rows as observations; it returns theta matrix with estimated
   # parameters
   fit <- movMF::movMF(data, k = 1)
@@ -430,18 +423,18 @@ vmf_fixed_kappa_information <- function(theta) {
   }
   diag(scalar, theta$q)
 }
-vmf_fixed_kappa_profile_derivative <- function(omega, thresholds, theta,
+vmf_fixed_kappa_profile_deriv <- function(omega, thresholds, theta,
                                                distance_type, grid_size) {
   theta <- normalize_vmf_fixed_kappa_theta(theta, theta$kappa)
   tangent_basis <- vmf_fixed_kappa_tangent_basis(theta$mu)
-  derivative_xi <- vmf_profile_and_derivative_xi(omega = omega,
+  derivative_xi <- vmf_profile_and_deriv_xi(omega = omega,
                                             xi = theta$kappa * theta$mu,
                                             t_values = thresholds,
                                             distance_type = distance_type,
                                             grid_size = grid_size)$derivative
   derivative_xi %*% (theta$kappa * tangent_basis)
 }
-prepare_vmf_fixed_kappa_fast_multiplier <- function(data, theta_hat, spec, ks_prep = NULL,
+prep_vmf_fixed_kappa_fast <- function(data, theta_hat, spec, ks_prep = NULL,
                                       cvm_prep = NULL, control = list(),
                                       distance_type = "geodesic") {
   x <- data
@@ -456,15 +449,14 @@ prepare_vmf_fixed_kappa_fast_multiplier <- function(data, theta_hat, spec, ks_pr
   S_obs <- vmf_fixed_kappa_score_matrix(x, theta_hat)
   Vhat <- vmf_fixed_kappa_information(theta_hat)
   evaluate_derivative <- function(omega, thresholds) {
-    vmf_fixed_kappa_profile_derivative(
+    vmf_fixed_kappa_profile_deriv(
       omega = omega, thresholds = thresholds, theta = theta_hat,
       distance_type = distance_type, grid_size = grid_size
     )
   }
-  tables <- stack_deterministic_profile_derivatives(
+  tables <- stack_deterministic_profile_derivs(
     ks_prep, cvm_prep, ks_prep$omega_grid,
-    x, evaluate_derivative,
-    cvm_prep$distance_matrix %||% spec$distance_matrix(x, x, control)
+    x, evaluate_derivative
   )
   D_ks <- tables$D_ks
   D_cvm <- tables$D_cvm
@@ -474,19 +466,13 @@ prepare_vmf_fixed_kappa_fast_multiplier <- function(data, theta_hat, spec, ks_pr
     Vhat = Vhat,
     Psi_aux = matrix(numeric(0), nrow = 0L, ncol = ncol(S_obs)),
     vhat_method = "analytic_fixed_kappa_fisher_information",
-    vhat_diagnostics = fast_multiplier_deterministic_vhat_diagnostics(S_obs = S_obs, Vhat = Vhat,
+    vhat_diagnostics = fast_deterministic_vhat_diagnostics(S_obs = S_obs, Vhat = Vhat,
                                                     par0 = theta_hat$mu),
     correction_representation = "score",
     derivative_method = "quadrature",
     derivative_mc_size = NA_integer_,
     derivative_mc_seed = NA_integer_,
     derivative_grid_size = grid_size,
-    observed_cvm_distance_matrix = if (!is.null(cvm_prep) &&
-                                       !isTRUE(cvm_prep$light)) {
-      cvm_prep$distance_matrix %||% spec$distance_matrix(x, x, control)
-    } else {
-      NULL
-    },
     D_ks = D_ks,
     D_cvm = D_cvm
   )
@@ -522,7 +508,7 @@ make_vmf_fixed_kappa_spec <- function(kappa,
       normalize_centers = base_spec$normalize_centers,
       fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
                                          cvm_prep = NULL, control = list()) {
-        prepare_vmf_fixed_kappa_fast_multiplier(
+        prep_vmf_fixed_kappa_fast(
           data = data, theta_hat = theta_hat,
           spec = make_vmf_fixed_kappa_spec(kappa, distance_type),
           ks_prep = ks_prep, cvm_prep = cvm_prep, control = control,
@@ -585,7 +571,7 @@ vmf_s1_segments_probability <- function(segments, cdf_object) {
       evaluate_vmf_s1_cdf(segments[i, 1], cdf_object)
   }, numeric(1)))
 }
-theoretical_distance_profile_vmf_s1_chordal <- function(omega, mu, kappa, t_values,
+profile_vmf_s1_chordal <- function(omega, mu, kappa, t_values,
                                    cdf_object = NULL, cdf_grid_size = 16385) {
   if (is.null(cdf_object)) {
     cdf_object <- build_vmf_s1_cdf(mu, kappa, n_grid = cdf_grid_size)
@@ -659,7 +645,7 @@ vmf_projected_density_canonical_state <- function(xi, omega) {
 
   kappa <- sqrt(sum(xi^2))
   a <- sum(xi * omega)
-  b_sq <- profile_derivative_nonnegative_square(kappa^2 - a^2,
+  b_sq <- profile_deriv_nonnegative_square(kappa^2 - a^2,
                                            scale = max(kappa^2, a^2),
                                            label = "vMF b^2")
 
@@ -713,10 +699,10 @@ vmf_projected_density_canonical <- function(s, xi = NULL, omega = NULL,
        one_minus_s2 = one_minus_s2, omega = state$omega, kappa = state$kappa,
        q = q)
 }
-theoretical_distance_profile_vmf <- function(omega, mu, kappa, t_values, distance_type = "chordal") {
+profile_vmf <- function(omega, mu, kappa, t_values, distance_type = "chordal") {
   if (length(mu) == 2) {
     if (distance_type == "chordal") {
-      return(theoretical_distance_profile_vmf_s1_chordal(omega, mu, kappa, t_values))
+      return(profile_vmf_s1_chordal(omega, mu, kappa, t_values))
     }
 
     t_values <- as.numeric(t_values)
@@ -725,7 +711,7 @@ theoretical_distance_profile_vmf <- function(omega, mu, kappa, t_values, distanc
     inside <- which(t_values > 0 & t_values < pi)
     if (length(inside)) {
       chordal_t <- sqrt(pmax(0, 2 * (1 - cos(t_values[inside]))))
-      profile[inside] <- theoretical_distance_profile_vmf_s1_chordal(omega, mu, kappa, chordal_t)
+      profile[inside] <- profile_vmf_s1_chordal(omega, mu, kappa, chordal_t)
     }
     return(profile)
   }

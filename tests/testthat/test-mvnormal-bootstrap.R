@@ -81,9 +81,9 @@ test_that("mvnormal fast preparation uses Gaussian MLE influence correction", {
   theta_hat <- spec$fit_theta(data = x, weights = NULL,
                               null = list(type = "composite"), control = list())
   ks_grid <- make_test_mvnormal_ks_grid(theta_hat$mu, theta_hat$Sigma)
-  ks_prep <- prepare_ks_observed_data(x, spec, theta_hat, ks_grid)
-  cvm_prep <- prepare_cvm_observed_data(x, spec, theta_hat, control = list())
-  prep <- spec_fast_multiplier_prepare(
+  ks_prep <- prep_ks_obs(x, spec, theta_hat, ks_grid)
+  cvm_prep <- prep_cvm_obs(x, spec, theta_hat, light = TRUE)
+  prep <- spec_fast_prepare(
     spec = spec,
     data = x,
     theta_hat = theta_hat,
@@ -99,7 +99,7 @@ test_that("mvnormal fast preparation uses Gaussian MLE influence correction", {
     centered_obs,
     t(vapply(seq_len(nrow(centered_obs)), function(i) {
       rr <- centered_obs[i, , drop = FALSE]
-      fast_multiplier_vech(crossprod(rr) - theta_hat$Sigma)
+      vech(crossprod(rr) - theta_hat$Sigma)
     }, numeric(p_sigma)))
   )
 
@@ -111,7 +111,7 @@ test_that("mvnormal fast preparation uses Gaussian MLE influence correction", {
   expect_equal(
     dim(prep$D_ks),
     c(nrow(ks_grid$omega_grid) * length(ks_grid$t_grid), d + p_sigma))
-  expect_equal(dim(prep$D_cvm), c(nrow(x) * nrow(x), d + p_sigma))
+  expect_equal(dim(prep$D_cvm$aux_order_matrix), c(nrow(x), 600L))
   expect_equal(prep$S_obs, expected_if, tolerance = 1e-12)
   expect_equal(prep$Vhat, diag(d + p_sigma), tolerance = 1e-12)
   expect_lt(prep$vhat_diagnostics$score_mean_aux_norm, 0.35)

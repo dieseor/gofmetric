@@ -159,10 +159,10 @@ test_that("restricted-spiked fast preparation uses its own score and Fisher info
   x <- rrestricted_spiked_normal(80L, c(0.8, -0.3), 2)
   spec <- make_restricted_spiked_normal_spec()
   theta_hat <- spec$fit_theta(x, null = list(type = "composite"))
-  ks_prep <- prepare_ks_observed_data(x, spec, theta_hat,
+  ks_prep <- prep_ks_obs(x, spec, theta_hat,
                          make_sample_unique_distance_ks_grid())
-  cvm_prep <- prepare_cvm_observed_data(x, spec, theta_hat, control = list())
-  prep <- spec_fast_multiplier_prepare(
+  cvm_prep <- prep_cvm_obs(x, spec, theta_hat, light = TRUE)
+  prep <- spec_fast_prepare(
     spec, x, theta_hat, ks_prep, cvm_prep,
     control = list(derivative_method = "score_mc", derivative_mc_size = 400L,
                    derivative_mc_seed = 4109L,
@@ -172,10 +172,7 @@ test_that("restricted-spiked fast preparation uses its own score and Fisher info
   expected_fisher <- restricted_spiked_normal_fisher_information(theta_hat)
   expect_equal(prep$S_obs, expected_score, tolerance = 1e-12)
   expect_equal(prep$Vhat, expected_fisher, tolerance = 1e-12)
-  expect_equal(prep$paper_Vhat, -expected_fisher, tolerance = 1e-12)
   expect_identical(prep$vhat_method, "restricted_spiked_analytic_fisher")
-  expect_identical(prep$auxiliary_sampler, "restricted_spiked_normal")
-  expect_identical(prep$score_parameterization, "beta=(theta,lambda)")
   expect_equal(dim(prep$S_obs), c(nrow(x), ncol(x) + 1L))
   expect_equal(dim(prep$Psi_aux), c(400L, ncol(x) + 1L))
 })

@@ -40,7 +40,7 @@ test_that("fork failures identify the block and preserve the original error", {
 
 test_that("FAST rejects a kernel result shorter than the assigned block", {
   testthat::local_mocked_bindings(
-    compute_fast_sample_ks_cvm_stats_cpp = function(...) list(ks = 1, cvm = 1),
+    fast_sample_ks_cvm_stats_cpp = function(...) list(ks = 1, cvm = 1),
     .package = "gofmetric"
   )
   expect_error(

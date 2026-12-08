@@ -14,7 +14,7 @@
 #define FCONE
 #endif
 
-// No fused multiply-adds, so that results do not depend on the compiler
+// Keep multiplication and addition separate in this translation unit.
 #if defined(__clang__)
 #pragma clang fp contract(off)
 #elif defined(__GNUC__)
@@ -120,11 +120,8 @@ Rcpp::NumericMatrix cpp_dp_legendre_matrix(Rcpp::NumericVector x,
   return legendre_matrix_impl(x_clipped, l_max);
 }
 
-// Bootstrap KS and CvM statistics of the fast procedure, with centers and radii
-// at the sample points. For each center, the process at the n radii is the
-// running sum of the weights of the observations sorted by distance, minus the
-// estimation correction score_block %*% t(correction), times
-// scale_factor / sqrt(n). All the replicates are updated together
+// Fast KS and CvM on the sample grid. For each center, subtract the
+// estimation correction from the cumulative centered weights.
 // [[Rcpp::export]]
 Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     Rcpp::NumericMatrix centered_weights,
@@ -135,7 +132,6 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     const double scale_factor,
     const bool compute_ks = true,
     const bool compute_cvm = true) {
-  // Dimensions
   const int n_reps = centered_weights.nrow();
   const int n = centered_weights.ncol();
   const int n_centers = obs_order_matrix.nrow();
@@ -177,7 +173,6 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
   const double cvm_denominator =
     static_cast<double>(n) * static_cast<double>(n);
 
-  // Loop on the centers
   for (int center = 0; center < n_centers; ++center) {
     const double* correction_center = correction_matrix.begin() +
       static_cast<R_xlen_t>(center) * n;
@@ -217,7 +212,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
         running[static_cast<std::size_t>(rep)] += weight_column[rep];
       }
 
-      // Evaluate the process at a radius once all its tied observations are in
+      // Include every observation tied at this radius before evaluation
       while (threshold < n &&
              tie_end_matrix(center, threshold) - 1 == sorted_index) {
         const double* correction_column = correction.begin() +
@@ -239,7 +234,6 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
         ++threshold;
       }
     }
-    // Every radius must have been visited
     if (threshold != n) {
       Rcpp::stop("`tie_end_matrix` must contain valid nondecreasing endpoints.");
     }
@@ -251,7 +245,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     }
   }
 
-  // CvM: average over the n^2 pairs (center, radius)
+  // Average the squared process over all n^2 center-radius pairs
   Rcpp::NumericVector cvm(n_reps, 0.0);
   if (compute_cvm) {
     for (int rep = 0; rep < n_reps; ++rep) {
@@ -364,11 +358,9 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block(
   return out;
 }
 
-// Exact cache-friendly variant for row-wise sorted radii.  For a temporal
-// node with delta = |center_s - time_node|, the spherical contribution is
-// identically zero for radius <= delta / 2 and identically one for
-// radius >= (1 + delta) / 2.  Binary searches isolate the only interval
-// requiring the Legendre recurrence.
+// With delta = |center_s - time_node|, the spherical probability is
+// zero up to delta / 2 and one from (1 + delta) / 2.
+// Binary searches isolate the radii that need the Legendre recurrence.
 // [[Rcpp::export]]
 Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
     Rcpp::NumericMatrix radii,
@@ -492,6 +484,7 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
         ) - row_radii
       );
 
+      // From active_end onwards the node contributes its full weight
       suffix_events[
         static_cast<std::size_t>(row) * (n_cols + 1) +
         active_end

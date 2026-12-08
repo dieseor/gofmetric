@@ -1,9 +1,9 @@
 
-prepare_uniform_beta_mixture_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL,
+prep_uniform_beta_mixture_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                           cvm_prep = NULL, control = list()) {
   x <- data
   theta_hat <- normalize_uniform_beta_mixture_theta(theta_hat, ambient_dim = ncol(x))
-  chart <- fast_multiplier_sphere_chart(theta_hat$mu)
+  chart <- sphere_chart(theta_hat$mu)
   par0 <- c(0, 0, stats::qlogis(theta_hat$weight_uniform), log(theta_hat$alpha),
             log(theta_hat$beta))
   weight_eps <- 0.01
@@ -12,7 +12,7 @@ prepare_uniform_beta_mixture_fast_multiplier <- function(spec, data, theta_hat, 
   y_eps <- 1e-12
 
   state_from_par <- function(par) {
-    mapped <- fast_multiplier_sphere_chart_map(chart, par[1:2])
+    mapped <- sphere_chart_map(chart, par[1:2])
     normalize_uniform_beta_mixture_theta(
       list(
         mu = mapped$mu,
@@ -29,7 +29,7 @@ prepare_uniform_beta_mixture_fast_multiplier <- function(spec, data, theta_hat, 
 
   score_matrix_fn <- function(sample, par) {
     theta_state <- state_from_par(par)
-    jac_mu <- fast_multiplier_sphere_chart_jacobian(chart, par[1:2])
+    jac_mu <- sphere_chart_jacobian(chart, par[1:2])
     z <- pmin(pmax(as.numeric(sample %*% theta_state$mu), -1), 1)
     y <- rotational_clamp_unit_interval((z + 1) / 2, eps = y_eps)
     log_b <- stats::dbeta(y, theta_state$alpha, theta_state$beta, log = TRUE)
@@ -40,9 +40,7 @@ prepare_uniform_beta_mixture_fast_multiplier <- function(spec, data, theta_hat, 
 
     g_beta <- (theta_state$alpha - 1) / y - (theta_state$beta - 1) / (1 - y)
     coeff_mu <- 0.5 * r_beta * g_beta
-    score_mu <- t(vapply(seq_len(nrow(sample)), function(i) {
-      drop(t(jac_mu) %*% (coeff_mu[[i]] * sample[i, ]))
-    }, numeric(2L)))
+    score_mu <- sphere_direction_score(sample, jac_mu, coeff_mu)
 
     cbind(
       score_mu,
@@ -66,10 +64,9 @@ prepare_uniform_beta_mixture_fast_multiplier <- function(spec, data, theta_hat, 
                                  beta = theta_state$beta), control)
   }
 
-  prepare_fast_multiplier_score_model(
+  prep_fast_score_model(
     spec = spec,
     data = x,
-    theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
@@ -126,7 +123,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
   profile_eval <- function(omega, t, theta, control = list(),
                            get_coefficients = NULL) {
     theta <- normalize_uniform_beta_mixture_theta(theta)
-    distance_profile_uniform_beta_mixture(omega = omega, t_values = as.numeric(t), mu = theta$mu,
+    profile_uniform_beta_mixture(omega = omega, t_values = as.numeric(t), mu = theta$mu,
                 weight_uniform = theta$weight_uniform, alpha = theta$alpha,
                 beta = theta$beta, distance_type = distance_type,
                 l_max = as.integer(control$profile_l_max %||% 150L),
@@ -168,7 +165,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
           coefficients <- NULL
           get_coefficients <- function(theta, l_max, quad_n, tol) {
             if (is.null(coefficients)) {
-              coefficients <<- uniform_beta_mixture_legendre_coefficients(
+              coefficients <<- uniform_beta_mixture_legendre_coefs(
                 theta = theta,
                 l_max = l_max,
                 quad_n = quad_n,
@@ -190,7 +187,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
         }
 
         theta <- normalize_uniform_beta_mixture_theta(theta)
-        distance_profile_uniform_beta_mixture_cvm_grid(
+        profile_uniform_beta_mixture_cvm_grid(
           X = data,
           mu = theta$mu,
           weight_uniform = theta$weight_uniform,
@@ -216,7 +213,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
       },
       fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
                                          cvm_prep = NULL, control = list()) {
-        prepare_uniform_beta_mixture_fast_multiplier(
+        prep_uniform_beta_mixture_fast(
           spec = make_uniform_beta_mixture_spec(distance_type = distance_type),
           data = data,
           theta_hat = theta_hat,
@@ -229,11 +226,11 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
   )
 }
 
-distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_uniform, alpha, beta,
+profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_uniform, alpha, beta,
                         distance_type = c("geodesic", "chordal"), l_max = 150L,
                         quad_n = 1000L, tol = 1e-10, get_coefficients = NULL) {
   distance_type <- match.arg(distance_type)
-  theta <- uniform_beta_mixture_validate_parameters(mu = mu, weight_uniform = weight_uniform,
+  theta <- uniform_beta_mixture_validate_pars(mu = mu, weight_uniform = weight_uniform,
                              alpha = alpha, beta = beta)
 
   omega <- as.numeric(omega)
@@ -266,7 +263,7 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
   }
 
   coeffs <- if (is.null(get_coefficients)) {
-    uniform_beta_mixture_legendre_coefficients(
+    uniform_beta_mixture_legendre_coefs(
       theta = theta,
       l_max = l_max,
       quad_n = quad_n,
@@ -282,10 +279,10 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
 
   out
 }
-distance_profile_uniform_beta_mixture_cvm_grid <- function(X, mu, weight_uniform, alpha, beta,
+profile_uniform_beta_mixture_cvm_grid <- function(X, mu, weight_uniform, alpha, beta,
                                  distance_matrix = NULL, l_max = 150L,
                                  quad_n = 1000L, tol = 1e-10) {
-  theta <- uniform_beta_mixture_validate_parameters(mu = mu, weight_uniform = weight_uniform,
+  theta <- uniform_beta_mixture_validate_pars(mu = mu, weight_uniform = weight_uniform,
                              alpha = alpha, beta = beta)
 
   if (is.null(distance_matrix)) {
@@ -299,7 +296,7 @@ distance_profile_uniform_beta_mixture_cvm_grid <- function(X, mu, weight_uniform
     dot_products <- cos(pmin(pmax(distance_matrix, 0), pi))
   }
 
-  coeffs <- uniform_beta_mixture_legendre_coefficients(theta = theta, l_max = l_max, quad_n = quad_n,
+  coeffs <- uniform_beta_mixture_legendre_coefs(theta = theta, l_max = l_max, quad_n = quad_n,
                               tol = tol)$coefficients
   r_values <- as.numeric(X %*% theta$mu)
   out <- 1 - small_circle_projection_cdf_legendre_matrix(x_matrix = dot_products,
@@ -339,7 +336,7 @@ uniform_beta_mixture_normalize_theta <- function(theta, ambient_dim = 3L) {
     stop("Uniform-beta-mixture theta must be a list.")
   }
 
-  params <- uniform_beta_mixture_validate_parameters(mu = theta$mu,
+  params <- uniform_beta_mixture_validate_pars(mu = theta$mu,
                               weight_uniform = theta$weight_uniform,
                               alpha = theta$alpha, beta = theta$beta)
   if (params$ambient_dim != ambient_dim) {
@@ -385,7 +382,7 @@ beta_mixture2_legendre_expectations_one_beta <- function(alpha, beta, l_max,
   list(expectations = expectations,
        mass_error = abs(sum(normalized_weights) - 1), n_nodes = n_nodes)
 }
-uniform_beta_mixture_validate_parameters <- function(mu, weight_uniform, alpha, beta) {
+uniform_beta_mixture_validate_pars <- function(mu, weight_uniform, alpha, beta) {
   mu <- jp_normalize_unit_vector(mu, arg_name = "`mu`", min_length = 3L)
   if (length(mu) != 3L) {
     stop("Rotational uniform-beta-mixture utilities currently support only ",
@@ -437,7 +434,7 @@ uniform_beta_mixture_cdf_y <- function(y, weight_uniform, alpha, beta) {
 uniform_beta_mixture_weighted_loglik_s2 <- function(mu, weight_uniform, alpha, beta, x,
                                    prob_weights = NULL, eps = 1e-12,
                                    data_normalized = FALSE) {
-  params <- uniform_beta_mixture_validate_parameters(mu = mu, weight_uniform = weight_uniform,
+  params <- uniform_beta_mixture_validate_pars(mu = mu, weight_uniform = weight_uniform,
                               alpha = alpha, beta = beta)
   if (!data_normalized) {
     x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
@@ -624,7 +621,7 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
          start_theta = best$start_theta)
   )
 }
-uniform_beta_mixture_legendre_coefficients <- function(theta,
+uniform_beta_mixture_legendre_coefs <- function(theta,
                                                        l_max = 150L,
                                                        quad_n = 1000L,
                                                        tol = 1e-10) {
@@ -674,7 +671,7 @@ r_sph_uniform_beta_mixture <- function(n, mu, weight_uniform, alpha, beta, check
     stop("`n` must be a strictly positive integer.")
   }
 
-  theta <- uniform_beta_mixture_validate_parameters(mu = mu, weight_uniform = weight_uniform,
+  theta <- uniform_beta_mixture_validate_pars(mu = mu, weight_uniform = weight_uniform,
                              alpha = alpha, beta = beta)
 
   x <- matrix(0, nrow = n, ncol = 3L)

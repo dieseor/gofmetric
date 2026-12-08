@@ -112,7 +112,7 @@ spherical_time_spec_profile_eval <- function(omega, t, theta, control = list()) 
     n_nodes = as.integer(control$time_quad_n %||% 64L),
     control = control
   )
-  coefficients <- spherical_time_conditional_legendre_coefficients(
+  coefficients <- spherical_time_conditional_legendre_coefs(
     fit$theta_hat,
     quadrature$nodes,
     l_max = as.integer(control$profile_l_max %||% 100L),
@@ -182,7 +182,7 @@ spherical_time_spec_sample_profile_sorted_prepare <- function(data, sorted_dista
     n_nodes = as.integer(control$time_quad_n %||% 64L),
     control = control
   )
-  coefficients <- spherical_time_conditional_legendre_coefficients(
+  coefficients <- spherical_time_conditional_legendre_coefs(
     fit$theta_hat,
     quadrature$nodes,
     l_max = as.integer(control$profile_l_max %||% 100L),
@@ -239,7 +239,7 @@ spherical_time_spec_sample_profile_sorted_block_eval <- function(data, sorted_di
 
   matrix(as.numeric(values), nrow = length(row_indices), ncol = n)
 }
-prepare_spherical_time_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL,
+prep_spherical_time_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                           cvm_prep = NULL, control = list()) {
   normalized <- data
 
@@ -262,10 +262,9 @@ prepare_spherical_time_fast_multiplier <- function(spec, data, theta_hat, ks_pre
 
   par0 <- spherical_time_pack_par(theta_hat, control = control)
 
-  prepare_fast_multiplier_score_model(
+  prep_fast_score_model(
     spec = spec,
     data = normalized,
-    theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
@@ -365,7 +364,7 @@ make_spherical_time_mixture_spec <- function(
         control <- utils::modifyList(control, list(
           hemisphere_regression = hemisphere_regression
         ))
-        prepare_spherical_time_fast_multiplier(
+        prep_spherical_time_fast(
           spec = make_spherical_time_mixture_spec(
             hemisphere_regression = hemisphere_regression
           ),
@@ -493,7 +492,7 @@ spherical_time_temporal_quadrature <- function(eta, n_nodes = 64L, control = lis
        n_nodes_per_component = n_nodes,
        mass_error = abs(sum(c(first$weights, second$weights)) - 1))
 }
-spherical_time_conditional_legendre_coefficients <- function(theta, time_nodes, l_max = 100L,
+spherical_time_conditional_legendre_coefs <- function(theta, time_nodes, l_max = 100L,
                                           quad_n = 400L) {
   theta <- spherical_time_spatial_validate_theta(theta)
   time_nodes <- as.numeric(time_nodes)
@@ -758,9 +757,9 @@ spherical_time_spatial_score_matrix <- function(data, par, control = list()) {
   responsibility_north <- exp(log(0.5) + log_north - log_mix)
   responsibility_south <- 1 - responsibility_north
 
-  score_north <- fast_multiplier_small_circle_component_scores_natural(s = z, kappa = theta$c,
+  score_north <- small_circle_component_scores(s = z, kappa = theta$c,
                                                   nu = north_path$nu)
-  score_south <- fast_multiplier_small_circle_component_scores_natural(s = -z, kappa = theta$c,
+  score_south <- small_circle_component_scores(s = -z, kappa = theta$c,
                                                   nu = south_path$nu)
   c_derivative <-
     stats::plogis(par[[if (identical(state$hemisphere_regression, "shared")) 3L else 5L]])

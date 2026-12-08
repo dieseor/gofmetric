@@ -38,7 +38,7 @@ test_that("general HvMF MLE respects integer weights and solves all score equati
   expect_equal(weighted$kappa, replicated$kappa, tolerance = 1e-9)
 
   spec <- make_hvmf_spec(unknown_param = "both")
-  prep <- prepare_hvmf_hq_fast_multiplier(
+  prep <- prep_hvmf_hq_fast(
     spec = spec,
     data = x,
     theta_hat = hvmf_mle_hq(x),
@@ -121,7 +121,7 @@ test_that("the HvMF model uses adaptive radial integration beyond H2", {
     radii <- seq(0.05, 2.5, length.out = 13L)
     theta <- list(mu = mu, kappa = q)
     spec <- make_hvmf_spec(unknown_param = "both")
-    direct <- hvmf_distance_profile_hq_integral(omega, mu, theta$kappa, radii)
+    direct <- hvmf_profile_hq_integral(omega, mu, theta$kappa, radii)
 
     expect_identical(spec$profile_eval(omega, radii, theta), direct)
     expect_null(spec$sample_profile_matrix_eval)
@@ -137,7 +137,7 @@ test_that("the direct Hq profile has the general radial-density formula", {
     omega <- c(1, rep.int(0, q))
     chi <- acosh(-hvmf_minkowski_inner_product(mu, omega))
     radii <- seq(0.1, 2.5, length.out = 7L)
-    direct <- hvmf_distance_profile_hq_integral(omega, mu, configuration$kappa, radii)
+    direct <- hvmf_profile_hq_integral(omega, mu, configuration$kappa, radii)
     radial <- hvmf_radial_cdf(radii, q = q, kappa = configuration$kappa,
                               chi = chi)
     expect_equal(direct, radial, tolerance = 1e-12)
@@ -176,9 +176,9 @@ test_that("generic H2 profile agrees with the established exact H2 profile", {
   mu <- c(sqrt(2), 1 / sqrt(2), 1 / sqrt(2))
   omega <- c(1, 0, 0)
   radii <- seq(0.05, 2.5, length.out = 21L)
-  established <- theoretical_distance_profile_hvmf(omega, mu, kappa = 3, t_values = radii)
+  established <- profile_hvmf(omega, mu, kappa = 3, t_values = radii)
 
-  direct <- hvmf_distance_profile_hq_integral(omega, mu, kappa = 3, t_values = radii)
+  direct <- hvmf_profile_hq_integral(omega, mu, kappa = 3, t_values = radii)
   expect_equal(direct, established, tolerance = 2e-6)
 })
 

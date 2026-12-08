@@ -60,11 +60,10 @@ test_that("fast multiplier defaults to Vhat from the auxiliary score outer produ
   }
 
   ks_grid <- list(omega_grid = seq(-1, 1, length.out = 2), t_grid = c(0.5, 1))
-  ks_prep <- prepare_ks_observed_data(x, spec, theta_hat, ks_grid)
-  prep <- prepare_fast_multiplier_score_model(
+  ks_prep <- prep_ks_obs(x, spec, theta_hat, ks_grid)
+  prep <- prep_fast_score_model(
     spec = spec,
     data = x,
-    theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = NULL,
     control = list(derivative_mc_size = 2000L, derivative_mc_seed = 901L),
@@ -103,19 +102,16 @@ test_that("an interior singular Vhat still errors instead of falling back", {
   }
 
   expect_error(
-    prepare_fast_multiplier_score_model(
+    prep_fast_score_model(
       spec = spec,
       data = x,
-      theta_hat = theta_hat,
       ks_prep = NULL,
       cvm_prep = NULL,
       control = list(derivative_mc_size = 400L, derivative_mc_seed = 79L),
       par0 = par0,
       score_matrix_fn = score_matrix_fn,
       sample_fn = sample_fn,
-      vhat_fn = function(data, par0, S_obs, aux_sample, Psi_aux) {
-        matrix(c(1, 1, 1, 1), nrow = 2)
-      }
+      Vhat = matrix(1, 2L, 2L)
     ),
     "singular or indefinite `Vhat`"
   )
@@ -146,18 +142,4 @@ test_that("fast bootstrap chunking preserves fast multiplier results", {
                result_chunked$inference$ks$p_value, tolerance = 1e-12)
   expect_equal(result_full$inference$cvm$p_value,
                result_chunked$inference$cvm$p_value, tolerance = 1e-12)
-})
-
-test_that("dense fast CvM H cache estimate matches the stored blocks", {
-  # 128 MiB exactly
-  expect_identical(resolve_fast_cvm_h_cache(256L)$bytes, 8 * 256^3)
-  expect_true(resolve_fast_cvm_h_cache(256L)$enabled)
-  expect_false(resolve_fast_cvm_h_cache(257L)$enabled)
-  set.seed(1L)
-  n <- 10L
-  H <- prepare_fast_cvm_H_blocks(
-    S_obs = matrix(rnorm(2 * n), n), Vhat = diag(2),
-    D_cvm = matrix(rnorm(2 * n * n), n * n),
-    observed_distance_matrix = as.matrix(dist(rnorm(n))))
-  expect_identical(8 * sum(lengths(H)), resolve_fast_cvm_h_cache(n)$bytes)
 })

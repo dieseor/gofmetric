@@ -8,13 +8,13 @@ cardioid_rho_bounds <- function(k) {
 
   c(lower = if (as.integer(k_numeric) %% 2L == 0L) -1 else 0, upper = 1)
 }
-fast_multiplier_cardioid_legendre <- function(z, k) {
+cardioid_legendre <- function(z, k) {
   z <- as.numeric(z)
   switch(as.character(as.integer(k)), `1` = z, `2` = (3 * z^2 - 1) / 2,
          `3` = (5 * z^3 - 3 * z) / 2, `4` = (35 * z^4 - 30 * z^2 + 3) / 8,
          stop("Fast cardioid support currently covers only k = 1, 2, 3, 4."))
 }
-fast_multiplier_cardioid_legendre_prime <- function(z, k) {
+cardioid_legendre_prime <- function(z, k) {
   z <- as.numeric(z)
   switch(as.character(as.integer(k)), `1` = rep.int(1, length(z)), `2` = 3 * z,
          `3` = (15 * z^2 - 3) / 2, `4` = (35 * z^3 - 15 * z) / 2,
@@ -125,7 +125,7 @@ cardioid_distance_threshold <- function(
 
   1 - (t_values^2) / 2
 }
-theoretical_distance_profile_cardioid <- function(omega, mu, rho, k, t_values,
+profile_cardioid <- function(omega, mu, rho, k, t_values,
                              distance_type = c("geodesic", "chordal")) {
   distance_type <- match.arg(distance_type)
   omega_vec <- as.numeric(omega)
@@ -281,11 +281,11 @@ fit_cardioid_theta <- function(data, k, weights = NULL, null,
   if (is.null(weights)) warn_bootstrap_optim(fit$opt, "Observed cardioid fit")
   c(fit, list(weighted_mle = TRUE))
 }
-prepare_cardioid_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL,
+prep_cardioid_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                                cvm_prep = NULL, control = list(), k) {
   x <- data
   theta_hat <- normalize_cardioid_theta(theta_hat, k = k, ambient_dim = ncol(x))
-  chart <- fast_multiplier_sphere_chart(theta_hat$mu)
+  chart <- sphere_chart(theta_hat$mu)
   par0 <- c(0, 0, theta_hat$rho)
   rho_bounds <- cardioid_rho_bounds(k)
   rho_lower_interior <- rho_bounds[["lower"]] +
@@ -293,7 +293,7 @@ prepare_cardioid_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NU
   rho_upper_interior <- rho_bounds[["upper"]] - 1e-10
 
   state_from_par <- function(par) {
-    mapped <- fast_multiplier_sphere_chart_map(chart, par[1:2])
+    mapped <- sphere_chart_map(chart, par[1:2])
     normalize_cardioid_theta(
       list(mu = mapped$mu,
            rho = min(max(par[[3L]], rho_lower_interior), rho_upper_interior),
@@ -305,15 +305,13 @@ prepare_cardioid_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NU
 
   score_matrix_fn <- function(sample, par) {
     theta_state <- state_from_par(par)
-    jac_mu <- fast_multiplier_sphere_chart_jacobian(chart, par[1:2])
+    jac_mu <- sphere_chart_jacobian(chart, par[1:2])
     z <- clip_cardioid_dot_products(as.numeric(sample %*% theta_state$mu))
-    qk <- fast_multiplier_cardioid_legendre(z, k = k)
-    qk_prime <- fast_multiplier_cardioid_legendre_prime(z, k = k)
+    qk <- cardioid_legendre(z, k = k)
+    qk_prime <- cardioid_legendre_prime(z, k = k)
     denom <- 1 + theta_state$rho * qk
     coeff_mu <- theta_state$rho * qk_prime / denom
-    score_mu <- t(vapply(seq_len(nrow(sample)), function(i) {
-      drop(t(jac_mu) %*% (coeff_mu[[i]] * sample[i, ]))
-    }, numeric(2L)))
+    score_mu <- sphere_direction_score(sample, jac_mu, coeff_mu)
     cbind(score_mu, qk / denom)
   }
 
@@ -327,10 +325,9 @@ prepare_cardioid_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NU
     ), control)
   }
 
-  prepare_fast_multiplier_score_model(
+  prep_fast_score_model(
     spec = spec,
     data = x,
-    theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
@@ -360,7 +357,7 @@ make_cardioid_spec <- function(k, distance_type = c("geodesic", "chordal"),
     },
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_cardioid_theta(theta, k = k)
-      theoretical_distance_profile_cardioid(omega = omega, mu = theta$mu, rho = theta$rho,
+      profile_cardioid(omega = omega, mu = theta$mu, rho = theta$rho,
                        k = theta$k, t_values = as.numeric(t),
                        distance_type = distance_type)
     },
@@ -390,7 +387,7 @@ make_cardioid_spec <- function(k, distance_type = c("geodesic", "chordal"),
       },
       fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
                                          cvm_prep = NULL, control = list()) {
-        prepare_cardioid_fast_multiplier(
+        prep_cardioid_fast(
           spec = make_cardioid_spec(k = k, distance_type = distance_type,
                                     unknown_param = unknown_param),
           data = data,

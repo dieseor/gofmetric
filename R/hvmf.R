@@ -78,7 +78,7 @@ hvmf_hq_theta_from_coordinates <- function(par, q, control = list()) {
   mu <- c(sqrt(1 + sum(eta^2)), eta)
   normalize_hvmf_theta(list(mu = mu, kappa = kappa), control = control)
 }
-prepare_hvmf_hq_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL,
+prep_hvmf_hq_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                               cvm_prep = NULL, control = list(),
                               unknown_param = "both") {
   if (!identical(unknown_param, "both")) {
@@ -115,10 +115,9 @@ prepare_hvmf_hq_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NUL
     rhvmf_polar(n_aux, mu = theta_state$mu, kappa = theta_state$kappa)
   }
 
-  prepare_fast_multiplier_score_model(
+  prep_fast_score_model(
     spec = spec,
     data = x,
-    theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
@@ -127,7 +126,7 @@ prepare_hvmf_hq_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NUL
     sample_fn = sample_fn
   )
 }
-prepare_hvmf_quadrature_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL,
+prep_hvmf_quadrature_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                                       cvm_prep = NULL, control = list(),
                                       unknown_param = "both") {
   if (!identical(unknown_param, "both")) {
@@ -144,21 +143,20 @@ prepare_hvmf_quadrature_fast_multiplier <- function(spec, data, theta_hat, ks_pr
 
   grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
   evaluate_derivative <- function(omega, thresholds) {
-    hvmf_profile_and_derivative_xi(omega = omega, xi = xi_hat, t_values = thresholds,
+    hvmf_profile_and_deriv_xi(omega = omega, xi = xi_hat, t_values = thresholds,
                               grid_size = grid_size)$derivative
   }
 
-  tables <- stack_deterministic_profile_derivatives(
+  tables <- stack_deterministic_profile_derivs(
     ks_prep, cvm_prep, normalize_hvmf_data(ks_prep$omega_grid, control),
-    x, evaluate_derivative,
-    cvm_prep$distance_matrix %||% spec$distance_matrix(x, x, control)
+    x, evaluate_derivative
   )
   D_ks <- tables$D_ks
   D_cvm <- tables$D_cvm
   Vhat <- hvmf_canonical_information(xi_hat)
-  vhat_diagnostics <- fast_multiplier_deterministic_vhat_diagnostics(S_obs = S_obs, Vhat = Vhat,
+  vhat_diagnostics <- fast_deterministic_vhat_diagnostics(S_obs = S_obs, Vhat = Vhat,
                                                    par0 = xi_hat)
-  fast_multiplier_validate_vhat(Vhat = Vhat, diagnostics = vhat_diagnostics,
+  fast_validate_vhat(Vhat = Vhat, diagnostics = vhat_diagnostics,
                      label = "HvMF quadrature fast multiplier preparation",
                      rcond_tol = 1e-12)
   list(
@@ -167,12 +165,6 @@ prepare_hvmf_quadrature_fast_multiplier <- function(spec, data, theta_hat, ks_pr
     Psi_aux = matrix(numeric(0), nrow = 0L, ncol = p),
     vhat_method = "analytic_fisher_information",
     vhat_diagnostics = vhat_diagnostics,
-    observed_cvm_distance_matrix = if (!is.null(cvm_prep) &&
-                                       !isTRUE(cvm_prep$light)) {
-      cvm_prep$distance_matrix %||% spec$distance_matrix(x, x, control)
-    } else {
-      NULL
-    },
     derivative_method = "quadrature",
     derivative_mc_size = NA_integer_,
     derivative_mc_seed = NA_integer_,
@@ -182,7 +174,7 @@ prepare_hvmf_quadrature_fast_multiplier <- function(spec, data, theta_hat, ks_pr
     D_cvm = D_cvm
   )
 }
-prepare_hvmf_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL,
+prep_hvmf_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                            cvm_prep = NULL, control = list(),
                            unknown_param = "both") {
   legacy_mc_control <- !is.null(control$derivative_mc_size) ||
@@ -198,16 +190,16 @@ prepare_hvmf_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL,
       call. = FALSE
     )
   }
-  derivative_control <- fast_multiplier_parse_derivative_control(control,
+  derivative_control <- fast_parse_deriv_control(control,
                                                  default_method = "quadrature")
   if (identical(derivative_control$derivative_method, "quadrature")) {
-    return(prepare_hvmf_quadrature_fast_multiplier(spec = spec, data = data,
+    return(prep_hvmf_quadrature_fast(spec = spec, data = data,
                                      theta_hat = theta_hat, ks_prep = ks_prep,
                                      cvm_prep = cvm_prep, control = control,
                                      unknown_param = unknown_param))
   }
 
-  prepare_hvmf_hq_fast_multiplier(spec = spec, data = data, theta_hat = theta_hat,
+  prep_hvmf_hq_fast(spec = spec, data = data, theta_hat = theta_hat,
                     ks_prep = ks_prep, cvm_prep = cvm_prep, control = control,
                     unknown_param = unknown_param)
 }
@@ -231,10 +223,10 @@ make_hvmf_spec <- function(unknown_param = "both") {
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_hvmf_theta(theta, control = control)
       if (theta$q == 2L) {
-        return(theoretical_distance_profile_hvmf(omega = omega, mu = theta$mu, kappa = theta$kappa,
+        return(profile_hvmf(omega = omega, mu = theta$mu, kappa = theta$kappa,
                             t_values = as.numeric(t)))
       }
-      hvmf_distance_profile_hq_integral(omega = omega, mu = theta$mu,
+      hvmf_profile_hq_integral(omega = omega, mu = theta$mu,
                                kappa = theta$kappa, t_values = as.numeric(t))
     },
     normalize_data = function(data, control, keep_scale = FALSE) {
@@ -254,7 +246,7 @@ make_hvmf_spec <- function(unknown_param = "both") {
       unknown_param = unknown_param,
       fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
                                          cvm_prep = NULL, control = list()) {
-        prepare_hvmf_fast_multiplier(spec = make_hvmf_spec(unknown_param = unknown_param),
+        prep_hvmf_fast(spec = make_hvmf_spec(unknown_param = unknown_param),
                        data = data, theta_hat = theta_hat, ks_prep = ks_prep,
                        cvm_prep = cvm_prep, control = control,
                        unknown_param = unknown_param)
@@ -703,7 +695,7 @@ rhvmf_polar <- function(n, mu, kappa, check = TRUE, p_max = 0.999,
                          check = check, p_max = p_max,
                          probability_step = probability_step, upper = upper)
 }
-hvmf_distance_profile_hq_integral <- function(omega, mu, kappa, t_values, rel.tol = 1e-8,
+hvmf_profile_hq_integral <- function(omega, mu, kappa, t_values, rel.tol = 1e-8,
                                      abs.tol = 1e-10) {
   omega <- as.numeric(omega)
   mu <- as.numeric(mu)
@@ -714,7 +706,7 @@ hvmf_distance_profile_hq_integral <- function(omega, mu, kappa, t_values, rel.to
   hvmf_radial_cdf(u = t_values, q = q, kappa = kappa, chi = chi,
                   rel.tol = rel.tol, abs.tol = abs.tol)
 }
-theoretical_distance_profile_hvmf <- function(omega, mu, kappa, t_values) {
+profile_hvmf <- function(omega, mu, kappa, t_values) {
   omega <- as.numeric(omega)
   mu <- as.numeric(mu)
 

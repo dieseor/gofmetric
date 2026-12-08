@@ -115,7 +115,7 @@ test_that("HvMF composite bootstrap runs through the generic infrastructure", {
     B = 2,
     seed = 123,
     n_cores = 1,
-    keep = list(observed_process = FALSE, bootstrap_statistics = TRUE)
+    keep = list(bootstrap_statistics = TRUE)
   )
 
   expect_true(is.list(result$observed$theta_hat))

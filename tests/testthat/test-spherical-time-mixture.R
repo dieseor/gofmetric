@@ -140,7 +140,7 @@ test_that("the compiled joint profile agrees with the R reference by blocks", {
   eta <- joint_test_eta()
   theta <- joint_test_theta()
   quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 18L)
-  coefficients <- spherical_time_conditional_legendre_coefficients(theta, quadrature$nodes,
+  coefficients <- spherical_time_conditional_legendre_coefs(theta, quadrature$nodes,
                                                 l_max = 40L, quad_n = 180L)
   set.seed(331)
   radii <- matrix(runif(35L), nrow = 5L)
@@ -278,7 +278,7 @@ test_that("parallel lightweight observed statistics equal serial statistics", {
   parallel_control <- utils::modifyList(fixture$control,
                                         list(observed_profile_n_cores = 2L))
 
-  serial <- compute_sample_ks_cvm_observed_stats_light(
+  serial <- sample_ks_cvm_observed_stats_light(
     spec = fixture$spec,
     normalized_data = spec_normalize_data(fixture$spec, fixture$z,
                                           serial_control),
@@ -286,7 +286,7 @@ test_that("parallel lightweight observed statistics equal serial statistics", {
     theta = fixture$fit,
     control = serial_control
   )
-  parallel <- compute_sample_ks_cvm_observed_stats_light(
+  parallel <- sample_ks_cvm_observed_stats_light(
     spec = fixture$spec,
     normalized_data = spec_normalize_data(fixture$spec, fixture$z,
                                           parallel_control),

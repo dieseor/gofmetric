@@ -1,9 +1,9 @@
-run_fast_multiplier_bootstrap <- function(weight_matrix, spec, data, fast_options, control,
+run_fast_bootstrap <- function(weight_matrix, spec, data, fast_options, control,
                                scale_factor, ks_prep = NULL, cvm_prep = NULL,
                                want_ks = FALSE, want_cvm = FALSE, theta_hat,
                                keep_bootstrap_thetas = FALSE, n_cores = 1L,
                                zero_multiplier_rows = integer()) {
-  fast_prep <- spec_fast_multiplier_prepare(spec = spec, data = data,
+  fast_prep <- spec_fast_prepare(spec = spec, data = data,
                                  theta_hat = theta_hat, ks_prep = ks_prep,
                                  cvm_prep = cvm_prep, control = control)
   if (is.null(fast_prep)) {
@@ -25,39 +25,30 @@ run_fast_multiplier_bootstrap <- function(weight_matrix, spec, data, fast_option
     if (is.list(fast_prep$D_ks) &&
         identical(
           fast_prep$D_ks$mode %||% "", "sample_points_unique_distances")) {
-      ks_sample_stream_prep <- prepare_fast_ks_sample_stream_prep(
-        S_obs = S_obs,
-        Vhat = Vhat,
-        Psi_aux = as.matrix(fast_prep$Psi_aux),
-        ks_prep = ks_prep,
-        D_ks_info = fast_prep$D_ks,
-        control = control
+      ks_sample_stream_prep <- prep_fast_sample_stream(
+        S_obs, Vhat, as.matrix(fast_prep$Psi_aux), ks_prep,
+        fast_prep$D_ks, stat = "ks", control = control
       )
     } else {
       D_ks <- as.matrix(fast_prep$D_ks)
       Y_ks <- build_fast_ks_indicator_matrix(ks_prep)
-      H_ks <- Y_ks - S_obs %*% fast_multiplier_solve_vhat(Vhat, t(D_ks),
+      H_ks <- Y_ks - S_obs %*% fast_solve_vhat(Vhat, t(D_ks),
                                                label = "the fast KS correction")
     }
   }
   cvm_stream_prep <- NULL
   if (want_cvm) {
-    cvm_stream_prep <- prepare_fast_cvm_stream_prep(
-      S_obs = S_obs,
-      Vhat = Vhat,
-      D_cvm = fast_prep$D_cvm,
-      observed_distance_matrix = fast_prep$observed_cvm_distance_matrix %||%
-        cvm_prep$distance_matrix %||% NULL,
-      Psi_aux = fast_prep$Psi_aux,
-      cvm_prep = cvm_prep,
-      correction_cache = if (is.list(fast_prep$D_cvm) &&
-        isTRUE(fast_prep$D_cvm$shared_with_ks)) {
-        ks_sample_stream_prep$correction_cache
-      } else {
-        NULL
-      },
-      control = control
-    )
+    if (is.list(fast_prep$D_cvm) &&
+        isTRUE(fast_prep$D_cvm$shared_with_ks) &&
+        !is.null(ks_sample_stream_prep)) {
+      cvm_stream_prep <- ks_sample_stream_prep
+      cvm_stream_prep$mode <- "sample_points_unique_distances_sorted_rows"
+    } else {
+      cvm_stream_prep <- prep_fast_sample_stream(
+        S_obs, Vhat, fast_prep$Psi_aux, cvm_prep,
+        fast_prep$D_cvm, stat = "cvm", control = control
+      )
+    }
   }
   ks_sample_eligible <- !want_ks || (
     !is.null(ks_sample_stream_prep) &&
@@ -89,8 +80,7 @@ run_fast_multiplier_bootstrap <- function(weight_matrix, spec, data, fast_option
   } else {
     NULL
   }
-  # Sample-point grids use the compiled kernel; fixed KS grids, the R product
-  # below
+  # Use the compiled kernel on the sample grid
   fast_backend_effective <- if (!is.null(joint_stream_prep)) "cpp" else "r"
   if (isTRUE(control$.gof_explicit_cache)) {
     caches <- list(ks_sample_stream_prep$correction_cache,
@@ -205,8 +195,6 @@ run_fast_multiplier_bootstrap <- function(weight_matrix, spec, data, fast_option
     cvm = cvm_values,
     theta = if (keep_bootstrap_thetas) vector("list", 0L) else NULL,
     derivative_method = fast_prep$derivative_method,
-    derivative_method_effective = fast_prep$derivative_method_effective %||%
-      fast_prep$derivative_method,
     derivative_mc_size = fast_prep$derivative_mc_size,
     derivative_mc_seed = fast_prep$derivative_mc_seed,
     vhat_method = fast_prep$vhat_method %||% NA_character_,
@@ -220,7 +208,7 @@ run_fast_multiplier_bootstrap <- function(weight_matrix, spec, data, fast_option
 run_fast_bootstrap_block <- function(state, payload) {
   centered_weight_block <- payload$weights - 1
   if (state$use_joint) {
-    stats <- compute_fast_sample_ks_cvm_stats_cpp(
+    stats <- fast_sample_ks_cvm_stats_cpp(
       centered_weight_block = centered_weight_block,
       stream_prep = state$joint_stream_prep,
       scale_factor = state$scale_factor,
@@ -229,8 +217,7 @@ run_fast_bootstrap_block <- function(state, payload) {
     )
     return(list(indices = payload$indices, ks = stats$ks, cvm = stats$cvm))
   }
-  # Fixed KS grid: the CvM statistic and sample grids always take the joint
-  # kernel
+  # Evaluate KS on the fixed grid by a matrix product
   stopifnot(!state$want_cvm, is.null(state$ks_sample_stream_prep))
   out_ks <- numeric(length(payload$indices))
   for (j in seq_along(payload$indices)) {
@@ -242,10 +229,9 @@ run_fast_bootstrap_block <- function(state, payload) {
   }
   list(indices = payload$indices, ks = out_ks, cvm = NULL)
 }
-# PSOCK only: send what the block reads; serialize() does not keep shared
-# references.
+# Omit unused matrices before serializing the PSOCK worker state.
 prune_fast_state <- function(state) {
-  # auxiliary matrices are unused once the correction cache exists
+  # The correction cache already contains the auxiliary contribution
   drop_aux <- function(prep) {
     if (!is.null(prep$correction_cache)) {
       prep[c("Psi_aux_solved", "aux_order_matrix", "aux_sorted_distance_matrix")] <- list(NULL)

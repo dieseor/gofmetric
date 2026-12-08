@@ -18,15 +18,15 @@ test_that("KS cached grid profiles match the naive computation", {
     as.integer(findInterval(t_grid, sorted_distance_matrix[j, ]))
   }, integer(length(t_grid))))
 
-  fast_empirical <- compute_grid_empirical_profile(
+  fast_empirical <- grid_empirical_profile(
     distance_matrix,
     t_grid,
     sorted_distance_matrix = sorted_distance_matrix,
     threshold_index_matrix = threshold_index_matrix
   )
-  slow_empirical <- compute_grid_empirical_profile(distance_matrix, t_grid)
+  slow_empirical <- grid_empirical_profile(distance_matrix, t_grid)
 
-  fast_weighted <- compute_grid_weighted_profile(
+  fast_weighted <- grid_weighted_profile(
     distance_matrix,
     t_grid,
     weights,
@@ -34,7 +34,7 @@ test_that("KS cached grid profiles match the naive computation", {
     order_matrix = order_matrix,
     threshold_index_matrix = threshold_index_matrix
   )
-  slow_weighted <- compute_grid_weighted_profile(distance_matrix, t_grid, weights)
+  slow_weighted <- grid_weighted_profile(distance_matrix, t_grid, weights)
 
   expect_equal(fast_empirical, slow_empirical, tolerance = 1e-12)
   expect_equal(fast_weighted, slow_weighted, tolerance = 1e-12)
@@ -85,7 +85,7 @@ test_that("sample-based KS preparation uses the Proposition 3.4 candidate set", 
   spec <- make_normal_spec(unknown_param = "both")
   theta_hat <- list(mu = 0, sigma = 1)
 
-  ks_prep <- prepare_ks_observed_data(data = x, spec = spec, theta_hat = theta_hat,
+  ks_prep <- prep_ks_obs(data = x, spec = spec, theta_hat = theta_hat,
                          ks_grid = make_sample_unique_distance_ks_grid(),
                          control = list())
 
@@ -109,28 +109,28 @@ test_that("sample-based KS block helpers agree with the full matrix computation"
   theta_star <- list(mu = 0.25, sigma = 1.15)
   normalized_weights <- c(0.7, 1.1, 1.0, 1.2)
 
-  ks_prep <- prepare_ks_observed_data(data = x, spec = spec, theta_hat = theta_obs,
+  ks_prep <- prep_ks_obs(data = x, spec = spec, theta_hat = theta_obs,
                          ks_grid = make_sample_unique_distance_ks_grid(),
                          control = list())
 
-  full_weighted <- compute_weighted_sample_profile_matrix(
+  full_weighted <- weighted_sample_profile_matrix(
     order_matrix = ks_prep$order_matrix,
     rank_linear_index = ks_prep$rank_linear_index,
     normalized_weights = normalized_weights
   )
   block_weighted <- rbind(
-    compute_weighted_sample_profile_rows(order_matrix = ks_prep$order_matrix,
+    weighted_sample_profile_rows(order_matrix = ks_prep$order_matrix,
                                  rank_matrix = ks_prep$rank_matrix,
                                  normalized_weights = normalized_weights,
                                  row_indices = 1:2),
-    compute_weighted_sample_profile_rows(order_matrix = ks_prep$order_matrix,
+    weighted_sample_profile_rows(order_matrix = ks_prep$order_matrix,
                                  rank_matrix = ks_prep$rank_matrix,
                                  normalized_weights = normalized_weights,
                                  row_indices = 3:4)
   )
   expect_equal(block_weighted, full_weighted, tolerance = 1e-12)
 
-  full_theoretical <- compute_theoretical_sample_profile_matrix(
+  full_theoretical <- theoretical_sample_profile_matrix(
     spec = spec,
     data = x,
     distance_matrix = ks_prep$distance_matrix,
@@ -138,11 +138,11 @@ test_that("sample-based KS block helpers agree with the full matrix computation"
     control = list()
   )
   block_theoretical <- rbind(
-    compute_theoretical_sample_profile_block(spec = spec, normalized_data = x,
+    theoretical_sample_profile_block(spec = spec, normalized_data = x,
                                 distance_matrix = ks_prep$distance_matrix,
                                 theta = theta_star, row_indices = 1:2,
                                 control = list()),
-    compute_theoretical_sample_profile_block(spec = spec, normalized_data = x,
+    theoretical_sample_profile_block(spec = spec, normalized_data = x,
                                 distance_matrix = ks_prep$distance_matrix,
                                 theta = theta_star, row_indices = 3:4,
                                 control = list())
@@ -158,11 +158,11 @@ test_that("sample-based KS blocked statistic matches the full statistic", {
   normalized_weights <- c(0.7, 1.1, 1.0, 1.2)
   scale_factor <- 1.3
 
-  ks_prep <- prepare_ks_observed_data(data = x, spec = spec, theta_hat = theta_obs,
+  ks_prep <- prep_ks_obs(data = x, spec = spec, theta_hat = theta_obs,
                          ks_grid = make_sample_unique_distance_ks_grid(),
                          control = list())
 
-  full_weighted <- compute_weighted_sample_profile_matrix(
+  full_weighted <- weighted_sample_profile_matrix(
     order_matrix = ks_prep$order_matrix,
     rank_linear_index = ks_prep$rank_linear_index,
     normalized_weights = normalized_weights
@@ -171,7 +171,7 @@ test_that("sample-based KS blocked statistic matches the full statistic", {
   stat_simple_full <-
     max(abs(scale_factor * sqrt(length(x)) *
             (full_weighted - ks_prep$empirical_profile)))
-  stat_simple_block <- compute_ks_sample_stat_blocked(
+  stat_simple_block <- ks_sample_stat_blocked(
     spec = spec,
     normalized_data = x,
     ks_prep = ks_prep,
@@ -183,7 +183,7 @@ test_that("sample-based KS blocked statistic matches the full statistic", {
   )
   expect_equal(stat_simple_block, stat_simple_full, tolerance = 1e-12)
 
-  full_theoretical_star <- compute_theoretical_sample_profile_matrix(
+  full_theoretical_star <- theoretical_sample_profile_matrix(
     spec = spec,
     data = x,
     distance_matrix = ks_prep$distance_matrix,
@@ -194,7 +194,7 @@ test_that("sample-based KS blocked statistic matches the full statistic", {
     (full_weighted - full_theoretical_star) -
       (ks_prep$empirical_profile - ks_prep$theoretical_profile)
   )))
-  stat_comp_block <- compute_ks_sample_stat_blocked(
+  stat_comp_block <- ks_sample_stat_blocked(
     spec = spec,
     normalized_data = x,
     ks_prep = ks_prep,
@@ -214,10 +214,10 @@ test_that("sample-based KS lightweight prep reduces retained memory on a large c
   theta_hat <- spec$fit_theta(data = x, weights = NULL,
                               null = list(type = "composite"), control = list())
 
-  prep_dense <- prepare_ks_observed_data(data = x, spec = spec, theta_hat = theta_hat,
+  prep_dense <- prep_ks_obs(data = x, spec = spec, theta_hat = theta_hat,
                             ks_grid = make_sample_unique_distance_ks_grid(),
                             control = list())
-  prep_light <- prepare_ks_observed_data(data = x, spec = spec, theta_hat = theta_hat,
+  prep_light <- prep_ks_obs(data = x, spec = spec, theta_hat = theta_hat,
                             ks_grid = make_sample_unique_distance_ks_grid(),
                             control = list(), light = TRUE)
 
@@ -242,12 +242,12 @@ test_that("lightweight sample KS and CvM share one theoretical-profile pass", {
   }
   control <- list(ks_block_size = 11L, cvm_block_size = 7L)
 
-  ks_prep <- prepare_ks_observed_data(data = x, spec = spec, theta_hat = theta_hat,
+  ks_prep <- prep_ks_obs(data = x, spec = spec, theta_hat = theta_hat,
                          ks_grid = make_sample_unique_distance_ks_grid(),
                          control = control, light = TRUE,
                          share_cvm_statistic = TRUE)
   calls_after_ks <- profile_calls
-  cvm_prep <- prepare_cvm_observed_data_from_sample_ks(data = x, spec = spec,
+  cvm_prep <- prep_cvm_obs_from_sample_ks(data = x, spec = spec,
                                           theta_hat = theta_hat,
                                           ks_prep = ks_prep, control = control)
 
@@ -255,7 +255,7 @@ test_that("lightweight sample KS and CvM share one theoretical-profile pass", {
   expect_equal(profile_calls, calls_after_ks)
   expect_equal(
     ks_prep$statistic,
-    compute_sample_ks_observed_stat_light(
+    sample_ks_observed_stat_light(
       spec = spec,
       normalized_data = spec_normalize_data(spec, x, control),
       sorted_distance_matrix = ks_prep$sorted_distance_matrix,
@@ -266,7 +266,7 @@ test_that("lightweight sample KS and CvM share one theoretical-profile pass", {
   )
   expect_equal(
     cvm_prep$statistic,
-    compute_cvm_observed_stat_light(
+    cvm_observed_stat_light(
       spec = spec,
       normalized_data = spec_normalize_data(spec, x, control),
       sorted_distance_matrix = ks_prep$sorted_distance_matrix,
@@ -289,9 +289,9 @@ test_that("generic CvM lightweight prep reduces retained memory", {
   theta_hat <- spec$fit_theta(data = x, weights = NULL,
                               null = list(type = "composite"), control = list())
 
-  prep_dense <- prepare_cvm_observed_data(data = x, spec = spec, theta_hat = theta_hat,
+  prep_dense <- prep_cvm_obs(data = x, spec = spec, theta_hat = theta_hat,
                              control = list())
-  prep_light <- prepare_cvm_observed_data(data = x, spec = spec, theta_hat = theta_hat,
+  prep_light <- prep_cvm_obs(data = x, spec = spec, theta_hat = theta_hat,
                              control = list(), light = TRUE)
 
   expect_false(isTRUE(prep_dense$light))
@@ -302,14 +302,14 @@ test_that("generic CvM lightweight prep reduces retained memory", {
 })
 
 test_that("weighted sample profiles respect each center's distance order", {
-  result <- compute_weighted_sample_profile_rows(rbind(1:3, 3:1), rbind(1:3, 3:1),
+  result <- weighted_sample_profile_rows(rbind(1:3, 3:1), rbind(1:3, 3:1),
                                          c(0.5, 1, 1.5), 1:2)
   expect_equal(result, rbind(c(1, 3, 6), c(6, 5, 3)) / 6)
 })
 
 test_that("sorted weighted profiles assign one value to each tied distance", {
   tied <- build_sorted_tie_end_matrix(rbind(c(0, 1, 1), c(0, 0, 2)))
-  result <- 3 * compute_weighted_sample_profile_rows(rbind(1:3, 3:1), tied,
+  result <- 3 * weighted_sample_profile_rows(rbind(1:3, 3:1), tied,
                                              c(-2, 0.5, 1.5), 1:2)
   expect_equal(result, rbind(c(-2, 0, 0), c(2, 2, 0)))
 })

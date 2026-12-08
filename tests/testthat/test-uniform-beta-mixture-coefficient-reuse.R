@@ -21,14 +21,14 @@ test_that("chordal sample profiles reuse only the coefficients of their own fit"
   direct <- scalar_rows(x[1:2, ], radii[1:2, c(2, 4)], theta)
 
   builds <- 0L
-  construct <- uniform_beta_mixture_legendre_coefficients
-  local_mocked_bindings(uniform_beta_mixture_legendre_coefficients = function(...) {
+  construct <- uniform_beta_mixture_legendre_coefs
+  local_mocked_bindings(uniform_beta_mixture_legendre_coefs = function(...) {
     builds <<- builds + 1L
     construct(...)
   }, .package = "gofmetric")
 
   evaluate <- function(data, distances, fit) {
-    compute_theoretical_sample_profile_matrix(spec, data, distances, fit, control)
+    theoretical_sample_profile_matrix(spec, data, distances, fit, control)
   }
   expect_identical(evaluate(x[1:2, ], radii[1:2, c(2, 4)], theta), direct)
   expect_identical(builds, 0L)

@@ -75,7 +75,7 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
 })
 
 test_that("bootstrap inference counts ties and rejects at the inclusive cutoff", {
-  inference <- compute_inference_summary(
+  inference <- inference_summary(
     c(ks = 1, cvm = 2),
     list(ks = c(0.5, 1, 1.5), cvm = c(0.5, 1, 1.5)),
     alpha = 1 / 4

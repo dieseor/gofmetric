@@ -61,7 +61,7 @@ test_that("the compiled fast kernel matches the R reference with ties and extrem
     reference <- fast_kernel_reference(case$centered_weights, case$stream_prep,
                                        1.25)
     for (requested in list(c(TRUE, TRUE), c(TRUE, FALSE), c(FALSE, TRUE))) {
-      compiled <- compute_fast_sample_ks_cvm_stats_cpp(
+      compiled <- fast_sample_ks_cvm_stats_cpp(
         centered_weight_block = case$centered_weights,
         stream_prep = case$stream_prep, scale_factor = 1.25,
         compute_ks = requested[1], compute_cvm = requested[2])

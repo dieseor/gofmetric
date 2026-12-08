@@ -103,7 +103,7 @@ fit_normal_theta <- function(data, weights = NULL, null, unknown_param = NULL,
 
   stop("Unsupported `unknown_param` for the normal model.")
 }
-prepare_normal_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL,
+prep_normal_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                              cvm_prep = NULL, control = list(),
                              unknown_param = "both") {
   x <- normalize_normal_data(data, control)
@@ -150,10 +150,9 @@ prepare_normal_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL
     stats::rnorm(n_aux, mean = theta$mu, sd = theta$sigma)
   }
 
-  prepare_fast_multiplier_score_model(
+  prep_fast_score_model(
     spec = spec,
     data = x,
-    theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
@@ -179,7 +178,7 @@ make_normal_spec <- function(unknown_param = NULL) {
     },
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_normal_theta(theta)
-      theoretical_distance_profile_normal(omega = as.numeric(omega), mu = theta$mu,
+      profile_normal(omega = as.numeric(omega), mu = theta$mu,
                      sigma = theta$sigma, t_values = as.numeric(t))
     },
     normalize_data = normalize_normal_data,
@@ -197,7 +196,7 @@ make_normal_spec <- function(unknown_param = NULL) {
           stop("The fast normal multiplier bootstrap requires ",
                "`unknown_param` in the model spec.")
         }
-        prepare_normal_fast_multiplier(spec = make_normal_spec(unknown_param = unknown_param),
+        prep_normal_fast(spec = make_normal_spec(unknown_param = unknown_param),
                          data = data, theta_hat = theta_hat, ks_prep = ks_prep,
                          cvm_prep = cvm_prep, control = control,
                          unknown_param = unknown_param)
@@ -208,7 +207,7 @@ make_normal_spec <- function(unknown_param = NULL) {
 
 # Mathematical and numerical helpers: normal.
 
-theoretical_distance_profile_normal <- function(omega, mu, sigma, t_values) {
+profile_normal <- function(omega, mu, sigma, t_values) {
   n <- max(length(omega), length(t_values))
   omega <- rep(omega, length.out = n)
   t_values <- rep(t_values, length.out = n)
@@ -320,7 +319,7 @@ fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list
                               optimizer = "closed_form_mle")
   fit
 }
-prepare_normal_sigma_Id_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL,
+prep_normal_sigma_Id_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                           cvm_prep = NULL, control = list()) {
   x <- normalize_normal_sigma_Id_data(data, control)
   theta_hat <- normalize_normal_sigma_Id_theta(theta_hat, ambient_dim = ncol(x),
@@ -344,26 +343,18 @@ prepare_normal_sigma_Id_fast_multiplier <- function(spec, data, theta_hat, ks_pr
     rnormal_sigma_Id(n_aux, state$mu, state$sigma, control = control)
   }
   fisher_hat <- normal_sigma_Id_fisher_information(theta_hat, control)
-  prepared <- prepare_fast_multiplier_score_model(
+  prep_fast_score_model(
     spec = spec,
     data = x,
-    theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
     par0 = par0,
     score_matrix_fn = score_matrix_fn,
     sample_fn = sample_fn,
-    vhat_fn = function(data, par0, S_obs, aux_sample, Psi_aux) fisher_hat
+    Vhat = fisher_hat,
+    vhat_method = "normal_sigma_Id_analytic_fisher"
   )
-  prepared$vhat_method <- "normal_sigma_Id_analytic_fisher"
-  prepared$paper_Vhat <- -fisher_hat
-  prepared$paper_Vhat_inverse <- solve(-fisher_hat)
-  prepared$paper_Vhat_method <- "analytic_spherical_score_jacobian"
-  prepared$paper_Vhat_diagnostics <- fast_multiplier_matrix_condition_diagnostics(-fisher_hat)
-  prepared$score_parameterization <- "beta=(mu,sigma)"
-  prepared$auxiliary_sampler <- "normal_sigma_Id"
-  prepared
 }
 make_normal_sigma_Id_spec <- function() {
   # The general-Gaussian adapter already owns the Euclidean distance and the
@@ -403,7 +394,7 @@ make_normal_sigma_Id_spec <- function() {
   spec$weighted_mle <- TRUE
   spec$fast_multiplier_prepare <- function(data, theta_hat, ks_prep = NULL,
                                            cvm_prep = NULL, control = list()) {
-    prepare_normal_sigma_Id_fast_multiplier(spec = make_normal_sigma_Id_spec(), data = data,
+    prep_normal_sigma_Id_fast(spec = make_normal_sigma_Id_spec(), data = data,
                   theta_hat = theta_hat, ks_prep = ks_prep, cvm_prep = cvm_prep,
                   control = control)
   }

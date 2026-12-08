@@ -57,7 +57,7 @@ test_that("general vMF direct integral preserves the old S5 values", {
     legacy <- legacy_vmf_direct_profile(omega = omega, mu = mu, kappa = kappa,
                                         t_values = radii,
                                         distance_type = "geodesic")
-    current <- theoretical_distance_profile_vmf(omega = omega, mu = mu, kappa = kappa,
+    current <- profile_vmf(omega = omega, mu = mu, kappa = kappa,
                            t_values = radii, distance_type = "geodesic")
 
     expect_equal(current, legacy, tolerance = 2e-9)
@@ -69,7 +69,7 @@ test_that("vMF S2 uses the same integral in the free and fixed concentration mod
   mu <- integral_profile_unit(c(1, 0.3, -0.2))
   theta <- list(mu = mu, kappa = 2)
   radii <- c(0.3, 0.8, 1.5)
-  reference <- theoretical_distance_profile_vmf(omega, mu, theta$kappa, radii, "geodesic")
+  reference <- profile_vmf(omega, mu, theta$kappa, radii, "geodesic")
 
   for (spec in list(make_vmf_spec("geodesic"),
                     make_vmf_fixed_kappa_spec(2, "geodesic"))) {
@@ -86,7 +86,7 @@ test_that("HvMF H2 uses the established integral evaluator", {
   spec <- make_hvmf_spec(unknown_param = "both")
 
   expect_identical(spec$profile_eval(omega, radii, theta),
-                   theoretical_distance_profile_hvmf(omega, theta$mu, theta$kappa, radii))
+                   profile_hvmf(omega, theta$mu, theta$kappa, radii))
   expect_null(spec$sample_profile_matrix_eval)
 })
 

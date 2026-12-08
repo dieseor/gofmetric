@@ -152,7 +152,7 @@ test_that("cardioid composite bootstrap stores varying theta stars", {
     B = 8,
     seed = 99,
     n_cores = 1,
-    keep = list(observed_process = FALSE, bootstrap_statistics = TRUE,
+    keep = list(bootstrap_statistics = TRUE,
                 bootstrap_thetas = TRUE),
     control = list(cardioid_optim_control = list(maxit = 1000))
   )
@@ -166,29 +166,6 @@ test_that("cardioid composite bootstrap stores varying theta stars", {
   expect_true(diff(range(mu_star_1)) > 0)
 })
 
-test_that("joint fast KS and CvM refuse an unshared dense evaluation", {
-  set.seed(812)
-  X <- r_sph_car(n = 12L, mu = c(0, 0, 1), rho = 0.35, k = 2L)
-
-  expect_error(
-    multiplier_bootstrap_gof(
-      data = X,
-      spec = make_cardioid_spec(k = 2L, distance_type = "geodesic"),
-      null = list(type = "composite"),
-      statistics = c("ks", "cvm"),
-      ks_grid = make_sample_unique_distance_ks_grid(),
-      B = 2L,
-      seed = 91L,
-      n_cores = 1L,
-      bootstrap_method = "fast_multiplier",
-      keep = list(observed_process = TRUE, bootstrap_statistics = TRUE,
-                  bootstrap_thetas = FALSE),
-      control = list(derivative_mc_size = 50L)
-    ),
-    "shared sample preparation and fused evaluation are not active",
-    fixed = TRUE
-  )
-})
 
 test_that("joint fast KS and CvM use the shared fused C++ path", {
   set.seed(813)
@@ -204,7 +181,7 @@ test_that("joint fast KS and CvM use the shared fused C++ path", {
     seed = 92L,
     n_cores = 1L,
     bootstrap_method = "fast_multiplier",
-    keep = list(observed_process = FALSE, bootstrap_statistics = TRUE,
+    keep = list(bootstrap_statistics = TRUE,
                 bootstrap_thetas = FALSE),
     control = list(derivative_mc_size = 50L)
   )
@@ -284,7 +261,7 @@ test_that("cardioid rho one uses the fast branch", {
     n_cores = 1,
     bootstrap_method = "fast_multiplier",
     observed_theta_hat = list(mu = c(0, 0, 1), rho = 1, k = 2),
-    keep = list(observed_process = FALSE, bootstrap_statistics = TRUE),
+    keep = list(bootstrap_statistics = TRUE),
     control = list(derivative_mc_size = 500L, derivative_mc_seed = 51L)
   )
   expect_identical(result$diagnostics$effective_bootstrap_method,
@@ -320,7 +297,7 @@ test_that("cardioid rho near zero uses the recorded slow fallback", {
     n_cores = 1,
     bootstrap_method = "fast_multiplier",
     observed_theta_hat = list(mu = c(0, 0, 1), rho = 0, k = 2),
-    keep = list(observed_process = FALSE, bootstrap_statistics = TRUE),
+    keep = list(bootstrap_statistics = TRUE),
     control = list(derivative_mc_size = 500L, derivative_mc_seed = 61L)
   )
   expect_identical(result$diagnostics$effective_bootstrap_method, "reestimated")
@@ -344,7 +321,7 @@ test_that("cardioid even-order negative rho uses the fast branch", {
     n_cores = 1,
     bootstrap_method = "fast_multiplier",
     observed_theta_hat = list(mu = c(0, 0, 1), rho = -0.3, k = 2),
-    keep = list(observed_process = FALSE, bootstrap_statistics = TRUE),
+    keep = list(bootstrap_statistics = TRUE),
     control = list(derivative_mc_size = 500L, derivative_mc_seed = 63L)
   )
   expect_identical(result$diagnostics$effective_bootstrap_method,

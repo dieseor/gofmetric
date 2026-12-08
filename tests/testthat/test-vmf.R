@@ -87,9 +87,9 @@ test_that("vMF fast multiplier preparation has the expected dimensions and sign 
   x <- normalize_vmf_data(rotasym::r_vMF(9, mu = c(1, 0, 0), kappa = 2))
   theta_hat <- fit_vmf_theta(x, weights = NULL, null = list(type = "composite"))
   ks_grid <- list(omega_grid = sphere_lattice(3), t_grid = c(0.4, 0.8))
-  ks_prep <- prepare_ks_observed_data(x, make_vmf_spec("geodesic", "xi"), theta_hat, ks_grid)
-  cvm_prep <- prepare_cvm_observed_data(x, make_vmf_spec("geodesic", "xi"), theta_hat)
-  prep <- spec_fast_multiplier_prepare(
+  ks_prep <- prep_ks_obs(x, make_vmf_spec("geodesic", "xi"), theta_hat, ks_grid)
+  cvm_prep <- prep_cvm_obs(x, make_vmf_spec("geodesic", "xi"), theta_hat, light = TRUE)
+  prep <- spec_fast_prepare(
     spec = make_vmf_spec("geodesic", "xi"),
     data = x,
     theta_hat = theta_hat,
@@ -103,7 +103,7 @@ test_that("vMF fast multiplier preparation has the expected dimensions and sign 
   expect_equal(dim(prep$Vhat), c(3, 3))
   expect_equal(dim(prep$D_ks),
                c(nrow(ks_grid$omega_grid) * length(ks_grid$t_grid), 3))
-  expect_equal(dim(prep$D_cvm), c(nrow(x) * nrow(x), 3))
+  expect_equal(dim(prep$D_cvm$derivative_sorted), c(nrow(x)^2, 3L))
 
   q <- length(theta_hat$mu) - 1L
   A_q_kappa <- A_q(theta_hat$kappa, q)
@@ -125,8 +125,8 @@ test_that("vMF score-MC derivative sign agrees with a finite-difference sanity c
   ks_grid <- list(omega_grid = rbind(c(1, 0, 0)), t_grid = c(0.5))
   x <- normalize_vmf_data(rotasym::r_vMF(8, mu = theta_hat$mu,
                                          kappa = theta_hat$kappa))
-  ks_prep <- prepare_ks_observed_data(x, make_vmf_spec("geodesic", "xi"), theta_hat, ks_grid)
-  prep <- spec_fast_multiplier_prepare(
+  ks_prep <- prep_ks_obs(x, make_vmf_spec("geodesic", "xi"), theta_hat, ks_grid)
+  prep <- spec_fast_prepare(
     spec = make_vmf_spec("geodesic", "xi"),
     data = x,
     theta_hat = theta_hat,
@@ -145,8 +145,8 @@ test_that("vMF score-MC derivative sign agrees with a finite-difference sanity c
     theta_plus <- normalize_vmf_theta(xi_plus)
     theta_minus <- normalize_vmf_theta(xi_minus)
     fd_value <- (
-      theoretical_distance_profile_vmf(ks_grid$omega_grid[1, ], theta_plus$mu, theta_plus$kappa, ks_grid$t_grid[1], "geodesic") -
-        theoretical_distance_profile_vmf(ks_grid$omega_grid[1, ], theta_minus$mu, theta_minus$kappa,
+      profile_vmf(ks_grid$omega_grid[1, ], theta_plus$mu, theta_plus$kappa, ks_grid$t_grid[1], "geodesic") -
+        profile_vmf(ks_grid$omega_grid[1, ], theta_minus$mu, theta_minus$kappa,
                     ks_grid$t_grid[1], "geodesic")
     ) / (2 * eps)
     expect_lt(abs(prep$D_ks[1, j] - fd_value), 0.08)

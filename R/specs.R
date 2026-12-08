@@ -136,14 +136,7 @@ spec_sample_profile_sorted_block_eval <- function(spec, data,
     control = control
   )
 }
-spec_cvm_prepare <- function(spec, data, theta_hat, control = list()) {
-  if (!is.function(spec$cvm_prepare)) {
-    return(NULL)
-  }
-
-  spec$cvm_prepare(data, theta_hat, control)
-}
-spec_fast_multiplier_prepare <- function(spec, data, theta_hat, ks_prep = NULL,
+spec_fast_prepare <- function(spec, data, theta_hat, ks_prep = NULL,
                               cvm_prep = NULL, control = list()) {
   if (!is.function(spec$fast_multiplier_prepare)) {
     return(NULL)
@@ -152,18 +145,6 @@ spec_fast_multiplier_prepare <- function(spec, data, theta_hat, ks_prep = NULL,
   spec$fast_multiplier_prepare(data = data, theta_hat = theta_hat,
                                ks_prep = ks_prep, cvm_prep = cvm_prep,
                                control = control)
-}
-spec_cvm_bootstrap_stat <- function(spec, data, normalized_weights, theta_star,
-                                    cvm_prep, null, control = list(),
-                                    scale_factor = 1) {
-  if (!is.function(spec$cvm_bootstrap_stat)) {
-    return(NULL)
-  }
-
-  spec$cvm_bootstrap_stat(data = data, normalized_weights = normalized_weights,
-                          theta_star = theta_star, cvm_prep = cvm_prep,
-                          null = null, control = control,
-                          scale_factor = scale_factor)
 }
 normalize_probability_weights <- function(weights, n_expected = NULL) {
   weights <- as.numeric(weights)

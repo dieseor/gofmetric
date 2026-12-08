@@ -372,7 +372,7 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
       }
       gradient_mu[rows[[r]], ] <- drop(U %*% g)
       K <- 0.5 * U %*% H %*% t(U)
-      gradient_sigma[rows[[r]], ] <- fast_multiplier_sym_score_to_vech(K)
+      gradient_sigma[rows[[r]], ] <- sym_score_to_vech(K)
       hessian_nu[, , rows[[r]]] <- H
     }
   }
@@ -384,74 +384,12 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
        hessian_nu = hessian_nu, nu = nu, lambda = lambda, eigenvectors = U,
        delta = delta, diagnostics = diagnostics, coefficient_table = NULL)
 }
-gaussian_fast_quadrature_tables <- function(data_centers, ks_centers, ks_prep,
-                                            cvm_prep,
-                                            observed_distance_matrix = NULL,
-                                            evaluator) {
-  data_centers <- as.matrix(data_centers)
-  ks_centers <- if (is.null(ks_centers)) NULL else as.matrix(ks_centers)
-  diagnostics <- new.env(parent = emptyenv())
-  diagnostics$calls <- 0L
-  diagnostics$max_terms <- 0L
-  diagnostics$max_residual <- 0
-  diagnostics$max_condition_number <- 0
-  diagnostics$max_propagated_error <- 0
-  diagnostics$max_upper_limit <- 0
-  diagnostics$max_evaluations <- 0L
-  diagnostics$algorithms <- character()
 
-  evaluate_derivative <- function(center, thresholds) {
-    result <- evaluator(center, thresholds)
-    diagnostics$calls <- diagnostics$calls + 1L
-    diagnostics$algorithms <- unique(c(diagnostics$algorithms,
-                                       result$diagnostics$algorithm))
-    diagnostics$max_terms <- max(diagnostics$max_terms,
-                                 result$diagnostics$terms_used)
-    diagnostics$max_residual <- max(diagnostics$max_residual,
-                                    result$diagnostics$residual_error_estimate)
-    diagnostics$max_condition_number <- max(diagnostics$max_condition_number,
-                                            result$diagnostics$condition_number)
-    diagnostics$max_propagated_error <- max(
-      diagnostics$max_propagated_error,
-      result$diagnostics$propagated_error_estimate %||% 0
-    )
-    diagnostics$max_upper_limit <- max(diagnostics$max_upper_limit,
-                                       result$diagnostics$upper_limit %||% 0)
-    diagnostics$max_evaluations <- max(diagnostics$max_evaluations,
-                                       result$diagnostics$evaluations %||% 0L)
-    result$derivative
-  }
-
-  tables <- stack_deterministic_profile_derivatives(
-    ks_prep, cvm_prep, ks_centers,
-    data_centers, evaluate_derivative,
-    if (is.null(observed_distance_matrix)) {
-      stop("Dense Gaussian CvM quadrature requires observed distances.")
-    } else observed_distance_matrix
-  )
-  D_ks <- tables$D_ks
-  D_cvm <- tables$D_cvm
-  list(
-    D_ks = D_ks,
-    D_cvm = D_cvm,
-    diagnostics = list(
-      center_evaluations = diagnostics$calls,
-      max_terms_used = diagnostics$max_terms,
-      max_residual_error_estimate = diagnostics$max_residual,
-      max_condition_number = diagnostics$max_condition_number,
-      max_propagated_error_estimate = diagnostics$max_propagated_error,
-      max_upper_limit = diagnostics$max_upper_limit,
-      max_evaluations = diagnostics$max_evaluations,
-      algorithms_effective = diagnostics$algorithms
-    )
-  )
-}
-
-fast_multiplier_vech <- function(mat) {
+vech <- function(mat) {
   mat <- as.matrix(mat)
   mat[lower.tri(mat, diag = TRUE)]
 }
-fast_multiplier_sym_score_to_vech <- function(mat) {
+sym_score_to_vech <- function(mat) {
   mat <- as.matrix(mat)
   idx <- which(lower.tri(mat, diag = TRUE), arr.ind = TRUE)
   out <- numeric(nrow(idx))
@@ -463,7 +401,7 @@ fast_multiplier_sym_score_to_vech <- function(mat) {
   }
   out
 }
-fast_multiplier_duplication_matrix <- function(dim_size) {
+duplication_matrix <- function(dim_size) {
   dim_size <- as.integer(dim_size)
   if (length(dim_size) != 1L || !is.finite(dim_size) || dim_size < 1L) {
     stop("`dim_size` must be a positive integer.")
@@ -523,7 +461,7 @@ gaussian_fisher_information_vech <- function(Sigma, unknown_param = "both") {
     stop("Unsupported Gaussian unknown-parameter specification.")
   }
   Sigma_inv <- solve(0.5 * (Sigma + t(Sigma)))
-  D <- fast_multiplier_duplication_matrix(q)
+  D <- duplication_matrix(q)
   information_sigma <- 0.5 * crossprod(D, kronecker(Sigma_inv, Sigma_inv) %*% D)
   switch(
     unknown_param,
@@ -1030,7 +968,7 @@ mvnormal_quadform_cdf <- function(q, lambda, h = rep(1, length(lambda)),
                                   control = list()) {
   mvnormal_quadform_cdf_diagnostics(q, lambda, h, delta, control)$probability
 }
-evaluate_mvnorm_distance_profile <- function(shift, t_values, eigenvalues_full,
+evaluate_mvnorm_profile <- function(shift, t_values, eigenvalues_full,
                                     eigenvectors_full, positive_idx,
                                     tol = 1e-12, control = list()) {
   shift <- as.numeric(shift)
@@ -1057,7 +995,7 @@ evaluate_mvnorm_distance_profile <- function(shift, t_values, eigenvalues_full,
   }
   pmin(pmax(output, 0), 1)
 }
-evaluate_mvnorm_distance_profile_matrix <- function(shift_matrix, t_matrix,
+evaluate_mvnorm_profile_matrix <- function(shift_matrix, t_matrix,
                                            eigenvalues_full, eigenvectors_full,
                                            positive_idx, tol = 1e-12,
                                            control = list()) {
@@ -1093,17 +1031,13 @@ evaluate_mvnorm_distance_profile_matrix <- function(shift_matrix, t_matrix,
   }
   pmin(pmax(output, 0), 1)
 }
-# Fast-bootstrap preparation shared by the Gaussian models. `z` holds the
-# observations in the coordinates where the model is N(mu, Sigma) (the data
-# themselves, or their ilr coordinates), `theta_hat` the fit in those
-# coordinates, `ks_coordinates()` maps KS centers to them and `sample_aux(n)`
-# returns an auxiliary sample (`sample`, in data space) and its coordinates
-# (`z`).
+# Work in Gaussian coordinates (ilr for compositions).
+# Keep auxiliary data in the original space to evaluate distances.
 gaussian_fast_prep <- function(spec, normalized, z, theta_hat, ks_coordinates,
                                sample_aux, ks_prep = NULL, cvm_prep = NULL,
                                control = list(), unknown_param = "both") {
   d <- length(theta_hat$mu)
-  sigma_vech_hat <- fast_multiplier_vech(theta_hat$Sigma)
+  sigma_vech_hat <- vech(theta_hat$Sigma)
   unknown_param <- tolower(as.character(unknown_param %||% "both"))
 
   if (!unknown_param %in% c("mu", "sigma", "both")) {
@@ -1115,21 +1049,13 @@ gaussian_fast_prep <- function(spec, normalized, z, theta_hat, ks_coordinates,
                  both = c(theta_hat$mu, sigma_vech_hat))
 
   # Score-MC is the default; quadrature only on explicit request.
-  derivative_control <- fast_multiplier_parse_derivative_control(control,
+  derivative_control <- fast_parse_deriv_control(control,
                                                  default_method = "score_mc",
                                                  default_mc_size = 10000L)
-  paper_influence_obs <- gaussian_mle_influence_matrix_vech(
+  # The observed influence already includes the inverse information matrix.
+  S_obs <- gaussian_mle_influence_matrix_vech(
     z, theta_hat$mu, theta_hat$Sigma, unknown_param = unknown_param)
-
-  observed_cvm_distance_matrix <- NULL
-  if (!is.null(cvm_prep) && !isTRUE(cvm_prep$light)) {
-    observed_cvm_distance_matrix <- cvm_prep$distance_matrix
-    if (is.null(observed_cvm_distance_matrix)) {
-      observed_cvm_distance_matrix <- spec$distance_matrix(normalized,
-                                                           normalized, control)
-    }
-    observed_cvm_distance_matrix <- as.matrix(observed_cvm_distance_matrix)
-  }
+  Vhat <- diag(ncol(S_obs))
 
   if (identical(derivative_control$derivative_method, "quadrature")) {
     parameter_index <- switch(unknown_param, mu = seq_len(d),
@@ -1144,43 +1070,28 @@ gaussian_fast_prep <- function(spec, normalized, z, theta_hat, ks_coordinates,
                                                  t_values = thresholds,
                                                  control = control,
                                                  spectral = spectral)
-      result$derivative <- result$derivative[, parameter_index, drop = FALSE]
-      result
+      result$derivative[, parameter_index, drop = FALSE]
     }
-    table_result <- gaussian_fast_quadrature_tables(
-      data_centers = z,
+    tables <- stack_deterministic_profile_derivs(
+      ks_prep, cvm_prep,
       ks_centers = if (is.null(ks_prep)) NULL else
-        ks_coordinates(ks_prep$omega_grid),
-      ks_prep = ks_prep,
-      cvm_prep = cvm_prep,
-      observed_distance_matrix = observed_cvm_distance_matrix,
+        as.matrix(ks_coordinates(ks_prep$omega_grid)),
+      data_centers = as.matrix(z),
       evaluator = evaluator
     )
-    S_obs <- paper_influence_obs
-    Vhat <- diag(ncol(S_obs))
-    vhat_diagnostics <- fast_multiplier_deterministic_vhat_diagnostics(S_obs = S_obs, Vhat = Vhat,
+    vhat_diagnostics <- fast_deterministic_vhat_diagnostics(S_obs = S_obs, Vhat = Vhat,
                                                      par0 = par0)
-    quadrature_settings <- gaussian_quadrature_settings(control)
     return(list(
       S_obs = S_obs,
       Vhat = Vhat,
       Psi_aux = matrix(numeric(0), nrow = 0L, ncol = ncol(S_obs)),
-      correction_representation = "fitted_mle_influence",
-      paper_influence_obs = paper_influence_obs,
       vhat_method = "fitted_gaussian_influence_reparameterization",
       vhat_diagnostics = vhat_diagnostics,
-      observed_cvm_distance_matrix = observed_cvm_distance_matrix,
-      derivative_method_requested = derivative_control$derivative_method_requested,
-      derivative_method_effective = "quadrature",
-      derivative_method_selection_source =
-        derivative_control$derivative_method_selection_source,
       derivative_method = "quadrature",
       derivative_mc_size = NA_integer_,
       derivative_mc_seed = NA_integer_,
-      quadrature_settings = quadrature_settings,
-      quadrature_diagnostics = table_result$diagnostics,
-      D_ks = table_result$D_ks,
-      D_cvm = table_result$D_cvm
+      D_ks = tables$D_ks,
+      D_cvm = tables$D_cvm
     ))
   }
 
@@ -1191,21 +1102,17 @@ gaussian_fast_prep <- function(spec, normalized, z, theta_hat, ks_coordinates,
   }
   aux <- sample_aux(derivative_control$derivative_mc_size)
   aux_sample <- aux$sample
+  # Auxiliary scores estimate the profile derivative.
   Psi_aux <- gaussian_score_matrix_vech(aux$z, theta_hat$mu, theta_hat$Sigma,
                                         unknown_param = unknown_param)
-  # The fast engine reads the correction in fitted MLE-influence coordinates:
-  # S_obs = -paper_Vhat^{-1} paper_score_obs and the metric Vhat is the
-  # identity.
-  S_obs <- paper_influence_obs
-  Vhat <- diag(ncol(S_obs))
-  vhat_diagnostics <- fast_multiplier_vhat_diagnostics(S_obs = S_obs, Psi_aux = Psi_aux,
+  vhat_diagnostics <- fast_vhat_diagnostics(S_obs = S_obs, Psi_aux = Psi_aux,
                                      Vhat = Vhat, par0 = par0)
 
-  D_ks <- fast_multiplier_compute_D_ks(spec = spec, aux_sample = aux_sample, Psi_aux = Psi_aux,
+  D_ks <- fast_D_ks(spec = spec, aux_sample = aux_sample, Psi_aux = Psi_aux,
                     ks_prep = ks_prep, control = control)
-  D_cvm <- fast_multiplier_reuse_sample_ks_derivative_for_cvm(D_ks, cvm_prep)
+  D_cvm <- fast_reuse_sample_ks_deriv_for_cvm(D_ks, cvm_prep)
   if (is.null(D_cvm)) {
-    D_cvm <- fast_multiplier_compute_D_cvm(spec = spec, aux_sample = aux_sample, Psi_aux = Psi_aux,
+    D_cvm <- fast_D_cvm(spec = spec, aux_sample = aux_sample, Psi_aux = Psi_aux,
                         data = normalized, cvm_prep = cvm_prep,
                         control = control)
   }
@@ -1214,15 +1121,8 @@ gaussian_fast_prep <- function(spec, normalized, z, theta_hat, ks_coordinates,
     S_obs = S_obs,
     Vhat = Vhat,
     Psi_aux = Psi_aux,
-    correction_representation = "fitted_mle_influence",
-    paper_influence_obs = paper_influence_obs,
     vhat_method = "fitted_gaussian_influence_reparameterization",
     vhat_diagnostics = vhat_diagnostics,
-    observed_cvm_distance_matrix = observed_cvm_distance_matrix,
-    derivative_method_requested = derivative_control$derivative_method_requested,
-    derivative_method_effective = derivative_control$derivative_method_effective,
-    derivative_method_selection_source =
-      derivative_control$derivative_method_selection_source,
     derivative_method = derivative_control$derivative_method,
     derivative_mc_size = derivative_control$derivative_mc_size,
     derivative_mc_seed = if (is.null(derivative_control$derivative_mc_seed)) NA_integer_ else derivative_control$derivative_mc_seed,
@@ -1240,7 +1140,7 @@ make_gaussian_spec <- function(name, label, distance_type, unknown_param,
                                distance_matrix, normalize_data, n_obs,
                                observation_at, fast_prepare, extras = list()) {
   use_quadrature <- function(control) {
-    check_derivative_selector(control$derivative_method, "quadrature")
+    check_deriv_selector(control$derivative_method, "quadrature")
     derivative_method <-
       tolower(as.character(control$derivative_method %||% ""))
     isTRUE(control$.gof_gaussian_profile_quadrature) ||
@@ -1260,7 +1160,7 @@ make_gaussian_spec <- function(name, label, distance_type, unknown_param,
         )$F
       }, numeric(ncol(t_matrix)))))
     }
-    evaluate_mvnorm_distance_profile_matrix(
+    evaluate_mvnorm_profile_matrix(
       shift_matrix = shift_matrix, t_matrix = t_matrix,
       eigenvalues_full = g$eigenvalues_full,
       eigenvectors_full = g$eigenvectors_full, positive_idx = g$positive_idx,
@@ -1280,7 +1180,7 @@ make_gaussian_spec <- function(name, label, distance_type, unknown_param,
           control = control, spectral = spectral(g), compute_derivative = FALSE
         )$F)
       }
-      evaluate_mvnorm_distance_profile(
+      evaluate_mvnorm_profile(
         shift = g$mu - omega, t_values = as.numeric(t),
         eigenvalues_full = g$eigenvalues_full, eigenvectors_full = g$eigenvectors_full,
         positive_idx = g$positive_idx,

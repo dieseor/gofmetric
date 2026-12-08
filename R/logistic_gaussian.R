@@ -185,7 +185,7 @@ fit_logistic_gaussian_theta <- function(data, weights = NULL, null, unknown_para
                             label = "Logistic Gaussian")
   lg_theta_from_mvnormal(ilr)
 }
-prepare_logistic_gaussian_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL, cvm_prep = NULL,
+prep_logistic_gaussian_fast <- function(spec, data, theta_hat, ks_prep = NULL, cvm_prep = NULL,
                          control = list(), unknown_param = "both") {
   normalized <- normalize_logistic_gaussian_data(data, control)
   theta_hat <- normalize_logistic_gaussian_theta(theta_hat,
@@ -244,7 +244,7 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
     },
     fast_prepare = function(data, theta_hat, ks_prep = NULL, cvm_prep = NULL,
                             control = list()) {
-      prepare_logistic_gaussian_fast_multiplier(
+      prep_logistic_gaussian_fast(
         spec = make_logistic_gaussian_spec(unknown_param = unknown_param),
         data = data, theta_hat = theta_hat, ks_prep = ks_prep,
         cvm_prep = cvm_prep, control = control, unknown_param = unknown_param)

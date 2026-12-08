@@ -1,16 +1,16 @@
 test_that("rotational uniform-beta-mixture coefficients and special profiles are correct", {
   theta <- uniform_beta_mixture_normalize_theta(list(mu = c(0, 0, 1), weight_uniform = 0.2,
                                     alpha = 10, beta = 3))
-  coeffs <- uniform_beta_mixture_legendre_coefficients(theta, l_max = 40L, quad_n = 1000L)
+  coeffs <- uniform_beta_mixture_legendre_coefs(theta, l_max = 40L, quad_n = 1000L)
   expect_lt(coeffs$a0_error, 1e-10)
 
   t_grid <- seq(0, pi, length.out = 31)
-  profile_mu <- distance_profile_uniform_beta_mixture(omega = theta$mu, t_values = t_grid, mu = theta$mu,
+  profile_mu <- profile_uniform_beta_mixture(omega = theta$mu, t_values = t_grid, mu = theta$mu,
                             weight_uniform = theta$weight_uniform,
                             alpha = theta$alpha, beta = theta$beta,
                             distance_type = "geodesic", l_max = 120L,
                             quad_n = 500L)
-  profile_minus_mu <- distance_profile_uniform_beta_mixture(omega = -theta$mu, t_values = t_grid,
+  profile_minus_mu <- profile_uniform_beta_mixture(omega = -theta$mu, t_values = t_grid,
                                   mu = theta$mu,
                                   weight_uniform = theta$weight_uniform,
                                   alpha = theta$alpha, beta = theta$beta,
@@ -192,20 +192,20 @@ test_that("uniform-beta fallback shares the direct reestimated preparation and r
   x <- r_sph_uniform_beta_mixture(25L, c(0, 0, 1), 0.2, 8, 0.65)
   theta <- list(mu = c(0, 0, 1), weight_uniform = 0.2, alpha = 8, beta = 0.65)
   constructs <- 0L
-  construct <- uniform_beta_mixture_legendre_coefficients
+  construct <- uniform_beta_mixture_legendre_coefs
   local_mocked_bindings(
-    uniform_beta_mixture_legendre_coefficients = function(...) {
+    uniform_beta_mixture_legendre_coefs = function(...) {
       constructs <<- constructs + 1L
       construct(...)
     },
-    spec_fast_multiplier_prepare = function(...) stop("Unexpected FAST preparation"),
+    spec_fast_prepare = function(...) stop("Unexpected FAST preparation"),
     .package = "gofmetric"
   )
   run <- function(method) {
     multiplier_bootstrap_gof(
       x, make_uniform_beta_mixture_spec("geodesic"), list(type = "composite"),
       B = 3L, seed = 11L, bootstrap_method = method, observed_theta_hat = theta,
-      keep = list(observed_process = FALSE, observed_profiles = TRUE,
+      keep = list(observed_profiles = TRUE,
                   bootstrap_thetas = TRUE),
       control = list(uniform_beta_mixture_quad_n = 100L)
     )

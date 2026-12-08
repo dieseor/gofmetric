@@ -163,7 +163,7 @@ fit_mvnormal_theta <- function(data, weights = NULL, null,
   normalize_mvnormal_theta(theta_out, ambient_dim = ncol(x), control = control,
                            label = label)
 }
-prepare_mvnormal_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL,
+prep_mvnormal_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                                cvm_prep = NULL, control = list(),
                                unknown_param = "both") {
   normalized <- normalize_mvnormal_data(data, control)
@@ -209,7 +209,7 @@ make_mvnormal_spec <- function(unknown_param = "both") {
     },
     fast_prepare = function(data, theta_hat, ks_prep = NULL, cvm_prep = NULL,
                             control = list()) {
-      prepare_mvnormal_fast_multiplier(
+      prep_mvnormal_fast(
         spec = make_mvnormal_spec(unknown_param = unknown_param), data = data,
         theta_hat = theta_hat, ks_prep = ks_prep, cvm_prep = cvm_prep,
         control = control, unknown_param = unknown_param)

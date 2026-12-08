@@ -55,10 +55,10 @@ test_that("vMF profiles and canonical derivatives saturate before transforming r
     for (q in c(2L, 4L)) {
       omega <- c(1, rep(0, q))
       mu <- c(0, 1, rep(0, q - 1))
-      profile <- theoretical_distance_profile_vmf(omega, mu, 3, radii, metric)
+      profile <- profile_vmf(omega, mu, 3, radii, metric)
       expect_true(profile[1L] < 1)
       expect_identical(profile[-1L], rep(1, 4))
-      value <- vmf_profile_and_derivative_xi(omega, 3 * mu, radii, metric)
+      value <- vmf_profile_and_deriv_xi(omega, 3 * mu, radii, metric)
       expect_identical(value$F[-1L], rep(1, 4))
       expect_identical(value$derivative[-1L, ], matrix(0, 4, q + 1L))
     }

@@ -13,7 +13,7 @@ logistic_gaussian_ar1_covariance <- function(ilr_dim, rho) {
   idx <- seq_len(d)
   rho ^ abs(outer(idx, idx, "-"))
 }
-logistic_gaussian_ar1_covariance_derivative <- function(ilr_dim, rho) {
+logistic_gaussian_ar1_covariance_deriv <- function(ilr_dim, rho) {
   d <- as.integer(ilr_dim)
   rho <- as.numeric(rho)
 
@@ -60,7 +60,7 @@ normalize_logistic_gaussian_ar1_theta <- function(theta, ambient_dim = NULL, con
   base <- normalize_logistic_gaussian_theta(list(mu_ilr = mu_ilr, Sigma_ilr = Sigma_ilr),
                              ambient_dim = ambient_dim, control = control)
 
-  c(base, list(rho = rho, dSigma_drho = logistic_gaussian_ar1_covariance_derivative(d, rho)))
+  c(base, list(rho = rho, dSigma_drho = logistic_gaussian_ar1_covariance_deriv(d, rho)))
 }
 rlogistic_gaussian_ar1 <- function(n, mu_ilr, rho, control = list()) {
   theta <- normalize_logistic_gaussian_ar1_theta(list(mu_ilr = mu_ilr, rho = rho),
@@ -326,7 +326,7 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
 
   fit
 }
-prepare_logistic_gaussian_ar1_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL,
+prep_logistic_gaussian_ar1_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                            cvm_prep = NULL, control = list()) {
   normalized <- normalize_logistic_gaussian_data(data, control)
 
@@ -363,30 +363,18 @@ prepare_logistic_gaussian_ar1_fast_multiplier <- function(spec, data, theta_hat,
 
   fisher_hat <- logistic_gaussian_ar1_fisher_information(theta_hat, control)
 
-  prepared <- prepare_fast_multiplier_score_model(
+  prep_fast_score_model(
     spec = spec,
     data = normalized$simplex,
-    theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
     par0 = par0,
     score_matrix_fn = score_matrix_fn,
     sample_fn = sample_fn,
-    vhat_fn = function(data, par0, S_obs, aux_sample, Psi_aux) fisher_hat
+    Vhat = fisher_hat,
+    vhat_method = "logistic_gaussian_ar1_analytic_fisher"
   )
-
-  prepared$vhat_method <- "logistic_gaussian_ar1_analytic_fisher"
-  prepared$paper_Vhat <- -fisher_hat
-  prepared$paper_Vhat_inverse <- solve(-fisher_hat)
-  prepared$paper_Vhat_method <- "analytic_ar1_score_jacobian"
-  prepared$paper_Vhat_diagnostics <-
-    fast_multiplier_matrix_condition_diagnostics(-fisher_hat)
-  prepared$score_parameterization <- "beta=(mu_ilr,rho)"
-  prepared$auxiliary_sampler <- "logistic_gaussian_ar1"
-  prepared$covariance_shape <- theta_hat$Sigma_ilr
-
-  prepared
 }
 make_logistic_gaussian_ar1_spec <- function() {
   # Reuse the existing Aitchison-distance and LG profile machinery.
@@ -448,7 +436,7 @@ make_logistic_gaussian_ar1_spec <- function() {
 
   spec$fast_multiplier_prepare <- function(data, theta_hat, ks_prep = NULL,
                                            cvm_prep = NULL, control = list()) {
-    prepare_logistic_gaussian_ar1_fast_multiplier(spec = make_logistic_gaussian_ar1_spec(), data = data,
+    prep_logistic_gaussian_ar1_fast(spec = make_logistic_gaussian_ar1_spec(), data = data,
                    theta_hat = theta_hat, ks_prep = ks_prep,
                    cvm_prep = cvm_prep, control = control)
   }

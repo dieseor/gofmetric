@@ -1,26 +1,26 @@
 
-fast_multiplier_small_circle_norm_constant <- function(kappa, nu) {
+small_circle_norm_const <- function(kappa, nu) {
   root_kappa <- sqrt(as.numeric(kappa))
   (sqrt(pi) / (2 * root_kappa)) * (
     small_circle_erf(root_kappa * (1 - nu)) +
       small_circle_erf(root_kappa * (1 + nu))
   )
 }
-fast_multiplier_small_circle_dlogc_dkappa <- function(kappa, nu) {
-  c_value <- fast_multiplier_small_circle_norm_constant(kappa, nu)
+small_circle_dlogc_dkappa <- function(kappa, nu) {
+  c_value <- small_circle_norm_const(kappa, nu)
   -1 / (2 * kappa) +
     (
       (1 - nu) * exp(-kappa * (1 - nu)^2) +
         (1 + nu) * exp(-kappa * (1 + nu)^2)
     ) / (2 * kappa * c_value)
 }
-fast_multiplier_small_circle_dlogc_dnu <- function(kappa, nu) {
-  c_value <- fast_multiplier_small_circle_norm_constant(kappa, nu)
+small_circle_dlogc_dnu <- function(kappa, nu) {
+  c_value <- small_circle_norm_const(kappa, nu)
   (exp(-kappa * (1 + nu)^2) - exp(-kappa * (1 - nu)^2)) / c_value
 }
-fast_multiplier_small_circle_component_scores_natural <- function(s, kappa, nu) {
-  cbind(-fast_multiplier_small_circle_dlogc_dkappa(kappa, nu) - (s - nu)^2,
-        -fast_multiplier_small_circle_dlogc_dnu(kappa, nu) + 2 * kappa * (s - nu))
+small_circle_component_scores <- function(s, kappa, nu) {
+  cbind(-small_circle_dlogc_dkappa(kappa, nu) - (s - nu)^2,
+        -small_circle_dlogc_dnu(kappa, nu) + 2 * kappa * (s - nu))
 }
 normalize_small_circle_data <- function(data, control = list(), common_radius = FALSE,
                               reference_scale = NULL, keep_scale = FALSE) {
@@ -38,7 +38,7 @@ normalize_small_circle_theta <- function(theta, ambient_dim = 3L) {
     stop("Small Circle theta must be a list containing `mu`, `kappa` and `nu`.")
   }
 
-  params <- small_circle_validate_parameters(mu = theta$mu, kappa = theta$kappa, nu = theta$nu,
+  params <- small_circle_validate_pars(mu = theta$mu, kappa = theta$kappa, nu = theta$nu,
                              allow_negative_nu = TRUE)
   canonical <- small_circle_canonicalize_theta(params$mu, params$nu)
   params$mu <- canonical$mu
@@ -75,28 +75,26 @@ fit_small_circle_theta <- function(data, weights = NULL, null, control = list())
   }
   theta
 }
-prepare_small_circle_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL, cvm_prep = NULL,
+prep_small_circle_fast <- function(spec, data, theta_hat, ks_prep = NULL, cvm_prep = NULL,
                          control = list()) {
   x <- data
   theta_hat <- normalize_small_circle_theta(theta_hat, ambient_dim = ncol(x))
-  chart <- fast_multiplier_sphere_chart(theta_hat$mu)
+  chart <- sphere_chart(theta_hat$mu)
   par0 <- c(0, 0, theta_hat$kappa, theta_hat$nu)
 
   state_from_par <- function(par) {
-    mapped <- fast_multiplier_sphere_chart_map(chart, par[1:2])
+    mapped <- sphere_chart_map(chart, par[1:2])
     normalize_small_circle_theta(list(mu = mapped$mu, kappa = par[[3L]], nu = par[[4L]]),
                        ambient_dim = ncol(x))
   }
 
   score_matrix_fn <- function(sample, par) {
     theta_state <- state_from_par(par)
-    jac_mu <- fast_multiplier_sphere_chart_jacobian(chart, par[1:2])
+    jac_mu <- sphere_chart_jacobian(chart, par[1:2])
     z <- pmin(pmax(as.numeric(sample %*% theta_state$mu), -1), 1)
     coeff_mu <- -2 * theta_state$kappa * (z - theta_state$nu)
-    score_mu <- t(vapply(seq_len(nrow(sample)), function(i) {
-      drop(t(jac_mu) %*% (coeff_mu[[i]] * sample[i, ]))
-    }, numeric(2L)))
-    score_scalar <- fast_multiplier_small_circle_component_scores_natural(s = z,
+    score_mu <- sphere_direction_score(sample, jac_mu, coeff_mu)
+    score_scalar <- small_circle_component_scores(s = z,
                                                      kappa = theta_state$kappa,
                                                      nu = theta_state$nu)
     cbind(score_mu, score_scalar)
@@ -112,10 +110,9 @@ prepare_small_circle_fast_multiplier <- function(spec, data, theta_hat, ks_prep 
     ), control)
   }
 
-  prepare_fast_multiplier_score_model(
+  prep_fast_score_model(
     spec = spec,
     data = x,
-    theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
@@ -130,7 +127,7 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
   profile_eval <- function(omega, t, theta, control = list(),
                            get_coefficients = NULL) {
     theta <- normalize_small_circle_theta(theta)
-    distance_profile_small_circle(omega = omega, t_values = as.numeric(t), mu = theta$mu,
+    profile_small_circle(omega = omega, t_values = as.numeric(t), mu = theta$mu,
                kappa = theta$kappa, nu = theta$nu,
                distance_type = distance_type,
                l_max = as.integer(control$profile_l_max %||% 200L),
@@ -168,7 +165,7 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
           coefficients <- NULL
           get_coefficients <- function(params, l_max, quad_n, tol) {
             if (is.null(coefficients)) {
-              coefficients <<- small_circle_legendre_coefficients(params$kappa, params$nu, l_max,
+              coefficients <<- small_circle_legendre_coefs(params$kappa, params$nu, l_max,
                                                 quad_n, tol)$coefficients
             }
             coefficients
@@ -186,7 +183,7 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
         }
 
         theta <- normalize_small_circle_theta(theta)
-        distance_profile_small_circle_cvm_grid(
+        profile_small_circle_cvm_grid(
           X = data,
           mu = theta$mu,
           kappa = theta$kappa,
@@ -201,7 +198,7 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
       weighted_mle = TRUE,
       fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
                                          cvm_prep = NULL, control = list()) {
-        prepare_small_circle_fast_multiplier(
+        prep_small_circle_fast(
           spec = make_small_circle_spec(distance_type = distance_type),
           data = data,
           theta_hat = theta_hat,
@@ -214,7 +211,7 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
   )
 }
 
-small_circle_validate_parameters <- function(mu, kappa, nu, allow_negative_nu = FALSE) {
+small_circle_validate_pars <- function(mu, kappa, nu, allow_negative_nu = FALSE) {
   mu <- jp_normalize_unit_vector(mu, arg_name = "`mu`", min_length = 3L)
   if (length(mu) != 3L) {
     stop("The Small Circle implementation currently supports only S^2, i.e. ",
@@ -262,7 +259,7 @@ small_circle_erf <- function(x) {
 small_circle_log_norm_constant <- function(kappa, nu) {
   # Keep the scalar-kappa small-circle model while allowing batched axial
   # offsets.
-  params <- small_circle_validate_parameters(mu = c(0, 0, 1), kappa = kappa, nu = 0)
+  params <- small_circle_validate_pars(mu = c(0, 0, 1), kappa = kappa, nu = 0)
   nu <- as.numeric(nu)
   if (length(nu) == 0L || any(!is.finite(nu)) || any(nu < 0 | nu >= 1)) {
     stop("`nu` must contain finite values in [0, 1).")
@@ -276,9 +273,9 @@ small_circle_log_norm_constant <- function(kappa, nu) {
     small_circle_erf(root_kappa * (1 + nu))
   log(sqrt(pi) / (4 * root_kappa)) + log(erf_sum)
 }
-small_circle_legendre_coefficients <- function(kappa, nu, l_max = 150L, quad_n = 1000L,
+small_circle_legendre_coefs <- function(kappa, nu, l_max = 150L, quad_n = 1000L,
                              tol = 1e-10) {
-  params <- small_circle_validate_parameters(mu = c(0, 0, 1), kappa = kappa, nu = nu)
+  params <- small_circle_validate_pars(mu = c(0, 0, 1), kappa = kappa, nu = nu)
   l_max <- as.integer(l_max)
   quad_n <- as.integer(quad_n)
   tol <- as.numeric(tol)
@@ -392,11 +389,11 @@ small_circle_sample_profile_matrix_legendre <- function(X, mu, coeffs,
   }
   out
 }
-distance_profile_small_circle <- function(omega, t_values, mu, kappa, nu,
+profile_small_circle <- function(omega, t_values, mu, kappa, nu,
                        distance_type = c("geodesic", "chordal"), l_max = 150L,
                        quad_n = 1000L, tol = 1e-10, get_coefficients = NULL) {
   distance_type <- match.arg(distance_type)
-  params <- small_circle_validate_parameters(mu = mu, kappa = kappa, nu = nu)
+  params <- small_circle_validate_pars(mu = mu, kappa = kappa, nu = nu)
   t_values <- as.numeric(t_values)
 
   omega <- as.numeric(omega)
@@ -421,7 +418,7 @@ distance_profile_small_circle <- function(omega, t_values, mu, kappa, nu,
   thresholds <- sphere_distance_to_dot_threshold(t_values[active],
                                                  distance_type = distance_type)
   coeffs <- if (is.null(get_coefficients)) {
-    small_circle_legendre_coefficients(kappa = params$kappa, nu = params$nu, l_max = l_max,
+    small_circle_legendre_coefs(kappa = params$kappa, nu = params$nu, l_max = l_max,
                      quad_n = quad_n, tol = tol)$coefficients
   } else {
     get_coefficients(params, l_max, quad_n, tol)
@@ -435,16 +432,16 @@ distance_profile_small_circle <- function(omega, t_values, mu, kappa, nu,
 
   out
 }
-distance_profile_small_circle_cvm_grid <- function(X, mu, kappa, nu, l_max = 150L, quad_n = 1000L,
+profile_small_circle_cvm_grid <- function(X, mu, kappa, nu, l_max = 150L, quad_n = 1000L,
                                 tol = 1e-10) {
-  params <- small_circle_validate_parameters(mu = mu, kappa = kappa, nu = nu)
+  params <- small_circle_validate_pars(mu = mu, kappa = kappa, nu = nu)
 
   if (params$kappa <= 0) {
     dot_products <- pmin(pmax(X %*% t(X), -1), 1)
     return((1 - dot_products) / 2)
   }
 
-  coeffs <- small_circle_legendre_coefficients(
+  coeffs <- small_circle_legendre_coefs(
     kappa = params$kappa,
     nu = params$nu,
     l_max = l_max,
@@ -460,7 +457,7 @@ r_sph_small_circle <- function(n, mu, kappa, nu, check = TRUE) {
     stop("`n` must be a strictly positive integer.")
   }
 
-  params <- small_circle_validate_parameters(mu = mu, kappa = kappa, nu = nu)
+  params <- small_circle_validate_pars(mu = mu, kappa = kappa, nu = nu)
   if (params$kappa <= 0) {
     x <- jp_uniform_sphere(n = n, ambient_dim = 3L)
     if (isTRUE(check)) {
@@ -498,7 +495,7 @@ r_sph_small_circle <- function(n, mu, kappa, nu, check = TRUE) {
   x
 }
 small_circle_weighted_loglik_s2 <- function(mu, kappa, nu, x, prob_weights = NULL) {
-  params <- small_circle_validate_parameters(mu = mu, kappa = kappa, nu = nu)
+  params <- small_circle_validate_pars(mu = mu, kappa = kappa, nu = nu)
   prob_weights <- if (is.null(prob_weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
@@ -554,7 +551,7 @@ small_circle_mle_s2_weighted <- function(x, weights = NULL, control = list()) {
                                      kappa_min = kappa_min,
                                      kappa_max = kappa_max)
   } else {
-    theta_start <- small_circle_validate_parameters(mu = theta_start$mu,
+    theta_start <- small_circle_validate_pars(mu = theta_start$mu,
                                     kappa = theta_start$kappa,
                                     nu = theta_start$nu,
                                     allow_negative_nu = TRUE)

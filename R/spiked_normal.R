@@ -117,7 +117,7 @@ restricted_spiked_normal_fast_state_from_par <- function(par, ambient_dim, contr
     control = control
   )
 }
-prepare_restricted_spiked_normal_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL,
+prep_restricted_spiked_normal_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                           cvm_prep = NULL, control = list()) {
   x <- normalize_restricted_spiked_normal_data(data, control)
   theta_hat <- normalize_restricted_spiked_normal_theta(theta_hat, ambient_dim = ncol(x),
@@ -138,32 +138,23 @@ prepare_restricted_spiked_normal_fast_multiplier <- function(spec, data, theta_h
          control = control)
   }
   fisher_hat <- restricted_spiked_normal_fisher_information(theta_hat, control)
-  paper_Vhat <- -fisher_hat
 
-  # `prepare_fast_multiplier_score_model()` represents the same correction as
+  # `prep_fast_score_model()` represents the same correction as
   # the paper with a positive information matrix: its internal expression is
   # y - psi I^{-1} dotF.  Since V_paper = -I, this equals
   # y + dotF^T V_paper^{-1} psi after transposition.
-  prepared <- prepare_fast_multiplier_score_model(
+  prep_fast_score_model(
     spec = spec,
     data = x,
-    theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
     par0 = par0,
     score_matrix_fn = score_matrix_fn,
     sample_fn = sample_fn,
-    vhat_fn = function(data, par0, S_obs, aux_sample, Psi_aux) fisher_hat
+    Vhat = fisher_hat,
+    vhat_method = "restricted_spiked_analytic_fisher"
   )
-  prepared$vhat_method <- "restricted_spiked_analytic_fisher"
-  prepared$paper_Vhat <- paper_Vhat
-  prepared$paper_Vhat_inverse <- solve(paper_Vhat)
-  prepared$paper_Vhat_method <- "analytic_restricted_score_jacobian"
-  prepared$paper_Vhat_diagnostics <- fast_multiplier_matrix_condition_diagnostics(paper_Vhat)
-  prepared$score_parameterization <- "beta=(theta,lambda)"
-  prepared$auxiliary_sampler <- "restricted_spiked_normal"
-  prepared
 }
 restricted_spiked_normal_profile_at_tau <- function(tau, xbar, S) {
   tau <- as.numeric(tau)
@@ -328,7 +319,7 @@ make_restricted_spiked_normal_spec <- function() {
       fitted <- normalize_restricted_spiked_normal_theta(theta, control = control)
       omega <- as.numeric(normalize_restricted_spiked_normal_data(omega, control)[1L, ])
       spectral <- eigen(fitted$Sigma, symmetric = TRUE)
-      evaluate_mvnorm_distance_profile(
+      evaluate_mvnorm_profile(
         shift = fitted$theta - omega,
         t_values = as.numeric(t),
         eigenvalues_full = spectral$values,
@@ -358,7 +349,7 @@ make_restricted_spiked_normal_spec <- function() {
                                ncol = fitted$ambient_dim) - omega_matrix
         t_matrix <- matrix(rep(as.numeric(t_grid), each = nrow(omega_matrix)),
                            nrow = nrow(omega_matrix), ncol = length(t_grid))
-        evaluate_mvnorm_distance_profile_matrix(
+        evaluate_mvnorm_profile_matrix(
           shift_matrix = shift_matrix,
           t_matrix = t_matrix,
           eigenvalues_full = spectral$values,
@@ -379,7 +370,7 @@ make_restricted_spiked_normal_spec <- function() {
         spectral <- eigen(fitted$Sigma, symmetric = TRUE)
         shift_matrix <- matrix(rep(fitted$theta, each = nrow(x)),
                                nrow = nrow(x), ncol = fitted$ambient_dim) - x
-        evaluate_mvnorm_distance_profile_matrix(
+        evaluate_mvnorm_profile_matrix(
           shift_matrix = shift_matrix,
           t_matrix = as.matrix(distance_matrix),
           eigenvalues_full = spectral$values,
@@ -397,7 +388,7 @@ make_restricted_spiked_normal_spec <- function() {
       score_jacobian_V = restricted_spiked_normal_score_jacobian_V,
       fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
                                          cvm_prep = NULL, control = list()) {
-        prepare_restricted_spiked_normal_fast_multiplier(spec = make_restricted_spiked_normal_spec(), data = data,
+        prep_restricted_spiked_normal_fast(spec = make_restricted_spiked_normal_spec(), data = data,
                       theta_hat = theta_hat, ks_prep = ks_prep,
                       cvm_prep = cvm_prep, control = control)
       }

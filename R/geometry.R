@@ -1,4 +1,4 @@
-fast_multiplier_sphere_chart <- function(mu) {
+sphere_chart <- function(mu) {
   mu <- jp_normalize_unit_vector(mu, arg_name = "`mu`", min_length = 3L)
   list(
     mu0 = mu,
@@ -6,7 +6,7 @@ fast_multiplier_sphere_chart <- function(mu) {
     ambient_dim = length(mu)
   )
 }
-fast_multiplier_sphere_chart_map <- function(chart, a) {
+sphere_chart_map <- function(chart, a) {
   a <- as.numeric(a)
   if (length(a) != ncol(chart$basis)) {
     stop("Sphere chart coordinates have incompatible dimension.")
@@ -20,11 +20,17 @@ fast_multiplier_sphere_chart_map <- function(chart, a) {
 
   list(mu = u / norm_u, u = u, norm_u = norm_u)
 }
-fast_multiplier_sphere_chart_jacobian <- function(chart, a) {
-  mapped <- fast_multiplier_sphere_chart_map(chart, a)
+sphere_chart_jacobian <- function(chart, a) {
+  mapped <- sphere_chart_map(chart, a)
   mu <- mapped$mu
   projector <- diag(length(mu)) - tcrossprod(mu)
   (projector %*% chart$basis) / mapped$norm_u
+}
+
+sphere_direction_score <- function(sample, jacobian, coefficient) {
+  t(vapply(seq_len(nrow(sample)), function(i) {
+    drop(t(jacobian) %*% (coefficient[[i]] * sample[i, ]))
+  }, numeric(2L)))
 }
 
 # Mathematical and numerical helpers: directional.

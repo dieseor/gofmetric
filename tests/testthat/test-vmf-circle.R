@@ -42,10 +42,10 @@ test_that("circular derivatives agree with independent angular references", {
                             pmax(1e-5, pmin(
                               pi - 1e-5, abs(delta) + c(-1, 0, 1) / scale)))))
       chordal <- 2 * sin(radii / 2)
-      value <- vmf_profile_and_derivative_xi(omega, xi, radii)
-      chord <- vmf_profile_and_derivative_xi(omega, xi, chordal, "chordal",
+      value <- vmf_profile_and_deriv_xi(omega, xi, radii)
+      chord <- vmf_profile_and_deriv_xi(omega, xi, chordal, "chordal",
                                         table = value$table)
-      coarse <- vmf_profile_and_derivative_xi(omega, xi, radii, grid_size = 17L)
+      coarse <- vmf_profile_and_deriv_xi(omega, xi, radii, grid_size = 17L)
       gradient <- t(vapply(radii, function(r) {
         vapply(1:2, function(j) angular_vmf_integral(xi, omega_angle, r, j),
                numeric(1))
@@ -70,7 +70,7 @@ test_that("circular derivatives agree with independent angular references", {
         theta <- list(mu = mu, kappa = kappa)
         B <- vmf_fixed_kappa_tangent_basis(mu)
         orientation <- sum(B[, 1L] * c(-mu[2L], mu[1L]))
-        fixed <- drop(vmf_fixed_kappa_profile_derivative(omega, radii, theta,
+        fixed <- drop(vmf_fixed_kappa_profile_deriv(omega, radii, theta,
                                                     "geodesic", 4097L))
         density <- function(phi) {
           exp(-2 * kappa * sin((phi - alpha) / 2)^2) / (2 * pi * besselI(
@@ -109,8 +109,8 @@ test_that("circular profiles and derivatives saturate at the metric diameter", {
   for (distance in c("geodesic", "chordal")) {
     diameter <- if (distance == "geodesic") pi else 2
     r <- c(0, diameter, diameter + .2, 2 * diameter, Inf)
-    value <- vmf_profile_and_derivative_xi(omega, 3 * mu, r, distance)
-    profile <- theoretical_distance_profile_vmf(omega, mu, 3, r, distance)
+    value <- vmf_profile_and_deriv_xi(omega, 3 * mu, r, distance)
+    profile <- profile_vmf(omega, mu, 3, r, distance)
     expect_identical(profile, c(0, 1, 1, 1, 1))
     expect_identical(value$F, profile)
     expect_identical(value$derivative, matrix(0, 5, 2))
@@ -118,9 +118,9 @@ test_that("circular profiles and derivatives saturate at the metric diameter", {
 })
 
 test_that("circular FAST quadrature works through the public GOF interface", {
-  evaluate <- vmf_profile_and_derivative_xi
+  evaluate <- vmf_profile_and_deriv_xi
   used_grids <- integer()
-  local_mocked_bindings(vmf_profile_and_derivative_xi = function(...,
+  local_mocked_bindings(vmf_profile_and_deriv_xi = function(...,
                                                             grid_size = 4097L) {
     used_grids <<- c(used_grids, grid_size)
     evaluate(..., grid_size = grid_size)

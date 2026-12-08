@@ -65,7 +65,7 @@ test_that("Gaussian dot F matches independent finite differences in vech order",
     omega, mu, Sigma, t,
     control = list(gaussian_quadrature_abs_tol = 1e-6)
   )$derivative[1L, ]
-  theta <- c(mu, fast_multiplier_vech(Sigma))
+  theta <- c(mu, vech(Sigma))
   numerical <- numDeriv::grad(function(value) {
     state <- gaussian_test_theta_to_state(value, 2L)
     gaussian_test_reference_F(omega, state$mu, state$Sigma, t)
@@ -83,7 +83,7 @@ test_that("q=10 Gaussian dot F matches all independent vech finite differences",
     omega, mu, Sigma, t,
     control = list(gaussian_quadrature_abs_tol = 1e-6)
   )$derivative[1L, ]
-  theta <- c(mu, fast_multiplier_vech(Sigma))
+  theta <- c(mu, vech(Sigma))
   numerical <- vapply(seq_along(theta), function(j) {
     step <- 2e-5 * max(1, abs(theta[[j]]))
     plus <- minus <- theta
@@ -148,7 +148,7 @@ test_that("analytic Gaussian information satisfies all likelihood identities", {
   expect_lt(sqrt(sum((score_outer - information)^2)) / sqrt(sum(information^2)),
             0.025)
 
-  theta <- c(mu, fast_multiplier_vech(Sigma))
+  theta <- c(mu, vech(Sigma))
   mean_log_likelihood <- function(value) {
     state <- gaussian_test_theta_to_state(value, q)
     centered <- sweep(x, 2L, state$mu, "-")
@@ -251,25 +251,25 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
                gaussian_fisher_information_vech(lg_theta$Sigma_ilr),
                tolerance = 1e-13)
 
-  ks_n <- prepare_ks_observed_data(
+  ks_n <- prep_ks_obs(
     z, normal_spec, normal_theta, make_sample_unique_distance_ks_grid(),
     control = list(derivative_method = "quadrature"), light = TRUE
   )
-  cvm_n <- prepare_cvm_observed_data_from_sample_ks(
+  cvm_n <- prep_cvm_obs_from_sample_ks(
     z, normal_spec, normal_theta, ks_n,
     control = list(derivative_method = "quadrature")
   )
-  ks_l <- prepare_ks_observed_data(
+  ks_l <- prep_ks_obs(
     simplex, lg_spec, lg_theta, make_sample_unique_distance_ks_grid(),
     control = list(derivative_method = "quadrature"), light = TRUE
   )
-  cvm_l <- prepare_cvm_observed_data_from_sample_ks(
+  cvm_l <- prep_cvm_obs_from_sample_ks(
     simplex, lg_spec, lg_theta, ks_l,
     control = list(derivative_method = "quadrature")
   )
-  prep_n <- prepare_mvnormal_fast_multiplier(normal_spec, z, normal_theta, ks_n, cvm_n,
+  prep_n <- prep_mvnormal_fast(normal_spec, z, normal_theta, ks_n, cvm_n,
                                list(derivative_method = "quadrature"), "both")
-  prep_l <- prepare_logistic_gaussian_fast_multiplier(lg_spec, simplex, lg_theta, ks_l, cvm_l,
+  prep_l <- prep_logistic_gaussian_fast(lg_spec, simplex, lg_theta, ks_l, cvm_l,
                          list(derivative_method = "quadrature"), "both")
   expect_equal(prep_l$D_ks$derivative_sorted,
                prep_n$D_ks$derivative_sorted, tolerance = 2e-12)

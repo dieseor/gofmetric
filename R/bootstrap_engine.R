@@ -11,19 +11,17 @@ multiplier_bootstrap_gof <- function(data,
                                      observed_theta_hat = NULL,
                                      bootstrap_method = c("reestimated",
                                                           "fast_multiplier"),
-                                     keep = list(observed_process = TRUE,
-                                                 bootstrap_statistics = TRUE,
+                                     keep = list(bootstrap_statistics = TRUE,
                                                  bootstrap_thetas = FALSE),
                                      control = list()) {
   ## Arguments
-  # Check arguments
-  check_derivative_selector(control$derivative_method)
+  check_deriv_selector(control$derivative_method)
   check_integer_argument(B, "B")
   check_integer_argument(n_cores, "n_cores")
   if (!is_finite_numeric_scalar(alpha) || alpha <= 0 || alpha >= 1) {
     stop("`alpha` must be a single number in (0, 1).", call. = FALSE)
   }
-  # Fix the seed and restore the user's RNG state on exit
+  # Restore the caller's RNG state when a seed is supplied
   if (!is.null(seed)) {
     check_integer_argument(seed, "seed", lower = -.Machine$integer.max)
     restore_rng <- save_rng_state()
@@ -37,20 +35,17 @@ multiplier_bootstrap_gof <- function(data,
   keep <- normalize_keep_options(keep)
   keep_profiles <- isTRUE(keep[["observed_profiles"]])
 
-  # Integer sizes and requested statistics
   B <- as.integer(B)
   n_cores <- as.integer(n_cores)
   want_ks <- "ks" %in% statistics
   want_cvm <- "cvm" %in% statistics
   if (want_ks) check_ks_grid(ks_grid)
 
-  # Fixed KS centers supplied by the user are normalized like the data
   admit_fixed_centers <- want_ks && !is.null(ks_grid) &&
     !is_sample_unique_distance_ks_grid(ks_grid) &&
       is.function(spec$normalize_centers)
   data_normalized <- spec_normalize_data(spec, data, control,
                                          keep_scale = admit_fixed_centers)
-  # Sample size
   n <- spec_n_obs(spec, data_normalized, control)
   # Default KS grid: centers at the sample points
   if (want_ks && is.null(ks_grid)) {
@@ -63,7 +58,7 @@ multiplier_bootstrap_gof <- function(data,
 
 
   ## Observed statistics
-  # Normalize fixed centers once and keep the original grid for the result
+  # Normalize fixed centers with the data scale. Return the original grid.
   ks_grid_admitted <- ks_grid
   if (admit_fixed_centers) {
     reference_scale <- attr(data_normalized, "input_scale", exact = TRUE)
@@ -78,7 +73,7 @@ multiplier_bootstrap_gof <- function(data,
                              ks_grid_admitted[["omega_grid"]], control,
                              omega_input = ks_grid[["omega_grid"]])
   }
-  # Estimate theta under the null, unless it is supplied
+  # Use the specified parameter under a simple null, or fit under a composite null
   theta_hat <- if (is.null(observed_theta_hat)) {
     fit_theta <- spec$fit_theta
     if (identical(null$type, "composite")) {
@@ -90,8 +85,7 @@ multiplier_bootstrap_gof <- function(data,
     observed_theta_hat
   }
 
-  # The fast bootstrap needs a regular model at theta_hat (not so for a cardioid
-  # with rho = 0 or a uniform-beta mixture with a shape <= 1): else, reestimate
+  # Refit when the fitted parameter makes the fast correction nonregular
   requested_fast <- identical(bootstrap_method, "fast_multiplier")
   fallback_reason <- NA_character_
   if (requested_fast && identical(null$type, "composite") &&
@@ -105,14 +99,13 @@ multiplier_bootstrap_gof <- function(data,
   effective_bootstrap_method <- if (fallback_to_reestimated) "reestimated" else
     bootstrap_method
 
-  # Without the observed process, only the statistics are needed
+  # Fast sample-point grids use sorted distances instead of full processes
   use_lightweight_sample_ks_prep <- use_fast && want_ks &&
-    is_sample_unique_distance_ks_grid(ks_grid) && !keep$observed_process
-  use_lightweight_cvm_prep <- use_fast && want_cvm && !keep$observed_process
+    is_sample_unique_distance_ks_grid(ks_grid)
+  use_lightweight_cvm_prep <- use_fast && want_cvm
 
-  # KS: observed process on the grid and its statistic
   ks_prep <- if (want_ks) {
-    prepare_ks_observed_data(
+    prep_ks_obs(
       data = data_normalized,
       spec = spec,
       theta_hat = theta_hat,
@@ -128,23 +121,21 @@ multiplier_bootstrap_gof <- function(data,
     NULL
   }
 
-  # CvM: reuse the KS computations on the sample grid when possible
+  # Share profiles for KS and CvM on the sample grid
   cvm_prep <- if (want_cvm) {
     if (isTRUE(use_lightweight_cvm_prep) &&
         isTRUE(ks_prep$light) &&
         identical(
           ks_prep$ks_grid_mode %||% "", "sample_points_unique_distances")) {
-      prepare_cvm_observed_data_from_sample_ks(data = data_normalized, spec = spec,
+      prep_cvm_obs_from_sample_ks(data = data_normalized, spec = spec,
                                   theta_hat = theta_hat, ks_prep = ks_prep,
                                   control = control)
     } else if (!use_fast &&
                isTRUE(want_ks) && !isTRUE(ks_prep$light) &&
-               identical(ks_prep$ks_grid_mode %||% "", "sample_points_unique_distances") &&
-               !is.function(spec$cvm_prepare) &&
-               !is.function(spec$cvm_bootstrap_stat)) {
-      prepare_cvm_observed_data_from_full_sample_ks(ks_prep)
+               identical(ks_prep$ks_grid_mode %||% "", "sample_points_unique_distances")) {
+      prep_cvm_obs_from_full_sample_ks(ks_prep)
     } else {
-      prepare_cvm_observed_data(data = data_normalized, spec = spec, theta_hat = theta_hat,
+      prep_cvm_obs(data = data_normalized, spec = spec, theta_hat = theta_hat,
                    control = control, light = use_lightweight_cvm_prep,
                    keep_profiles = keep_profiles)
     }
@@ -152,34 +143,26 @@ multiplier_bootstrap_gof <- function(data,
     NULL
   }
 
-  # Compute KS and CvM in the same pass over the bootstrap samples
-  reestimated_fuse_sample_ks_cvm <- if (!use_fast) {
-    reestimated_sample_ks_cvm_fusion_eligible(spec = spec, ks_prep = ks_prep,
-                                              cvm_prep = cvm_prep,
-                                              want_ks = want_ks,
-                                              want_cvm = want_cvm,
-                                              control = control)
-  } else FALSE
-
   ## Bootstrap
-  # Multipliers, B x n. An auxiliary Monte Carlo sample drawn without its own
-  # seed continues this same stream
+  # Auxiliary draws without their own seed continue the multiplier RNG stream
   if (!is.null(seed)) {
     set.seed(seed)
   }
-  raw_multiplier_matrix <- generate_multiplier_matrix(
+  # Multipliers zeta_1, ..., zeta_n of the paper, one bootstrap replicate per row
+  zeta <- generate_multiplier_matrix(
     B = B,
     n = n,
     multiplier_spec = multiplier_spec
   )
-  multiplier_means <- rowMeans(raw_multiplier_matrix)
+  zeta_bar <- rowMeans(zeta)
   # An all-zero row of multipliers is the zero measure: keep it as zeros
-  zero_mean_rows <- which(multiplier_means == 0)
+  zero_mean_rows <- which(zeta_bar == 0)
   zero_multiplier_rows <- zero_mean_rows[
-    rowSums(raw_multiplier_matrix[zero_mean_rows, , drop = FALSE] != 0) == 0
+    rowSums(zeta[zero_mean_rows, , drop = FALSE] != 0) == 0
   ]
-  multiplier_means[zero_multiplier_rows] <- 1
-  normalized_multiplier_matrix <- raw_multiplier_matrix / multiplier_means
+  zeta_bar[zero_multiplier_rows] <- 1
+  # Weights zeta_i / zeta_bar of the bootstrap measure P_n^*
+  W <- zeta / zeta_bar
 
   # No more workers than replicates
   n_cores_effective <- min(n_cores, B)
@@ -191,7 +174,7 @@ multiplier_bootstrap_gof <- function(data,
            "nulls.")
     }
     list(
-      cache_corrections = normalize_fast_multiplier_cache(
+      cache_corrections = normalize_fast_cache(
         control$fast_multiplier_cache_corrections %||% "auto"
       )
     )
@@ -199,8 +182,8 @@ multiplier_bootstrap_gof <- function(data,
 
   # Bootstrap statistics: fast (one fit) or reestimated (one fit per replicate)
   if (use_fast) {
-    chunk_results <- list(run_fast_multiplier_bootstrap(
-      weight_matrix = normalized_multiplier_matrix,
+    chunk_results <- list(run_fast_bootstrap(
+      weight_matrix = W,
       spec = spec,
       data = data_normalized,
       fast_options = fast_options,
@@ -217,7 +200,7 @@ multiplier_bootstrap_gof <- function(data,
     ))
   } else {
     chunk_results <- run_reestimated_bootstrap_chunks(
-      weight_matrix = normalized_multiplier_matrix,
+      weight_matrix = W,
       spec = spec,
       data = data_normalized,
       null = null,
@@ -227,7 +210,7 @@ multiplier_bootstrap_gof <- function(data,
       cvm_prep = cvm_prep,
       want_ks = want_ks,
       want_cvm = want_cvm,
-      fuse_sample_ks_cvm = reestimated_fuse_sample_ks_cvm,
+      fuse_sample_ks_cvm = isTRUE(cvm_prep$shared_with_ks),
       keep_bootstrap_thetas = keep$bootstrap_thetas,
       theta_hat = theta_hat,
       n_cores = n_cores_effective,
@@ -278,7 +261,7 @@ multiplier_bootstrap_gof <- function(data,
     }
   }
   # p-values and critical values
-  inference <- compute_inference_summary(
+  inference <- inference_summary(
     observed_statistics = observed_statistics,
     bootstrap_statistics = bootstrap_statistics_internal,
     alpha = alpha
@@ -288,7 +271,7 @@ multiplier_bootstrap_gof <- function(data,
   ## Result
   result <- list(
     observed = build_observed_output(theta_hat = theta_hat, ks_prep = ks_prep,
-                                     cvm_prep = cvm_prep, keep_options = keep),
+                                     cvm_prep = cvm_prep, keep_profiles = keep_profiles),
     bootstrap = list(
       statistics = if (keep$bootstrap_statistics) bootstrap_statistics_internal else NULL,
       theta_star = bootstrap_theta_internal,
@@ -306,9 +289,8 @@ multiplier_bootstrap_gof <- function(data,
       effective_bootstrap_method = effective_bootstrap_method,
       fallback_to_reestimated = fallback_to_reestimated,
       fallback_reason = fallback_reason,
-      derivative_method_effective =
-        chunk_results[[1L]]$derivative_method_effective %||%
-          chunk_results[[1L]]$derivative_method %||% NA_character_,
+      derivative_method_effective = chunk_results[[1L]]$derivative_method %||%
+        NA_character_,
       derivative_mc_size = chunk_results[[1L]]$derivative_mc_size %||%
         NA_integer_,
       derivative_mc_seed = chunk_results[[1L]]$derivative_mc_seed %||%
@@ -328,7 +310,7 @@ multiplier_bootstrap_gof <- function(data,
     )
   )
 
-  # One warning that summarizes the failed fits of the reestimated bootstrap
+  # Summarize refit warnings and keep the replicate indices in diagnostics
   issues <- do.call(rbind, lapply(chunk_results, `[[`, "fit_warnings"))
   if (NROW(issues)) {
     result$diagnostics$bootstrap_fit_warnings <- issues

@@ -9,15 +9,8 @@ warn_bootstrap_optim <- function(opt, context = NULL) {
                   collapse = ": "), call. = FALSE)
   }
 }
-# Multistart selection of the uniform-beta and spherical time mixture
-# estimators: the valid candidate with the
-# lowest objective, whatever its convergence code. A candidate is valid when
-# optim returned finite
-# parameters and a finite objective below the sentinel that the objectives
-# return for invalid
-# evaluations; their parametrizations map finite parameters to admissible ones.
-# NULL when no
-# candidate is valid.
+# Discard nonfinite fits and the objective used for invalid evaluations.
+# Select the lowest remaining objective regardless of convergence code.
 select_optim_candidate <- function(fits) {
   valid <- which(vapply(fits, function(fit) {
     is.list(fit) && length(fit$value) == 1L && is.finite(fit$value) &&
@@ -110,35 +103,10 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
     }
 
     stage <- "profile/statistic evaluation"
-    if (isTRUE(fuse_sample_ks_cvm)) {
-      f_star_sample <- compute_weighted_sample_profile_matrix(
-        order_matrix = ks_prep$order_matrix,
-        rank_linear_index = ks_prep$rank_linear_index,
-        normalized_weights = normalized_weights
-      )
-      if (identical(null$type, "simple")) {
-        process_star_sample <- scale_factor * sqrt(n) * (
-          f_star_sample - ks_prep$empirical_profile
-        )
-      } else {
-        f_theta_star_sample <- compute_theoretical_sample_profile_matrix(
-          spec = spec,
-          data = data,
-          distance_matrix = ks_prep$distance_matrix,
-          theta = theta_star,
-          control = control
-        )
-        process_star_sample <- scale_factor * sqrt(n) * (
-          (f_star_sample - f_theta_star_sample) -
-            (ks_prep$empirical_profile - ks_prep$theoretical_profile)
-        )
-      }
-      ks_values[b] <- max(abs(process_star_sample))
-      cvm_values[b] <- mean(process_star_sample^2)
-    } else if (want_ks) {
+    if (want_ks && !isTRUE(fuse_sample_ks_cvm)) {
       if (identical(ks_prep$ks_grid_mode %||% "",
                     "sample_points_unique_distances")) {
-        ks_values[b] <- compute_ks_sample_stat_blocked(
+        ks_values[b] <- ks_sample_stat_blocked(
           spec = spec,
           normalized_data = data,
           ks_prep = ks_prep,
@@ -150,7 +118,7 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
           control = control
         )
       } else {
-        f_star_grid <- compute_grid_weighted_profile(
+        f_star_grid <- grid_weighted_profile(
           distance_matrix = ks_prep$distance_matrix,
           t_grid = ks_prep$t_grid,
           normalized_weights = normalized_weights,
@@ -163,7 +131,7 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
           process_star_grid <-
             scale_factor * sqrt(n) * (f_star_grid - ks_prep$empirical_profile)
         } else {
-          f_theta_star <- compute_theoretical_profile_matrix(spec = spec,
+          f_theta_star <- theoretical_profile_matrix(spec = spec,
                                                 omega_grid = ks_prep$omega_grid,
                                                 t_grid = ks_prep$t_grid,
                                                 theta = theta_star,
@@ -178,47 +146,34 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
       }
     }
 
-    if (want_cvm && !isTRUE(fuse_sample_ks_cvm)) {
-      cvm_stat_fast <- spec_cvm_bootstrap_stat(
-        spec = spec,
-        data = data,
-        normalized_weights = normalized_weights,
-        theta_star = theta_star,
-        cvm_prep = cvm_prep,
-        null = null,
-        control = control,
-        scale_factor = scale_factor
+    if (want_cvm) {
+      sample_prep <- if (isTRUE(fuse_sample_ks_cvm)) ks_prep else cvm_prep
+      f_star_sample <- weighted_sample_profile_matrix(
+        order_matrix = sample_prep$order_matrix,
+        rank_linear_index = sample_prep$rank_linear_index,
+        normalized_weights = normalized_weights
       )
-      if (!is.null(cvm_stat_fast)) {
-        if (length(cvm_stat_fast) != 1L) stop("Expected one CvM statistic.")
-        cvm_values[b] <- cvm_stat_fast
-      } else {
-        f_star_sample <- compute_weighted_sample_profile_matrix(
-          order_matrix = cvm_prep$order_matrix,
-          rank_linear_index = cvm_prep$rank_linear_index,
-          normalized_weights = normalized_weights
+      if (!composite_null) {
+        process_star_sample <- scale_factor * sqrt(n) * (
+          f_star_sample - sample_prep$empirical_profile
         )
-
-        if (identical(null$type, "simple")) {
-          process_star_sample <-
-            scale_factor * sqrt(n) *
-              (f_star_sample - cvm_prep$empirical_profile)
-        } else {
-          f_theta_star_sample <- compute_theoretical_sample_profile_matrix(
-            spec = spec,
-            data = data,
-            distance_matrix = cvm_prep$distance_matrix,
-            theta = theta_star,
-            control = control
-          )
-          process_star_sample <- scale_factor * sqrt(n) * (
-            (f_star_sample - f_theta_star_sample) -
-              (cvm_prep$empirical_profile - cvm_prep$theoretical_profile)
-          )
-        }
-
-        cvm_values[b] <- mean(process_star_sample^2)
+      } else {
+        f_theta_star_sample <- theoretical_sample_profile_matrix(
+          spec = spec,
+          data = data,
+          distance_matrix = sample_prep$distance_matrix,
+          theta = theta_star,
+          control = control
+        )
+        process_star_sample <- scale_factor * sqrt(n) * (
+          (f_star_sample - f_theta_star_sample) -
+            (sample_prep$empirical_profile - sample_prep$theoretical_profile)
+        )
       }
+      if (isTRUE(fuse_sample_ks_cvm)) {
+        ks_values[b] <- max(abs(process_star_sample))
+      }
+      cvm_values[b] <- mean(process_star_sample^2)
     }
   }, error = function(e) {
     stop(sprintf("%s bootstrap replicate %d (%s): %s", spec$name, replicate_index,
@@ -228,22 +183,26 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
   list(fit_warnings = do.call(rbind, fit_warnings), ks = ks_values,
        cvm = cvm_values, theta = theta_values)
 }
-compute_inference_summary <- function(
+inference_summary <- function(
   observed_statistics, bootstrap_statistics, alpha) {
   output <- list()
 
   for (stat_name in names(observed_statistics)) {
-    observed_value <- observed_statistics[[stat_name]]
-    bootstrap_values <- bootstrap_statistics[[stat_name]]
+    stat_obs <- observed_statistics[[stat_name]]
+    stat_boot <- bootstrap_statistics[[stat_name]]
 
-    critical_value <- as.numeric(stats::quantile(bootstrap_values,
-                                                 probs = 1 - alpha,
-                                                 names = FALSE, type = 8))
+    critical_value <- as.numeric(stats::quantile(
+      stat_boot,
+      probs = 1 - alpha,
+      names = FALSE,
+      type = 8
+    ))
+    # Include the observed statistic in the Monte Carlo rank
     p_value <-
-      (1 + sum(bootstrap_values >= observed_value)) /
-        (length(bootstrap_values) + 1)
+      (1 + sum(stat_boot >= stat_obs)) /
+        (length(stat_boot) + 1)
 
-    output[[stat_name]] <- list(observed = observed_value,
+    output[[stat_name]] <- list(observed = stat_obs,
                                 critical_value = critical_value,
                                 p_value = p_value,
                                 reject = isTRUE(p_value <= alpha))
@@ -251,34 +210,16 @@ compute_inference_summary <- function(
 
   output
 }
-build_observed_output <- function(theta_hat, ks_prep, cvm_prep, keep_options) {
+build_observed_output <- function(theta_hat, ks_prep, cvm_prep, keep_profiles) {
   output <- list(theta_hat = theta_hat)
-  keep_profiles <- isTRUE(keep_options[["observed_profiles"]])
-
-  if (!is.null(ks_prep)) {
-    output$ks <- list(statistic = ks_prep$statistic)
-    if (keep_options$observed_process) {
-      output$ks$process_matrix <- ks_prep$process_matrix
-    }
-    if (keep_options$observed_process || keep_profiles) {
-      output$ks$empirical_profile <- ks_prep$empirical_profile
-      output$ks$theoretical_profile <- ks_prep$theoretical_profile
+  if (keep_profiles) {
+    for (stat in c("ks", "cvm")) {
+      prep <- if (stat == "ks") ks_prep else cvm_prep
+      fields <- intersect(c("empirical_profile", "theoretical_profile"),
+                          names(prep))
+      profiles <- Filter(Negate(is.null), prep[fields])
+      if (length(profiles)) output[[stat]] <- profiles
     }
   }
-
-  if (!is.null(cvm_prep)) {
-    output$cvm <- list(statistic = cvm_prep$statistic)
-    keep_cvm_process <- keep_options$observed_process &&
-      !is.null(cvm_prep$process_matrix)
-    if (keep_cvm_process) {
-      output$cvm$process_matrix <- cvm_prep$process_matrix
-      output$cvm$distance_matrix <- cvm_prep$distance_matrix
-    }
-    if (keep_cvm_process || keep_profiles) {
-      output$cvm$empirical_profile <- cvm_prep$empirical_profile
-      output$cvm$theoretical_profile <- cvm_prep$theoretical_profile
-    }
-  }
-
   output
 }

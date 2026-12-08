@@ -11,7 +11,7 @@ test_that("analytic AR(1) covariance derivative matches finite differences", {
   rho <- 0.35
   h <- 1e-6
 
-  analytic <- logistic_gaussian_ar1_covariance_derivative(d, rho)
+  analytic <- logistic_gaussian_ar1_covariance_deriv(d, rho)
   numeric <- (
     logistic_gaussian_ar1_covariance(d, rho + h) -
       logistic_gaussian_ar1_covariance(d, rho - h)
