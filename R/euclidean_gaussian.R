@@ -157,7 +157,9 @@ gaussian_fast_prep <- function(
     default_method = "score_mc",
     default_mc_size = 10000L
   )
-  # The observed influence already includes the inverse information matrix.
+  # S_obs contains the Gaussian MLE influence for the free mean and covariance
+  # coordinates. It already includes the inverse information applied to the
+  # score, so the generic fast correction uses the identity for Vhat.
   S_obs <- gaussian_mle_influence_matrix_vech(
     z, theta_hat$mu, theta_hat$Sigma, unknown_param = unknown_param)
   Vhat <- diag(ncol(S_obs))

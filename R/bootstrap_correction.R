@@ -648,6 +648,8 @@ prep_fast_score_model <- function(
     on.exit(restore_rng(), add = TRUE)
     set.seed(derivative_control$derivative_mc_seed)
   }
+  # The profile derivative is E[1{d(omega, X) <= t} psi(X)] under the fitted
+  # model. The auxiliary sample also estimates E[psi psi'] when needed.
   aux_sample <- sample_fn(derivative_control$derivative_mc_size, par0)
   Psi_aux <- as.matrix(score_matrix_fn(aux_sample, par0))
 

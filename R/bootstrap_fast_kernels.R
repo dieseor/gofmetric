@@ -51,6 +51,9 @@ resolve_fast_sample_correction_cache <- function(n_centers,
 }
 # Correction rows of center k: the solved auxiliary scores accumulated up to
 # each observed radius
+# In the fast process, sum (W_i - 1) within each ball and subtract the
+# derivative correction (W - 1)' S_obs Vhat^(-1) D. Then scale by
+# m / (tau sqrt(n)).
 fast_sample_correction <- function(stream_prep, k) {
   aux_cumpsi_solved <- col_cumsums_base(
     stream_prep$Psi_aux_solved[stream_prep$aux_order_matrix[k, ], , drop = FALSE]

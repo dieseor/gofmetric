@@ -461,6 +461,9 @@ fixed_ks_distance_matrix <- function(data, spec, omega_grid, control,
   distances
 }
 
+# The sample-grid KS evaluates the distinct observed radii. Light preparation
+# aggregates over center blocks. Full preparation keeps the ranks and profiles
+# used by re-estimation.
 prep_ks_obs <- function(
   data,
   spec,

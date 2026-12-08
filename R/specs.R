@@ -6,6 +6,12 @@
     lhs
   }
 }
+# profile_eval gives F_omega^theta(t). fit_theta returns the supplied parameter
+# for simple nulls and fits composite nulls without weights for the observed
+# estimate and with zeta_i / zeta_bar for the refits.
+# Fast preparation supplies score rows, positive information (Vhat = -V in
+# the paper's notation) and profile derivatives. If it supplies influence
+# rows instead, they already incorporate the inverse information.
 new_model_spec <- function(
   name,
   fit_theta,

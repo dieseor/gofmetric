@@ -116,6 +116,7 @@ fit_vmf_theta <- function(data, weights = NULL, null,
     return(normalize_vmf_theta(xi_hat, ambient_dim = ncol(x)))
   }
 
+  # movMF has no observation weights, so solve the weighted MLE equation.
   prob_weights <- normalize_probability_weights(weights)
   resultant <- colSums(x * prob_weights)
   r_bar <- sqrt(sum(resultant^2))

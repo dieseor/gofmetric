@@ -75,6 +75,7 @@ run_bootstrap_chunk <- function(
       bootstrap_control <- control
       bootstrap_control$theta_start <- control$refit$theta_start
       bootstrap_control$optim <- control$refit$optim
+      # Start the uniform-beta refit from the observed mixture estimate.
       if (!is.null(theta_start) && grepl("^uniform_beta_mixture_", spec$name)) {
         bootstrap_control$theta_start <- theta_start
         bootstrap_control$uniform_beta_mixture_warm_start_only <- TRUE
@@ -106,6 +107,8 @@ run_bootstrap_chunk <- function(
       theta_values[[b]] <- theta_star
     }
 
+    # Re-estimated process: scale the centered difference
+    # (F_n^* - F_{theta_hat^*}) - (F_n - F_{theta_hat}).
     stage <- "profile/statistic evaluation"
     if (want_ks && !fuse_sample_ks_cvm) {
       if (identical(ks_prep$ks_grid_mode %||% "",

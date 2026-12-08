@@ -218,6 +218,8 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
         const double* correction_column = correction.begin() +
           static_cast<R_xlen_t>(threshold) * n_reps;
         for (int rep = 0; rep < n_reps; ++rep) {
+          // Scale the difference between the ball weight sum and the
+          // profile derivative correction by m/(tau sqrt(n)).
           const double process = scale_factor *
             (running[static_cast<std::size_t>(rep)] - correction_column[rep]) /
             root_n;
