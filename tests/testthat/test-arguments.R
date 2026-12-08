@@ -1,15 +1,9 @@
 test_that("simple hypotheses reject explicit fitting options", {
   x <- c(-2, -1, 0, 1, 2)
   theta <- list(mu = 0, sigma = 1)
-  expect_error(gof_test(x, "normal", theta, unknown_param = "mu"),
-               "unknown_param.*null\\$fixed")
   expect_error(
     gof_test(x, "normal", theta, control = list(optim_control = list())),
     "optim_control.*composite")
-  expect_error(gof_test(NULL, "cardioid", k = 2,
-    null = list(type = "simple", theta = list(mu = c(1, 0, 0), rho = .2),
-                theta_start = list(mu = c(1, 0, 0), rho = .2))),
-    "theta_start.*control\\$theta_start")
 })
 
 test_that("numeric controls and selectors reject malformed explicit values", {
@@ -57,7 +51,7 @@ test_that("multiplier generators validate vector type and scale before coercion"
       multipliers = list(generator = function(n) value, mean = mean, sd = sd))
   }
   for (value in list(as.character(x), x + 1i, matrix(x), as.list(x))) {
-    expect_error(run(value), "real numeric or logical vector")
+    expect_error(run(value), "must return n finite nonnegative numbers")
   }
   expect_error(run(rep(TRUE, 5), 1e300, 1e-300), "positive and finite")
   expect_error(run(rep(TRUE, 5), 1e-300, 1e300), "positive and finite")

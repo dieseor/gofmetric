@@ -230,11 +230,6 @@ fit_cardioid_theta <- function(
     return(theta_simple)
   }
 
-  if (!is.null(null$fixed) && length(null$fixed) > 0L) {
-    stop("The cardioid adapter does not currently support fixed ",
-         "sub-parameters.")
-  }
-
   fit <- mle_sph_car_weighted(
     X = X,
     k = k,

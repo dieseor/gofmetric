@@ -292,7 +292,7 @@ spherical_time_validate_data <- function(x, s, common_radius = FALSE,
   if (ncol(x) != 3L) {
     stop("The spherical time mixture model supports only S^2 data.")
   }
-  if (!is.numeric(s) || is.complex(s) || length(s) != nrow(x) ||
+  if (!is.numeric(s) || length(s) != nrow(x) ||
       any(!is.finite(s)) || any(s <= 0 | s >= 1)) {
     stop("s must contain one finite value in (0, 1) for each row of x.")
   }
@@ -664,7 +664,8 @@ spherical_time_spatial_nu <- function(u, theta) {
   )
 }
 spherical_time_temporal_canonicalize_eta <- function(eta, control = list()) {
-  eta <- spherical_time_temporal_validate_eta(eta, control)
+  eta <- c(lapply(eta[c("weight1", "alpha1", "beta1", "alpha2", "beta2")],
+                  as.numeric), list(n_parameters = 5L))
   mean1 <- eta$alpha1 / (eta$alpha1 + eta$beta1)
   mean2 <- eta$alpha2 / (eta$alpha2 + eta$beta2)
   if (mean1 <= mean2) {
@@ -946,26 +947,6 @@ spherical_time_spatial_component_log_axis_density <- function(z, c_value, nu) {
   nu <- as.numeric(nu)
   log_norm <- small_circle_log_norm_constant(kappa = c_value, nu = nu)
   -log(2) - log_norm - c_value * (z - nu)^2
-}
-spherical_time_temporal_validate_eta <- function(eta, control = list()) {
-  bounds <- spherical_time_temporal_control(control)
-  required <- c("weight1", "alpha1", "beta1", "alpha2", "beta2")
-  if (!is.list(eta) || !all(required %in% names(eta))) {
-    stop("eta must contain weight1, alpha1, beta1, alpha2, and beta2.")
-  }
-  values <- vapply(eta[required], as.numeric, numeric(1L))
-  if (any(!is.finite(values))) {
-    stop("All time-beta parameters must be finite scalars.")
-  }
-  if (values[["weight1"]] < bounds$weight_eps || values[["weight1"]] > 1 -
-    bounds$weight_eps) {
-    stop("weight1 is outside its admissible interval.")
-  }
-  shapes <- values[c("alpha1", "beta1", "alpha2", "beta2")]
-  if (any(shapes < bounds$shape_lower) || any(shapes > bounds$shape_upper)) {
-    stop("Time-beta shapes are outside their admissible interval.")
-  }
-  c(as.list(values), list(n_parameters = 5L))
 }
 spherical_time_temporal_moment_match <- function(s, control = list()) {
   bounds <- spherical_time_temporal_control(control)

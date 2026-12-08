@@ -8,37 +8,24 @@ multiplier_bootstrap_gof <- function(data,
                                      multipliers = NULL,
                                      n_cores = 1,
                                      seed = NULL,
-                                     bootstrap_method = c("reestimated",
-                                                          "fast_multiplier"),
+                                     bootstrap_method = "reestimated",
                                      keep = list(
+                                       observed_profiles = FALSE,
                                        bootstrap_statistics = TRUE,
                                        bootstrap_thetas = FALSE
                                      ),
                                      control = list()) {
-  ## Arguments
-  check_integer_argument(B, "B")
-  check_integer_argument(n_cores, "n_cores")
-  if (!is_finite_numeric_scalar(alpha) || alpha <= 0 || alpha >= 1) {
-    stop("alpha must be a single number in (0, 1).", call. = FALSE)
-  }
+  # Arguments are validated by gof_test()
   # Restore the caller's RNG state when a seed is supplied
   if (!is.null(seed)) {
-    check_integer_argument(seed, "seed", lower = -.Machine$integer.max)
     restore_rng <- save_rng_state()
     on.exit(restore_rng(), add = TRUE)
   }
-  # Model, null hypothesis, statistics and outputs to keep
-  bootstrap_method <- match.arg(bootstrap_method)
-  keep <- normalize_keep_options(keep)
-  keep_profiles <- isTRUE(keep[["observed_profiles"]])
-
+  keep_profiles <- keep$observed_profiles
   B <- as.integer(B)
   n_cores <- as.integer(n_cores)
-  # The observed profile is split over the same workers as the bootstrap
-  control$n_cores <- n_cores
   want_ks <- "ks" %in% statistics
   want_cvm <- "cvm" %in% statistics
-  if (want_ks) check_ks_grid(ks_grid)
 
   admit_fixed_centers <- want_ks && !is.null(ks_grid) &&
     !is_sample_unique_distance_ks_grid(ks_grid) &&
@@ -80,7 +67,7 @@ multiplier_bootstrap_gof <- function(data,
   )
 
   # Refit when the fitted parameter makes the fast correction nonregular
-  requested_fast <- identical(bootstrap_method, "fast_multiplier")
+  requested_fast <- bootstrap_method == "fast"
   fallback_reason <- NA_character_
   if (requested_fast && null$type == "composite" &&
       is.function(spec$fast_multiplier_fallback)) {
@@ -88,10 +75,8 @@ multiplier_bootstrap_gof <- function(data,
       spec$fast_multiplier_fallback(data_normalized, theta_hat, control) %||%
       NA_character_
   }
-  fallback_to_reestimated <- !is.na(fallback_reason)
-  use_fast <- requested_fast && !fallback_to_reestimated
-  effective_bootstrap_method <- if (fallback_to_reestimated) "reestimated" else
-    bootstrap_method
+  fallback <- !is.na(fallback_reason)
+  use_fast <- requested_fast && !fallback
 
   # Fast sample-point grids use sorted distances instead of full processes
   use_lightweight_sample_ks_prep <- use_fast && want_ks &&
@@ -107,7 +92,8 @@ multiplier_bootstrap_gof <- function(data,
       control = control,
       light = use_lightweight_sample_ks_prep,
       fixed_distances = fixed_ks_distances,
-      keep_profiles = keep_profiles
+      keep_profiles = keep_profiles,
+      n_cores = n_cores
     )
   } else {
     NULL
@@ -127,7 +113,8 @@ multiplier_bootstrap_gof <- function(data,
         theta_hat = theta_hat,
         control = control,
         light = use_lightweight_cvm_prep,
-        keep_profiles = keep_profiles
+        keep_profiles = keep_profiles,
+        n_cores = n_cores
       )
     }
   } else {
@@ -220,8 +207,7 @@ multiplier_bootstrap_gof <- function(data,
       lapply(chunk_results, `[[`, "cvm"), use.names = FALSE)
   }
   bootstrap_theta_internal <- if (keep$bootstrap_thetas &&
-    null$type == "composite" &&
-    identical(effective_bootstrap_method, "reestimated")) {
+    null$type == "composite" && !use_fast) {
     unlist(lapply(chunk_results, `[[`, "theta"), recursive = FALSE,
            use.names = FALSE)
   } else {
@@ -269,7 +255,11 @@ multiplier_bootstrap_gof <- function(data,
         mean = multiplier_spec$mean,
         sd = multiplier_spec$sd
       ),
-      B = B
+      B = B,
+      requested = bootstrap_method,
+      used = if (use_fast) "fast" else "reestimated",
+      fallback = fallback,
+      fallback_reason = fallback_reason
     ),
     inference = inference,
     grid = if (want_ks) ks_grid else NULL,
@@ -278,9 +268,6 @@ multiplier_bootstrap_gof <- function(data,
       alpha = alpha,
       null_type = null$type,
       spec_name = spec$name,
-      effective_bootstrap_method = effective_bootstrap_method,
-      fallback_to_reestimated = fallback_to_reestimated,
-      fallback_reason = fallback_reason,
       derivative_mc_size = chunk_results[[1L]]$derivative_mc_size %||%
         NA_integer_,
       derivative_mc_seed = chunk_results[[1L]]$derivative_mc_seed %||%
@@ -308,12 +295,15 @@ multiplier_bootstrap_gof <- function(data,
       details <- c(details, sprintf(
         "%d more distinct messages (see diagnostics)", omitted))
     }
-    fallback_note <- if (fallback_to_reestimated) {
+    fallback_note <- if (fallback) {
       sprintf("The fast bootstrap could not be used (%s); ", fallback_reason)
     } else ""
     warning(sprintf("%s%s reestimated bootstrap: %d/%d replicates affected, %d warnings. %s",
                     fallback_note, spec$name, length(unique(issues$replicate)), B,
                     nrow(issues), paste(details, collapse = " | ")), call. = FALSE)
+  } else if (fallback) {
+    warning("The fast bootstrap could not be used (", fallback_reason,
+            "); the re-estimated bootstrap was used instead.", call. = FALSE)
   }
   result
 }

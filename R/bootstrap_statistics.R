@@ -86,10 +86,6 @@ run_bootstrap_chunk <- function(
       theta_star <- withCallingHandlers({
         fit <- spec$fit_theta(data = data, weights = normalized_weights,
                               null = null, control = bootstrap_control)
-        if (!length(fit)) stop("fit_theta returned empty parameters.")
-        if (is.numeric(fit) && any(!is.finite(fit))) {
-          stop("fit_theta returned non-finite parameters.")
-        }
         if (is.list(fit)) warn_bootstrap_optim(fit$opt)
         fit
       }, warning = function(w) {

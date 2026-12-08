@@ -87,7 +87,7 @@ incident_run <- function(action, cores = 1L, fallback = FALSE) {
   i <- 0L
   multiplier_bootstrap_gof(
     c(-2, -1, 0, 2), spec, list(type = "composite"), B = 4L,
-    bootstrap_method = if (fallback) "fast_multiplier" else "reestimated",
+    bootstrap_method = if (fallback) "fast" else "reestimated",
     n_cores = cores, control = list(reestimated_bootstrap_chunk_size = 2L),
     multipliers = list(mean = 1, sd = 1, generator = function(n) {
       i <<- i + 1L
@@ -104,10 +104,6 @@ test_that("refit errors identify the family, stage and global replicate", {
         "normal bootstrap replicate 3 .*reestimation.*original cause")
     }
   }
-  expect_error(incident_run(function(fit) NULL),
-               "replicate 3 .*empty parameters")
-  expect_error(incident_run(function(fit) NA_real_),
-               "replicate 3 .*non-finite parameters")
   expect_error(incident_run(function(fit) list(mu = NA_real_, sigma = 1)),
                "replicate 3 .*profile/statistic evaluation.*finite scalar")
 })

@@ -221,7 +221,8 @@ test_that("uniform_beta_mixture fallback reestimated path is stable across n_cor
     fit(data, weights, null, control)
   }
 
-  result_1 <- multiplier_bootstrap_gof(
+  reason <- "uniform_beta_mixture_shape_nonregular"
+  expect_warning(result_1 <- multiplier_bootstrap_gof(
     data = x,
     spec = spec,
     null = list(type = "composite"),
@@ -230,10 +231,10 @@ test_that("uniform_beta_mixture fallback reestimated path is stable across n_cor
     B = 6L,
     seed = 1L,
     n_cores = 1L,
-    bootstrap_method = "fast_multiplier"
-  )
+    bootstrap_method = "fast"
+  ), reason)
 
-  result_2 <- multiplier_bootstrap_gof(
+  expect_warning(result_2 <- multiplier_bootstrap_gof(
     data = x,
     spec = spec,
     null = list(type = "composite"),
@@ -242,17 +243,13 @@ test_that("uniform_beta_mixture fallback reestimated path is stable across n_cor
     B = 6L,
     seed = 1L,
     n_cores = 2L,
-    bootstrap_method = "fast_multiplier"
-  )
+    bootstrap_method = "fast"
+  ), reason)
 
-  expect_identical(result_1$diagnostics$effective_bootstrap_method,
-                   "reestimated")
-  expect_identical(result_2$diagnostics$effective_bootstrap_method,
-                   "reestimated")
-  expect_identical(result_1$diagnostics$fallback_reason,
-                   "uniform_beta_mixture_shape_nonregular")
-  expect_identical(result_2$diagnostics$fallback_reason,
-                   "uniform_beta_mixture_shape_nonregular")
+  expect_identical(result_1$bootstrap$used, "reestimated")
+  expect_identical(result_2$bootstrap$used, "reestimated")
+  expect_identical(result_1$bootstrap$fallback_reason, reason)
+  expect_identical(result_2$bootstrap$fallback_reason, reason)
   expect_equal(result_1$observed$ks$statistic, result_2$observed$ks$statistic,
                tolerance = 1e-12)
   expect_equal(
@@ -293,22 +290,25 @@ test_that("uniform-beta fallback shares the direct reestimated preparation and r
       B = 3L, seed = 11L, bootstrap_method = method,
       keep = list(
         observed_profiles = TRUE,
+        bootstrap_statistics = TRUE,
         bootstrap_thetas = TRUE
       ),
       control = list(profile_quad_n = 100L)
     )
   }
-  fallback <- run("fast_multiplier")
+  expect_warning(fallback <- run("fast"),
+                 "uniform_beta_mixture_shape_nonregular")
   expect_identical(constructs, 4L)
   direct <- run("reestimated")
   expect_identical(constructs, 8L)
   expect_identical(fallback$observed, direct$observed)
-  expect_identical(fallback$bootstrap, direct$bootstrap)
+  fields <- c("requested", "fallback", "fallback_reason")
+  expect_identical(fallback$bootstrap[setdiff(names(fallback$bootstrap), fields)],
+                   direct$bootstrap[setdiff(names(direct$bootstrap), fields)])
   expect_identical(fallback$inference, direct$inference)
-  expect_identical(fallback$diagnostics$effective_bootstrap_method,
-                   "reestimated")
-  expect_true(fallback$diagnostics$fallback_to_reestimated)
-  expect_identical(fallback$diagnostics$fallback_reason,
+  expect_identical(fallback$bootstrap$used, "reestimated")
+  expect_true(fallback$bootstrap$fallback)
+  expect_identical(fallback$bootstrap$fallback_reason,
                    "uniform_beta_mixture_shape_nonregular")
 })
 

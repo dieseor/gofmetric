@@ -64,7 +64,7 @@ normalize_hvmf_hq_data <- function(data, q = NULL,
     }
   }
 
-  if (!is.numeric(data) || is.complex(data) || any(!is.finite(data))) {
+  if (!is.numeric(data) || any(!is.finite(data))) {
     stop("HvMF data must have finite numeric coordinates.")
   }
   if (any(data[, 1L] <= 0)) {
@@ -179,7 +179,7 @@ jp_normalize_unit_matrix <- function(
     stop(sprintf("%s must be a non-empty matrix with at least %d columns.",
                  arg_name, min_ncol))
   }
-  if (!is.numeric(x) || is.complex(x) || any(!is.finite(x))) {
+  if (!is.numeric(x) || any(!is.finite(x))) {
     stop(sprintf("%s must have finite numeric coordinates.", arg_name))
   }
 

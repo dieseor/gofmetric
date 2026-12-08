@@ -1,28 +1,9 @@
 logistic_gaussian_ar1_covariance <- function(ilr_dim, rho) {
-  d <- as.integer(ilr_dim)
-  rho <- as.numeric(rho)
-
-  if (length(d) != 1L || !is.finite(d) || d < 1L) {
-    stop("ilr_dim must be a strictly positive integer.")
-  }
-  if (length(rho) != 1L || !is.finite(rho) || abs(rho) >= 1) {
-    stop("AR(1) parameter rho must be a finite scalar in (-1, 1).")
-  }
-
-  idx <- seq_len(d)
+  idx <- seq_len(ilr_dim)
   rho ^ abs(outer(idx, idx, "-"))
 }
 logistic_gaussian_ar1_covariance_deriv <- function(ilr_dim, rho) {
-  d <- as.integer(ilr_dim)
-  rho <- as.numeric(rho)
-
-  if (length(d) != 1L || !is.finite(d) || d < 1L) {
-    stop("ilr_dim must be a strictly positive integer.")
-  }
-  if (length(rho) != 1L || !is.finite(rho) || abs(rho) >= 1) {
-    stop("AR(1) parameter rho must be a finite scalar in (-1, 1).")
-  }
-
+  d <- ilr_dim
   idx <- seq_len(d)
   lag <- abs(outer(idx, idx, "-"))
   out <- matrix(0, nrow = d, ncol = d)
@@ -159,23 +140,8 @@ logistic_gaussian_ar1_profile_moments <- function(
   centered <- as.matrix(centered)
   probability_weights <- as.numeric(probability_weights)
 
-  n <- nrow(centered)
   d <- ncol(centered)
-
-  if (d < 2L) {
-    stop("The AR(1) correlation parameter requires ilr dimension d >= 2.")
-  }
-  if (length(probability_weights) != n ||
-      any(!is.finite(probability_weights)) ||
-      any(probability_weights < 0)) {
-    stop("Invalid probability weights in AR(1) profile likelihood.")
-  }
-
-  weight_sum <- sum(probability_weights)
-  if (!is.finite(weight_sum) || weight_sum <= 0) {
-    stop("AR(1) profile-likelihood weights must have positive total mass.")
-  }
-  probability_weights <- probability_weights / weight_sum
+  probability_weights <- probability_weights / sum(probability_weights)
 
   A <- sum(probability_weights * rowSums(centered^2))
 
@@ -201,12 +167,6 @@ logistic_gaussian_ar1_profile_moments <- function(
   )
 }
 logistic_gaussian_ar1_profile_loglik_from_moments <- function(rho, moments) {
-  rho <- as.numeric(rho)
-
-  if (length(rho) != 1L || !is.finite(rho) || abs(rho) >= 1) {
-    return(-Inf)
-  }
-
   d <- moments$d
   A <- moments$A
   B <- moments$B
@@ -359,10 +319,6 @@ prep_logistic_gaussian_ar1_fast <- function(spec, data, theta_hat, ks_prep = NUL
 
   state_from_par <- function(par) {
     par <- as.numeric(par)
-    if (length(par) != d + 1L) {
-      stop("Logistic-Gaussian AR(1) parameter vector has incompatible ",
-           "dimension.")
-    }
 
     normalize_logistic_gaussian_ar1_theta(
       list(

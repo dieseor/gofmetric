@@ -100,13 +100,6 @@ prep_fast_sample_stream <- function(
   control = list()
 ) {
   label <- if (stat == "ks") "sample-KS" else "CvM"
-  if (stat == "cvm" &&
-      (!is.list(derivative_prep) ||
-       !identical(derivative_prep$mode,
-                  "sample_points_unique_distances_sorted_rows") ||
-       is.null(sample_grid))) {
-    stop("Fast CvM requires sorted sample distances.")
-  }
   vhat_inverse <- fast_solve_vhat(
     Vhat, diag(ncol(Vhat)), label = paste("the fast", label, "inverse")
   )

@@ -51,21 +51,6 @@ normalize_fast_cache <- function(cache_block_corrections = c(
   }
   cache_block_corrections
 }
-normalize_keep_options <- function(keep) {
-  defaults <- list(
-    bootstrap_statistics = TRUE,
-    bootstrap_thetas = FALSE
-  )
-
-  if (is.null(keep)) {
-    return(defaults)
-  }
-
-  keep <- utils::modifyList(defaults, keep)
-  keep$bootstrap_statistics <- isTRUE(keep$bootstrap_statistics)
-  keep$bootstrap_thetas <- isTRUE(keep$bootstrap_thetas)
-  keep
-}
 validate_null_object <- function(null) {
   if (!is.list(null) || is.null(null[["type"]])) {
     stop("null must be a list with a field type.", call. = FALSE)
@@ -82,8 +67,7 @@ validate_null_object <- function(null) {
   null
 }
 is_finite_numeric_scalar <- function(x) {
-  is.numeric(x) && !is.complex(x) && is.null(dim(x)) &&
-    length(x) == 1L && is.finite(x)
+  is.numeric(x) && is.null(dim(x)) && length(x) == 1L && is.finite(x)
 }
 
 check_integer_argument <- function(x, name, lower = 1L) {
@@ -103,32 +87,11 @@ resolve_multiplier_spec <- function(multipliers = NULL) {
       sd = 1
     ))
   }
-
-  if (!is.list(multipliers) || !is.function(multipliers$generator)) {
-    stop("multipliers must be NULL or a list with a generator function.")
-  }
-
-  mean_value <- multipliers$mean
-  sd_value <- multipliers$sd
-
-  if (!is_finite_numeric_scalar(mean_value) || mean_value <= 0) {
-    stop("multipliers$mean must be a strictly positive finite scalar.")
-  }
-  if (!is_finite_numeric_scalar(sd_value) || sd_value <= 0) {
-    stop("multipliers$sd must be a strictly positive finite scalar.")
-  }
-
-  scale <- mean_value / sd_value
-  if (!is.finite(scale) || scale <= 0) {
-    stop("multipliers$mean / multipliers$sd must be positive and finite.",
-         call. = FALSE)
-  }
-
   list(
     name = multipliers$name %||% "custom",
     generator = multipliers$generator,
-    mean = as.numeric(mean_value),
-    sd = as.numeric(sd_value)
+    mean = as.numeric(multipliers$mean),
+    sd = as.numeric(multipliers$sd)
   )
 }
 save_rng_state <- function() {
@@ -159,18 +122,10 @@ generate_multiplier_matrix <- function(B, n, multiplier_spec, seed = NULL) {
   for (b in seq_len(B)) {
     raw_draw <- multiplier_spec$generator(n)
     if ((!is.numeric(raw_draw) && !is.logical(raw_draw)) ||
-        is.complex(raw_draw) || !is.null(dim(raw_draw))) {
-      stop("Multiplier generator must return a real numeric or logical vector.",
-           call. = FALSE)
-    }
-    if (length(raw_draw) != n) {
-      stop("Multiplier generator returned an object of incompatible length.")
-    }
-    if (any(!is.finite(raw_draw))) {
-      stop("Multiplier generator returned non-finite values.")
-    }
-    if (any(raw_draw < 0)) {
-      stop("Multiplier generator returned negative values.")
+        !is.null(dim(raw_draw)) || length(raw_draw) != n ||
+        any(!is.finite(raw_draw)) || any(raw_draw < 0)) {
+      stop("multipliers$generator(n) must return n finite nonnegative ",
+           "numbers.", call. = FALSE)
     }
     output[b, ] <- as.numeric(raw_draw)
   }
@@ -209,16 +164,9 @@ is_sample_unique_distance_ks_grid <- function(ks_grid) {
     identical(ks_grid[["mode"]], "sample_points_unique_distances")
 }
 check_ks_grid <- function(ks_grid) {
-  if (is.null(ks_grid)) return(invisible(NULL))
-  if (!is.list(ks_grid) || is.data.frame(ks_grid)) {
-    stop("ks_grid must be a list with omega_grid and t_grid.",
-         call. = FALSE)
-  }
-  if (is_sample_unique_distance_ks_grid(ks_grid)) return(invisible(NULL))
-
   radii <- ks_grid[["t_grid"]]
-  if (!is.numeric(radii) || is.complex(radii) || !is.null(dim(radii)) ||
-      !length(radii) || anyNA(radii) || any(radii < 0)) {
+  if (!is.numeric(radii) || !is.null(dim(radii)) || !length(radii) ||
+      anyNA(radii) || any(radii < 0)) {
     stop("ks_grid$t_grid must be a non-empty numeric vector of nonnegative ",
          "radii without missing values.", call. = FALSE)
   }
@@ -226,7 +174,7 @@ check_ks_grid <- function(ks_grid) {
   # In a data frame, check columns individually. A list can hold one vector per
   # center.
   finite_coordinates <- function(x) {
-    is.numeric(x) && !is.complex(x) && length(x) > 0L && all(is.finite(x))
+    is.numeric(x) && length(x) > 0L && all(is.finite(x))
   }
   valid_centers <- if (is.list(centers)) {
     length(centers) > 0L &&
@@ -472,7 +420,8 @@ prep_ks_obs <- function(
   control = list(),
   light = FALSE,
   fixed_distances = NULL,
-  keep_profiles = FALSE
+  keep_profiles = FALSE,
+  n_cores = 1L
 ) {
   if (is_sample_unique_distance_ks_grid(ks_grid)) {
     derived_grid <- derive_sample_ks_grid_components(data = data, spec = spec,
@@ -492,7 +441,8 @@ prep_ks_obs <- function(
         sorted_distance_matrix = sorted_distance_matrix,
         theta = theta_hat,
         control = control,
-        order_matrix = if (keep_profiles) order_matrix
+        order_matrix = if (keep_profiles) order_matrix,
+        n_cores = n_cores
       )
       prep <- list(
         ks_grid_mode = ks_grid_mode,
@@ -728,9 +678,9 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
         as.character(item)
       stop(sprintf("%s block %d failed: %s", label, i, cause), call. = FALSE)
     }
-    if (!is.list(item) || !identical(item$index, i) || is.null(item$value)) {
-      stop(sprintf("%s block %d: missing or misindexed result.", label, i),
-           call. = FALSE)
+    # mclapply returns NULL for a child process that died
+    if (!is.list(item)) {
+      stop(sprintf("%s block %d: missing result.", label, i), call. = FALSE)
     }
     results[[i]] <<- item$value
     if (progress) {
@@ -802,7 +752,8 @@ observed_stats_light <- function(
   sorted_distance_matrix,
   theta,
   control = list(),
-  order_matrix = NULL
+  order_matrix = NULL,
+  n_cores = 1L
 ) {
   n <- nrow(sorted_distance_matrix)
   keep_profiles <- !is.null(order_matrix)
@@ -821,7 +772,7 @@ observed_stats_light <- function(
                 keep_profiles = keep_profiles)
   blocks <- map_checked_blocks(
     row_blocks, function(i) observed_profile_block(state, row_blocks[[i]]),
-    control$n_cores %||% 1L, "Observed-profile", mc_set_seed = FALSE,
+    n_cores, "Observed-profile", mc_set_seed = FALSE,
     psock = list(fun = observed_profile_block, state = state,
                  payload = function(i) row_blocks[[i]])
   )
@@ -850,7 +801,8 @@ prep_cvm_obs <- function(
   theta_hat,
   control = list(),
   light = FALSE,
-  keep_profiles = FALSE
+  keep_profiles = FALSE,
+  n_cores = 1L
 ) {
   distance_matrix <- spec$distance_matrix(data, data, control)
   sorted_rows <- sort_distance_matrix_rows(distance_matrix)
@@ -865,7 +817,8 @@ prep_cvm_obs <- function(
       sorted_distance_matrix = sorted_distance_matrix,
       theta = theta_hat,
       control = control,
-      order_matrix = if (keep_profiles) order_matrix
+      order_matrix = if (keep_profiles) order_matrix,
+      n_cores = n_cores
     )
     return(c(list(order_matrix = order_matrix,
                   sorted_distance_matrix = sorted_distance_matrix,

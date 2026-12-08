@@ -405,7 +405,7 @@ fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
     kappa <- null$kappa %||% theta_kappa
     return(normalize_vmf_fixed_kappa_theta(null$theta, kappa, ncol(x)))
   }
-  kappa <- vmf_fixed_kappa_validate(null$kappa)
+  kappa <- null$kappa
   probabilities <- if (is.null(weights)) {
     rep.int(1 / nrow(x), nrow(x))
   } else {

@@ -391,11 +391,6 @@ gof_test <- function(data,
   h0 <- as.character(h0)
   # Arguments in ... depend on the model
   extra <- list(...)
-  if ("unknown_param" %in% names(extra)) {
-    stop("Unknown name unknown_param in ... arguments. ",
-         "For a partially specified composite null, supply the known ",
-         "parameter in null$fixed.", call. = FALSE)
-  }
   spherical <- c("vmf", "vmf_fixed_kappa", "cardioid", "small_circle",
                  "uniform_beta_mixture")
   advanced <- c("null", "ks_grid", "alpha", "multipliers", "keep", "control",
@@ -410,6 +405,37 @@ gof_test <- function(data,
     check_gof_argument_names(control, gof_test_control_names(),
                              "control options")
   }
+  # Bootstrap size, workers, level and seed
+  check_integer_argument(B, "B")
+  check_integer_argument(n_cores, "n_cores")
+  alpha <- if ("alpha" %in% names(extra)) extra$alpha else 0.05
+  if (!is_finite_numeric_scalar(alpha) || alpha <= 0 || alpha >= 1) {
+    stop("alpha must be a single number in (0, 1).", call. = FALSE)
+  }
+  if (!is.null(seed)) {
+    check_integer_argument(seed, "seed", lower = -.Machine$integer.max)
+  }
+  # Custom multipliers: generator and positive moments
+  multipliers <- extra[["multipliers"]]
+  if (!is.null(multipliers)) {
+    if (!is.list(multipliers) || !is.function(multipliers$generator)) {
+      stop("multipliers must be NULL or a list with a generator function.",
+           call. = FALSE)
+    }
+    for (moment in c("mean", "sd")) {
+      if (!is_finite_numeric_scalar(multipliers[[moment]]) ||
+          multipliers[[moment]] <= 0) {
+        stop("multipliers$", moment, " must be a strictly positive finite ",
+             "scalar.", call. = FALSE)
+      }
+    }
+    # The bootstrap process is scaled by mean / sd
+    scale <- multipliers$mean / multipliers$sd
+    if (!is.finite(scale) || scale <= 0) {
+      stop("multipliers$mean / multipliers$sd must be positive and finite.",
+           call. = FALSE)
+    }
+  }
   ## Null hypothesis
   # Simple null if theta is given, composite otherwise
   null <- extra[["null"]]
@@ -423,10 +449,6 @@ gof_test <- function(data,
       type = "simple", theta = theta)
   }
   if (is.list(null)) {
-    if (h0 == "cardioid" && "theta_start" %in% names(null)) {
-      stop("Unknown name theta_start in null fields. ",
-           "Use control$theta_start for the observed fit.", call. = FALSE)
-    }
     check_gof_argument_names(null, c("type", "theta", "fixed"), "null fields")
   }
   null <- validate_null_object(null)
@@ -463,13 +485,26 @@ gof_test <- function(data,
   if (!"ks" %in% statistics && !is.null(ks_grid)) {
     stop("ks_grid requires the KS statistic.", call. = FALSE)
   }
-  if (is.list(ks_grid) && !is.data.frame(ks_grid)) {
+  if (!is.null(ks_grid)) {
+    if (!is.list(ks_grid) || is.data.frame(ks_grid)) {
+      stop("ks_grid must be a list with omega_grid and t_grid.",
+           call. = FALSE)
+    }
     check_gof_argument_names(ks_grid, c("omega_grid", "t_grid"),
                              "ks_grid fields")
+    check_ks_grid(ks_grid)
   }
   if (h0 == "spherical_time_mixture" && bootstrap != "fast") {
     stop("The spherical time mixture model supports only bootstrap = 'fast'.",
          call. = FALSE)
+  }
+  # The fast bootstrap evaluates KS and CvM together on the sample grid only
+  if (bootstrap == "fast" && length(statistics) == 2L && !is.null(ks_grid)) {
+    stop("The fast bootstrap computes KS and CvM together only on the ",
+         "sample KS grid. With a fixed ks_grid, request one statistic",
+         if (h0 != "spherical_time_mixture") {
+           " or use bootstrap = \"reestimated\""
+         }, ".", call. = FALSE)
   }
   # Defaults of control for this model, null and bootstrap
   extra$control <- resolve_gof_control(control, h0, null, bootstrap, statistics,
@@ -494,11 +529,6 @@ gof_test <- function(data,
   method <- control$derivative_method
   score_mc_only <- c("logistic_gaussian_ar1", "normal_sigma_Id",
                      "restricted_spiked_normal")
-  if (h0 %in% score_mc_only && !is.null(method) && !method %in% c("auto",
-                                                                  "score_mc")) {
-    stop("The fast bootstrap of this model supports only derivative_method ",
-         "= 'score_mc' (or 'auto').", call. = FALSE)
-  }
   if (h0 %in% score_mc_only ||
       (h0 %in% c("mvnormal", "logistic_gaussian") &&
        (is.null(method) || method == "auto"))) {
@@ -533,35 +563,16 @@ gof_test <- function(data,
 
   result <- multiplier_bootstrap_gof(
     data = data, spec = spec, null = null, statistics = statistics,
-    ks_grid = ks_grid, B = B, alpha = if ("alpha" %in% names(extra)) extra$alpha else 0.05,
-    multipliers = extra$multipliers, n_cores = n_cores, seed = seed,
-    bootstrap_method = if (bootstrap == "fast") "fast_multiplier" else
-      "reestimated",
+    ks_grid = ks_grid, B = B, alpha = alpha, multipliers = multipliers,
+    n_cores = n_cores, seed = seed, bootstrap_method = bootstrap,
     keep = keep_defaults, control = control
   )
-  ## Result
-  used <- if (identical(result$diagnostics$effective_bootstrap_method,
-                        "fast_multiplier")) {
-    "fast"
-  } else {
-    "reestimated"
-  }
-  fallback <- isTRUE(result$diagnostics$fallback_to_reestimated)
-  reason <- result$diagnostics$fallback_reason %||% NA_character_
-  result$bootstrap <- c(result$bootstrap, list(
-    requested = bootstrap, used = used, fallback = fallback,
-    fallback_reason = if (fallback) reason else NA_character_
-  ))
-  if (fallback && is.null(result$diagnostics$bootstrap_fit_warnings)) {
-    warning("The fast bootstrap could not be used",
-            if (!is.na(reason)) paste0(" (", reason, ")"),
-            "; the re-estimated bootstrap was used instead.", call. = FALSE)
-  }
 
+  ## Result
   # Diagnostics that are meaningful for the bootstrap used
   diagnostics <- result$diagnostics
   fields <- c("n", "alpha", "null_type", "spec_name", "bootstrap_fit_warnings")
-  if (used == "fast") {
+  if (result$bootstrap$used == "fast") {
     fields <- c(fields, "vhat_method", "Vhat_rcond", "derivative_mc_size",
                 "derivative_mc_seed")
   }
@@ -758,10 +769,6 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics,
   compositional <- h0 %in% c("logistic_gaussian", "logistic_gaussian_ar1")
   applicable("fast_multiplier_cache_corrections",
              fast, "requires the fast bootstrap.")
-  if (!is.null(control$bootstrap_chunk_size) && !fast && spherical_time) {
-    gof_control_error("bootstrap_chunk_size",
-                      "requires an available bootstrap procedure.")
-  }
   progress <- control$progress_bar
   if (!is.null(progress) && (!is.logical(progress) || length(progress) != 1L ||
                             !is.null(dim(progress)) || is.na(progress))) {

@@ -344,9 +344,6 @@ make_gaussian_spec <- function(name, label,
       ) {
         g <- gauss(normalize_theta(theta, control = control))
         z <- coords(data, control)
-        if (ncol(z) != length(g$mu)) {
-          stop("data has incompatible ambient dimension.")
-        }
         profile_rows(z, distance_matrix, g, control,
                      "sample distance-profile grid")
       },

@@ -23,124 +23,39 @@ run_fast_bootstrap <- function(
   S_obs <- as.matrix(fast_prep$S_obs)
   Vhat <- as.matrix(fast_prep$Vhat)
 
+  # KS on a fixed grid: indicator processes minus their linear correction.
+  # Otherwise KS and CvM share one stream of sorted sample distances.
   H_ks <- NULL
-  ks_sample_stream_prep <- NULL
-  if (want_ks) {
-    if (is.list(fast_prep$D_ks) &&
-        identical(
-          fast_prep$D_ks$mode %||% "", "sample_points_unique_distances")) {
-      ks_sample_stream_prep <- prep_fast_sample_stream(
-        S_obs, Vhat, as.matrix(fast_prep$Psi_aux), ks_prep,
-        fast_prep$D_ks, stat = "ks", control = control
-      )
-    } else {
-      D_ks <- as.matrix(fast_prep$D_ks)
-      Y_ks <- build_fast_ks_indicator_matrix(ks_prep)
-      H_ks <- Y_ks - S_obs %*% fast_solve_vhat(
-        Vhat,
-        t(D_ks),
-        label = "the fast KS correction"
-      )
-    }
-  }
-  cvm_stream_prep <- NULL
-  if (want_cvm) {
-    if (is.list(fast_prep$D_cvm) &&
-        isTRUE(fast_prep$D_cvm$shared_with_ks) &&
-        !is.null(ks_sample_stream_prep)) {
-      cvm_stream_prep <- ks_sample_stream_prep
-      cvm_stream_prep$mode <- "sample_points_unique_distances_sorted_rows"
-    } else {
-      cvm_stream_prep <- prep_fast_sample_stream(
-        S_obs, Vhat, fast_prep$Psi_aux, cvm_prep,
-        fast_prep$D_cvm, stat = "cvm", control = control
-      )
-    }
-  }
-  ks_sample_eligible <- !want_ks || (
-    !is.null(ks_sample_stream_prep) &&
-      identical(
-        ks_sample_stream_prep$mode,
-        "sample_points_unique_distances_streamed"
-      )
-  )
-  cvm_sample_eligible <- !want_cvm || (
-    !is.null(cvm_stream_prep) &&
-      identical(
-        cvm_stream_prep$mode,
-        "sample_points_unique_distances_sorted_rows"
-      )
-  )
-  shared_sample_stream <- if (want_ks && want_cvm &&
-      ks_sample_eligible && cvm_sample_eligible) {
-    identical(
-      ks_sample_stream_prep$obs_order_matrix,
-      cvm_stream_prep$obs_order_matrix
-    ) &&
-      identical(
-        ks_sample_stream_prep$tie_end_matrix,
-        cvm_stream_prep$tie_end_matrix
-      ) &&
-      identical(
-        ks_sample_stream_prep$aux_order_matrix,
-        cvm_stream_prep$aux_order_matrix
-      )
-  } else {
-    TRUE
-  }
-  sample_backend_eligible <- ks_sample_eligible &&
-    cvm_sample_eligible && shared_sample_stream
-  joint_stream_prep <- if (sample_backend_eligible && want_ks) {
-    ks_sample_stream_prep
-  } else if (sample_backend_eligible && want_cvm) {
-    cvm_stream_prep
-  } else {
-    NULL
-  }
-  if (isTRUE(control$.gof_explicit_cache)) {
-    caches <- list(ks_sample_stream_prep$correction_cache,
-                   cvm_stream_prep$correction_cache)
-    enabled <- any(!vapply(caches, is.null, logical(1L)))
-    if (enabled != (fast_options$cache_corrections == "true")) {
-      stop("control$fast_multiplier_cache_corrections cannot be honored on ",
-           "this fast route. Use 'auto'.", call. = FALSE)
-    }
-  }
-  fusion_effective <- want_ks && want_cvm && sample_backend_eligible
-  if (want_ks && want_cvm &&
-      (!isTRUE(cvm_prep$shared_with_ks) ||
-       !shared_sample_stream ||
-       !fusion_effective)) {
-    stop(
-      paste(
-        "Joint fast-multiplier KS and CvM were requested, but their shared",
-        "sample preparation and fused evaluation are not active.",
-        "Use the sample-points unique-distance KS grid or request a single statistic.",
-        if (!startsWith(spec$name, "spherical_time_mixture")) {
-          "To use a fixed KS grid with both statistics, set bootstrap = 'reestimated'."
-        }
-      ),
-      call. = FALSE
+  stream_prep <- NULL
+  if (want_ks && identical(ks_prep$ks_grid_mode, "fixed")) {
+    H_ks <- build_fast_ks_indicator_matrix(ks_prep) - S_obs %*% fast_solve_vhat(
+      Vhat,
+      t(as.matrix(fast_prep$D_ks)),
+      label = "the fast KS correction"
     )
+  } else if (want_ks) {
+    stream_prep <- prep_fast_sample_stream(
+      S_obs, Vhat, as.matrix(fast_prep$Psi_aux), ks_prep,
+      fast_prep$D_ks, stat = "ks", control = control
+    )
+  } else {
+    stream_prep <- prep_fast_sample_stream(
+      S_obs, Vhat, fast_prep$Psi_aux, cvm_prep,
+      fast_prep$D_cvm, stat = "cvm", control = control
+    )
+  }
+  if (isTRUE(control$.gof_explicit_cache) &&
+      is.null(stream_prep$correction_cache) ==
+        (fast_options$cache_corrections == "true")) {
+    stop("control$fast_multiplier_cache_corrections cannot be honored on ",
+         "this fast route. Use 'auto'.", call. = FALSE)
   }
 
   n_reps <- nrow(weight_matrix)
   ks_values <- if (want_ks) rep(NA_real_, n_reps) else NULL
   cvm_values <- if (want_cvm) rep(NA_real_, n_reps) else NULL
   chunk_size <- control$fast_bootstrap_chunk_size %||% NULL
-  if (is.null(chunk_size) &&
-      ((want_ks &&
-        !is.null(ks_sample_stream_prep) &&
-        identical(
-          ks_sample_stream_prep$mode,
-          "sample_points_unique_distances_streamed"
-        )) ||
-       (want_cvm &&
-        !is.null(cvm_stream_prep) &&
-        identical(
-          cvm_stream_prep$mode,
-          "sample_points_unique_distances_sorted_rows"
-        )))) {
+  if (is.null(chunk_size) && !is.null(stream_prep)) {
     chunk_size <- 100L
   }
   if (!is.null(chunk_size)) {
@@ -154,10 +69,8 @@ run_fast_bootstrap <- function(
     split(seq_len(n_reps), ceiling(seq_len(n_reps) / chunk_size))
   }
   fast_state <- list(   # references to the prepared objects, not copies
-    want_ks = want_ks, want_cvm = want_cvm, scale_factor = scale_factor, control = control,
-    n_obs = nrow(S_obs), use_joint = !is.null(joint_stream_prep),
-    joint_stream_prep = joint_stream_prep, ks_sample_stream_prep = ks_sample_stream_prep,
-    cvm_stream_prep = cvm_stream_prep, H_ks = H_ks)
+    want_ks = want_ks, want_cvm = want_cvm, scale_factor = scale_factor,
+    n_obs = nrow(S_obs), stream_prep = stream_prep, H_ks = H_ks)
   fast_payload <- function(i) list(
     indices = replicate_blocks[[i]],
     weights = weight_matrix[replicate_blocks[[i]], , drop = FALSE])
@@ -193,10 +106,10 @@ run_fast_bootstrap <- function(
 }
 run_fast_bootstrap_block <- function(state, payload) {
   centered_weight_block <- payload$weights - 1
-  if (state$use_joint) {
+  if (!is.null(state$stream_prep)) {
     stats <- fast_sample_ks_cvm_stats_cpp(
       centered_weight_block = centered_weight_block,
-      stream_prep = state$joint_stream_prep,
+      stream_prep = state$stream_prep,
       scale_factor = state$scale_factor,
       compute_ks = state$want_ks,
       compute_cvm = state$want_cvm
@@ -204,7 +117,6 @@ run_fast_bootstrap_block <- function(state, payload) {
     return(list(indices = payload$indices, ks = stats$ks, cvm = stats$cvm))
   }
   # Evaluate KS on the fixed grid by a matrix product
-  stopifnot(!state$want_cvm, is.null(state$ks_sample_stream_prep))
   out_ks <- numeric(length(payload$indices))
   for (j in seq_along(payload$indices)) {
     centered_weights <- as.numeric(centered_weight_block[j, ])
@@ -218,19 +130,9 @@ run_fast_bootstrap_block <- function(state, payload) {
 # Omit unused matrices before serializing the PSOCK worker state.
 prune_fast_state <- function(state) {
   # The correction cache already contains the auxiliary contribution
-  drop_aux <- function(prep) {
-    if (!is.null(prep$correction_cache)) {
-      prep[c("Psi_aux_solved", "aux_order_matrix", "aux_sorted_distance_matrix")] <- list(NULL)
-    }
-    prep
-  }
-  if (state$use_joint) {
-    state[c("ks_sample_stream_prep", "cvm_stream_prep", "H_ks")] <- list(NULL)
-    state$joint_stream_prep <- drop_aux(state$joint_stream_prep)
-  } else {
-    state["joint_stream_prep"] <- list(NULL)
-    state$ks_sample_stream_prep <- drop_aux(state$ks_sample_stream_prep)
-    state$cvm_stream_prep <- drop_aux(state$cvm_stream_prep)
+  if (!is.null(state$stream_prep$correction_cache)) {
+    state$stream_prep[c("Psi_aux_solved", "aux_order_matrix",
+                        "aux_sorted_distance_matrix")] <- list(NULL)
   }
   state
 }

@@ -206,6 +206,7 @@ test_that("cardioid composite bootstrap stores varying theta stars", {
     seed = 99,
     n_cores = 1,
     keep = list(
+      observed_profiles = FALSE,
       bootstrap_statistics = TRUE,
       bootstrap_thetas = TRUE
     ),
@@ -242,9 +243,7 @@ test_that("joint fast KS and CvM use the shared fused C++ path", {
     B = 3L,
     seed = 92L,
     n_cores = 1L,
-    bootstrap_method = "fast_multiplier",
-    keep = list(bootstrap_statistics = TRUE,
-                bootstrap_thetas = FALSE),
+    bootstrap_method = "fast",
     control = list(derivative_mc_size = 50L)
   )
 
@@ -334,16 +333,12 @@ test_that("cardioid rho one uses the fast branch", {
     B = 3,
     seed = 50,
     n_cores = 1,
-    bootstrap_method = "fast_multiplier",
-    keep = list(bootstrap_statistics = TRUE),
+    bootstrap_method = "fast",
     control = list(derivative_mc_size = 500L, derivative_mc_seed = 51L)
   )
-  expect_identical(
-    result$diagnostics$effective_bootstrap_method,
-    "fast_multiplier"
-  )
-  expect_false(isTRUE(result$diagnostics$fallback_to_reestimated))
-  expect_true(is.na(result$diagnostics$fallback_reason))
+  expect_identical(result$bootstrap$used, "fast")
+  expect_false(result$bootstrap$fallback)
+  expect_true(is.na(result$bootstrap$fallback_reason))
   expect_length(result$bootstrap$statistics$ks, 3L)
   expect_true(all(is.finite(result$bootstrap$statistics$ks)))
 })
@@ -371,7 +366,7 @@ test_that("cardioid rho near zero uses the recorded slow fallback", {
     }
     fit(data, weights, null, control)
   }
-  result <- multiplier_bootstrap_gof(
+  expect_warning(result <- multiplier_bootstrap_gof(
     data = x_card,
     spec = spec_card,
     null = list(type = "composite"),
@@ -383,17 +378,13 @@ test_that("cardioid rho near zero uses the recorded slow fallback", {
     B = 3,
     seed = 60,
     n_cores = 1,
-    bootstrap_method = "fast_multiplier",
-    keep = list(bootstrap_statistics = TRUE),
+    bootstrap_method = "fast",
     control = list(derivative_mc_size = 500L, derivative_mc_seed = 61L)
-  )
+  ), "cardioid_rho_zero_nonidentification")
+  expect_identical(result$bootstrap$used, "reestimated")
+  expect_true(result$bootstrap$fallback)
   expect_identical(
-    result$diagnostics$effective_bootstrap_method,
-    "reestimated"
-  )
-  expect_true(isTRUE(result$diagnostics$fallback_to_reestimated))
-  expect_identical(
-    result$diagnostics$fallback_reason,
+    result$bootstrap$fallback_reason,
     "cardioid_rho_zero_nonidentification"
   )
 })
@@ -420,15 +411,11 @@ test_that("cardioid even-order negative rho uses the fast branch", {
     B = 3,
     seed = 62,
     n_cores = 1,
-    bootstrap_method = "fast_multiplier",
-    keep = list(bootstrap_statistics = TRUE),
+    bootstrap_method = "fast",
     control = list(derivative_mc_size = 500L, derivative_mc_seed = 63L)
   )
-  expect_identical(
-    result$diagnostics$effective_bootstrap_method,
-    "fast_multiplier"
-  )
-  expect_false(isTRUE(result$diagnostics$fallback_to_reestimated))
+  expect_identical(result$bootstrap$used, "fast")
+  expect_false(result$bootstrap$fallback)
 })
 
 test_that("cardioid fast score matches finite differences of the log density", {

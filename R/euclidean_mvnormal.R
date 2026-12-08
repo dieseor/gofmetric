@@ -5,11 +5,11 @@ normalize_mvnormal_data <- function(data, control = list()) {
     data <- as.matrix(data)
   }
 
-  if (!is.matrix(data) || nrow(data) == 0L || ncol(data) == 0L) {
+  if (nrow(data) == 0L || ncol(data) == 0L) {
     stop("Multivariate normal data must be a non-empty matrix.")
   }
 
-  if (!is.numeric(data) || is.complex(data)) {
+  if (!is.numeric(data)) {
     stop("Multivariate normal data must have real numeric coordinates.")
   }
   data <- matrix(

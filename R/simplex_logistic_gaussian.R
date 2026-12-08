@@ -49,7 +49,7 @@ normalize_logistic_gaussian_data <- function(data, control = list(), common_scal
   }
 
   simplex <- coerce_logistic_gaussian_simplex_matrix(data)
-  if (!is.numeric(simplex) || is.complex(simplex) || any(!is.finite(simplex))) {
+  if (!is.numeric(simplex) || any(!is.finite(simplex))) {
     stop("Logistic Gaussian data must have finite numeric coordinates.")
   }
   simplex <- matrix(
@@ -64,9 +64,6 @@ normalize_logistic_gaussian_data <- function(data, control = list(), common_scal
 
   row_sums <- rowSums(simplex)
   tol <- 1e-8
-  if (any(!is.finite(row_sums))) {
-    stop("Logistic Gaussian data rows must have finite sums.", call. = FALSE)
-  }
   if (!is.null(reference_scale)) {
     check_fixed_center_scale(row_sums, reference_scale, tol)
   } else if (common_scale) {

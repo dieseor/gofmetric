@@ -328,33 +328,20 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
 test_that("parallel lightweight observed statistics equal serial statistics", {
 
   fixture <- sorted_cpp_fixture(n = 20L, seed = 20260806L)
-  serial_control <- utils::modifyList(fixture$control,
-                                      list(n_cores = 1L))
-  parallel_control <- utils::modifyList(fixture$control,
-                                        list(n_cores = 2L))
-
-  serial <- observed_stats_light(
+  run <- function(n_cores) observed_stats_light(
     spec = fixture$spec,
     normalized_data = spec_normalize_data(
       fixture$spec,
       fixture$z,
-      serial_control
+      fixture$control
     ),
     sorted_distance_matrix = fixture$sorted_distances,
     theta = fixture$fit,
-    control = serial_control
+    control = fixture$control,
+    n_cores = n_cores
   )
-  parallel <- observed_stats_light(
-    spec = fixture$spec,
-    normalized_data = spec_normalize_data(
-      fixture$spec,
-      fixture$z,
-      parallel_control
-    ),
-    sorted_distance_matrix = fixture$sorted_distances,
-    theta = fixture$fit,
-    control = parallel_control
-  )
+  serial <- run(1L)
+  parallel <- run(2L)
 
   expect_equal(parallel$ks, serial$ks, tolerance = 1e-12)
   expect_equal(

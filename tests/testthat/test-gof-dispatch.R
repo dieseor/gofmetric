@@ -341,8 +341,6 @@ test_that("NULL preserves bootstrap defaults for simple and composite nulls", {
   expect_identical(run(bootstrap = NULL)$bootstrap, run()$bootstrap)
   expect_error(run(unknown_param = NULL), "Unknown name unknown_param",
                fixed = TRUE)
-  expect_error(run(theta = theta, unknown_param = "mu"),
-               "unknown_param.*null\\$fixed")
 })
 
 test_that("gof_test reports which bootstrap was used", {

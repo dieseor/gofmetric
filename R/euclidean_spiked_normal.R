@@ -293,8 +293,7 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, contr
   # Only bootstrap refits pass weights: a finite-sample weighted MLE may attain
   # its supremum at the excluded boundary lambda = 0, which is allowed there.
   allow_boundary_lambda_zero <- !is.null(weights)
-  if (!is.finite(profile$best$lambda) || profile$best$lambda < 0 ||
-      (profile$best$lambda == 0 && !allow_boundary_lambda_zero)) {
+  if (profile$best$lambda == 0 && !allow_boundary_lambda_zero) {
     stop(sprintf(
       paste0(
         "Restricted-spiked normal MLE stopped: the profiled lambda is numerically ",
@@ -404,9 +403,6 @@ make_restricted_spiked_normal_spec <- function() {
       ) {
         fitted <- normalize_restricted_spiked_normal_theta(theta, control = control)
         x <- normalize_mvnormal_data(data, control)
-        if (ncol(x) != fitted$ambient_dim) {
-          stop("data has incompatible ambient dimension.")
-        }
         spectral <- eigen(fitted$Sigma, symmetric = TRUE)
         shift_matrix <- matrix(
           rep(fitted$theta, each = nrow(x)),

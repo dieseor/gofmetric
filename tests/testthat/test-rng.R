@@ -24,17 +24,17 @@ test_that("seeded contrasts restore the RNG even when a multiplier generator fai
 
   set.seed(82L)
   before <- .Random.seed
-  expect_error(run(multipliers = spec), "incompatible length")
+  expect_error(run(multipliers = spec), "n finite nonnegative")
   expect_identical(.Random.seed, before)
 
   tryCatch({
     rm(".Random.seed", envir = .GlobalEnv)
     run()
     expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
-    expect_error(run(multipliers = spec), "incompatible length")
+    expect_error(run(multipliers = spec), "n finite nonnegative")
     expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
     expect_error(generate_multiplier_matrix(3L, 4L, spec, seed = 41L),
-                 "incompatible length")
+                 "n finite nonnegative")
     expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
     generate_multiplier_matrix(3L, 4L, resolve_multiplier_spec())
     expect_true(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
