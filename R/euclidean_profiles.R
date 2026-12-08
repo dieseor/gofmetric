@@ -433,70 +433,25 @@ mvnormal_quadform_canonicalize <- function(q, lambda, h, delta) {
        condition_number = max(lambda) / lambda_min,
        log_a0 = 0.5 * sum(h * log(lambda_min / lambda)) - 0.5 * sum(delta))
 }
-# One CompQuadForm method; NULL if it fails. A failed method only hands the threshold to the
-# next one, so its warnings are not reported.
-mvnormal_quadform_try <- function(method, q, canonical, ...) {
-  fun <- switch(method, farebrother = CompQuadForm::farebrother,
-                imhof = CompQuadForm::imhof, davies = CompQuadForm::davies)
-  tryCatch(suppressWarnings(fun(q = q, lambda = canonical$lambda, h = canonical$h,
-                                delta = canonical$delta, ...)),
-           error = function(e) NULL)
+# One CompQuadForm method at threshold q: its CDF value (NA if the method fails or the value
+# is not finite), ifault and abserr. A failed method only hands q to the next one, so its
+# warnings are not reported.
+mvnormal_quadform_try <- function(fun, q, canonical, ...) {
+  result <- tryCatch(suppressWarnings(fun(q = q, lambda = canonical$lambda, h = canonical$h,
+                                          delta = canonical$delta, ...)),
+                     error = function(e) NULL)
+  p <- if (is.null(result$Qq)) NA_real_ else as.numeric(1 - result$Qq)[1L]
+  list(p = if (is.finite(p)) p else NA_real_,
+       ifault = as.integer(result$ifault %||% NA_integer_),
+       abserr = as.numeric(result$abserr)[1L])
 }
-mvnormal_quadform_raw_cdf <- function(result) {
-  raw <- if (is.null(result$Qq)) NA_real_ else as.numeric(1 - result$Qq)[1L]
-  if (is.finite(raw)) raw else NA_real_
-}
-mvnormal_quadform_safe_clip <- function(raw_probability, abserr) {
-  if (length(raw_probability) != 1L || length(abserr) != 1L ||
-      !is.finite(raw_probability) || !is.finite(abserr) || abserr < 0 ||
-      raw_probability < -abserr || raw_probability > 1 + abserr) {
-    return(NA_real_)
-  }
-  pmin(pmax(raw_probability, 0), 1)
-}
-# Farebrother and Davies: a probability in [0, 1] with ifault = 0, else NA
-mvnormal_quadform_ifault_cdf <- function(method, q, canonical, ...) {
-  result <- mvnormal_quadform_try(method, q, canonical, ...)
-  raw <- mvnormal_quadform_raw_cdf(result)
-  if (is.finite(raw) && raw >= 0 && raw <= 1 &&
-      identical(as.integer(result$ifault %||% NA_integer_), 0L)) raw else NA_real_
-}
-# Imhof: accepted when its error bound is at most `accepted_error`, else NA
-mvnormal_quadform_imhof_cdf <- function(q, canonical, epsabs, epsrel, limit,
-                                        accepted_error) {
-  result <- mvnormal_quadform_try("imhof", q, canonical, epsabs = epsabs,
-                                  epsrel = epsrel, limit = limit)
-  abserr <- as.numeric(result$abserr)[1L]
-  if (is.finite(abserr) && abserr <= accepted_error) {
-    mvnormal_quadform_safe_clip(mvnormal_quadform_raw_cdf(result), abserr)
-  } else NA_real_
-}
-mvnormal_quadform_farebrother <- function(q, canonical, settings) {
-  mvnormal_quadform_ifault_cdf("farebrother", q, canonical,
-                               eps = settings$farebrother_eps,
-                               maxit = settings$farebrother_maxit, mode = 1L)
-}
-mvnormal_quadform_davies <- function(q, canonical, settings) {
-  mvnormal_quadform_ifault_cdf("davies", q, canonical, acc = settings$davies_acc,
-                               lim = settings$davies_lim)
-}
-mvnormal_quadform_cp_interval <- function(successes, n, conf_level) {
-  alpha <- 1 - conf_level
-  lower <- ifelse(successes == 0L, 0,
-                  stats::qbeta(alpha / 2, successes, n - successes + 1))
-  upper <- ifelse(successes == n, 1,
-                  stats::qbeta(1 - alpha / 2, successes + 1, n - successes))
-  cbind(lower = lower, upper = upper)
-}
+# Fraction of draws <= q, by batches until every Clopper-Pearson half-width is at most
+# mc_abs_error. Own seed; the caller's RNG kind and .Random.seed are restored on exit.
 mvnormal_quadform_mc_cdf <- function(q, canonical, settings) {
-  q <- as.numeric(q)
-  if (!length(q) || any(!is.finite(q))) stop("MC requires finite thresholds.")
   message(sprintf("Monte Carlo evaluation of %d quadratic-form probabilities (%s)",
                   length(q), settings$mc_label))
   had_rng <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  if (had_rng) {
-    old_rng <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  }
+  if (had_rng) old_rng <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
   old_kind <- RNGkind()[[1L]]
   on.exit({
     RNGkind(old_kind)
@@ -505,49 +460,51 @@ mvnormal_quadform_mc_cdf <- function(q, canonical, settings) {
     } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
       rm(".Random.seed", envir = .GlobalEnv)
     }
-  }, add = TRUE, after = FALSE)
+  })
   set.seed(settings$mc_seed, kind = "Mersenne-Twister")
+  alpha <- 1 - settings$mc_conf_level
   n_total <- 0L
   successes <- integer(length(q))
-
   repeat {
     batch <- settings$mc_batch_size
     draws <- numeric(batch)
     for (j in seq_along(canonical$lambda)) {
-      draws <- draws + canonical$lambda[[j]] * stats::rchisq(
-        batch, df = canonical$h[[j]], ncp = canonical$delta[[j]]
-      )
+      draws <- draws + canonical$lambda[[j]] *
+        stats::rchisq(batch, df = canonical$h[[j]], ncp = canonical$delta[[j]])
     }
-    sorted_draws <- sort(draws)
-    successes <- successes + findInterval(q, sorted_draws)
+    successes <- successes + findInterval(q, sort(draws))
     n_total <- n_total + batch
-    interval <- mvnormal_quadform_cp_interval(successes, n_total,
-                                              settings$mc_conf_level)
-    if (all((interval[, "upper"] - interval[, "lower"]) /
-            2 <= settings$mc_abs_error)) {
-      break
-    }
+    lower <- ifelse(successes == 0L, 0,
+                    stats::qbeta(alpha / 2, successes, n_total - successes + 1))
+    upper <- ifelse(successes == n_total, 1,
+                    stats::qbeta(1 - alpha / 2, successes + 1, n_total - successes))
+    if (all((upper - lower) / 2 <= settings$mc_abs_error)) break
   }
-
   successes / n_total
 }
 # Farebrother (skipped for ill-conditioned forms), Imhof, Imhof with the rescue tolerance,
-# Davies; NA if all fail, and then Monte Carlo
+# Davies; NA if all fail, and then Monte Carlo. Farebrother and Davies need ifault = 0 and a
+# value in [0, 1]; Imhof needs abserr <= rescue_abserr and a value within abserr of [0, 1].
 mvnormal_quadform_one_auto <- function(q, canonical, settings) {
-  pre_screen <- canonical$condition_number > settings$condition_threshold ||
+  by_ifault <- function(r) {
+    if (identical(r$ifault, 0L) && is.finite(r$p) && r$p >= 0 && r$p <= 1) r$p else NA_real_
+  }
+  imhof <- function(epsabs, epsrel) {
+    r <- mvnormal_quadform_try(CompQuadForm::imhof, q, canonical, epsabs = epsabs,
+                               epsrel = epsrel, limit = settings$imhof_limit)
+    e <- r$abserr
+    if (is.finite(e) && e >= 0 && e <= settings$rescue_abserr && is.finite(r$p) &&
+        r$p >= -e && r$p <= 1 + e) min(max(r$p, 0), 1) else NA_real_
+  }
+  ill <- canonical$condition_number > settings$condition_threshold ||
     canonical$log_a0 < settings$log_a0_threshold
-  p <- if (pre_screen) NA_real_ else mvnormal_quadform_farebrother(q, canonical, settings)
-  if (!is.finite(p)) {
-    p <- mvnormal_quadform_imhof_cdf(q, canonical, settings$imhof_epsabs,
-                                     settings$imhof_epsrel, settings$imhof_limit,
-                                     settings$rescue_abserr)
-  }
-  if (!is.finite(p)) {
-    p <- mvnormal_quadform_imhof_cdf(q, canonical, settings$rescue_abserr,
-                                     settings$rescue_abserr, settings$imhof_limit,
-                                     settings$rescue_abserr)
-  }
-  if (!is.finite(p)) p <- mvnormal_quadform_davies(q, canonical, settings)
+  p <- if (ill) NA_real_ else by_ifault(mvnormal_quadform_try(
+    CompQuadForm::farebrother, q, canonical, eps = settings$farebrother_eps,
+    maxit = settings$farebrother_maxit, mode = 1L))
+  if (is.na(p)) p <- imhof(settings$imhof_epsabs, settings$imhof_epsrel)
+  if (is.na(p)) p <- imhof(settings$rescue_abserr, settings$rescue_abserr)
+  if (is.na(p)) p <- by_ifault(mvnormal_quadform_try(
+    CompQuadForm::davies, q, canonical, acc = settings$davies_acc, lim = settings$davies_lim))
   p
 }
 mvnormal_quadform_cdf <- function(q, lambda, h = rep(1, length(lambda)),

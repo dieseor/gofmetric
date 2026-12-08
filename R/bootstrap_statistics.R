@@ -61,21 +61,15 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
     if (composite_null && zero_multiplier[b]) {
       theta_star <- theta_start
     } else if (composite_null) {
+      # Refits do not inherit the start and optim options of the observed fit
       bootstrap_control <- control
-      if (length(control$.gof_refit)) {
-        bootstrap_control[names(control$.gof_refit)] <- control$.gof_refit
-      }
-      if (grepl("^restricted_spiked_normal_", spec$name)) {
-        # A finite-sample weighted MLE may attain its supremum at lambda = 0.
-        # Allow this boundary value only for restricted-spiked bootstrap refits.
-        bootstrap_control$restricted_spiked_allow_boundary_lambda_zero <- TRUE
-      }
+      bootstrap_control$theta_start <- control$refit$theta_start
+      bootstrap_control$optim <- control$refit$optim
       if (!is.null(theta_start) && grepl("^uniform_beta_mixture_", spec$name)) {
-        bootstrap_control$uniform_beta_mixture_start_theta <- theta_start
+        bootstrap_control$theta_start <- theta_start
         bootstrap_control$uniform_beta_mixture_warm_start_only <- TRUE
         bootstrap_control$uniform_beta_mixture_n_starts <- 1L
-        bootstrap_control$uniform_beta_mixture_optim_control <-
-          bootstrap_control$uniform_beta_mixture_bootstrap_optim_control %||%
+        bootstrap_control$optim <- bootstrap_control$optim %||%
           list(maxit = 80L, reltol = 1e-6)
       }
       theta_star <- withCallingHandlers({
@@ -148,9 +142,9 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
 
     if (want_cvm) {
       sample_prep <- if (fuse_sample_ks_cvm) ks_prep else cvm_prep
-      f_star_sample <- weighted_sample_profile_matrix(
+      f_star_sample <- weighted_sample_profile_rows(
         order_matrix = sample_prep$order_matrix,
-        rank_linear_index = sample_prep$rank_linear_index,
+        rank_matrix = sample_prep$rank_matrix,
         normalized_weights = normalized_weights
       )
       if (!composite_null) {

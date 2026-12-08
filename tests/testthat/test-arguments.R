@@ -25,7 +25,7 @@ test_that("numeric controls and selectors reject malformed explicit values", {
     gof_test(x, "normal", control = list(derivative_method = "wrong")),
     "derivative_method")
   expect_error(gof_test(x, "normal",
-    ks_grid = list(mode = "smaple", omega_grid = 0, t_grid = .3)), "ks_grid.*mode")
+    ks_grid = list(mode = "fixed", omega_grid = 0, t_grid = .3)), "Unknown name mode")
   expect_error(
     gaussian_quadrature_settings(list(gaussian_quadrature_abs_tol = c(1, 2))),
     "gaussian_quadrature_abs_tol")

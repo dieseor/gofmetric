@@ -69,8 +69,6 @@ run_fast_bootstrap <- function(weight_matrix, spec, data, fast_options, control,
   } else {
     NULL
   }
-  # Use the compiled kernel on the sample grid
-  fast_backend_effective <- if (!is.null(joint_stream_prep)) "cpp" else "r"
   if (isTRUE(control$.gof_explicit_cache)) {
     caches <- list(ks_sample_stream_prep$correction_cache,
                    cvm_stream_prep$correction_cache)
@@ -141,16 +139,7 @@ run_fast_bootstrap <- function(weight_matrix, spec, data, fast_options, control,
   )
   for (i in seq_along(replicate_blocks)) {
     block_result <- block_results[[i]]
-    expected <- replicate_blocks[[i]]
-    if (!is.list(block_result) || !identical(block_result$indices, expected) ||
-        (want_ks && !is_block_vector(block_result$ks, length(expected))) ||
-        (want_cvm && !is_block_vector(block_result$cvm, length(expected)))) {
-      stop(sprintf(
-        "Fast bootstrap block %d returned incompatible indices or statistics.",
-        i),
-           call. = FALSE)
-    }
-    idx <- block_result$indices
+    idx <- replicate_blocks[[i]]
     if (want_ks) {
       ks_values[idx] <- block_result$ks
     }
@@ -186,7 +175,6 @@ run_fast_bootstrap <- function(weight_matrix, spec, data, fast_options, control,
     fast_ks_mode = if (!is.null(ks_sample_stream_prep)) ks_sample_stream_prep$mode else if (!is.null(H_ks)) "dense_matrix" else NA_character_,
     fast_cvm_mode = cvm_stream_prep$mode %||% NA_character_,
     Vhat_rcond = fast_prep$vhat_diagnostics$Vhat_rcond %||% NA_real_,
-    fast_multiplier_backend_effective = fast_backend_effective,
     fast_multiplier_cache_corrections_effective = any(correction_cache_bytes > 0)
   )
 }

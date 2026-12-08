@@ -173,7 +173,7 @@ mle_sph_car_weighted <- function(X, k, weights = NULL, mu0 = NULL, rho0 = NULL,
     -sum(scaled_weights * logdens)
   }
 
-  optim_control <- control$cardioid_optim_control %||% list()
+  optim_control <- control$optim %||% list()
   opt <- stats::optim(par = c(rho0, mu0), fn = objective, method = "L-BFGS-B",
                       lower = c(rho_bounds[["lower"]], rep(-Inf, p)),
                       upper = c(rho_bounds[["upper"]], rep(Inf, p)),
@@ -193,7 +193,7 @@ fit_cardioid_theta <- function(data, k, weights = NULL, null,
   if (null$type == "simple") {
     theta_simple <- normalize_cardioid_theta(null$theta, k = k,
                                              ambient_dim = ncol(X))
-    return(c(theta_simple, list(weighted_mle = FALSE)))
+    return(theta_simple)
   }
 
   if (!is.null(null$fixed) && length(null$fixed) > 0L) {
@@ -201,12 +201,12 @@ fit_cardioid_theta <- function(data, k, weights = NULL, null,
          "sub-parameters.")
   }
 
-  theta_start <- control$theta_start %||% null$theta_start %||% NULL
   fit <- mle_sph_car_weighted(X = X, k = k, weights = weights,
-                              theta_start = theta_start, control = control)
+                              theta_start = control$theta_start,
+                              control = control)
 
   if (is.null(weights)) warn_bootstrap_optim(fit$opt, "Observed cardioid fit")
-  c(fit, list(weighted_mle = TRUE))
+  fit
 }
 prep_cardioid_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                                cvm_prep = NULL, control = list(), k) {

@@ -251,18 +251,12 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
     z, normal_spec, normal_theta, make_sample_unique_distance_ks_grid(),
     control = list(derivative_method = "quadrature"), light = TRUE
   )
-  cvm_n <- prep_cvm_obs_from_sample_ks(
-    z, normal_spec, normal_theta, ks_n,
-    control = list(derivative_method = "quadrature")
-  )
+  cvm_n <- prep_cvm_obs_from_sample_ks(ks_n)
   ks_l <- prep_ks_obs(
     simplex, lg_spec, lg_theta, make_sample_unique_distance_ks_grid(),
     control = list(derivative_method = "quadrature"), light = TRUE
   )
-  cvm_l <- prep_cvm_obs_from_sample_ks(
-    simplex, lg_spec, lg_theta, ks_l,
-    control = list(derivative_method = "quadrature")
-  )
+  cvm_l <- prep_cvm_obs_from_sample_ks(ks_l)
   prep_n <- prep_mvnormal_fast(normal_spec, z, normal_theta, ks_n, cvm_n,
                                list(derivative_method = "quadrature"), "both")
   prep_l <- prep_logistic_gaussian_fast(lg_spec, simplex, lg_theta, ks_l, cvm_l,

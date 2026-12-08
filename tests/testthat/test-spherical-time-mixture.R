@@ -129,7 +129,6 @@ test_that("the temporal fit keeps the best valid candidate, warns if it did not 
 })
 
 test_that("the compiled joint profile agrees with the R reference by blocks", {
-  skip_if_not_installed("Rcpp")
   eta <- joint_test_eta()
   theta <- joint_test_theta()
   quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 18L)
@@ -213,10 +212,8 @@ sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
 }
 
 test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
-  skip_if_not_installed("Rcpp")
   fixture <- sorted_cpp_fixture()
-  prepared <- spec_sample_profile_sorted_prepare(
-    spec = fixture$spec,
+  prepared <- fixture$spec$sample_profile_sorted_prepare(
     data = spec_normalize_data(fixture$spec, fixture$z, fixture$control),
     sorted_distance_matrix = fixture$sorted_distances,
     theta = fixture$fit,
@@ -263,15 +260,14 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
 })
 
 test_that("parallel lightweight observed statistics equal serial statistics", {
-  skip_if_not_installed("Rcpp")
 
   fixture <- sorted_cpp_fixture(n = 20L, seed = 20260806L)
   serial_control <- utils::modifyList(fixture$control,
-                                      list(observed_profile_n_cores = 1L))
+                                      list(n_cores = 1L))
   parallel_control <- utils::modifyList(fixture$control,
-                                        list(observed_profile_n_cores = 2L))
+                                        list(n_cores = 2L))
 
-  serial <- sample_ks_cvm_observed_stats_light(
+  serial <- observed_stats_light(
     spec = fixture$spec,
     normalized_data = spec_normalize_data(fixture$spec, fixture$z,
                                           serial_control),
@@ -279,7 +275,7 @@ test_that("parallel lightweight observed statistics equal serial statistics", {
     theta = fixture$fit,
     control = serial_control
   )
-  parallel <- sample_ks_cvm_observed_stats_light(
+  parallel <- observed_stats_light(
     spec = fixture$spec,
     normalized_data = spec_normalize_data(fixture$spec, fixture$z,
                                           parallel_control),

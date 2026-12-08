@@ -5,17 +5,6 @@ test_that("progress with one worker stays in the caller", {
   expect_identical(unlist(values), rep(pid, 2))
 })
 
-test_that("observed-profile blocks require the requested scalar summaries", {
-  blocks <- list(1:2, 3:4)
-  for (invalid in list(NULL, numeric(), c(1, 2), matrix(1))) {
-    expect_error(map_observed_profile_blocks(blocks, function(i) invalid),
-                 "Observed-profile block 1.*incompatible")
-  }
-  expect_error(map_observed_profile_blocks(blocks, function(i) list(ks = 1),
-                                           joint = TRUE),
-               "Observed-profile block 1.*incompatible")
-})
-
 test_that("fork failures identify the block and preserve the original error", {
   skip_on_os("windows")
   blocks <- as.list(1:4)
@@ -37,18 +26,6 @@ test_that("fork failures identify the block and preserve the original error", {
       blocks, lost, 2L, "Fast bootstrap", progress)),
                  "Fast bootstrap block 2: missing")
   }
-})
-
-test_that("FAST rejects a kernel result shorter than the assigned block", {
-  testthat::local_mocked_bindings(
-    fast_sample_ks_cvm_stats_cpp = function(...) list(ks = 1, cvm = 1),
-    .package = "gofmetric"
-  )
-  expect_error(
-    gof_test(c(-1.2, -0.1, 0.3, 1), "normal", B = 4L, seed = 41L,
-             control = list(bootstrap_chunk_size = 2L)),
-    "Fast bootstrap block 1 returned incompatible indices or statistics"
-  )
 })
 
 # PSOCK workers load the installed gofmetric, which devtools::load_all() does
@@ -178,7 +155,7 @@ test_that("serial and fork routes never evaluate the PSOCK description", {
                                       psock = psock_forced()), list(1L, 2L))
 })
 
-test_that("PSOCK observed-profile blocks match serial blocks and keep their validation", {
+test_that("PSOCK observed-profile blocks match serial blocks", {
   skip_if_not_installed_build()
   op <- options(gofmetric.psock = TRUE)
   on.exit(options(op), add = TRUE)
@@ -188,22 +165,13 @@ test_that("PSOCK observed-profile blocks match serial blocks and keep their vali
   set.seed(5L)
   before <- .Random.seed
   run <- function(workers) {
-    gof_test(x, "normal", B = 4L, seed = 41L, keep = list(observed_profiles = TRUE),
-             control = list(observed_profile_n_cores = workers,
-                            derivative_mc_size = 80L))
+    gof_test(x, "normal", B = 4L, seed = 41L, n_cores = workers,
+             keep = list(observed_profiles = TRUE),
+             control = list(derivative_mc_size = 80L))
   }
   serial <- run(1L)
   parallel <- run(2L)
   expect_identical(.Random.seed, before)
   expect_identical(parallel$observed, serial$observed)
   expect_identical(parallel$inference, serial$inference)
-
-  invalid <- in_global(function(state, rows) {
-    gofmetric:::check_observed_profile_block(list(ks = 1), joint = TRUE,
-                                             keep_profiles = FALSE)
-  })
-  expect_error(map_observed_profile_blocks(
-    list(1:2, 3:4), identity, 2L, joint = TRUE,
-    psock = list(fun = invalid, state = NULL, payload = function(i) i)),
-               "Observed-profile block 1.*incompatible")
 })

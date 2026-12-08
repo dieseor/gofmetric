@@ -119,7 +119,7 @@ test_that("an interior singular Vhat still errors instead of falling back", {
 
 test_that("fast bootstrap chunking preserves fast multiplier results", {
   x <- rotasym::r_vMF(12, mu = c(1, 0, 0), kappa = 2)
-  ks_grid <- make_sample_unique_distance_ks_grid()
+  ks_grid <- NULL
 
   result_full <- gof_test(h0 = "vmf", data = x, null = list(type = "composite"),
                           statistics = c("ks", "cvm"), ks_grid = ks_grid,

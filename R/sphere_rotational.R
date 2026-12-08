@@ -107,6 +107,3 @@ rotational_unique_mu_candidates <- function(mu_candidates, tol = 1e-8) {
   }
   out
 }
-rotational_gauss_legendre <- function(n) {
-  small_circle_gauss_legendre(n)
-}

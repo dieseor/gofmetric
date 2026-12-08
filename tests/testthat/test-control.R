@@ -4,21 +4,12 @@ test_that("the public KS grid has exact names and a single mode", {
     gof_test(x, "normal", theta = list(mu = 0, sigma = 1), statistics = "ks",
              ks_grid = grid, B = 2L, seed = 41L)
   }
-  mode <- "sample_points_unique_distances"
-  expect_error(run(list(mode = mode, omega_grid = 0)),
-               "does not use.*omega_grid")
-  expect_error(run(list(mode = mode, t_grid = .5)), "does not use.*t_grid")
-  expect_error(run(list(mode = mode, t_grdi = .5)), "Unknown name.*t_grdi")
   expect_error(
-    run(list(mode = "fixed", omega_grid = 0, t_grid = .5, t_grdi = .5)),
+    run(list(omega_grid = 0, t_grid = .5, t_grdi = .5)),
     "Unknown name.*t_grdi")
-  expect_error(run(list(mode = mode, mode = mode)), "mode.*at most once")
-  expect_identical(
-    run(list(mode = mode, omega_grid = NULL, t_grid = NULL))$inference,
-    run(NULL)$inference)
-  fixed <- list(omega_grid = 0, t_grid = .5)
-  expect_identical(run(c(list(mode = "fixed"), fixed))$inference,
-                   run(fixed)$inference)
+  expect_error(run(list(mode = "fixed", omega_grid = 0, t_grid = .5)),
+               "Unknown name.*mode")
+  expect_error(run(list(t_grid = .5, t_grid = .5)), "t_grid.*at most once")
 })
 
 test_that("fixed-concentration vMF requires public kappa and checks copies", {
@@ -29,10 +20,8 @@ test_that("fixed-concentration vMF requires public kappa and checks copies", {
              statistics = "ks", B = 2L, seed = 41L)
   }
   expect_error(run(null = list(type = "composite", kappa = 2)),
-               "Supply kappa through")
+               "Unknown name kappa")
   expect_error(run(theta = c(mu, list(kappa = 2))), "Supply kappa through")
-  expect_error(run(kappa = 2, null = list(type = "composite", kappa = 3)),
-               "null\\$kappa.*inconsistent")
   expect_error(run(kappa = 2, theta = c(mu, list(kappa = 3))),
                "kappa.*(inconsistent|match)")
   expect_identical(run(kappa = 2, theta = c(mu, list(kappa = 2)))$inference,
@@ -146,13 +135,11 @@ test_that("public controls reject incompatible phases, families and modes", {
   }
   expect_error(run(control = list(quadform_control = list(mc_seed = 21L))),
                "quadratic-form")
-  expect_error(run(control = list(profile_method = "auto")), "does not apply")
+  expect_error(run(control = list(profile_method = "standard")), "does not apply")
   expect_error(run(control = list(progress_bar = 1L)), "TRUE or FALSE")
   expect_error(run(statistics = "ks", ks_grid = list(
     omega_grid = 0, t_grid = .3),
                    control = list(fast_multiplier_backend = "cpp")), "Unknown name")
-  auto <- run(statistics = "ks", ks_grid = list(omega_grid = 0, t_grid = .3))
-  expect_identical(auto$diagnostics$fast_multiplier_backend_effective, "r")
   expect_error(gof_test(NULL, "vmf_fixed_kappa", kappa = 3,
                         control = list(derivative_method = "score_mc")),
                "is not configurable.*vmf_fixed_kappa")
@@ -191,7 +178,7 @@ test_that("gof_test rejects selectors for profiles and corrections with a single
   }
   for (family in c("vmf", "hvmf", "vmf_fixed_kappa", "small_circle",
                    "uniform_beta_mixture")) {
-    expect_error(call_family(family, list(profile_method = "auto")),
+    expect_error(call_family(family, list(profile_method = "standard")),
                  "profile_method.*does not apply")
   }
   for (family in c(
@@ -213,16 +200,13 @@ test_that("optimizer phases and refit starts are independent", {
                   refit = list(optim = list(maxit = 81L)))
   ub <- resolve_gof_fit_control(list(optim_control = options),
                                 "uniform_beta_mixture", null, FALSE)
-  expect_identical(ub$uniform_beta_mixture_optim_control, options$observed)
-  expect_identical(ub$uniform_beta_mixture_bootstrap_optim_control,
-                   options$refit$optim)
+  expect_identical(ub$optim, options$observed)
+  expect_identical(ub$refit$optim, options$refit$optim)
   start <- list(mu = c(1, 0, 0), rho = .2)
   cardioid <- resolve_gof_fit_control(
     list(
       theta_start = start, optim_control = list(observed = options$observed)),
     "cardioid", null, FALSE)
   expect_identical(cardioid$theta_start, start)
-  expect_named(cardioid$.gof_refit, c("theta_start", "cardioid_optim_control"))
-  expect_null(cardioid$.gof_refit$theta_start)
-  expect_null(cardioid$.gof_refit$cardioid_optim_control)
+  expect_null(cardioid$refit)
 })

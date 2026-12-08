@@ -110,7 +110,7 @@ test_that("Small Circle sampler returns unit vectors and MLE respects weighted r
   fit_weighted <- small_circle_mle_s2_weighted(
     sample,
     weights = weights,
-    control = list(small_circle_optim_control = list(
+    control = list(optim = list(
       maxit = 200L, reltol = 1e-9))
   )
   sample_replicated <-
@@ -118,8 +118,8 @@ test_that("Small Circle sampler returns unit vectors and MLE respects weighted r
   fit_replicated <- small_circle_mle_s2_weighted(
     sample_replicated,
     control = list(
-      small_circle_mle_start_theta = fit_weighted,
-      small_circle_optim_control = list(maxit = 200L, reltol = 1e-9)
+      theta_start = fit_weighted,
+      optim = list(maxit = 200L, reltol = 1e-9)
     )
   )
 

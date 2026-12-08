@@ -86,9 +86,6 @@ normalize_uniform_beta_mixture_data <- function(data, control = list(), common_r
   }
   x
 }
-normalize_uniform_beta_mixture_theta <- function(theta, ambient_dim = 3L) {
-  uniform_beta_mixture_normalize_theta(theta, ambient_dim = ambient_dim)
-}
 fit_uniform_beta_mixture_theta <- function(data, weights = NULL, null, control = list(),
                           data_normalized = FALSE) {
   x <- if (data_normalized) data else normalize_uniform_beta_mixture_data(data, control)
@@ -192,9 +189,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
       },
       fast_multiplier_fallback = function(data, theta_hat, control) {
         theta_hat <- normalize_uniform_beta_mixture_theta(theta_hat, ambient_dim = ncol(data))
-        fast_shape_regular_eps <- 0
-        if (min(theta_hat$alpha, theta_hat$beta) <= 1 +
-            fast_shape_regular_eps) {
+        if (min(theta_hat$alpha, theta_hat$beta) <= 1) {
           return("uniform_beta_mixture_shape_nonregular")
         }
         NULL
@@ -214,7 +209,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
   )
 }
 
-uniform_beta_mixture_normalize_theta <- function(theta, ambient_dim = 3L) {
+normalize_uniform_beta_mixture_theta <- function(theta, ambient_dim = 3L) {
   if (!is.list(theta)) {
     stop("Uniform-beta-mixture theta must be a list.")
   }
@@ -309,12 +304,10 @@ uniform_beta_mixture_start_thetas_s2 <- function(x, weights = NULL, control = li
     normalize_probability_weights(weights)
   }
 
-  warm_start <- control$uniform_beta_mixture_start_theta %||%
-    control$theta_start %||%
-    NULL
+  warm_start <- control$theta_start
   out <- list()
   if (!is.null(warm_start)) {
-    warm_start <- uniform_beta_mixture_normalize_theta(warm_start, ambient_dim = 3L)
+    warm_start <- normalize_uniform_beta_mixture_theta(warm_start, ambient_dim = 3L)
     out[[length(out) + 1L]] <- warm_start
     if (isTRUE(control$uniform_beta_mixture_warm_start_only %||% FALSE)) {
       return(list(warm_start))
@@ -355,7 +348,7 @@ uniform_beta_mixture_start_thetas_s2 <- function(x, weights = NULL, control = li
 
       beta_start <- beta_mixture2_moment_match(y[beta_group],
                                                w_beta / sum(w_beta))
-      out[[length(out) + 1L]] <- uniform_beta_mixture_normalize_theta(list(
+      out[[length(out) + 1L]] <- normalize_uniform_beta_mixture_theta(list(
         mu = mu0,
         weight_uniform = weight_uniform0,
         alpha = beta_start$alpha,
@@ -365,14 +358,14 @@ uniform_beta_mixture_start_thetas_s2 <- function(x, weights = NULL, control = li
   }
 
   if (length(out) == 0L) {
-    out[[1L]] <- uniform_beta_mixture_normalize_theta(list(mu = c(0, 0, 1), weight_uniform = 0.2,
+    out[[1L]] <- normalize_uniform_beta_mixture_theta(list(mu = c(0, 0, 1), weight_uniform = 0.2,
                                           alpha = 8, beta = 2))
   }
 
   out
 }
 uniform_beta_mixture_pack_par <- function(theta, control = list()) {
-  theta <- uniform_beta_mixture_normalize_theta(theta, ambient_dim = 3L)
+  theta <- normalize_uniform_beta_mixture_theta(theta, ambient_dim = 3L)
   list(
     par = c(stats::qlogis(theta$weight_uniform), log(theta$alpha),
             log(theta$beta), theta$mu),
@@ -386,7 +379,7 @@ uniform_beta_mixture_unpack_par <- function(par, control = list()) {
 
   mu_raw <- par[4:6]
   mu_hat <- rotational_unit_vector_fallback(mu_raw)
-  uniform_beta_mixture_normalize_theta(list(
+  normalize_uniform_beta_mixture_theta(list(
     mu = mu_hat,
     weight_uniform = rotational_bounded_weight(par[[1L]],
                                                weight_eps = weight_eps),
@@ -430,8 +423,7 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
   }
 
   optim_method <- "BFGS"
-  optim_control <- control$uniform_beta_mixture_optim_control %||% list(
-    maxit = 400L, reltol = 1e-9)
+  optim_control <- control$optim %||% list(maxit = 400L, reltol = 1e-9)
 
   fits <- lapply(candidate_thetas, function(theta0) {
     par0 <- uniform_beta_mixture_pack_par(theta0, control = control)$par
@@ -461,7 +453,7 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
 
   c(
     best$theta,
-    list(loglik = -best$opt$value, opt = best$opt, weighted_mle = TRUE,
+    list(loglik = -best$opt$value, opt = best$opt,
          start_theta = best$start_theta)
   )
 }

@@ -173,9 +173,6 @@ make_normal_spec <- function(unknown_param = NULL) {
   )
 }
 
-normalize_normal_sigma_Id_data <- function(data, control = list()) {
-  normalize_mvnormal_data(data, control)
-}
 normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL, control = list()) {
   if (!is.list(theta)) {
     stop("Normal-sigma-Id theta must be a list containing mu and sigma.")
@@ -207,7 +204,7 @@ rnormal_sigma_Id <- function(n, mu, sigma, control = list()) {
   mvtnorm::rmvnorm(n, mean = theta$mu, sigma = theta$Sigma)
 }
 normal_sigma_Id_loglik <- function(data, theta, weights = NULL, control = list()) {
-  x <- normalize_normal_sigma_Id_data(data, control)
+  x <- normalize_mvnormal_data(data, control)
   theta <- normalize_normal_sigma_Id_theta(theta, ambient_dim = ncol(x), control = control)
   probability_weights <- if (is.null(weights)) {
     rep.int(1 / nrow(x), nrow(x))
@@ -221,7 +218,7 @@ normal_sigma_Id_loglik <- function(data, theta, weights = NULL, control = list()
   ))
 }
 normal_sigma_Id_score_matrix <- function(data, theta, control = list()) {
-  x <- normalize_normal_sigma_Id_data(data, control)
+  x <- normalize_mvnormal_data(data, control)
   theta <- normalize_normal_sigma_Id_theta(theta, ambient_dim = ncol(x), control = control)
   z <- sweep(x, 2L, theta$mu, FUN = "-")
   cbind(z / theta$sigma2,
@@ -233,11 +230,8 @@ normal_sigma_Id_fisher_information <- function(theta, control = list()) {
   information <- diag(c(rep.int(1 / theta$sigma2, d), 2 * d / theta$sigma2))
   information
 }
-normal_sigma_Id_score_jacobian_V <- function(theta, control = list()) {
-  -normal_sigma_Id_fisher_information(theta, control = control)
-}
 fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list()) {
-  x <- normalize_normal_sigma_Id_data(data, control)
+  x <- normalize_mvnormal_data(data, control)
   if (null$type == "simple") {
     return(normalize_normal_sigma_Id_theta(null$theta, ambient_dim = ncol(x),
                                control = control))
@@ -263,7 +257,7 @@ fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list
 }
 prep_normal_sigma_Id_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                           cvm_prep = NULL, control = list()) {
-  x <- normalize_normal_sigma_Id_data(data, control)
+  x <- normalize_mvnormal_data(data, control)
   theta_hat <- normalize_normal_sigma_Id_theta(theta_hat, ambient_dim = ncol(x),
                                    control = control)
   d <- theta_hat$ambient_dim
@@ -305,7 +299,7 @@ make_normal_sigma_Id_spec <- function() {
   spec$fit_theta <- function(data, weights = NULL, null, control = list()) {
     fit_normal_sigma_Id_theta(data, weights, null, control)
   }
-  spec$normalize_data <- normalize_normal_sigma_Id_data
+  spec$normalize_data <- normalize_mvnormal_data
   spec$profile_eval <- function(omega, t, theta, control = list()) {
     fitted <- normalize_normal_sigma_Id_theta(theta, control = control)
     base_profile_eval(omega, t, list(mu = fitted$mu, Sigma = fitted$Sigma),
@@ -325,10 +319,6 @@ make_normal_sigma_Id_spec <- function() {
       data, distance_matrix, list(mu = fitted$mu, Sigma = fitted$Sigma), control
     )
   }
-  spec$score_matrix <- normal_sigma_Id_score_matrix
-  spec$fisher_information <- normal_sigma_Id_fisher_information
-  spec$score_jacobian_V <- normal_sigma_Id_score_jacobian_V
-  spec$weighted_mle <- TRUE
   spec$fast_multiplier_prepare <- function(data, theta_hat, ks_prep = NULL,
                                            cvm_prep = NULL, control = list()) {
     prep_normal_sigma_Id_fast(spec = make_normal_sigma_Id_spec(), data = data,

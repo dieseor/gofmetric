@@ -33,6 +33,8 @@ multiplier_bootstrap_gof <- function(data,
 
   B <- as.integer(B)
   n_cores <- as.integer(n_cores)
+  # The observed profile is split over the same workers as the bootstrap
+  control$n_cores <- n_cores
   want_ks <- "ks" %in% statistics
   want_cvm <- "cvm" %in% statistics
   if (want_ks) check_ks_grid(ks_grid)
@@ -103,8 +105,6 @@ multiplier_bootstrap_gof <- function(data,
       ks_grid = ks_grid_admitted,
       control = control,
       light = use_lightweight_sample_ks_prep,
-      share_cvm_statistic = use_lightweight_sample_ks_prep &&
-        use_lightweight_cvm_prep && want_cvm,
       fixed_distances = fixed_ks_distances,
       keep_profiles = keep_profiles
     )
@@ -114,16 +114,10 @@ multiplier_bootstrap_gof <- function(data,
 
   # Share profiles for KS and CvM on the sample grid
   cvm_prep <- if (want_cvm) {
-    if (use_lightweight_cvm_prep &&
-        isTRUE(ks_prep$light) &&
-        identical(
-          ks_prep$ks_grid_mode %||% "", "sample_points_unique_distances")) {
-      prep_cvm_obs_from_sample_ks(data = data_normalized, spec = spec,
-                                  theta_hat = theta_hat, ks_prep = ks_prep,
-                                  control = control)
-    } else if (!use_fast &&
-               want_ks && !isTRUE(ks_prep$light) &&
-               identical(ks_prep$ks_grid_mode %||% "", "sample_points_unique_distances")) {
+    if (use_lightweight_cvm_prep && isTRUE(ks_prep$light)) {
+      prep_cvm_obs_from_sample_ks(ks_prep)
+    } else if (!use_fast && identical(ks_prep$ks_grid_mode %||% "",
+                                      "sample_points_unique_distances")) {
       prep_cvm_obs_from_full_sample_ks(ks_prep)
     } else {
       prep_cvm_obs(data = data_normalized, spec = spec, theta_hat = theta_hat,
@@ -154,6 +148,10 @@ multiplier_bootstrap_gof <- function(data,
   zeta_bar[zero_multiplier_rows] <- 1
   # Weights zeta_i / zeta_bar of the bootstrap measure P_n^*
   W <- zeta / zeta_bar
+  if (!all(is.finite(W))) {
+    stop("The multiplier weights zeta / mean(zeta) are not finite; rescale the generator.",
+         call. = FALSE)
+  }
 
   # No more workers than replicates
   n_cores_effective <- min(n_cores, B)
@@ -279,10 +277,6 @@ multiplier_bootstrap_gof <- function(data,
       Vhat_rcond = chunk_results[[1L]]$Vhat_rcond %||% NA_real_,
       fast_ks_mode = chunk_results[[1L]]$fast_ks_mode %||% NA_character_,
       fast_cvm_mode = chunk_results[[1L]]$fast_cvm_mode %||% NA_character_,
-      fast_multiplier_backend_effective =
-        if (fallback_to_reestimated) "r" else
-          chunk_results[[1L]]$fast_multiplier_backend_effective %||%
-            NA_character_,
       fast_multiplier_cache_corrections_effective =
         if (fallback_to_reestimated) FALSE else
           chunk_results[[1L]]$fast_multiplier_cache_corrections_effective %||%

@@ -166,7 +166,6 @@ test_that("circular FAST quadrature works through the public GOF interface", {
                            t_grid = radii)
       used_grids <- integer()
       fit <- do.call(gof_test, args)
-      expect_identical(fit$diagnostics$fast_multiplier_backend_effective, "r")
       expect_identical(fit$diagnostics$derivative_method, "quadrature")
       expect_identical(unique(used_grids), 4097L)
       profile <- fit$observed$ks$theoretical_profile

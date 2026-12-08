@@ -41,20 +41,21 @@ resolve_fast_sample_correction_cache <- function(n_centers,
   list(enabled = enabled, bytes = bytes, requested = requested,
        max_bytes = max_bytes, n_max = n_max)
 }
-build_fast_sample_correction_cache <- function(Psi_aux_solved, aux_order_matrix,
-                                               aux_sorted_distance_matrix,
-                                               obs_sorted_distance_matrix,
-                                               control = list()) {
-  Psi_aux_solved <- as.matrix(Psi_aux_solved)
-  aux_order_matrix <- as.matrix(aux_order_matrix)
-  aux_sorted_distance_matrix <- as.matrix(aux_sorted_distance_matrix)
-  obs_sorted_distance_matrix <- as.matrix(obs_sorted_distance_matrix)
-  n_centers <- nrow(obs_sorted_distance_matrix)
-  n_thresholds <- ncol(obs_sorted_distance_matrix)
-  n_aux <- nrow(Psi_aux_solved)
-  n_parameters <- ncol(Psi_aux_solved)
-
-
+# Correction rows of center k: the solved auxiliary scores accumulated up to
+# each observed radius
+fast_sample_correction <- function(stream_prep, k) {
+  aux_cumpsi_solved <- col_cumsums_base(
+    stream_prep$Psi_aux_solved[stream_prep$aux_order_matrix[k, ], , drop = FALSE]
+  ) / stream_prep$n_aux
+  selected_counts <- findInterval(stream_prep$obs_sorted_distance_matrix[k, ],
+                                  stream_prep$aux_sorted_distance_matrix[k, ])
+  rbind(0, aux_cumpsi_solved)[selected_counts + 1L, , drop = FALSE]
+}
+# All centers at once, when the cache fits in memory; NULL otherwise
+build_fast_sample_correction_cache <- function(stream_prep, control = list()) {
+  n_centers <- nrow(stream_prep$obs_sorted_distance_matrix)
+  n_thresholds <- ncol(stream_prep$obs_sorted_distance_matrix)
+  n_parameters <- ncol(stream_prep$Psi_aux_solved)
   decision <- resolve_fast_sample_correction_cache(n_centers = n_centers,
                                                    n_thresholds = n_thresholds,
                                                    n_parameters = n_parameters,
@@ -65,37 +66,12 @@ build_fast_sample_correction_cache <- function(Psi_aux_solved, aux_order_matrix,
 
   values <- matrix(0, nrow = n_centers * n_thresholds, ncol = n_parameters)
   for (k in seq_len(n_centers)) {
-    aux_cumpsi_solved <- col_cumsums_base(
-      Psi_aux_solved[aux_order_matrix[k, ], , drop = FALSE]
-    ) / n_aux
-    aux_basis_full <- rbind(0, aux_cumpsi_solved)
-    selected_counts <- findInterval(obs_sorted_distance_matrix[k, ],
-                                    aux_sorted_distance_matrix[k, ])
     idx <- ((k - 1L) * n_thresholds + 1L):(k * n_thresholds)
-    values[idx, ] <- aux_basis_full[selected_counts + 1L, , drop = FALSE]
+    values[idx, ] <- fast_sample_correction(stream_prep, k)
   }
 
   list(values = values, bytes = decision$bytes, requested = decision$requested,
        n_max = decision$n_max)
-}
-get_fast_sample_correction <- function(stream_prep, center_idx) {
-  correction_cache <- stream_prep$correction_cache
-  n_thresholds <- ncol(stream_prep$obs_sorted_distance_matrix)
-  if (!is.null(correction_cache)) {
-    idx <- ((center_idx - 1L) * n_thresholds + 1L):(center_idx * n_thresholds)
-    return(correction_cache$values[idx, , drop = FALSE])
-  }
-
-  aux_order <- stream_prep$aux_order_matrix[center_idx, ]
-  aux_cumpsi_solved <- col_cumsums_base(
-    stream_prep$Psi_aux_solved[aux_order, , drop = FALSE]
-  ) / stream_prep$n_aux
-  aux_basis_full <- rbind(0, aux_cumpsi_solved)
-  selected_counts <- findInterval(
-    stream_prep$obs_sorted_distance_matrix[center_idx, ],
-    stream_prep$aux_sorted_distance_matrix[center_idx, ]
-  )
-  aux_basis_full[selected_counts + 1L, , drop = FALSE]
 }
 prep_fast_sample_stream <- function(S_obs, Vhat, Psi_aux, sample_grid,
                                         derivative_prep, stat, control = list()) {
@@ -125,15 +101,9 @@ prep_fast_sample_stream <- function(S_obs, Vhat, Psi_aux, sample_grid,
   } else {
     Psi_aux_solved <- as.matrix(Psi_aux) %*% t(vhat_inverse)
     n_aux <- nrow(Psi_aux)
-    correction_cache <- build_fast_sample_correction_cache(
-      Psi_aux_solved = Psi_aux_solved,
-      aux_order_matrix = derivative_prep$aux_order_matrix,
-      aux_sorted_distance_matrix = derivative_prep$aux_sorted_distance_matrix,
-      obs_sorted_distance_matrix = sorted_distances,
-      control = control
-    )
+    correction_cache <- NULL
   }
-  list(
+  stream_prep <- list(
     mode = if (stat == "ks") "sample_points_unique_distances_streamed" else
       "sample_points_unique_distances_sorted_rows",
     S_obs = as.matrix(S_obs),
@@ -144,9 +114,11 @@ prep_fast_sample_stream <- function(S_obs, Vhat, Psi_aux, sample_grid,
     obs_sorted_distance_matrix = sorted_distances,
     tie_end_matrix = build_sorted_tie_end_matrix(sorted_distances),
     n = nrow(S_obs),
-    n_aux = n_aux,
-    correction_cache = correction_cache
+    n_aux = n_aux
   )
+  stream_prep["correction_cache"] <- list(correction_cache %||%
+    build_fast_sample_correction_cache(stream_prep, control))
+  stream_prep
 }
 fast_sample_ks_cvm_stats_cpp <- function(centered_weight_block, stream_prep,
                                          scale_factor, compute_ks = TRUE,
@@ -177,7 +149,7 @@ fast_sample_ks_cvm_stats_cpp <- function(centered_weight_block, stream_prep,
     for (i in seq_len(nrow(stream_prep$obs_order_matrix))) {
       add(stream_prep$obs_order_matrix[i, , drop = FALSE],
           stream_prep$tie_end_matrix[i, , drop = FALSE],
-          get_fast_sample_correction(stream_prep, i))
+          fast_sample_correction(stream_prep, i))
     }
   }
   list(ks = ks,

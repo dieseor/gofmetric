@@ -334,8 +334,7 @@ small_circle_mle_s2_weighted <- function(x, weights = NULL, control = list()) {
   kappa_min <- 1e-8
   kappa_max <- 1e6
   nu_optim <- match.arg("logistic", choices = c("logistic", "box"))
-  theta_start <-
-    control$small_circle_mle_start_theta %||% control$theta_start %||% NULL
+  theta_start <- control$theta_start
 
   if (is.null(theta_start)) {
     theta_start <- small_circle_start_theta_s2(x = x, weights = prob_weights,
@@ -378,8 +377,7 @@ small_circle_mle_s2_weighted <- function(x, weights = NULL, control = list()) {
     value
   }
 
-  optim_control <- control$small_circle_optim_control %||% list(maxit = 500L,
-                                                                reltol = 1e-10)
+  optim_control <- control$optim %||% list(maxit = 500L, reltol = 1e-10)
   if (identical(nu_optim, "logistic")) {
     opt <- stats::optim(
       par = c(log(expm1(theta_start$kappa)),
@@ -420,7 +418,7 @@ small_circle_mle_s2_weighted <- function(x, weights = NULL, control = list()) {
   canonical <- small_circle_canonicalize_theta(mu_hat, nu_hat)
 
   list(mu = canonical$mu, kappa = kappa_hat, nu = canonical$nu,
-       loglik = -opt$value, opt = opt, weighted_mle = TRUE,
+       loglik = -opt$value, opt = opt,
        start_theta = theta_start, nu_optim = nu_optim)
 }
 

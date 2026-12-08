@@ -5,7 +5,6 @@ observed_fit_sample <- function() {
 }
 
 test_that("observed optimizer warnings are distinct from reestimated refit warnings", {
-  skip_if_not_installed("rotasym")
   x <- observed_fit_sample()
   maxit <- list(observed = list(maxit = 1L),
                 refit = list(optim = list(maxit = 1L)))
@@ -141,7 +140,7 @@ test_that("workers retain valid fits and aggregate each emitted refit warning", 
 test_that("a non-finite bootstrap statistic prevents inference", {
   spec <- make_normal_spec("both")
   local_mocked_bindings(
-    weighted_sample_profile_matrix = function(...) matrix(Inf, 3L, 3L)
+    weighted_sample_profile_rows = function(...) matrix(Inf, 3L, 3L)
   )
   expect_error(multiplier_bootstrap_gof(c(-1, 0, 1), spec,
                                         list(type = "composite"), B = 2L,
@@ -156,8 +155,7 @@ test_that("weighted Small Circle and UB report the selected optimizer status", {
   weights <- seq_len(nrow(x))
   null <- list(type = "composite")
   for (family in c("small_circle", "uniform_beta_mixture")) {
-    control <- list()
-    control[[paste0(family, "_optim_control")]] <- list(maxit = 1L)
+    control <- list(optim = list(maxit = 1L))
     adapter <- switch(family, small_circle = fit_small_circle_theta,
                       uniform_beta_mixture = fit_uniform_beta_mixture_theta)
     mle <- switch(family, small_circle = small_circle_mle_s2_weighted,

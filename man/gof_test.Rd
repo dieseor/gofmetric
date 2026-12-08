@@ -40,8 +40,9 @@ both (default).}
 RNG state is restored on exit.}
 
 \item{n_cores}{number of bootstrap workers, a positive integer. Defaults to
-\code{1} (serial). At most \code{B} workers and one worker per bootstrap
-block are used.}
+\code{1} (serial). The observed sample-grid profiles use the same setting.
+At most \code{B} workers and one worker per bootstrap block are used for
+bootstrap calibration.}
 
 \item{...}{named model arguments and options. See \sQuote{Models} and
 \sQuote{Advanced options}.}
@@ -88,9 +89,8 @@ are described below.
   not requested.}
   \item{\code{diagnostics}}{records the sample size (\code{n}), significance
   level (\code{alpha}), null type (\code{null_type}), model identifier
-  (\code{spec_name}). Fast tests can also report
-  the replicate backend (\code{fast_multiplier_backend_effective}),
-  derivative method (\code{derivative_method_effective}), information
+  (\code{spec_name}). Fast tests can also report the derivative method
+  (\code{derivative_method_effective}), information
   matrix method (\code{vhat_method}) and reciprocal condition number
   (\code{Vhat_rcond}). The score Monte Carlo settings are
   \code{derivative_mc_size} and \code{derivative_mc_seed} (if supplied).
@@ -238,11 +238,10 @@ are rejected.
   \code{mean} and \code{sd}, and optionally \code{name}. An all-zero
   draw is kept as a zero weighted measure and uses \code{theta_hat}
   when a composite null would otherwise be refitted.}
-  \item{\code{ks_grid}}{KS centers and radii. By default (\code{NULL} or
-  \code{list(mode = "sample_points_unique_distances")}), use sample centers
-  and their distinct observed distances. For a fixed grid, supply
-  \code{list(omega_grid = ..., t_grid = ...)} (optionally
-  \code{mode = "fixed"}). Use one center per row, or a numeric vector for
+  \item{\code{ks_grid}}{KS centers and radii. By default (\code{NULL}), use
+  sample centers and their distinct observed distances. For a fixed grid,
+  supply \code{list(omega_grid = ..., t_grid = ...)}. Use one center per row,
+  or a numeric vector for
   the univariate normal. Centers must satisfy the geometry and dimensions of
   the data. Use the original observation scale or unit scale for the entire
   grid, up to numerical tolerance. In the product space this applies to
@@ -275,12 +274,9 @@ Legendre expansions for Small Circle and uniform--beta profiles.
   \code{progress_bar} shows bootstrap progress (default \code{FALSE}).
   \code{bootstrap_chunk_size} is a positive integer giving replicates
   per block (default chosen by the bootstrap method).}
-  \item{\code{observed_profile_n_cores},
-  \code{fast_multiplier_cache_corrections}}{
-  \code{observed_profile_n_cores} is a positive integer (default one)
-  for fast sample-based observed profiles. For the fast correction
-  cache, \code{"auto"} follows the route default, and \code{TRUE}
-  or \code{FALSE} requests or disables caching where possible.}
+  \item{\code{fast_multiplier_cache_corrections}}{
+  \code{"auto"} follows the route default, and \code{TRUE} or \code{FALSE}
+  requests or disables caching where possible.}
   \item{\code{derivative_method}, \code{derivative_mc_size},
   \code{derivative_mc_seed}, \code{derivative_grid_size}}{
   In the fast bootstrap, \code{derivative_method} accepts \code{"auto"}
@@ -297,8 +293,8 @@ Legendre expansions for Small Circle and uniform--beta profiles.
   and a minimum of 3 for HvMF.}
   \item{\code{profile_method}, \code{gaussian_quadrature_abs_tol}}{
   For simple or re-estimated MVN and logistic Gaussian tests, use
-  \code{"auto"} (default), \code{"standard"} or
-  \code{"gaussian_quadrature"}. In fast tests, \code{derivative_method}
+  \code{"standard"} (default) or \code{"gaussian_quadrature"}.
+  In fast tests, \code{derivative_method}
   selects the matching preparation. \code{gaussian_quadrature_abs_tol} is
   positive and defaults to \code{1e-5} for Gaussian quadrature with at least
   two Gaussian coordinates.}

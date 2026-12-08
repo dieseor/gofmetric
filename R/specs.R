@@ -30,53 +30,6 @@ spec_n_obs <- function(spec, data, control = list()) {
   normalized_data <- spec_admitted_data(spec, data, control)
   spec$n_obs(normalized_data, control)
 }
-spec_profile_matrix_eval <- function(spec, omega_grid, t_grid, theta,
-                                     control = list()) {
-  if (!is.function(spec$profile_matrix_eval)) {
-    return(NULL)
-  }
-
-  spec$profile_matrix_eval(omega_grid, t_grid, theta, control)
-}
-spec_sample_profile_matrix_eval <- function(spec, data, distance_matrix, theta,
-                                            control = list()) {
-  if (!is.function(spec$sample_profile_matrix_eval)) {
-    return(NULL)
-  }
-
-  spec$sample_profile_matrix_eval(data, distance_matrix, theta, control)
-}
-spec_sample_profile_sorted_prepare <- function(spec, data,
-                                               sorted_distance_matrix, theta,
-                                               control = list()) {
-  if (!is.function(spec$sample_profile_sorted_prepare)) {
-    return(NULL)
-  }
-
-  spec$sample_profile_sorted_prepare(
-    data = data,
-    sorted_distance_matrix = sorted_distance_matrix,
-    theta = theta,
-    control = control
-  )
-}
-spec_sample_profile_sorted_block_eval <- function(spec, data,
-                                                  sorted_distance_matrix, theta,
-                                                  row_indices, prepared = NULL,
-                                                  control = list()) {
-  if (!is.function(spec$sample_profile_sorted_block_eval)) {
-    return(NULL)
-  }
-
-  spec$sample_profile_sorted_block_eval(
-    data = data,
-    sorted_distance_matrix = sorted_distance_matrix,
-    theta = theta,
-    row_indices = row_indices,
-    prepared = prepared,
-    control = control
-  )
-}
 normalize_probability_weights <- function(weights) {
   weights <- as.numeric(weights)
   weights / sum(weights)

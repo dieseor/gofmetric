@@ -80,8 +80,9 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #' @param seed integer random seed, or \code{NULL} (default). If supplied, the
 #' RNG state is restored on exit.
 #' @param n_cores number of bootstrap workers, a positive integer. Defaults to
-#' \code{1} (serial). At most \code{B} workers and one worker per bootstrap
-#' block are used.
+#' \code{1} (serial). The observed sample-grid profiles use the same setting.
+#' At most \code{B} workers and one worker per bootstrap block are used for
+#' bootstrap calibration.
 #' @param ... named model arguments and options. See \sQuote{Models} and
 #' \sQuote{Advanced options}.
 #' @return An object of class \code{gofmetric_test}. Printing it summarizes the
@@ -125,9 +126,8 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   not requested.}
 #'   \item{\code{diagnostics}}{records the sample size (\code{n}), significance
 #'   level (\code{alpha}), null type (\code{null_type}), model identifier
-#'   (\code{spec_name}). Fast tests can also report
-#'   the replicate backend (\code{fast_multiplier_backend_effective}),
-#'   derivative method (\code{derivative_method_effective}), information
+#'   (\code{spec_name}). Fast tests can also report the derivative method
+#'   (\code{derivative_method_effective}), information
 #'   matrix method (\code{vhat_method}) and reciprocal condition number
 #'   (\code{Vhat_rcond}). The score Monte Carlo settings are
 #'   \code{derivative_mc_size} and \code{derivative_mc_seed} (if supplied).
@@ -263,11 +263,10 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   \code{mean} and \code{sd}, and optionally \code{name}. An all-zero
 #'   draw is kept as a zero weighted measure and uses \code{theta_hat}
 #'   when a composite null would otherwise be refitted.}
-#'   \item{\code{ks_grid}}{KS centers and radii. By default (\code{NULL} or
-#'   \code{list(mode = "sample_points_unique_distances")}), use sample centers
-#'   and their distinct observed distances. For a fixed grid, supply
-#'   \code{list(omega_grid = ..., t_grid = ...)} (optionally
-#'   \code{mode = "fixed"}). Use one center per row, or a numeric vector for
+#'   \item{\code{ks_grid}}{KS centers and radii. By default (\code{NULL}), use
+#'   sample centers and their distinct observed distances. For a fixed grid,
+#'   supply \code{list(omega_grid = ..., t_grid = ...)}. Use one center per row,
+#'   or a numeric vector for
 #'   the univariate normal. Centers must satisfy the geometry and dimensions of
 #'   the data. Use the original observation scale or unit scale for the entire
 #'   grid, up to numerical tolerance. In the product space this applies to
@@ -297,12 +296,9 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   \code{progress_bar} shows bootstrap progress (default \code{FALSE}).
 #'   \code{bootstrap_chunk_size} is a positive integer giving replicates
 #'   per block (default chosen by the bootstrap method).}
-#'   \item{\code{observed_profile_n_cores},
-#'   \code{fast_multiplier_cache_corrections}}{
-#'   \code{observed_profile_n_cores} is a positive integer (default one)
-#'   for fast sample-based observed profiles. For the fast correction
-#'   cache, \code{"auto"} follows the route default, and \code{TRUE}
-#'   or \code{FALSE} requests or disables caching where possible.}
+#'   \item{\code{fast_multiplier_cache_corrections}}{
+#'   \code{"auto"} follows the route default, and \code{TRUE} or \code{FALSE}
+#'   requests or disables caching where possible.}
 #'   \item{\code{derivative_method}, \code{derivative_mc_size},
 #'   \code{derivative_mc_seed}, \code{derivative_grid_size}}{
 #'   In the fast bootstrap, \code{derivative_method} accepts \code{"auto"}
@@ -319,8 +315,8 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   and a minimum of 3 for HvMF.}
 #'   \item{\code{profile_method}, \code{gaussian_quadrature_abs_tol}}{
 #'   For simple or re-estimated MVN and logistic Gaussian tests, use
-#'   \code{"auto"} (default), \code{"standard"} or
-#'   \code{"gaussian_quadrature"}. In fast tests, \code{derivative_method}
+#'   \code{"standard"} (default) or \code{"gaussian_quadrature"}.
+#'   In fast tests, \code{derivative_method}
 #'   selects the matching preparation. \code{gaussian_quadrature_abs_tol} is
 #'   positive and defaults to \code{1e-5} for Gaussian quadrature with at least
 #'   two Gaussian coordinates.}
@@ -448,11 +444,7 @@ gof_test <- function(data,
       stop("Unknown name theta_start in null fields. ",
            "Use control$theta_start for the observed fit.", call. = FALSE)
     }
-    fields <- c("type", "theta", "fixed", if (h0 == "vmf_fixed_kappa") "kappa")
-    check_gof_argument_names(null, fields, "null fields")
-    if (h0 == "vmf_fixed_kappa" && is.null(null[["type"]])) {
-      null$type <- "composite"
-    }
+    check_gof_argument_names(null, c("type", "theta", "fixed"), "null fields")
   }
   null <- validate_null_object(null)
   if (h0 == "vmf_fixed_kappa" && is.null(extra[["kappa"]])) {
@@ -489,13 +481,8 @@ gof_test <- function(data,
     stop("ks_grid requires the KS statistic.", call. = FALSE)
   }
   if (is.list(ks_grid) && !is.data.frame(ks_grid)) {
-    check_gof_argument_names(ks_grid, c("mode", "omega_grid", "t_grid"),
+    check_gof_argument_names(ks_grid, c("omega_grid", "t_grid"),
                              "ks_grid fields")
-    if (is_sample_unique_distance_ks_grid(ks_grid) &&
-        (!is.null(ks_grid[["omega_grid"]]) || !is.null(ks_grid[["t_grid"]]))) {
-      stop('ks_grid$mode = "sample_points_unique_distances" does not use omega_grid or t_grid.',
-           call. = FALSE)
-    }
   }
   if (h0 == "spherical_time_mixture" && bootstrap != "fast") {
     stop("The spherical time mixture model supports only bootstrap = 'fast'.",
@@ -538,16 +525,8 @@ gof_test <- function(data,
                 "normal_sigma_Id")) {
     control$derivative_mc_size <- control$derivative_mc_size %||% 10000L
   }
-  # vMF with known kappa: check that it agrees with null$kappa
   if (h0 == "vmf_fixed_kappa") {
     kappa <- vmf_fixed_kappa_validate(extra$kappa)
-    if (!is.null(null$kappa) &&
-        abs(vmf_fixed_kappa_validate(null$kappa) - kappa) > 1e-12 * max(
-          1, kappa)) {
-      stop("null$kappa is inconsistent with the fixed concentration ",
-           "argument kappa.", call. = FALSE)
-    }
-    null$kappa <- kappa
     control$derivative_method <- "quadrature"
   }
 
@@ -600,8 +579,8 @@ gof_test <- function(data,
   diagnostics <- result$diagnostics
   fields <- c("n", "alpha", "null_type", "spec_name", "bootstrap_fit_warnings")
   if (used == "fast") {
-    fields <- c(fields, "fast_multiplier_backend_effective",
-                "derivative_method_effective", "vhat_method", "Vhat_rcond")
+    fields <- c(fields, "derivative_method_effective", "vhat_method",
+                "Vhat_rcond")
     if (identical(diagnostics$derivative_method_effective, "score_mc")) {
       fields <- c(fields, "derivative_mc_size", "derivative_mc_seed")
     }
@@ -653,7 +632,7 @@ gof_test_control_names <- function() {
   c("bootstrap_chunk_size", "covariance_tol", "derivative_grid_size",
     "derivative_mc_seed", "derivative_mc_size", "derivative_method",
     "fast_multiplier_cache_corrections", "gaussian_quadrature_abs_tol",
-    "hvmf_tol", "observed_profile_n_cores", "optim_control", "profile_l_max",
+    "hvmf_tol", "optim_control", "profile_l_max",
     "profile_method", "profile_quad_n", "progress_bar", "quadform_control",
     "theta_start", "time_quad_n")
 }
@@ -666,7 +645,7 @@ resolve_gof_profile <- function(control, h0, fast, gaussian, derivative) {
   method <- control$profile_method
   if (is.null(method)) {
     return(if (gaussian && fast && derivative == "quadrature")
-      "gaussian_quadrature" else "auto")
+      "gaussian_quadrature" else "standard")
   }
   if (!gaussian) {
     gof_control_error("profile_method", paste0("does not apply to ", h0, "."))
@@ -675,7 +654,7 @@ resolve_gof_profile <- function(control, h0, fast, gaussian, derivative) {
     gof_control_error("profile_method", "is selected by control$derivative_method in the fast Gaussian bootstrap. Omit it.")
   }
   check_selector(method, "control$profile_method",
-                 c("auto", "standard", "gaussian_quadrature"))
+                 c("standard", "gaussian_quadrature"))
   tolower(method)
 }
 
@@ -695,14 +674,9 @@ resolve_gof_fit_control <- function(control, h0, null, fast) {
     }
   }
 
-  start_key <- switch(h0, cardioid = "theta_start",
-                      small_circle = "small_circle_mle_start_theta",
-                      uniform_beta_mixture = "uniform_beta_mixture_start_theta",
-                      spherical_time_mixture = "start_theta")
-  opt_key <- if (h0 == "spherical_time_mixture") "optim_control" else paste0(
-    h0, "_optim_control")
+  # The observed fit reads theta_start and optim; the refits read refit.
   result <- list()
-  if (!is.null(start)) result[start_key] <- list(start)
+  result$theta_start <- start
   if (!is.null(optim)) {
     if (!is.list(optim) || is.data.frame(optim)) {
       gof_control_error("optim_control",
@@ -716,7 +690,7 @@ resolve_gof_fit_control <- function(control, h0, null, fast) {
         gof_control_error(name, "must be a named list of optim options.")
       }
       check_gof_argument_names(options, names(options),
-                               paste0("control$", name, ""))
+                               paste0("control$", name))
       if ("maxit" %in% names(options)) {
         check_integer_argument(options[["maxit"]],
                                paste0("control$", name, "$maxit"), lower = 0L)
@@ -731,7 +705,7 @@ resolve_gof_fit_control <- function(control, h0, null, fast) {
     }
     if (!is.null(optim$observed)) {
       check_optim_options(optim$observed, "optim_control$observed")
-      result[opt_key] <- list(optim$observed)
+      result$optim <- optim$observed
     }
     if (!is.null(optim$refit)) {
       if (h0 == "spherical_time_mixture" || (fast && h0 == "small_circle")) {
@@ -748,21 +722,8 @@ resolve_gof_fit_control <- function(control, h0, null, fast) {
       if (!is.null(refit_optim)) {
         check_optim_options(refit_optim, "optim_control$refit$optim")
       }
-      if (h0 == "uniform_beta_mixture") {
-        result$uniform_beta_mixture_bootstrap_optim_control <- refit_optim
-      }
+      result$refit <- optim$refit
     }
-  }
-  if (h0 %in% c("cardioid", "small_circle") &&
-      (!is.null(start) || !is.null(optim))) {
-    refit <- list()
-    if (!is.null(start) || !is.null(optim$refit$theta_start)) {
-      refit[start_key] <- list(optim$refit$theta_start)
-    }
-    if (!is.null(optim$observed) || !is.null(optim$refit$optim)) {
-      refit[opt_key] <- list(optim$refit$optim)
-    }
-    if (length(refit)) result$.gof_refit <- refit
   }
   result
 }
@@ -796,7 +757,6 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics,
   directional <- angular || h0 == "hvmf"
   rotational <- h0 %in% c("small_circle", "uniform_beta_mixture")
   spherical_time <- h0 == "spherical_time_mixture"
-  sample_grid <- is.null(ks_grid) || is_sample_unique_distance_ks_grid(ks_grid)
   want_ks <- "ks" %in% statistics
   want_cvm <- "cvm" %in% statistics
 
@@ -837,9 +797,6 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics,
     "requires a Gaussian profile that thresholds covariance eigenvalues.")
   applicable("fast_multiplier_cache_corrections",
              fast, "requires the fast bootstrap.")
-  applicable("observed_profile_n_cores",
-             fast && (want_cvm || (want_ks && sample_grid)),
-             "requires a fast sample-based observed profile.")
   if (!is.null(control$bootstrap_chunk_size) && !fast && spherical_time) {
     gof_control_error("bootstrap_chunk_size",
                       "requires an available bootstrap procedure.")
@@ -853,7 +810,6 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics,
                                            "derivative_mc_size",
                                            "derivative_mc_seed",
                                            "derivative_grid_size",
-                                           "observed_profile_n_cores",
                                            "profile_l_max", "profile_quad_n",
                                            "time_quad_n"))) {
     lower <-
@@ -910,7 +866,6 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics,
                                       "derivative_mc_seed",
                                       "derivative_mc_size",
                                       "gaussian_quadrature_abs_tol", "hvmf_tol",
-                                      "observed_profile_n_cores",
                                       "progress_bar", "time_quad_n"))
   out[same] <- control[same]
   if (!is.null(control$derivative_method)) {

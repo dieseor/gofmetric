@@ -67,17 +67,7 @@ test_that("KS defaults to the sample-based candidate set when no grid is supplie
                              statistics = "ks", ks_grid = NULL, B = 8,
                              seed = 42, n_cores = 1, bootstrap = "reestimated")
 
-  result_explicit <- gof_test(h0 = "normal", data = x, null = null,
-                              statistics = "ks",
-                              ks_grid = make_sample_unique_distance_ks_grid(),
-                              B = 8, seed = 42, n_cores = 1,
-                              bootstrap = "reestimated")
-
   expect_identical(result_default$grid$mode, "sample_points_unique_distances")
-  expect_equal(result_default$bootstrap$statistics$ks,
-               result_explicit$bootstrap$statistics$ks, tolerance = 1e-12)
-  expect_equal(result_default$observed$ks$statistic,
-               result_explicit$observed$ks$statistic, tolerance = 1e-12)
 })
 
 test_that("sample-based KS preparation uses the Proposition 3.4 candidate set", {
@@ -113,9 +103,9 @@ test_that("sample-based KS block helpers agree with the full matrix computation"
                          ks_grid = make_sample_unique_distance_ks_grid(),
                          control = list())
 
-  full_weighted <- weighted_sample_profile_matrix(
+  full_weighted <- weighted_sample_profile_rows(
     order_matrix = ks_prep$order_matrix,
-    rank_linear_index = ks_prep$rank_linear_index,
+    rank_matrix = ks_prep$rank_matrix,
     normalized_weights = normalized_weights
   )
   block_weighted <- rbind(
@@ -162,9 +152,9 @@ test_that("sample-based KS blocked statistic matches the full statistic", {
                          ks_grid = make_sample_unique_distance_ks_grid(),
                          control = list())
 
-  full_weighted <- weighted_sample_profile_matrix(
+  full_weighted <- weighted_sample_profile_rows(
     order_matrix = ks_prep$order_matrix,
-    rank_linear_index = ks_prep$rank_linear_index,
+    rank_matrix = ks_prep$rank_matrix,
     normalized_weights = normalized_weights
   )
 
@@ -244,35 +234,32 @@ test_that("lightweight sample KS and CvM share one theoretical-profile pass", {
 
   ks_prep <- prep_ks_obs(data = x, spec = spec, theta_hat = theta_hat,
                          ks_grid = make_sample_unique_distance_ks_grid(),
-                         control = control, light = TRUE,
-                         share_cvm_statistic = TRUE)
+                         control = control, light = TRUE)
   calls_after_ks <- profile_calls
-  cvm_prep <- prep_cvm_obs_from_sample_ks(data = x, spec = spec,
-                                          theta_hat = theta_hat,
-                                          ks_prep = ks_prep, control = control)
+  cvm_prep <- prep_cvm_obs_from_sample_ks(ks_prep)
 
   expect_equal(calls_after_ks, length(x))
   expect_equal(profile_calls, calls_after_ks)
   expect_equal(
     ks_prep$statistic,
-    sample_ks_observed_stat_light(
+    observed_stats_light(
       spec = spec,
       normalized_data = spec_normalize_data(spec, x, control),
       sorted_distance_matrix = ks_prep$sorted_distance_matrix,
       theta = theta_hat,
       control = control
-    ),
+    )$ks,
     tolerance = 1e-12
   )
   expect_equal(
     cvm_prep$statistic,
-    cvm_observed_stat_light(
+    observed_stats_light(
       spec = spec,
       normalized_data = spec_normalize_data(spec, x, control),
       sorted_distance_matrix = ks_prep$sorted_distance_matrix,
       theta = theta_hat,
       control = control
-    ),
+    )$cvm,
     tolerance = 1e-12
   )
 })

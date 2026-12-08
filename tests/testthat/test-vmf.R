@@ -56,7 +56,7 @@ test_that("vMF simple and composite wrappers run with both statistics", {
 test_that("vMF fast multiplier bootstrap runs and matches the observed statistic", {
   set.seed(777)
   x <- rotasym::r_vMF(12, mu = c(1, 0, 0), kappa = 2)
-  ks_grid <- make_sample_unique_distance_ks_grid()
+  ks_grid <- NULL
 
   run <- function(bootstrap, control = list()) {
     gof_test(h0 = "vmf", data = x, ks_grid = ks_grid, B = 4, seed = 901,

@@ -4,8 +4,8 @@ test_that("chordal sample profiles reuse only the coefficients of their own fit"
   # sum exactly to 1.
   x <- rbind(c(0, 0, 1), c(0, 0, -1), c(0.6, 0, 0.8), c(0, 0.8, 0.6))
   radii <- matrix(rep(c(0, 0.4, 1.6, 2.1), each = nrow(x)), nrow = nrow(x))
-  control <- list(uniform_beta_mixture_L_max = 12L,
-                  uniform_beta_mixture_quad_n = 16L)
+  control <- list(profile_l_max = 12L,
+                  profile_quad_n = 16L)
   theta <- list(mu = c(0, 0, 1), weight_uniform = 0.2, alpha = 4, beta = 1.8)
   refit <- utils::modifyList(theta, list(weight_uniform = 0.4, alpha = 2))
 

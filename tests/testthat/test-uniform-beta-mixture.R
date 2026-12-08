@@ -1,5 +1,5 @@
 test_that("rotational uniform-beta-mixture coefficients and special profiles are correct", {
-  theta <- uniform_beta_mixture_normalize_theta(list(mu = c(0, 0, 1), weight_uniform = 0.2,
+  theta <- normalize_uniform_beta_mixture_theta(list(mu = c(0, 0, 1), weight_uniform = 0.2,
                                     alpha = 10, beta = 3))
   coeffs <- uniform_beta_mixture_legendre_coefs(theta, l_max = 40L, quad_n = 1000L)
   expect_lt(coeffs$a0_error, 1e-10)
@@ -39,7 +39,7 @@ test_that("rotational uniform-beta-mixture coefficients and special profiles are
 
 test_that("rotational uniform-beta-mixture sampler and weighted MLE behave coherently", {
   set.seed(20260602)
-  theta <- uniform_beta_mixture_normalize_theta(list(
+  theta <- normalize_uniform_beta_mixture_theta(list(
     mu = jp_normalize_unit_vector(c(0.2, -0.35, 0.915), arg_name = "mu",
                                   min_length = 3L),
     weight_uniform = 0.25,
@@ -54,15 +54,15 @@ test_that("rotational uniform-beta-mixture sampler and weighted MLE behave coher
   fit_weighted <- uniform_beta_mixture_mle_s2_weighted(
     x = x,
     weights = weights,
-    control = list(uniform_beta_mixture_optim_control = list(maxit = 250L,
+    control = list(optim = list(maxit = 250L,
                                                              reltol = 1e-9))
   )
   x_rep <- x[rep(seq_len(nrow(x)), times = weights), , drop = FALSE]
   fit_rep <- uniform_beta_mixture_mle_s2_weighted(
     x = x_rep,
     control = list(
-      uniform_beta_mixture_start_theta = fit_weighted,
-      uniform_beta_mixture_optim_control = list(maxit = 250L, reltol = 1e-9)
+      theta_start = fit_weighted,
+      optim = list(maxit = 250L, reltol = 1e-9)
     )
   )
 
@@ -155,7 +155,6 @@ test_that("uniform_beta_mixture fallback reestimated path is stable across n_cor
     seed = 1L,
     n_cores = 1L,
     bootstrap_method = "fast_multiplier",
-    control = list(uniform_beta_mixture_fast_shape_regular_eps = 0),
     observed_theta_hat = theta_hat
   )
 
@@ -169,7 +168,6 @@ test_that("uniform_beta_mixture fallback reestimated path is stable across n_cor
     seed = 1L,
     n_cores = 2L,
     bootstrap_method = "fast_multiplier",
-    control = list(uniform_beta_mixture_fast_shape_regular_eps = 0),
     observed_theta_hat = theta_hat
   )
 
@@ -207,7 +205,7 @@ test_that("uniform-beta fallback shares the direct reestimated preparation and r
       B = 3L, seed = 11L, bootstrap_method = method, observed_theta_hat = theta,
       keep = list(observed_profiles = TRUE,
                   bootstrap_thetas = TRUE),
-      control = list(uniform_beta_mixture_quad_n = 100L)
+      control = list(profile_quad_n = 100L)
     )
   }
   fallback <- run("fast_multiplier")
@@ -258,11 +256,11 @@ test_that("uniform-beta keeps the best valid candidate, retries failed warm star
 
   calls <- 0L
   converged_call <- 0L
-  warm <- list(uniform_beta_mixture_start_theta = weighted,
+  warm <- list(theta_start = weighted,
                uniform_beta_mixture_warm_start_only = TRUE,
                uniform_beta_mixture_n_starts = 1L)
   n_fallback <- min(12L, length(uniform_beta_mixture_start_thetas_s2(
-    x, weights, control = list(uniform_beta_mixture_start_theta = weighted))))
+    x, weights, control = list(theta_start = weighted))))
   refit <- uniform_beta_mixture_mle_s2_weighted(x, weights, control = warm)
   expect_identical(n_fallback, 12L)
   expect_identical(calls, 1L + n_fallback)

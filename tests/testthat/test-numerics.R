@@ -25,7 +25,6 @@ test_that("thresholds that no method resolves fall back to Monte Carlo", {
 })
 
 test_that("cardioid density and fitting accommodate rounded unit products", {
-  skip_if_not_installed("rotasym")
   u <- c(1, 1, 1) / sqrt(3)
   a <- c(1, -1, 0) / sqrt(2)
   b <- c(1, 1, -2) / sqrt(6)

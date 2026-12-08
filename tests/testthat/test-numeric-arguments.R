@@ -77,9 +77,8 @@ test_that("integer-valued doubles and valid KS grid boundaries retain their mean
   expect_identical(fit$inference, run(list(omega_grid = matrix(grid$omega_grid,
                                                                ncol = 1),
                                             t_grid = grid$t_grid))$inference)
-  expect_identical(
-    run(NULL, seed = -1)$inference,
-    run(list(mode = "SAMPLE_POINTS_UNIQUE_DISTANCES"), seed = -1L)$inference)
+  expect_identical(run(NULL, seed = -1)$inference,
+                   run(NULL, seed = -1L)$inference)
   expect_error(
     gof_test(x, "normal", statistics = "cvm", B = 1L, ks_grid = grid),
     "ks_grid requires the KS statistic.", fixed = TRUE)

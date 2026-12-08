@@ -144,8 +144,7 @@ test_that("keep defaults are independent of the wrapper and unspecified flags", 
     discard <- run(keep = list(bootstrap_statistics = FALSE))
     expect_identical(discard$inference, omitted$inference)
     expect_identical(discard$observed, omitted$observed)
-    expect_identical(discard$diagnostics$fast_multiplier_backend_effective,
-                     omitted$diagnostics$fast_multiplier_backend_effective)
+    expect_identical(discard$diagnostics, omitted$diagnostics)
     expect_null(discard$bootstrap$statistics)
   }
 })
@@ -206,12 +205,10 @@ test_that("retained profile blocks preserve column order and ties across workers
     set.seed(104L)
     fit <- gof_test(
       tied, "normal", B = 7L, n_cores = workers, keep = list(observed_profiles = retain),
-      control = list(observed_profile_n_cores = workers,
-                     derivative_mc_size = 64L)
+      control = list(derivative_mc_size = 64L)
     )
     list(observed = fit$observed, inference = fit$inference,
          bootstrap = fit$bootstrap,
-         backend = fit$diagnostics$fast_multiplier_backend_effective,
          rng = .Random.seed)
   }
   distances <- abs(outer(tied, tied, "-"))
@@ -219,7 +216,6 @@ test_that("retained profile blocks preserve column order and ties across workers
   serial <- run(TRUE, 1L)
   parallel <- run(TRUE, 2L)
   expect_identical(serial, parallel)
-  expect_identical(parallel$backend, "cpp")
   expect_identical(parallel$observed$ks, parallel$observed$cvm)
   expect_identical(parallel$observed$ks$empirical_profile, empirical)
 
@@ -278,7 +274,7 @@ test_that("contradictory null restrictions are rejected", {
                "null\\$fixed.*not supported")
   expect_error(
     gof_test(x, "vmf_fixed_kappa", kappa = 3, null = list(kappa = 20)),
-    "null\\$kappa.*inconsistent")
+    "Unknown name kappa")
 })
 
 test_that("empty fixed lists follow the same model and null restrictions", {
@@ -328,7 +324,7 @@ test_that("valid partial estimation and consistent restrictions are preserved", 
 
   sphere <- rbind(c(1, 0, 0), c(0, 0, 1), c(0, 1, 0), c(.3, .3, 1))
   sphere <- sphere / sqrt(rowSums(sphere^2))
-  fit <- gof_test(sphere, "vmf_fixed_kappa", kappa = 3, null = list(kappa = 3),
+  fit <- gof_test(sphere, "vmf_fixed_kappa", kappa = 3,
                   bootstrap = "reestimated", statistics = "ks", B = 2L,
                   seed = 7L)
   expect_identical(fit$observed$theta_hat$kappa, 3)

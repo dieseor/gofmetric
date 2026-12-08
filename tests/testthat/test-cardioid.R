@@ -104,7 +104,7 @@ test_that("weighted cardioid MLE matches the unweighted MLE for equal weights", 
     k = 1,
     weights = rep(1, nrow(X)),
     theta_start = common_start,
-    control = list(cardioid_optim_control = list(maxit = 1000))
+    control = list(optim = list(maxit = 1000))
   )
   fit_unweighted <- reference_cardioid_mle(X = X, k = 1, mu0 = common_start$mu,
                                            rho0 = common_start$rho,
@@ -127,7 +127,7 @@ test_that("integer-weight cardioid MLE matches the replicated-sample MLE", {
     k = 1,
     weights = weights,
     theta_start = common_start,
-    control = list(cardioid_optim_control = list(maxit = 1000))
+    control = list(optim = list(maxit = 1000))
   )
   fit_replicated <- reference_cardioid_mle(X = expanded_X, k = 1,
                                            mu0 = common_start$mu,
@@ -154,7 +154,7 @@ test_that("cardioid composite bootstrap stores varying theta stars", {
     n_cores = 1,
     keep = list(bootstrap_statistics = TRUE,
                 bootstrap_thetas = TRUE),
-    control = list(cardioid_optim_control = list(maxit = 1000))
+    control = list(optim = list(maxit = 1000))
   )
 
   theta_star <- result$bootstrap$theta_star
@@ -221,10 +221,12 @@ test_that("cardioid starting values respect the external order", {
                "theta\\$k.*inconsistent")
   spec <- make_cardioid_spec(k = 1L)
   expect_identical(
-    spec$fit_theta(x, null = list(type = "composite", theta_start = start)),
-    c(fit, list(weighted_mle = TRUE)))
+    spec$fit_theta(x, null = list(type = "composite"),
+                   control = list(theta_start = start)),
+    fit)
   expect_error(
-    spec$fit_theta(x, null = list(type = "composite", theta_start = bad)),
+    spec$fit_theta(x, null = list(type = "composite"),
+                   control = list(theta_start = bad)),
     "theta\\$k.*inconsistent")
   expect_error(spec$fit_theta(x, null = list(type = "composite"),
                               control = list(theta_start = bad)),

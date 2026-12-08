@@ -475,7 +475,7 @@ beta_mixture2_legendre_expectations_one_beta <- function(alpha, beta, l_max,
   jacobi <- beta_mixture2_gauss_jacobi(n = n_nodes, alpha = beta - 1,
                                        beta = alpha - 1)
   normalized_weights <- jacobi$weights / jacobi$total_mass
-  legendre_matrix <- rotational_legendre_matrix(jacobi$nodes, l_max = l_max)
+  legendre_matrix <- small_circle_legendre_matrix(jacobi$nodes, l_max = l_max)
   expectations <- as.numeric(crossprod(legendre_matrix, normalized_weights))
 
   list(expectations = expectations,
@@ -500,7 +500,7 @@ uniform_beta_mixture_legendre_coefs <- function(theta,
                                                        l_max = 150L,
                                                        quad_n = 1000L,
                                                        tol = 1e-10) {
-  theta <- uniform_beta_mixture_normalize_theta(theta, ambient_dim = 3L)
+  theta <- normalize_uniform_beta_mixture_theta(theta, ambient_dim = 3L)
   l_max <- as.integer(l_max)
   quad_n <- as.integer(quad_n)
   tol <- as.numeric(tol)
@@ -578,9 +578,6 @@ small_circle_monotone_clip <- function(t_values, values, upper_bound) {
   out <- numeric(length(sorted_values))
   out[order_idx] <- sorted_values
   out
-}
-rotational_legendre_matrix <- function(x, l_max) {
-  small_circle_legendre_matrix(x, l_max)
 }
 
 beta_mixture2_gauss_jacobi <- function(n, alpha, beta) {

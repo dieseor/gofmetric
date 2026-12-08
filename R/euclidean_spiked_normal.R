@@ -3,9 +3,6 @@ restricted_spiked_normal_radius_tolerance <- function(x) {
   # Floating-point threshold; a fitted radius below it stops the fit.
   sqrt(.Machine$double.eps) * max(1, sqrt(mean(rowSums(x^2))))
 }
-normalize_restricted_spiked_normal_data <- function(data, control = list()) {
-  normalize_mvnormal_data(data, control)
-}
 normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL, control = list()) {
   if (!is.list(theta)) {
     stop("Restricted-spiked normal theta must be a list containing theta ",
@@ -13,9 +10,7 @@ normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL, 
   }
   theta_vector <- as.numeric(theta$theta %||% theta$mu)
   lambda <- as.numeric(theta$lambda)
-  allow_boundary_lambda_zero <-
-    isTRUE(theta$allow_boundary_lambda_zero) ||
-    isTRUE(control$restricted_spiked_allow_boundary_lambda_zero)
+  allow_boundary_lambda_zero <- isTRUE(theta$allow_boundary_lambda_zero)
   if (!length(theta_vector) || any(!is.finite(theta_vector))) {
     stop("Restricted-spiked normal theta requires a finite non-empty theta ",
          "vector.")
@@ -49,7 +44,7 @@ rrestricted_spiked_normal <- function(n, theta, lambda, control = list()) {
   mvtnorm::rmvnorm(n, mean = normalized$theta, sigma = normalized$Sigma)
 }
 restricted_spiked_normal_loglik <- function(data, theta, weights = NULL, control = list()) {
-  x <- normalize_restricted_spiked_normal_data(data, control)
+  x <- normalize_mvnormal_data(data, control)
   normalized <- normalize_restricted_spiked_normal_theta(theta, ambient_dim = ncol(x),
                                     control = control)
   prob_weights <- if (is.null(weights)) {
@@ -66,7 +61,7 @@ restricted_spiked_normal_loglik <- function(data, theta, weights = NULL, control
   ))
 }
 restricted_spiked_normal_score_matrix <- function(data, theta, control = list()) {
-  x <- normalize_restricted_spiked_normal_data(data, control)
+  x <- normalize_mvnormal_data(data, control)
   normalized <- normalize_restricted_spiked_normal_theta(theta, ambient_dim = ncol(x),
                                     control = control)
   y <- sweep(x, 2L, normalized$theta, FUN = "-")
@@ -102,7 +97,7 @@ restricted_spiked_normal_fast_state_from_par <- function(par, ambient_dim, contr
 }
 prep_restricted_spiked_normal_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                           cvm_prep = NULL, control = list()) {
-  x <- normalize_restricted_spiked_normal_data(data, control)
+  x <- normalize_mvnormal_data(data, control)
   theta_hat <- normalize_restricted_spiked_normal_theta(theta_hat, ambient_dim = ncol(x),
                                    control = control)
   d <- theta_hat$ambient_dim
@@ -206,7 +201,7 @@ restricted_spiked_normal_profile_maximize <- function(xbar, S, grid_size = 401L,
        grid_size = grid_size, profile_points_evaluated = n_grid, tol = tol)
 }
 fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, control = list()) {
-  x <- normalize_restricted_spiked_normal_data(data, control)
+  x <- normalize_mvnormal_data(data, control)
   if (null$type == "simple") {
     return(normalize_restricted_spiked_normal_theta(null$theta, ambient_dim = ncol(x),
                                control = control))
@@ -230,8 +225,9 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, contr
       profile$best$r, radius_tolerance
     ))
   }
-  allow_boundary_lambda_zero <-
-    isTRUE(control$restricted_spiked_allow_boundary_lambda_zero)
+  # Only bootstrap refits pass weights: a finite-sample weighted MLE may attain
+  # its supremum at the excluded boundary lambda = 0, which is allowed there.
+  allow_boundary_lambda_zero <- !is.null(weights)
   if (!is.finite(profile$best$lambda) || profile$best$lambda < 0 ||
       (profile$best$lambda == 0 && !allow_boundary_lambda_zero)) {
     stop(sprintf(
@@ -277,13 +273,13 @@ make_restricted_spiked_normal_spec <- function() {
       fit_restricted_spiked_normal_theta(data, weights, null, control)
     },
     distance_matrix = function(data, omega, control = list()) {
-      x <- normalize_restricted_spiked_normal_data(data, control)
-      centers <- normalize_restricted_spiked_normal_data(omega, control)
+      x <- normalize_mvnormal_data(data, control)
+      centers <- normalize_mvnormal_data(omega, control)
       cpp_euclidean_distance_matrix(x, centers)
     },
     profile_eval = function(omega, t, theta, control = list()) {
       fitted <- normalize_restricted_spiked_normal_theta(theta, control = control)
-      omega <- as.numeric(normalize_restricted_spiked_normal_data(omega, control)[1L, ])
+      omega <- as.numeric(normalize_mvnormal_data(omega, control)[1L, ])
       spectral <- eigen(fitted$Sigma, symmetric = TRUE)
       evaluate_mvnorm_profile(
         shift = fitted$theta - omega,
@@ -295,17 +291,17 @@ make_restricted_spiked_normal_spec <- function() {
           control, "restricted-spiked normal distance profile")
       )
     },
-    normalize_data = normalize_restricted_spiked_normal_data,
-    n_obs = function(data, control = list()) nrow(normalize_restricted_spiked_normal_data(data,
+    normalize_data = normalize_mvnormal_data,
+    n_obs = function(data, control = list()) nrow(normalize_mvnormal_data(data,
                                                                      control)),
     observation_at = function(data, idx, control = list()) {
-      normalize_restricted_spiked_normal_data(data, control)[idx, , drop = TRUE]
+      normalize_mvnormal_data(data, control)[idx, , drop = TRUE]
     },
     extras = list(
       profile_matrix_eval = function(
         omega_grid, t_grid, theta, control = list()) {
         fitted <- normalize_restricted_spiked_normal_theta(theta, control = control)
-        omega_matrix <- normalize_restricted_spiked_normal_data(omega_grid, control)
+        omega_matrix <- normalize_mvnormal_data(omega_grid, control)
         if (ncol(omega_matrix) != fitted$ambient_dim) {
           stop("omega_grid has incompatible ambient dimension.")
         }
@@ -329,7 +325,7 @@ make_restricted_spiked_normal_spec <- function() {
       sample_profile_matrix_eval = function(data, distance_matrix, theta,
                                              control = list()) {
         fitted <- normalize_restricted_spiked_normal_theta(theta, control = control)
-        x <- normalize_restricted_spiked_normal_data(data, control)
+        x <- normalize_mvnormal_data(data, control)
         if (ncol(x) != fitted$ambient_dim) {
           stop("data has incompatible ambient dimension.")
         }
