@@ -1,4 +1,3 @@
-
 normalize_spherical_time_spec_data <- function(data, control = list(), common_radius = FALSE,
                                reference_scale = NULL, keep_scale = FALSE) {
   if (is.list(data) && !is.null(data$x) && !is.null(data$s)) {

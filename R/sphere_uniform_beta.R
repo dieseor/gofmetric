@@ -1,4 +1,3 @@
-
 prep_uniform_beta_mixture_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                           cvm_prep = NULL, control = list()) {
   x <- data
@@ -215,111 +214,6 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
   )
 }
 
-profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_uniform, alpha, beta,
-                        distance_type = c("geodesic", "chordal"), l_max = 150L,
-                        quad_n = 1000L, tol = 1e-10, get_coefficients = NULL) {
-  distance_type <- match.arg(distance_type)
-  theta <- uniform_beta_mixture_validate_pars(mu = mu, weight_uniform = weight_uniform,
-                             alpha = alpha, beta = beta)
-
-  omega <- as.numeric(omega)
-  t_values <- as.numeric(t_values)
-  upper_bound <- if (identical(distance_type, "geodesic")) pi else 2
-  out <- numeric(length(t_values))
-  out[t_values <= 0] <- 0
-  out[t_values >= upper_bound] <- 1
-  active <- which(is.finite(t_values) & t_values > 0 & t_values < upper_bound)
-  if (length(active) == 0L) {
-    return(out)
-  }
-
-  thresholds <- sphere_distance_to_dot_threshold(t_values[active],
-                                                 distance_type = distance_type)
-  r_value <- sum(omega * theta$mu)
-  if (abs(r_value - 1) <= 1e-12) {
-    out[active] <- 1 - uniform_beta_mixture_cdf_y(y = (thresholds + 1) / 2,
-                                 weight_uniform = theta$weight_uniform,
-                                 alpha = theta$alpha, beta = theta$beta)
-    return(small_circle_monotone_clip(t_values = t_values, values = out,
-                            upper_bound = upper_bound))
-  }
-  if (abs(r_value + 1) <= 1e-12) {
-    out[active] <- uniform_beta_mixture_cdf_y(y = (1 - thresholds) / 2,
-                             weight_uniform = theta$weight_uniform,
-                             alpha = theta$alpha, beta = theta$beta)
-    return(small_circle_monotone_clip(t_values = t_values, values = out,
-                            upper_bound = upper_bound))
-  }
-
-  coeffs <- if (is.null(get_coefficients)) {
-    uniform_beta_mixture_legendre_coefs(
-      theta = theta,
-      l_max = l_max,
-      quad_n = quad_n,
-      tol = tol
-    )$coefficients
-  } else {
-    get_coefficients(theta, l_max, quad_n, tol)
-  }
-  out[active] <- 1 - small_circle_projection_cdf_legendre(x = thresholds, r = r_value,
-                                                coefficients = coeffs)
-  out <- small_circle_monotone_clip(t_values = t_values, values = out,
-                          upper_bound = upper_bound)
-
-  out
-}
-profile_uniform_beta_mixture_cvm_grid <- function(X, mu, weight_uniform, alpha, beta,
-                                 distance_matrix = NULL, l_max = 150L,
-                                 quad_n = 1000L, tol = 1e-10) {
-  theta <- uniform_beta_mixture_validate_pars(mu = mu, weight_uniform = weight_uniform,
-                             alpha = alpha, beta = beta)
-
-  if (is.null(distance_matrix)) {
-    dot_products <- pmin(pmax(X %*% t(X), -1), 1)
-    distance_matrix <- acos(dot_products)
-  } else {
-    distance_matrix <- as.matrix(distance_matrix)
-    if (!all(dim(distance_matrix) == c(nrow(X), nrow(X)))) {
-      stop("distance_matrix must be an n x n matrix compatible with X.")
-    }
-    dot_products <- cos(pmin(pmax(distance_matrix, 0), pi))
-  }
-
-  coeffs <- uniform_beta_mixture_legendre_coefs(theta = theta, l_max = l_max, quad_n = quad_n,
-                              tol = tol)$coefficients
-  r_values <- as.numeric(X %*% theta$mu)
-  out <- 1 - small_circle_projection_cdf_legendre_matrix(x_matrix = dot_products,
-                                               r = r_values,
-                                               coefficients = coeffs)
-
-  pos_idx <- which(abs(r_values - 1) <= 1e-12)
-  if (length(pos_idx) > 0L) {
-    out[pos_idx, ] <- 1 - uniform_beta_mixture_cdf_y(
-      y = (dot_products[pos_idx, , drop = FALSE] + 1) / 2,
-      weight_uniform = theta$weight_uniform,
-      alpha = theta$alpha,
-      beta = theta$beta
-    )
-  }
-
-  neg_idx <- which(abs(r_values + 1) <= 1e-12)
-  if (length(neg_idx) > 0L) {
-    out[neg_idx, ] <- uniform_beta_mixture_cdf_y(
-      y = (1 - dot_products[neg_idx, , drop = FALSE]) / 2,
-      weight_uniform = theta$weight_uniform,
-      alpha = theta$alpha,
-      beta = theta$beta
-    )
-  }
-
-  out <- pmin(pmax(out, 0), 1)
-  for (i in seq_len(nrow(X))) {
-    out[i, ] <- small_circle_monotone_clip(t_values = distance_matrix[i, ],
-                                 values = out[i, ], upper_bound = pi)
-  }
-  out
-}
-
 uniform_beta_mixture_normalize_theta <- function(theta, ambient_dim = 3L) {
   if (!is.list(theta)) {
     stop("Uniform-beta-mixture theta must be a list.")
@@ -346,30 +240,6 @@ beta_mixture2_moment_match <- function(y, weights, shape_floor = 1e-3,
 
   list(alpha = min(max(m * precision, shape_floor), shape_ceiling),
        beta = min(max((1 - m) * precision, shape_floor), shape_ceiling))
-}
-beta_mixture2_legendre_expectations_one_beta <- function(alpha, beta, l_max,
-                                                         quad_n) {
-  alpha <- as.numeric(alpha)
-  beta <- as.numeric(beta)
-  l_max <- as.integer(l_max)
-  quad_n <- as.integer(quad_n)
-  if (length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 ||
-      length(beta) != 1L || !is.finite(beta) || beta <= 0) {
-    stop("Beta shape parameters must be finite and strictly positive.")
-  }
-  if (length(l_max) != 1L || !is.finite(l_max) || l_max < 0L) {
-    stop("l_max must be a nonnegative integer.")
-  }
-
-  n_nodes <- max(quad_n, as.integer(ceiling((l_max + 1L) / 2)))
-  jacobi <- beta_mixture2_gauss_jacobi(n = n_nodes, alpha = beta - 1,
-                                       beta = alpha - 1)
-  normalized_weights <- jacobi$weights / jacobi$total_mass
-  legendre_matrix <- rotational_legendre_matrix(jacobi$nodes, l_max = l_max)
-  expectations <- as.numeric(crossprod(legendre_matrix, normalized_weights))
-
-  list(expectations = expectations,
-       mass_error = abs(sum(normalized_weights) - 1), n_nodes = n_nodes)
 }
 uniform_beta_mixture_validate_pars <- function(mu, weight_uniform, alpha, beta) {
   mu <- jp_normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
@@ -404,21 +274,6 @@ uniform_beta_mixture_density_y <- function(y, weight_uniform, alpha, beta, log =
                                           log = TRUE)
   )
   if (log) log_density else exp(log_density)
-}
-uniform_beta_mixture_cdf_y <- function(y, weight_uniform, alpha, beta) {
-  y <- as.numeric(y)
-  out <- numeric(length(y))
-  out[y <= 0] <- 0
-  out[y >= 1] <- 1
-  active <- which(y > 0 & y < 1)
-  if (length(active) == 0L) {
-    return(out)
-  }
-
-  out[active] <- weight_uniform * y[active] +
-    (1 - weight_uniform) * stats::pbeta(
-      y[active], shape1 = alpha, shape2 = beta)
-  pmin(pmax(out, 0), 1)
 }
 uniform_beta_mixture_weighted_loglik_s2 <- function(mu, weight_uniform, alpha, beta, x,
                                    prob_weights = NULL, eps = 1e-12,
@@ -609,50 +464,6 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
     list(loglik = -best$opt$value, opt = best$opt, weighted_mle = TRUE,
          start_theta = best$start_theta)
   )
-}
-uniform_beta_mixture_legendre_coefs <- function(theta,
-                                                       l_max = 150L,
-                                                       quad_n = 1000L,
-                                                       tol = 1e-10) {
-  theta <- uniform_beta_mixture_normalize_theta(theta, ambient_dim = 3L)
-  l_max <- as.integer(l_max)
-  quad_n <- as.integer(quad_n)
-  tol <- as.numeric(tol)
-
-  if (length(l_max) != 1L || !is.finite(l_max) || l_max < 0L) {
-    stop("l_max must be a nonnegative integer.")
-  }
-  if (length(quad_n) != 1L || !is.finite(quad_n) || quad_n < 1L) {
-    stop("quad_n must be a strictly positive integer.")
-  }
-
-  beta_part <- beta_mixture2_legendre_expectations_one_beta(alpha = theta$alpha,
-                                                            beta = theta$beta,
-                                                            l_max = l_max,
-                                                            quad_n = quad_n)
-  ell <- 0:l_max
-  coeffs <- numeric(l_max + 1L)
-  coeffs[[1L]] <- 1
-  if (l_max >= 1L) {
-    coeffs[-1L] <- (1 - theta$weight_uniform) *
-      (2 * ell[-1L] + 1) * beta_part$expectations[-1L]
-  }
-
-  if (any(!is.finite(coeffs))) {
-    stop("Uniform-beta-mixture Legendre coefficient computation produced ",
-         "nonfinite coefficients.")
-  }
-
-  a0_error <- abs(beta_part$expectations[[1L]] - 1)
-  if (a0_error > tol) {
-    stop(sprintf(
-      "Uniform-beta-mixture coefficient check failed: |a0 - 1| = %.3e.",
-      a0_error))
-  }
-
-  list(coefficients = coeffs, a0_error = a0_error,
-       mass_error = beta_part$mass_error, method = "gauss_jacobi",
-       quad_n = beta_part$n_nodes)
 }
 r_sph_uniform_beta_mixture <- function(n, mu, weight_uniform, alpha, beta) {
   n <- as.integer(n)

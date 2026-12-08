@@ -1,4 +1,3 @@
-
 normalize_mvnormal_data <- function(data, control = list()) {
   if (is.vector(data)) {
     data <- matrix(data, nrow = 1L)

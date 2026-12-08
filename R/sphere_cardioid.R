@@ -1,4 +1,3 @@
-
 cardioid_rho_bounds <- function(k) {
   k_numeric <- as.numeric(k)
   if (length(k_numeric) != 1L || !is.finite(k_numeric) ||
@@ -98,51 +97,6 @@ normalize_cardioid_mle_weights <- function(weights, n_expected) {
 
   weights <- as.numeric(weights)
   weights / mean(weights)
-}
-cardioid_distance_threshold <- function(
-  t_values, distance_type = c("geodesic", "chordal")) {
-  distance_type <- match.arg(distance_type)
-  t_values <- as.numeric(t_values)
-
-  if (identical(distance_type, "geodesic")) {
-    return(cos(t_values))
-  }
-
-  1 - (t_values^2) / 2
-}
-profile_cardioid <- function(omega, mu, rho, k, t_values,
-                             distance_type = c("geodesic", "chordal")) {
-  distance_type <- match.arg(distance_type)
-  omega_vec <- as.numeric(omega)
-  theta <- normalize_cardioid_theta(list(mu = mu, rho = rho, k = k),
-                                    ambient_dim = length(omega_vec))
-
-  t_values <- as.numeric(t_values)
-  output <- numeric(length(t_values))
-
-  if (identical(distance_type, "geodesic")) {
-    output[t_values <= 0] <- 0
-    output[t_values >= pi] <- 1
-    active <- which(t_values > 0 & t_values < pi)
-  } else {
-    output[t_values <= 0] <- 0
-    output[t_values >= 2] <- 1
-    active <- which(t_values > 0 & t_values < 2)
-  }
-
-  if (length(active) == 0L) {
-    return(output)
-  }
-
-  thresholds <- cardioid_distance_threshold(t_values[active],
-                                            distance_type = distance_type)
-  thresholds <- clip_cardioid_dot_products(thresholds)
-
-  output[active] <- 1 - p_proj_car_gamma(x = thresholds, rho = theta$rho,
-                                         k = theta$k, p = theta$p,
-                                         mu = theta$mu, gamma = omega_vec)
-
-  output
 }
 mle_sph_car_weighted <- function(X, k, weights = NULL, mu0 = NULL, rho0 = NULL,
                                  theta_start = NULL, control = list()) {
@@ -461,33 +415,6 @@ r_sph_car <- function(n, mu, rho, k, odd_trick = TRUE, cubic = TRUE) {
   return(samp)
 
 }
-p_proj_car_gamma <- function(x, rho, k, p, mu, gamma) {
-
-  # Checks
-  stopifnot(-1 <= rho && rho <= 1)
-  stopifnot(k >= 1)
-  stopifnot(p >= 2)
-  stopifnot(length(mu) == length(gamma))
-
-  gamma_mu <- max(min(sum(gamma * mu), 1), -1)
-  C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
-  cdf_1 <- drop(p_proj_unif(x = x, p = p))
-  lambda_k <- rho * rotasym::w_p(p = p - 1) / rotasym::w_p(p = p) *
-    drop(Gegen_polyn(theta = acos(gamma_mu), k = k, p = p)) / C1^2
-  if (p == 2) {
-
-    G_k <- sin(k * acos(x)) / k
-
-  } else {
-
-    G_k <- (p - 2) / (k * (k + p - 2)) *
-      drop(Gegen_polyn(theta = acos(x), k = k - 1, p = p + 2)) *
-      (1 - x^2)^((p - 1) / 2)
-
-  }
-  pmax(pmin(cdf_1 - lambda_k * G_k, 1), 0)
-
-}
 
 # As in sphunif; the Gegenbauer recurrence is in src/gegenbauer.cpp.
 Gegen_polyn <- function(theta, k, p) {
@@ -517,17 +444,6 @@ Gegen_polyn <- function(theta, k, p) {
     dimnames(result) <- list(names(k), names(theta))
   }
   result
-}
-
-# The projection of uniform measure on S^(p-1) is 2 Beta(a, a) - 1,
-# a = (p - 1) / 2. Keep sphunif's column-matrix CDF and vector draws.
-p_proj_unif <- function(x, p) {
-  if (length(p) != 1L || !is.finite(p) || p < 2) stop("p must be >= 2.")
-  p <- as.integer(p)
-  a <- (p - 1) / 2
-  cdf <- stats::pbeta((as.numeric(x) + 1) / 2, a, a)
-  if (p <= 5L) cdf[is.na(cdf)] <- 0 # sphunif's low-dimensional edge case
-  matrix(cdf, ncol = 1L)
 }
 
 r_proj_unif <- function(n, p) {

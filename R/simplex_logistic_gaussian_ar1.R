@@ -1,4 +1,3 @@
-
 logistic_gaussian_ar1_covariance <- function(ilr_dim, rho) {
   d <- as.integer(ilr_dim)
   rho <- as.numeric(rho)

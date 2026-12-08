@@ -1,4 +1,3 @@
-
 logistic_gaussian_ilr_basis <- function(ambient_dim) {
   ambient_dim <- as.integer(ambient_dim)
   basis <- matrix(0, nrow = ambient_dim, ncol = ambient_dim - 1L)

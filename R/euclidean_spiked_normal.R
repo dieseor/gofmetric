@@ -1,4 +1,3 @@
-
 restricted_spiked_normal_radius_tolerance <- function(x) {
   x <- as.matrix(x)
   # Floating-point threshold; a fitted radius below it stops the fit.

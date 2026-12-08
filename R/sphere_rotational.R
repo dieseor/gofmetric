@@ -24,44 +24,6 @@ small_circle_gauss_legendre <- function(n) {
   assign(key, out, envir = small_circle_gauss_legendre_cache)
   out
 }
-small_circle_legendre_matrix <- function(x, l_max) {
-  x <- pmin(pmax(as.numeric(x), -1), 1)
-  l_max <- as.integer(l_max)
-  if (length(l_max) != 1L || !is.finite(l_max) || l_max < 0L) {
-    stop("l_max must be a nonnegative integer.")
-  }
-
-  out <- matrix(0, nrow = length(x), ncol = l_max + 1L)
-  out[, 1L] <- 1
-  if (l_max == 0L) {
-    return(out)
-  }
-
-  out[, 2L] <- x
-  if (l_max == 1L) {
-    return(out)
-  }
-
-  for (ell in seq_len(l_max - 1L)) {
-    out[, ell + 2L] <-
-      ((2 * ell + 1) * x * out[, ell + 1L] - ell * out[, ell]) / (ell + 1)
-  }
-  out
-}
-small_circle_monotone_clip <- function(t_values, values, upper_bound) {
-  if (length(values) <= 1L) {
-    return(pmin(pmax(values, 0), 1))
-  }
-
-  order_idx <- order(t_values)
-  sorted_values <- pmin(pmax(values[order_idx], 0), 1)
-  sorted_values <- cummax(sorted_values)
-  sorted_values[t_values[order_idx] <= 0] <- 0
-  sorted_values[t_values[order_idx] >= upper_bound] <- 1
-  out <- numeric(length(sorted_values))
-  out[order_idx] <- sorted_values
-  out
-}
 rotational_logsumexp2 <- function(log_x, log_y) {
   m <- pmax(log_x, log_y)
   out <- m + log(exp(log_x - m) + exp(log_y - m))
@@ -147,55 +109,4 @@ rotational_unique_mu_candidates <- function(mu_candidates, tol = 1e-8) {
 }
 rotational_gauss_legendre <- function(n) {
   small_circle_gauss_legendre(n)
-}
-rotational_legendre_matrix <- function(x, l_max) {
-  small_circle_legendre_matrix(x, l_max)
-}
-
-beta_mixture2_gauss_jacobi <- function(n, alpha, beta) {
-  n <- as.integer(n)
-  alpha <- as.numeric(alpha)
-  beta <- as.numeric(beta)
-  if (length(alpha) != 1L || !is.finite(alpha) || alpha <= -1 ||
-      length(beta) != 1L || !is.finite(beta) || beta <= -1) {
-    stop("Gauss-Jacobi parameters must be finite and greater than -1.")
-  }
-
-  ab <- alpha + beta
-  total_mass <- exp((ab + 1) * log(2) + lgamma(alpha + 1) +
-    lgamma(beta + 1) - lgamma(ab + 2))
-
-  diagonal <- numeric(n)
-  diagonal[[1L]] <- (beta - alpha) / (ab + 2)
-  if (n > 1L) {
-    k_diag <- seq_len(n - 1L)
-    diagonal[-1L] <- (beta^2 - alpha^2) /
-      ((2 * k_diag + ab) * (2 * k_diag + ab + 2))
-
-    k_off <- seq_len(n - 1L)
-    numerator <- 4 * k_off * (k_off + alpha) * (k_off + beta) * (k_off + ab)
-    denominator <- (2 * k_off + ab)^2 * ((2 * k_off + ab)^2 - 1)
-    if (denominator[[1L]] == 0) {
-      # At k = 1, cancel the factor (1 + ab) when the denominator vanishes.
-      numerator[[1L]] <- 4 * (1 + alpha) * (1 + beta)
-      denominator[[1L]] <- (2 + ab)^2 * (3 + ab)
-    }
-    offdiag <- sqrt(numerator / denominator)
-  } else {
-    offdiag <- numeric(0L)
-  }
-
-  jacobi_matrix <- matrix(0, nrow = n, ncol = n)
-  diag(jacobi_matrix) <- diagonal
-  if (n > 1L) {
-    jacobi_matrix[cbind(seq_len(n - 1L), seq_len(n - 1L) + 1L)] <- offdiag
-    jacobi_matrix[cbind(seq_len(n - 1L) + 1L, seq_len(n - 1L))] <- offdiag
-  }
-
-  eig <- eigen(jacobi_matrix, symmetric = TRUE)
-  order_idx <- order(eig$values)
-  nodes <- eig$values[order_idx]
-  weights <- total_mass * eig$vectors[1L, order_idx]^2
-
-  list(nodes = nodes, weights = weights, total_mass = total_mass)
 }

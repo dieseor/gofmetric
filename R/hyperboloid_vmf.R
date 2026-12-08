@@ -1,4 +1,3 @@
-
 normalize_hvmf_data <- function(data, control = list()) {
   tol <- as.numeric(control$hvmf_tol %||% 1e-10)
   normalize_hvmf_hq_data(data, tol = tol)

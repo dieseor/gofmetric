@@ -1,4 +1,3 @@
-
 normalize_normal_data <- function(data, control = list()) {
   if (is.matrix(data) || is.data.frame(data)) {
     if (ncol(as.matrix(data)) != 1L) {
@@ -172,22 +171,6 @@ make_normal_spec <- function(unknown_param = NULL) {
       }
     )
   )
-}
-
-# Mathematical and numerical helpers: normal.
-
-profile_normal <- function(omega, mu, sigma, t_values) {
-  n <- max(length(omega), length(t_values))
-  omega <- rep(omega, length.out = n)
-  t_values <- rep(t_values, length.out = n)
-  result <- numeric(n)
-  valid_t <- t_values > 0
-  if (any(valid_t)) {
-    upper_bound <- (omega[valid_t] + t_values[valid_t] - mu) / sigma
-    lower_bound <- (omega[valid_t] - t_values[valid_t] - mu) / sigma
-    result[valid_t] <- pnorm(upper_bound) - pnorm(lower_bound)
-  }
-  return(result)
 }
 
 normalize_normal_sigma_Id_data <- function(data, control = list()) {
