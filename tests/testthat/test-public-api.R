@@ -1,5 +1,3 @@
-library(gofmetric)
-
 test_that("the public model list is explicit", {
   models <- c("normal", "mvnormal", "restricted_spiked_normal",
               "normal_sigma_Id", "vmf", "vmf_fixed_kappa", "hvmf",
@@ -59,26 +57,6 @@ test_that("normal and one-dimensional mvnormal agree on a simple null", {
   expect_equal(normal$inference$ks$p_value, mvnormal$inference$ks$p_value)
 })
 
-test_that("gof_test rejects the retired distance-profile backend option", {
-  for (family in gof_test_families()) {
-    expect_error(
-      gof_test(NULL, family, control = list(distance_profile_backend = "r")),
-      "Unknown name `distance_profile_backend`", fixed = TRUE)
-  }
-})
-
-test_that("the normal profile uses R through the public interface", {
-  x <- c(-1.3, -0.8, -0.1, 0.2, 0.5, 0.9, 1.4, 1.7)
-  run <- function(...) {
-    gof_test(x, "normal", theta = list(mu = 0, sigma = 1),
-             statistics = "cvm", B = 3L, seed = 12L, ...)
-  }
-  for (backend in c("r", "cpp")) {
-    expect_error(run(distance_profile_backend = backend),
-                 "Unknown name `distance_profile_backend`", fixed = TRUE)
-  }
-})
-
 test_that("the joint shared model rejects unavailable re-estimation", {
   x <- cbind(matrix(rep(c(0, 0, 1), 3), ncol = 3, byrow = TRUE),
              c(0.2, 0.5, 0.8))
@@ -86,7 +64,7 @@ test_that("the joint shared model rejects unavailable re-estimation", {
                "only.*fast")
   expect_error(gof_test(x, "spherical_time_mixture",
                         control = list(hemisphere_regression = "asymmetric")),
-    "Unknown name `hemisphere_regression`")
+    "Unknown name hemisphere_regression")
   expect_error(gof_test(x, "spherical_time_mixture", theta = list()),
                "requires.*composite")
 })
@@ -142,6 +120,7 @@ test_that("the spherical time mixture uses canonical positions in fixed KS", {
   s <- seq(0.1, 0.9, length.out = nrow(x))
   locations <- cbind(rbind(c(0, 0, 1), c(1, 0, 0)), c(.35, .65))
   run <- function(data, centers) {
+    # maxit = 10 on purpose: optim warns that it hit the iteration limit
     suppressWarnings(gof_test(
       data, "spherical_time_mixture", statistics = "ks", B = 2L, seed = 7L,
       ks_grid = list(omega_grid = centers, t_grid = c(.1, .3, .7)),

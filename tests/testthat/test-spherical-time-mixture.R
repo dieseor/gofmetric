@@ -6,15 +6,8 @@ joint_test_eta <- function() {
                                  alpha2 = 8, beta2 = 3.2))
 }
 
-joint_test_theta <- function(shared = FALSE) {
-  if (isTRUE(shared)) {
-    return(list(a_N = 0.56, b_N = -0.18, a_S = 0.56, b_S = -0.18, c = 16))
-  }
+joint_test_theta <- function() {
   list(a_N = 0.59, b_N = -0.21, a_S = 0.51, b_S = -0.15, c = 16)
-}
-
-joint_test_fit <- function(shared = FALSE) {
-  list(eta_hat = joint_test_eta(), theta_hat = joint_test_theta(shared))
 }
 
 test_that("two-beta time law is normalized, canonically ordered, and has analytic scores", {
@@ -47,12 +40,12 @@ test_that("two-beta time law is normalized, canonically ordered, and has analyti
   }, numeric(length(s)))
   expect_equal(as.numeric(analytic), as.numeric(numeric), tolerance = 1e-5)
 
-  fit <- suppressWarnings(fit_spherical_time_temporal_beta_mixture2(
+  fit <- fit_spherical_time_temporal_beta_mixture2(
     sample_spherical_time_temporal_beta_mixture2(120L, eta),
     control = list(
       time_beta_n_starts = 3L,
       time_beta_nelder_mead_control = list(maxit = 1000L, reltol = 1e-8))
-  ))
+  )
   expect_true(is.finite(fit$loglik))
   expect_gte(fit$n_successful_starts, 1L)
 })
@@ -131,7 +124,7 @@ test_that("the temporal fit keeps the best valid candidate, warns if it did not 
 
   k <- 0L
   invalid <- TRUE
-  expect_error(suppressWarnings(fit_spherical_time_temporal_beta_mixture2(s, control)),
+  expect_error(fit_spherical_time_temporal_beta_mixture2(s, control),
                "All temporal two-beta-mixture optimizations failed")
 })
 
@@ -193,7 +186,7 @@ test_that("two-beta temporal formulas support positive shapes below one", {
 })
 
 sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
-  control <- list(hemisphere_regression = "asymmetric", time_quad_n = 8L,
+  control <- list(time_quad_n = 8L,
                   profile_l_max = 20L, profile_quad_n = 80L,
                   center_block_size = 4L, ks_block_size = 4L,
                   cvm_block_size = 4L)
@@ -209,7 +202,7 @@ sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
   set.seed(seed)
   simulated <- sample_spherical_time_mixture(n, par, control = control)
   z <- cbind(simulated$x, simulated$s)
-  spec <- make_spherical_time_mixture_spec("asymmetric")
+  spec <- make_spherical_time_mixture_spec()
   distances <- spec$distance_matrix(z, z, control)
   sorted_distances <- sort_distance_matrix_rows(
     distances
@@ -307,11 +300,7 @@ test_that("one-node Gauss-Jacobi quadrature integrates linear polynomials", {
   expect_equal(rule$total_mass, 4 / 3, tolerance = 1e-14)
 })
 
-test_that("Gauss-Jacobi quadrature rejects invalid inputs", {
-  for (n in list(0L, -1L, NA_integer_, integer(), c(1L, 2L))) {
-    expect_error(beta_mixture2_gauss_jacobi(n, 0, 0),
-                 "`n` must be a strictly positive integer", fixed = TRUE)
-  }
+test_that("Gauss-Jacobi quadrature rejects invalid shapes", {
   for (shape in list(-1, Inf, NA_real_, numeric(), c(0, 1))) {
     expect_error(beta_mixture2_gauss_jacobi(1L, shape, 0),
                  "finite and greater than -1", fixed = TRUE)

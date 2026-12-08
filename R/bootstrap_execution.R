@@ -1,23 +1,12 @@
 run_fast_bootstrap <- function(weight_matrix, spec, data, fast_options, control,
                                scale_factor, ks_prep = NULL, cvm_prep = NULL,
                                want_ks = FALSE, want_cvm = FALSE, theta_hat,
-                               keep_bootstrap_thetas = FALSE, n_cores = 1L,
-                               zero_multiplier_rows = integer()) {
-  fast_prep <- spec_fast_prepare(spec = spec, data = data,
-                                 theta_hat = theta_hat, ks_prep = ks_prep,
-                                 cvm_prep = cvm_prep, control = control)
-  if (is.null(fast_prep)) {
-    stop(sprintf(
-      "Model '%s' does not expose the fast multiplier preparation hook required for `bootstrap_method = 'fast_multiplier'`.",
-      spec$name
-    ))
-  }
+                               keep_bootstrap_thetas = FALSE, n_cores = 1L) {
+  fast_prep <- spec$fast_multiplier_prepare(
+    data = data, theta_hat = theta_hat, ks_prep = ks_prep, cvm_prep = cvm_prep,
+    control = control)
   S_obs <- as.matrix(fast_prep$S_obs)
   Vhat <- as.matrix(fast_prep$Vhat)
-  if (nrow(S_obs) != spec_n_obs(spec, data, control)) {
-    stop("The fast multiplier observed score matrix has incompatible ",
-         "dimensions.")
-  }
 
   H_ks <- NULL
   ks_sample_stream_prep <- NULL
@@ -87,22 +76,22 @@ run_fast_bootstrap <- function(weight_matrix, spec, data, fast_options, control,
                    cvm_stream_prep$correction_cache)
     enabled <- any(!vapply(caches, is.null, logical(1L)))
     if (enabled != (fast_options$cache_corrections == "true")) {
-      stop("`control$fast_multiplier_cache_corrections` cannot be honored on ",
+      stop("control$fast_multiplier_cache_corrections cannot be honored on ",
            "this fast route. Use 'auto'.", call. = FALSE)
     }
   }
   fusion_effective <- want_ks && want_cvm && sample_backend_eligible
   if (want_ks && want_cvm &&
       (!isTRUE(cvm_prep$shared_with_ks) ||
-       !isTRUE(shared_sample_stream) ||
-       !isTRUE(fusion_effective))) {
+       !shared_sample_stream ||
+       !fusion_effective)) {
     stop(
       paste(
         "Joint fast-multiplier KS and CvM were requested, but their shared",
         "sample preparation and fused evaluation are not active.",
         "Use the sample-points unique-distance KS grid or request a single statistic.",
         if (!startsWith(spec$name, "spherical_time_mixture")) {
-          "To use a fixed KS grid with both statistics, set `bootstrap = 'reestimated'`."
+          "To use a fixed KS grid with both statistics, set bootstrap = 'reestimated'."
         }
       ),
       call. = FALSE
@@ -125,10 +114,6 @@ run_fast_bootstrap <- function(weight_matrix, spec, data, fast_options, control,
   }
   if (!is.null(chunk_size)) {
     chunk_size <- as.integer(chunk_size)
-    if (!is.finite(chunk_size) || chunk_size <= 0L) {
-      stop("`control$fast_bootstrap_chunk_size` must be a strictly positive ",
-           "integer when supplied.")
-    }
   }
   n_cores <- max(1L, as.integer(n_cores))
   replicate_blocks <- if (is.null(chunk_size)) {
@@ -269,10 +254,6 @@ run_reestimated_bootstrap_chunks <- function(weight_matrix, spec, data, null,
     }
   }
   chunk_size <- as.integer(chunk_size)
-  if (!is.finite(chunk_size) || chunk_size <= 0L) {
-    stop("`control$reestimated_bootstrap_chunk_size` must be a strictly ",
-         "positive integer when supplied.")
-  }
   chunk_starts <- seq.int(1L, n_reps, by = chunk_size)
   chunk_ids <- lapply(chunk_starts, function(start_idx) {
     seq.int(start_idx, min(start_idx + chunk_size - 1L, n_reps))

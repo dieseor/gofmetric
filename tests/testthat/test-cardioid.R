@@ -207,7 +207,7 @@ test_that("simple cardioid nulls use the external order", {
   expect_identical(simple$bootstrap, redundant$bootstrap)
   expect_identical(simple$inference, redundant$inference)
   expect_error(run(c(theta, list(k = 3L))),
-               "theta\\$k.*inconsistent.*argument `k`")
+               "theta\\$k.*inconsistent.*argument k")
 })
 
 test_that("cardioid starting values respect the external order", {
@@ -242,14 +242,13 @@ test_that("cardioid wrapper validates k without truncating it", {
   expect_no_error(run(2))
   expect_no_error(run(2L))
   expect_error(run(2.7),
-               "`k` must be a single integer between 1 and 2147483647.",
+               "k must be a single integer between 1 and 2147483647.",
                fixed = TRUE)
 })
 
 test_that("cardioid rho one uses the fast branch", {
   x_card <- r_sph_car(12, mu = c(0, 0, 1), rho = 0.4, k = 2)
-  spec_card <- make_cardioid_spec(k = 2, distance_type = "geodesic",
-                                  unknown_param = "both")
+  spec_card <- make_cardioid_spec(k = 2, distance_type = "geodesic")
   result <- multiplier_bootstrap_gof(
     data = x_card,
     spec = spec_card,
@@ -284,8 +283,7 @@ test_that("the cardioid FAST guard keeps its inclusive absolute boundary", {
 
 test_that("cardioid rho near zero uses the recorded slow fallback", {
   x_card <- r_sph_car(12, mu = c(0, 0, 1), rho = 0.3, k = 2)
-  spec_card <- make_cardioid_spec(k = 2, distance_type = "geodesic",
-                                  unknown_param = "both")
+  spec_card <- make_cardioid_spec(k = 2, distance_type = "geodesic")
   result <- multiplier_bootstrap_gof(
     data = x_card,
     spec = spec_card,
@@ -308,8 +306,7 @@ test_that("cardioid rho near zero uses the recorded slow fallback", {
 
 test_that("cardioid even-order negative rho uses the fast branch", {
   x_card <- r_sph_car(12, mu = c(0, 0, 1), rho = -0.3, k = 2)
-  spec_card <- make_cardioid_spec(k = 2, distance_type = "geodesic",
-                                  unknown_param = "both")
+  spec_card <- make_cardioid_spec(k = 2, distance_type = "geodesic")
   result <- multiplier_bootstrap_gof(
     data = x_card,
     spec = spec_card,

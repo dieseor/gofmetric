@@ -25,21 +25,21 @@ normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
                                      control = list(),
                                      label = "Multivariate normal") {
   if (!is.list(theta)) {
-    stop(label, " theta must be a list containing `mu` and `Sigma`.")
+    stop(label, " theta must be a list containing mu and Sigma.")
   }
 
   mu <- as.numeric(theta$mu)
   Sigma <- theta$Sigma
 
   if (length(mu) == 0L || any(!is.finite(mu))) {
-    stop(label, " theta requires a finite vector `mu`.")
+    stop(label, " theta requires a finite vector mu.")
   }
 
   ambient_dim <- ambient_dim %||% theta$ambient_dim %||% length(mu)
   ambient_dim <- as.integer(ambient_dim)
   if (length(ambient_dim) != 1L || !is.finite(ambient_dim) ||
       ambient_dim < 1L) {
-    stop("`ambient_dim` must be a strictly positive integer.")
+    stop("ambient_dim must be a strictly positive integer.")
   }
   if (length(mu) != ambient_dim) {
     stop(label, " theta has incompatible dimension.")
@@ -47,17 +47,14 @@ normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
 
   Sigma <- as.matrix(Sigma)
   if (!all(dim(Sigma) == c(ambient_dim, ambient_dim))) {
-    stop(label, " theta requires a square covariance matrix `Sigma`.")
+    stop(label, " theta requires a square covariance matrix Sigma.")
   }
   if (any(!is.finite(Sigma))) {
     stop(label, " covariance must be finite.")
   }
 
   Sigma <- 0.5 * (Sigma + t(Sigma))
-  tol <- as.numeric(control$covariance_tol %||% 1e-10)
-  if (length(tol) != 1L || !is.finite(tol) || tol <= 0) {
-    stop("`control$covariance_tol` must be a strictly positive finite scalar.")
-  }
+  tol <- control$covariance_tol %||% 1e-10
 
   eigen_sigma <- eigen(Sigma, symmetric = TRUE)
   if (any(eigen_sigma$values < -tol)) {
@@ -78,10 +75,6 @@ mvnormal_weighted_covariance <- function(x, prob_weights, center) {
 }
 rmvnormal_euclidean <- function(n, mu, Sigma, control = list()) {
   n <- as.integer(n)
-  if (length(n) != 1L || !is.finite(n) || n <= 0L) {
-    stop("`n` must be a strictly positive integer.")
-  }
-
   theta <- normalize_mvnormal_theta(list(mu = mu, Sigma = Sigma),
                                     control = control)
 
@@ -92,28 +85,15 @@ fit_mvnormal_theta <- function(data, weights = NULL, null,
                                label = "Multivariate normal") {
   x <- normalize_mvnormal_data(data, control)
 
-  if (!is.list(null) || is.null(null$type)) {
-    stop("`null` must be a list containing at least the field `type`.")
-  }
-
-  if (identical(null$type, "simple")) {
+  if (null$type == "simple") {
     return(normalize_mvnormal_theta(null$theta, ambient_dim = ncol(x),
                                     control = control, label = label))
-  }
-
-  if (!identical(null$type, "composite")) {
-    stop("`null$type` must be either `simple` or `composite`.")
-  }
-
-  unknown_param <- tolower(as.character(unknown_param %||% "both"))
-  if (!unknown_param %in% c("mu", "sigma", "both")) {
-    stop("Unsupported `unknown_param` for the ", label, " model.")
   }
 
   prob_weights <- if (is.null(weights)) {
     rep.int(1 / nrow(x), nrow(x))
   } else {
-    normalize_probability_weights(weights, nrow(x))
+    normalize_probability_weights(weights)
   }
 
   fixed <- null$fixed %||% list()
@@ -121,11 +101,7 @@ fit_mvnormal_theta <- function(data, weights = NULL, null,
   fixed_sigma_raw <- fixed$Sigma
   weighted_mean <- colSums(x * prob_weights)
 
-  if (identical(unknown_param, "mu")) {
-    if (is.null(fixed_sigma_raw)) {
-      stop("Composite ", label,
-           " null with unknown `mu` requires `null$fixed$Sigma`.")
-    }
+  if (unknown_param == "mu") {
     theta_out <- list(
       mu = weighted_mean,
       Sigma = normalize_mvnormal_theta(
@@ -138,11 +114,7 @@ fit_mvnormal_theta <- function(data, weights = NULL, null,
                                     control = control, label = label))
   }
 
-  if (identical(unknown_param, "sigma")) {
-    if (is.null(fixed_mu_raw)) {
-      stop("Composite ", label,
-           " null with unknown `Sigma` requires `null$fixed$mu`.")
-    }
+  if (unknown_param == "sigma") {
     fixed_mu <- normalize_mvnormal_theta(
       list(mu = fixed_mu_raw, Sigma = diag(ncol(x))),
       ambient_dim = ncol(x),
@@ -185,8 +157,6 @@ make_mvnormal_spec <- function(unknown_param = "both") {
   make_gaussian_spec(
     name = "mvnormal_euclidean",
     label = "multivariate-normal",
-    distance_type = "euclidean",
-    unknown_param = unknown_param,
     fit_theta = function(data, weights = NULL, null, control = list()) {
       fit_mvnormal_theta(data = data, weights = weights, null = null,
                          unknown_param = unknown_param, control = control)
@@ -198,7 +168,7 @@ make_mvnormal_spec <- function(unknown_param = "both") {
       as.numeric(normalize_mvnormal_data(omega, control)[1L, , drop = TRUE])
     },
     distance_matrix = function(data, omega, control = list()) {
-      euclidean_distance_matrix(normalize_mvnormal_data(data, control),
+      cpp_euclidean_distance_matrix(normalize_mvnormal_data(data, control),
                                 normalize_mvnormal_data(omega, control))
     },
     normalize_data = normalize_mvnormal_data,

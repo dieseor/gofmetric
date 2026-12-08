@@ -29,15 +29,9 @@ test_that("numeric controls and selectors reject malformed explicit values", {
   expect_error(
     gaussian_quadrature_settings(list(gaussian_quadrature_abs_tol = c(1, 2))),
     "gaussian_quadrature_abs_tol")
-  expect_error(mvnormal_quadform_settings(list(mvnormal_quadform_method = c(
-    "auto", "imhof"))),
-               "mvnormal_quadform_method")
   expect_error(
-    mvnormal_quadform_settings(list(mvnormal_quadform_mc_conf_level = 1)),
-    "mvnormal_quadform_mc_conf_level")
-  expect_error(
-    mvnormal_quadform_settings(list(logistic_gaussian_quadform_eps = -1)),
-    "mvnormal_quadform_eps")
+    mvnormal_quadform_settings(list(mvnormal_quadform_mc_abs_error = -1)),
+    "mvnormal_quadform_mc_abs_error")
 })
 
 test_that("an invalid derivative selector gives model-specific advice", {
@@ -53,7 +47,7 @@ test_that("an invalid derivative selector gives model-specific advice", {
   }
   expect_error(gof_test(NULL, "normal",
                         control = list(derivative_method = "deterministic")),
-               "deterministic.*Omit `control\\$derivative_method`")
+               "deterministic.*Omit control\\$derivative_method")
 })
 
 test_that("multiplier generators validate vector type and scale before coercion", {

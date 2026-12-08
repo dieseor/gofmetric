@@ -21,11 +21,6 @@ resolve_fast_sample_correction_cache <- function(n_centers,
   n_centers <- as.integer(n_centers)
   n_thresholds <- as.integer(n_thresholds)
   n_parameters <- as.integer(n_parameters)
-  if (any(!is.finite(c(n_centers, n_thresholds, n_parameters))) ||
-      any(c(n_centers, n_thresholds, n_parameters) <= 0L)) {
-    stop("Sample-correction cache dimensions must be strictly positive ",
-         "integers.")
-  }
 
   requested <- normalize_fast_cache(
     control$fast_multiplier_cache_corrections %||% "auto"
@@ -59,11 +54,6 @@ build_fast_sample_correction_cache <- function(Psi_aux_solved, aux_order_matrix,
   n_aux <- nrow(Psi_aux_solved)
   n_parameters <- ncol(Psi_aux_solved)
 
-  if (!identical(dim(aux_order_matrix), c(n_centers, n_aux)) ||
-      !identical(dim(aux_sorted_distance_matrix), c(n_centers, n_aux))) {
-    stop("The auxiliary ordering data are incompatible with the observed ",
-         "sample centers.")
-  }
 
   decision <- resolve_fast_sample_correction_cache(n_centers = n_centers,
                                                    n_thresholds = n_thresholds,
@@ -124,13 +114,6 @@ prep_fast_sample_stream <- function(S_obs, Vhat, Psi_aux, sample_grid,
   if (!is.null(derivative_prep$derivative_sorted)) {
     derivative_sorted <- as.matrix(derivative_prep$derivative_sorted)
     n_centers <- nrow(sorted_distances)
-    n_thresholds <- ncol(sorted_distances)
-    if (!identical(dim(derivative_sorted),
-                   c(n_centers * n_thresholds, ncol(S_obs)))) {
-      label <- if (stat == "ks") label else "streamed CvM"
-      stop("The deterministic ", label, " derivative table has ",
-           "incompatible dimensions.")
-    }
     correction_values <- derivative_sorted %*% t(vhat_inverse)
     correction_cache <- list(
       values = correction_values,
@@ -140,9 +123,6 @@ prep_fast_sample_stream <- function(S_obs, Vhat, Psi_aux, sample_grid,
     Psi_aux_solved <- NULL
     n_aux <- 0L
   } else {
-    if (stat == "cvm" && is.null(Psi_aux)) {
-      stop("The Monte Carlo streamed CvM prep requires `Psi_aux`.")
-    }
     Psi_aux_solved <- as.matrix(Psi_aux) %*% t(vhat_inverse)
     n_aux <- nrow(Psi_aux)
     correction_cache <- build_fast_sample_correction_cache(
@@ -171,78 +151,35 @@ prep_fast_sample_stream <- function(S_obs, Vhat, Psi_aux, sample_grid,
 fast_sample_ks_cvm_stats_cpp <- function(centered_weight_block, stream_prep,
                                          scale_factor, compute_ks = TRUE,
                                          compute_cvm = TRUE) {
-  if (!isTRUE(compute_ks) && !isTRUE(compute_cvm)) {
-    stop("At least one fast statistic must be requested.")
-  }
   weighted_scores <- centered_weight_block %*% stream_prep$S_obs
   n_reps <- nrow(centered_weight_block)
-  ks <- if (compute_ks) rep.int(0, n_reps) else NULL
-  cvm_sum <- if (compute_cvm) rep.int(0, n_reps) else NULL
-
-  call_kernel <- function(obs_order_matrix, tie_end_matrix, correction_matrix,
-                          want_ks, want_cvm) {
-    cpp_fast_sample_ks_cvm_stats_contiguous_double(
+  ks <- if (compute_ks) rep.int(0, n_reps)
+  cvm_sum <- if (compute_cvm) rep.int(0, n_reps)
+  add <- function(obs_order_matrix, tie_end_matrix, correction_matrix) {
+    value <- cpp_fast_sample_ks_cvm_stats_contiguous_double(
       centered_weights = centered_weight_block,
       score_block = weighted_scores,
       obs_order_matrix = obs_order_matrix,
       tie_end_matrix = tie_end_matrix,
       correction_matrix = correction_matrix,
       scale_factor = scale_factor,
-      compute_ks = want_ks,
-      compute_cvm = want_cvm
+      compute_ks = compute_ks,
+      compute_cvm = compute_cvm
     )
+    if (compute_ks) ks <<- pmax(ks, value$ks)
+    if (compute_cvm) cvm_sum <<- cvm_sum + value$cvm_sum
   }
-  update_results <- function(value, want_ks, want_cvm) {
-    if (want_ks) {
-      ks <<- pmax(ks, value$ks)
-    }
-    if (want_cvm) {
-      cvm_sum <<- cvm_sum + value$cvm_sum
+  # With the correction cache, one call covers all the centers
+  if (!is.null(stream_prep$correction_cache)) {
+    add(stream_prep$obs_order_matrix, stream_prep$tie_end_matrix,
+        stream_prep$correction_cache$values)
+  } else {
+    for (i in seq_len(nrow(stream_prep$obs_order_matrix))) {
+      add(stream_prep$obs_order_matrix[i, , drop = FALSE],
+          stream_prep$tie_end_matrix[i, , drop = FALSE],
+          get_fast_sample_correction(stream_prep, i))
     }
   }
-  evaluate <- function(want_ks, want_cvm) {
-    if (!is.null(stream_prep$correction_cache)) {
-      update_results(
-        call_kernel(obs_order_matrix = stream_prep$obs_order_matrix,
-                    tie_end_matrix = stream_prep$tie_end_matrix,
-                    correction_matrix = stream_prep$correction_cache$values,
-                    want_ks = want_ks, want_cvm = want_cvm),
-        want_ks = want_ks,
-        want_cvm = want_cvm
-      )
-      return(invisible(NULL))
-    }
-
-    for (center_idx in seq_len(nrow(stream_prep$obs_order_matrix))) {
-      update_results(
-        call_kernel(
-          obs_order_matrix = stream_prep$obs_order_matrix[
-            center_idx, , drop = FALSE
-          ],
-          tie_end_matrix = stream_prep$tie_end_matrix[
-            center_idx, , drop = FALSE
-          ],
-          correction_matrix = get_fast_sample_correction(
-            stream_prep, center_idx
-          ),
-          want_ks = want_ks,
-          want_cvm = want_cvm
-        ),
-        want_ks = want_ks,
-        want_cvm = want_cvm
-      )
-    }
-    invisible(NULL)
-  }
-
-  evaluate(compute_ks, compute_cvm)
-
-  list(
-    ks = ks,
-    cvm = if (compute_cvm) {
-      cvm_sum / (stream_prep$n * stream_prep$n)
-    } else {
-      NULL
-    }
-  )
+  list(ks = ks,
+       cvm = if (compute_cvm) cvm_sum / (stream_prep$n * stream_prep$n))
 }

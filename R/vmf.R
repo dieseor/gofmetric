@@ -32,8 +32,8 @@ normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
   }
 
   if (!is.list(theta)) {
-    stop("vMF theta must be either a xi vector or a list containing `mu` and ",
-         "`kappa`.")
+    stop("vMF theta must be either a xi vector or a list containing mu and ",
+         "kappa.")
   }
 
   if (!is.null(theta$xi)) {
@@ -44,15 +44,15 @@ normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
   kappa <- as.numeric(theta$kappa)
 
   if (length(mu) < 2L || any(!is.finite(mu))) {
-    stop("vMF theta requires a finite vector `mu` of length at least 2.")
+    stop("vMF theta requires a finite vector mu of length at least 2.")
   }
   if (length(kappa) != 1L || !is.finite(kappa) || kappa < 0) {
-    stop("vMF theta requires a nonnegative finite scalar `kappa`.")
+    stop("vMF theta requires a nonnegative finite scalar kappa.")
   }
 
   mu_norm <- sqrt(sum(mu^2))
   if (mu_norm <= 0) {
-    stop("vMF theta requires `mu` with strictly positive norm.")
+    stop("vMF theta requires mu with strictly positive norm.")
   }
 
   mu <- mu / mu_norm
@@ -65,12 +65,6 @@ normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
 }
 solve_vmf_kappa_from_rbar <- function(r_bar, q, tol = 1e-10, max_kappa = 1e6) {
   r_bar <- as.numeric(r_bar)
-  if (length(r_bar) != 1L || !is.finite(r_bar) || r_bar < 0 || r_bar > 1) {
-    stop("`r_bar` must be a scalar in [0, 1].")
-  }
-  if (length(q) != 1L || !is.finite(q) || q < 1) {
-    stop("`q` must be a positive scalar.")
-  }
 
   if (r_bar <= tol) {
     return(0)
@@ -92,24 +86,12 @@ solve_vmf_kappa_from_rbar <- function(r_bar, q, tol = 1e-10, max_kappa = 1e6) {
 
   stats::uniroot(objective, interval = c(0, upper), tol = tol)$root
 }
-fit_vmf_theta <- function(data, weights = NULL, null, unknown_param = "xi",
+fit_vmf_theta <- function(data, weights = NULL, null,
                           control = list()) {
   x <- data
 
-  if (!is.list(null) || is.null(null$type)) {
-    stop("`null` must be a list containing at least the field `type`.")
-  }
-
-  if (identical(null$type, "simple")) {
+  if (null$type == "simple") {
     return(normalize_vmf_theta(null$theta, ambient_dim = ncol(x)))
-  }
-
-  if (!identical(null$type, "composite")) {
-    stop("`null$type` must be either `simple` or `composite`.")
-  }
-
-  if (!identical(unknown_param, "xi")) {
-    stop("The vMF adapter currently supports only `unknown_param = 'xi'`.")
   }
 
   if (is.null(weights)) {
@@ -117,7 +99,7 @@ fit_vmf_theta <- function(data, weights = NULL, null, unknown_param = "xi",
     return(normalize_vmf_theta(xi_hat, ambient_dim = ncol(x)))
   }
 
-  prob_weights <- normalize_probability_weights(weights, nrow(x))
+  prob_weights <- normalize_probability_weights(weights)
   resultant <- colSums(x * prob_weights)
   r_bar <- sqrt(sum(resultant^2))
 
@@ -139,32 +121,17 @@ prep_vmf_fast <- function(data, theta_hat, spec, ks_prep = NULL,
   theta_hat <- normalize_vmf_theta(theta_hat, ambient_dim = ncol(x))
   p <- length(theta_hat$xi)
   q <- theta_hat$q
-  legacy_mc_control <- !is.null(control$derivative_mc_size) ||
-    !is.null(control$derivative_mc_seed)
-  if (is.null(control$derivative_method) && legacy_mc_control) {
-    warning(
-      paste(
-        "vMF fast multiplier: `derivative_method` was not supplied, but",
-        "legacy `derivative_mc_size`/`derivative_mc_seed` controls were found.",
-        "They no longer change the default: selecting `quadrature`.",
-        "Set `derivative_method = 'score_mc'` explicitly to use Monte Carlo."
-      ),
-      call. = FALSE
-    )
-  }
   derivative_control <- fast_parse_deriv_control(control,
                                                  default_method = "quadrature")
 
   S_obs <- t(vapply(seq_len(nrow(x)), function(i) {
     psi_xi(x[i, ], theta_hat$xi, q)
   }, numeric(p)))
-  # Vhat is the positive information matrix used by the legacy fast engine.
-  # In the paper's notation V is the expected score Jacobian, so that
-  # paper_Vhat = dot_psi_xi = -Vhat.
+  # Positive information matrix; the paper's V (expected score Jacobian) is -Vhat
   Vhat <- -dot_psi_xi(theta_hat$xi, q)
 
   if (isTRUE(any(!is.finite(Vhat)))) {
-    stop("The vMF fast multiplier preparation produced a non-finite `Vhat`.")
+    stop("The vMF fast multiplier preparation produced a non-finite Vhat.")
   }
 
   if (identical(derivative_control$derivative_method, "quadrature")) {
@@ -216,7 +183,7 @@ prep_vmf_fast <- function(data, theta_hat, spec, ks_prep = NULL,
                     ks_prep = ks_prep, control = control)
   D_cvm <- fast_reuse_sample_ks_deriv_for_cvm(D_ks, cvm_prep)
   if (is.null(D_cvm)) {
-    D_cvm <- fast_D_cvm(spec = spec, aux_sample = aux_sample, Psi_aux = Psi_aux,
+    D_cvm <- fast_D_cvm(spec = spec, aux_sample = aux_sample,
                         data = x, cvm_prep = cvm_prep, control = control)
   }
 
@@ -232,19 +199,18 @@ prep_vmf_fast <- function(data, theta_hat, spec, ks_prep = NULL,
     D_cvm = D_cvm
   )
 }
-make_vmf_spec <- function(distance_type = c("chordal", "geodesic"),
-                          unknown_param = "xi") {
+make_vmf_spec <- function(distance_type = c("chordal", "geodesic")) {
   distance_type <- match.arg(distance_type)
 
   new_model_spec(
     name = sprintf("vmf_%s", distance_type),
     fit_theta = function(data, weights = NULL, null, control = list()) {
       fit_vmf_theta(data = data, weights = weights, null = null,
-                    unknown_param = unknown_param, control = control)
+                    control = control)
     },
     distance_matrix = function(data, omega, control = list()) {
       if (ncol(data) != ncol(omega)) {
-        stop("`data` and `omega` have incompatible ambient dimensions.")
+        stop("data and omega have incompatible ambient dimensions.")
       }
 
       sphere_distance_matrix_normalized(data, omega, distance_type)
@@ -263,24 +229,17 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic"),
       },
       fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
                                          cvm_prep = NULL, control = list()) {
-        if (!identical(unknown_param, "xi")) {
-          stop("The fast vMF multiplier bootstrap currently supports only ",
-               "`unknown_param = 'xi'`.")
-        }
 
         prep_vmf_fast(
           data = data,
           theta_hat = theta_hat,
-          spec = make_vmf_spec(distance_type = distance_type,
-                               unknown_param = unknown_param),
+          spec = make_vmf_spec(distance_type = distance_type),
           ks_prep = ks_prep,
           cvm_prep = cvm_prep,
           control = control,
           distance_type = distance_type
         )
-      },
-      distance_type = distance_type,
-      unknown_param = unknown_param
+      }
     )
   )
 }
@@ -334,10 +293,9 @@ dot_psi_xi <- function(xi, q) {
   return(-(A_q_prime_val * mu_outer + (A_q_val / kappa) * (I_q - mu_outer)))
 }
 
-
 vmf_fixed_kappa_validate <- function(kappa) {
   if (!is_finite_numeric_scalar(kappa) || kappa <= 0) {
-    stop("The fixed vMF concentration `kappa` must be a strictly positive ",
+    stop("The fixed vMF concentration kappa must be a strictly positive ",
          "finite scalar.", call. = FALSE)
   }
   as.numeric(kappa)
@@ -345,10 +303,10 @@ vmf_fixed_kappa_validate <- function(kappa) {
 vmf_fixed_kappa_tangent_basis <- function(mu) {
   mu <- as.numeric(mu)
   if (length(mu) < 2L || any(!is.finite(mu))) {
-    stop("`mu` must be a finite vector of length at least two.", call. = FALSE)
+    stop("mu must be a finite vector of length at least two.", call. = FALSE)
   }
   mu_norm <- sqrt(sum(mu^2))
-  if (mu_norm <= 0) stop("`mu` must have positive norm.", call. = FALSE)
+  if (mu_norm <= 0) stop("mu must have positive norm.", call. = FALSE)
   mu <- mu / mu_norm
   ambient_dim <- length(mu)
   anchor <- which.max(abs(mu))
@@ -366,7 +324,7 @@ normalize_vmf_fixed_kappa_theta <- function(theta, kappa, ambient_dim = NULL) {
   mu <- if (is.list(theta)) theta$mu else theta
   mu <- as.numeric(mu)
   if (length(mu) < 2L || any(!is.finite(mu))) {
-    stop("Fixed-kappa vMF theta requires a finite location vector `mu`.",
+    stop("Fixed-kappa vMF theta requires a finite location vector mu.",
          call. = FALSE)
   }
   mu_norm <- sqrt(sum(mu^2))
@@ -383,27 +341,16 @@ normalize_vmf_fixed_kappa_theta <- function(theta, kappa, ambient_dim = NULL) {
 fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
                                       control = list()) {
   x <- data
-  if (!is.list(null) || is.null(null$type)) {
-    stop("`null` must specify `type` for the fixed-kappa vMF model.",
-         call. = FALSE)
-  }
-  if (identical(null$type, "simple")) {
-    if (is.null(null$theta)) {
-      stop(
-        "A simple fixed-kappa vMF null requires `null$theta`.", call. = FALSE)
-    }
+  if (null$type == "simple") {
     theta_kappa <- if (is.list(null$theta)) null$theta$kappa else NULL
     kappa <- null$kappa %||% theta_kappa
     return(normalize_vmf_fixed_kappa_theta(null$theta, kappa, ncol(x)))
-  }
-  if (!identical(null$type, "composite")) {
-    stop("`null$type` must be either `simple` or `composite`.", call. = FALSE)
   }
   kappa <- vmf_fixed_kappa_validate(null$kappa)
   probabilities <- if (is.null(weights)) {
     rep.int(1 / nrow(x), nrow(x))
   } else {
-    normalize_probability_weights(weights, nrow(x))
+    normalize_probability_weights(weights)
   }
   resultant <- colSums(x * probabilities)
   normalize_vmf_fixed_kappa_theta(resultant, kappa, ncol(x))
@@ -434,17 +381,13 @@ vmf_fixed_kappa_profile_deriv <- function(omega, thresholds, theta,
                                             grid_size = grid_size)$derivative
   derivative_xi %*% (theta$kappa * tangent_basis)
 }
-prep_vmf_fixed_kappa_fast <- function(data, theta_hat, spec, ks_prep = NULL,
+prep_vmf_fixed_kappa_fast <- function(data, theta_hat, ks_prep = NULL,
                                       cvm_prep = NULL, control = list(),
                                       distance_type = "geodesic") {
   x <- data
   theta_hat <- normalize_vmf_fixed_kappa_theta(theta_hat, theta_hat$kappa,
                                                ncol(x))
   grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
-  if (!is.finite(grid_size) || grid_size < 33L) {
-    stop("`vmf_derivative_n_u` must be an integer of at least 33.",
-         call. = FALSE)
-  }
 
   S_obs <- vmf_fixed_kappa_score_matrix(x, theta_hat)
   Vhat <- vmf_fixed_kappa_information(theta_hat)
@@ -483,16 +426,16 @@ make_vmf_fixed_kappa_spec <- function(kappa,
   kappa <- vmf_fixed_kappa_validate(kappa)
   distance_type <- match.arg(distance_type)
   base_spec <- make_vmf_spec(
-    distance_type = distance_type, unknown_param = "xi")
+    distance_type = distance_type)
   new_model_spec(
     name = sprintf("vmf_fixed_kappa_%s", distance_type),
     fit_theta = function(data, weights = NULL, null, control = list()) {
-      if (identical(null$type, "simple") && is.list(null$theta) &&
+      if (null$type == "simple" && is.list(null$theta) &&
           !is.null(null$theta$kappa)) {
         theta_kappa <- vmf_fixed_kappa_validate(null$theta$kappa)
         if (abs(theta_kappa - kappa) > 1e-12 * max(1, kappa)) {
-          stop("`theta$kappa` is inconsistent with the fixed concentration ",
-               "argument `kappa`.", call. = FALSE)
+          stop("theta$kappa is inconsistent with the fixed concentration ",
+               "argument kappa.", call. = FALSE)
         }
       }
       null$kappa <- kappa
@@ -510,23 +453,16 @@ make_vmf_fixed_kappa_spec <- function(kappa,
                                          cvm_prep = NULL, control = list()) {
         prep_vmf_fixed_kappa_fast(
           data = data, theta_hat = theta_hat,
-          spec = make_vmf_fixed_kappa_spec(kappa, distance_type),
           ks_prep = ks_prep, cvm_prep = cvm_prep, control = control,
           distance_type = distance_type
         )
-      },
-      distance_type = distance_type,
-      unknown_param = "mu_fixed_kappa",
-      fixed_kappa = kappa
+      }
     )
   )
 }
 
 vmf_s1_angle_density <- function(phi, mu, kappa, log = FALSE) {
   mu <- as.numeric(mu)
-  if (length(mu) != 2) {
-    stop("`mu` must have length 2 for S^1 computations.")
-  }
   mu <- mu / sqrt(sum(mu^2))
   mu_angle <- circle_angle_from_point(mu)
   log_i0 <- log(besselI(kappa, nu = 0, expon.scaled = TRUE)) + kappa
@@ -537,9 +473,6 @@ vmf_s1_angle_density <- function(phi, mu, kappa, log = FALSE) {
   exp(log_density)
 }
 build_vmf_s1_cdf <- function(mu, kappa, n_grid = 16385) {
-  if (!is.numeric(n_grid) || length(n_grid) != 1 || n_grid < 3) {
-    stop("`n_grid` must be an integer >= 3.")
-  }
   phi <- seq(0, 2 * pi, length.out = n_grid)
   density <- vmf_s1_angle_density(phi, mu, kappa)
   dx <- diff(phi)
@@ -630,18 +563,7 @@ vmf_projected_density_canonical_state <- function(xi, omega) {
   xi <- as.numeric(xi)
   omega <- as.numeric(omega)
   q <- length(xi) - 1L
-
-  if (q < 2L || length(omega) != length(xi) ||
-      any(!is.finite(c(xi, omega)))) {
-    stop("The vMF projected density requires finite vectors on S^q with q >= ",
-         "2.")
-  }
-
-  omega_norm <- sqrt(sum(omega^2))
-  if (!is.finite(omega_norm) || omega_norm <= 0) {
-    stop("`omega` must have strictly positive norm.")
-  }
-  omega <- omega / omega_norm
+  omega <- omega / sqrt(sum(omega^2))
 
   kappa <- sqrt(sum(xi^2))
   a <- sum(xi * omega)
@@ -662,14 +584,7 @@ vmf_projected_density_canonical_state <- function(xi, omega) {
 vmf_projected_density_canonical <- function(s, xi = NULL, omega = NULL,
                                             state = NULL) {
   s <- as.numeric(s)
-  if (any(!is.finite(s))) {
-    stop("The vMF projected density requires finite projection values.")
-  }
-
   if (is.null(state)) {
-    if (is.null(xi) || is.null(omega)) {
-      stop("Supply either `state` or both `xi` and `omega`.")
-    }
     state <- vmf_projected_density_canonical_state(xi = xi, omega = omega)
   }
 
@@ -706,7 +621,7 @@ profile_vmf <- function(omega, mu, kappa, t_values, distance_type = "chordal") {
     }
 
     t_values <- as.numeric(t_values)
-    if (anyNA(t_values)) stop("`t_values` cannot contain missing values.")
+    if (anyNA(t_values)) stop("t_values cannot contain missing values.")
     profile <- as.numeric(t_values >= pi)
     inside <- which(t_values > 0 & t_values < pi)
     if (length(inside)) {
@@ -716,7 +631,7 @@ profile_vmf <- function(omega, mu, kappa, t_values, distance_type = "chordal") {
     return(profile)
   }
   t_values <- as.numeric(t_values)
-  if (anyNA(t_values)) stop("`t_values` cannot contain missing values.")
+  if (anyNA(t_values)) stop("t_values cannot contain missing values.")
   full <- vmf_full_profile_radius(t_values, distance_type)
   profile <- as.numeric(full)
   inside <- t_values > 0 & !full

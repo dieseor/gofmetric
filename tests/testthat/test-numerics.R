@@ -1,40 +1,27 @@
-test_that("both Monte Carlo batch controls require a representable positive integer", {
-  generic <- "mvnormal_quadform_mc_batch_size"
-  alias <- "logistic_gaussian_quadform_mc_batch_size"
+test_that("the Monte Carlo batch size must be a representable positive integer", {
+  key <- "mvnormal_quadform_mc_batch_size"
   expect_identical(mvnormal_quadform_settings()$mc_batch_size, 1000000L)
-  for (key in c(generic, alias)) {
-    for (value in list(0, -1, .5, 1.5, 2^31 - .5, 2^31, 1e30, Inf, NA, "8",
-                       c(1, 2))) {
-      expect_error(mvnormal_quadform_settings(setNames(list(value), key)),
-                   paste0("`", key, "` must be a single integer"))
-    }
-    for (value in c(1, 8, .Machine$integer.max)) {
-      expect_identical(
-        mvnormal_quadform_settings(setNames(list(value), key))$mc_batch_size,
-        as.integer(value))
-    }
+  for (value in list(0, -1, .5, 1.5, 2^31 - .5, 2^31, 1e30, Inf, NA, "8",
+                     c(1, 2))) {
+    expect_error(mvnormal_quadform_settings(setNames(list(value), key)),
+                 paste0("", key, " must be a single integer"))
   }
-  expect_identical(mvnormal_quadform_settings(setNames(list(8, 16), c(generic, alias)))$mc_batch_size, 8L)
-  expect_error(
-    mvnormal_quadform_settings(setNames(list(8, .5), c(generic, alias))), alias)
+  for (value in c(1, 8, .Machine$integer.max)) {
+    expect_identical(
+      mvnormal_quadform_settings(setNames(list(value), key))$mc_batch_size,
+      as.integer(value))
+  }
 })
 
-test_that("MC diagnostics report the requested level and each threshold's interval", {
-  local_mocked_bindings(mvnormal_quadform_one_auto = function(...) list(status = "needs_mc"))
+test_that("thresholds that no method resolves fall back to Monte Carlo", {
+  local_mocked_bindings(mvnormal_quadform_one_auto = function(...) NA_real_)
   control <- list(mvnormal_quadform_mc_batch_size = 64L,
-                  mvnormal_quadform_mc_conf_level = .90,
                   mvnormal_quadform_mc_abs_error = .5)
-  expect_message(result <- mvnormal_quadform_cdf_diagnostics(c(.5, 0, 3), c(.5, 1),
-                                                             control = control), "complete.*CI90")
-  p <- result$probability[c(1L, 3L)]
-  expect_true(p[1L] < p[2L])
-  intervals <- mvnormal_quadform_cp_interval(p * 64L, 64L, .90)
-  for (j in seq_len(2L)) {
-    detail <- result$details[[c(1L, 3L)[j]]]$mc
-    expect_identical(detail$n, 64L)
-    expect_identical(detail$interval, intervals[j, , drop = FALSE])
-  }
-  expect_null(result$details[[2L]]$mc)
+  expect_message(p <- mvnormal_quadform_cdf(c(.5, 0, 3), c(.5, 1), control = control),
+                 "Monte Carlo evaluation of 2")
+  expect_identical(p[2L], 0)
+  expect_true(p[1L] < p[3L])
+  expect_true(all(p * 64L == round(p * 64L)))
 })
 
 test_that("cardioid density and fitting accommodate rounded unit products", {

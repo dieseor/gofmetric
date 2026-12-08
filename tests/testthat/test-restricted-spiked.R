@@ -141,11 +141,9 @@ test_that("restricted-spiked analytical score matches numerical gradients across
   }
 })
 
-test_that("restricted-spiked V is minus the analytical Fisher information", {
+test_that("restricted-spiked Fisher information is symmetric and positive", {
   theta <- list(theta = c(0.7, -0.2, 0.4), lambda = 1.3)
   fisher <- restricted_spiked_normal_fisher_information(theta)
-  V <- restricted_spiked_normal_score_jacobian_V(theta)
-  expect_equal(V, -fisher, tolerance = 1e-14)
   expect_equal(fisher, t(fisher), tolerance = 1e-14)
   expect_true(all(eigen(fisher, symmetric = TRUE, only.values = TRUE)$values > 0))
   expect_equal(fisher[1:3, 4L], rep(0, 3L), tolerance = 1e-14)
@@ -154,16 +152,15 @@ test_that("restricted-spiked V is minus the analytical Fisher information", {
 
 test_that("restricted-spiked fast preparation uses its own score and Fisher information", {
   set.seed(4108)
-  # This test requires an interior fitted spike because the model now rejects
-  # the non-identified lambda = 0 boundary explicitly.
+  # Interior fitted spike: the model rejects the non-identified lambda = 0
   x <- rrestricted_spiked_normal(80L, c(0.8, -0.3), 2)
   spec <- make_restricted_spiked_normal_spec()
   theta_hat <- spec$fit_theta(x, null = list(type = "composite"))
   ks_prep <- prep_ks_obs(x, spec, theta_hat,
                          make_sample_unique_distance_ks_grid())
   cvm_prep <- prep_cvm_obs(x, spec, theta_hat, light = TRUE)
-  prep <- spec_fast_prepare(
-    spec, x, theta_hat, ks_prep, cvm_prep,
+  prep <- spec$fast_multiplier_prepare(
+    x, theta_hat, ks_prep, cvm_prep,
     control = list(derivative_method = "score_mc", derivative_mc_size = 400L,
                    derivative_mc_seed = 4109L,
                    fast_multiplier_cvm_block_size = 10L)

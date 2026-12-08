@@ -83,8 +83,7 @@ test_that("mvnormal fast preparation uses Gaussian MLE influence correction", {
   ks_grid <- make_test_mvnormal_ks_grid(theta_hat$mu, theta_hat$Sigma)
   ks_prep <- prep_ks_obs(x, spec, theta_hat, ks_grid)
   cvm_prep <- prep_cvm_obs(x, spec, theta_hat, light = TRUE)
-  prep <- spec_fast_prepare(
-    spec = spec,
+  prep <- spec$fast_multiplier_prepare(
     data = x,
     theta_hat = theta_hat,
     ks_prep = ks_prep,

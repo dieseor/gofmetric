@@ -46,7 +46,7 @@ test_that("HvMF H^2 weighted MLE matches the closed-form weighted formula", {
   expect_equal(fit_rescaled$kappa, fit$kappa, tolerance = 1e-12)
 })
 
-test_that("HvMF H^2 MLE rejects degenerate and invalid inputs", {
+test_that("HvMF H^2 MLE rejects degenerate and invalid data", {
   x <- hyperboloid_point(0.75, 0.3)
   degenerate_data <- rbind(x, x, x)
 
@@ -56,9 +56,6 @@ test_that("HvMF H^2 MLE rejects degenerate and invalid inputs", {
   invalid_data <- rbind(hyperboloid_point(0.75, 0.3), c(2, 0, 0))
   expect_error(hvmf_mle_h2(invalid_data), "<x, x>_M = -1")
 
-  valid_data <- rbind(hyperboloid_point(0.7, 0.1), hyperboloid_point(0.9, 0.5))
-  expect_error(hvmf_mle_h2(valid_data, weights = c(1, -1)),
-               "finite and nonnegative")
 })
 
 test_that("HvMF normalization and closed-form weighted fit are consistent", {

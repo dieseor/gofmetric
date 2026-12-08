@@ -7,7 +7,7 @@ test_that("spherical observations and fixed KS centers use a common radius", {
     cardioid = make_cardioid_spec(2L, "geodesic"),
     small_circle = make_small_circle_spec("geodesic"),
     uniform_beta_mixture = make_uniform_beta_mixture_spec("geodesic"),
-    spherical_time_mixture = make_spherical_time_mixture_spec("shared")
+    spherical_time_mixture = make_spherical_time_mixture_spec()
   )
   for (family in names(cases)) {
     spec <- cases[[family]]

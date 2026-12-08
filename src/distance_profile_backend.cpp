@@ -68,7 +68,7 @@ Rcpp::NumericMatrix cpp_euclidean_distance_matrix(const Rcpp::NumericMatrix& x,
                                                   const Rcpp::NumericMatrix& centers) {
   const int n = x.nrow(), d = x.ncol(), m = centers.nrow();
   if (centers.ncol() != d) {
-    Rcpp::stop("`data` and `omega` have incompatible ambient dimensions.");
+    Rcpp::stop("data and omega have incompatible ambient dimensions.");
   }
   Rcpp::NumericMatrix out(n, m);
   const double tiny = d * std::numeric_limits<double>::min();
@@ -111,7 +111,7 @@ Rcpp::NumericMatrix cpp_euclidean_distance_matrix(const Rcpp::NumericMatrix& x,
 Rcpp::NumericMatrix cpp_dp_legendre_matrix(Rcpp::NumericVector x,
                                            const int l_max) {
   if (l_max < 0) {
-    Rcpp::stop("`l_max` must be a nonnegative integer.");
+    Rcpp::stop("l_max must be a nonnegative integer.");
   }
   Rcpp::NumericVector x_clipped = Rcpp::clone(x);
   for (R_xlen_t i = 0; i < x_clipped.size(); ++i) {
@@ -139,10 +139,10 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
 
   // Check arguments
   if (!compute_ks && !compute_cvm) {
-    Rcpp::stop("At least one of `compute_ks` and `compute_cvm` must be true.");
+    Rcpp::stop("At least one of compute_ks and compute_cvm must be true.");
   }
   if (score_block.nrow() != n_reps) {
-    Rcpp::stop("`score_block` has an incompatible number of rows.");
+    Rcpp::stop("score_block has an incompatible number of rows.");
   }
   if (obs_order_matrix.ncol() != n ||
       tie_end_matrix.nrow() != n_centers ||
@@ -204,7 +204,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     for (int sorted_index = 0; sorted_index < n; ++sorted_index) {
       const int observation = obs_order_matrix(center, sorted_index) - 1;
       if (observation < 0 || observation >= n) {
-        Rcpp::stop("`obs_order_matrix` contains an invalid index.");
+        Rcpp::stop("obs_order_matrix contains an invalid index.");
       }
       const double* weight_column = centered_weights.begin() +
         static_cast<R_xlen_t>(observation) * n_reps;
@@ -235,7 +235,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
       }
     }
     if (threshold != n) {
-      Rcpp::stop("`tie_end_matrix` must contain valid nondecreasing endpoints.");
+      Rcpp::stop("tie_end_matrix must contain valid nondecreasing endpoints.");
     }
     // CvM: sum over centers
     if (compute_cvm) {
@@ -279,20 +279,20 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block(
   const double pi = 3.141592653589793238462643383279502884;
 
   if (rho.size() != n_rows || center_s.size() != n_rows) {
-    Rcpp::stop("`rho` and `center_s` must have length nrow(`radii`).");
+    Rcpp::stop("rho and center_s must have length nrow(radii).");
   }
   if (time_weights.size() != n_time || coefficients.nrow() != n_time) {
     Rcpp::stop("Time nodes, time weights, and coefficients have incompatible dimensions.");
   }
   if (n_coefficients < 1) {
-    Rcpp::stop("`coefficients` must have at least one column.");
+    Rcpp::stop("coefficients must have at least one column.");
   }
 
   Rcpp::NumericMatrix out(n_rows, n_cols);
   Rcpp::NumericVector rho_clipped = Rcpp::clone(rho);
   for (int row = 0; row < n_rows; ++row) {
     if (!R_FINITE(center_s[row]) || !R_FINITE(rho_clipped[row])) {
-      Rcpp::stop("`rho` and `center_s` must be finite.");
+      Rcpp::stop("rho and center_s must be finite.");
     }
     rho_clipped[row] = clip_unit(rho_clipped[row]);
   }
@@ -323,7 +323,7 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block(
     for (int col = 0; col < n_cols; ++col) {
       for (int row = 0; row < n_rows; ++row) {
         const double radius = radii(row, col);
-        if (!R_FINITE(radius)) Rcpp::stop("`radii` must be finite.");
+        if (!R_FINITE(radius)) Rcpp::stop("radii must be finite.");
         const double spherical_fraction = std::min(
           1.0,
           std::max(0.0, 2.0 * radius - std::abs(center_s[row] - time_nodes[node]))
@@ -377,7 +377,7 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
   const double pi = 3.141592653589793238462643383279502884;
 
   if (rho.size() != n_rows || center_s.size() != n_rows) {
-    Rcpp::stop("`rho` and `center_s` must have length nrow(`radii`).");
+    Rcpp::stop("rho and center_s must have length nrow(radii).");
   }
   if (time_weights.size() != n_time || coefficients.nrow() != n_time) {
     Rcpp::stop(
@@ -385,7 +385,7 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
     );
   }
   if (n_coefficients < 1) {
-    Rcpp::stop("`coefficients` must have at least one column.");
+    Rcpp::stop("coefficients must have at least one column.");
   }
 
   const std::size_t matrix_size =
@@ -403,11 +403,11 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
     for (int col = 0; col < n_cols; ++col) {
       const double value = radii(row, col);
       if (!R_FINITE(value)) {
-        Rcpp::stop("`radii` must be finite.");
+        Rcpp::stop("radii must be finite.");
       }
       if (col > 0 && value < previous) {
         Rcpp::stop(
-          "Every row of `radii` must be sorted in nondecreasing order."
+          "Every row of radii must be sorted in nondecreasing order."
         );
       }
       radii_row_major[
@@ -425,7 +425,7 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
   );
   for (int row = 0; row < n_rows; ++row) {
     if (!R_FINITE(center_s[row]) || !R_FINITE(rho[row])) {
-      Rcpp::stop("`rho` and `center_s` must be finite.");
+      Rcpp::stop("rho and center_s must be finite.");
     }
     rho_clipped[static_cast<std::size_t>(row)] = clip_unit(rho[row]);
     double* row_legendre =

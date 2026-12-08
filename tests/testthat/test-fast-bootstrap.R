@@ -113,7 +113,7 @@ test_that("an interior singular Vhat still errors instead of falling back", {
       sample_fn = sample_fn,
       Vhat = matrix(1, 2L, 2L)
     ),
-    "singular or indefinite `Vhat`"
+    "singular or indefinite Vhat"
   )
 })
 

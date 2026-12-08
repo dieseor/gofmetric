@@ -1,11 +1,6 @@
 
 logistic_gaussian_ilr_basis <- function(ambient_dim) {
   ambient_dim <- as.integer(ambient_dim)
-  if (length(ambient_dim) != 1L || !is.finite(ambient_dim) ||
-      ambient_dim < 2L) {
-    stop("`ambient_dim` must be an integer greater than or equal to 2.")
-  }
-
   basis <- matrix(0, nrow = ambient_dim, ncol = ambient_dim - 1L)
   for (j in seq_len(ambient_dim - 1L)) {
     basis[seq_len(j), j] <- 1 / sqrt(j * (j + 1))
@@ -28,7 +23,7 @@ coerce_logistic_gaussian_simplex_matrix <- function(data) {
 
   if (is.list(data) && is.null(dim(data))) {
     if (length(data) == 0L) {
-      stop("`data` cannot be empty.")
+      stop("data cannot be empty.")
     }
     if (length(unique(lengths(data))) != 1L) {
       stop("Logistic Gaussian observations must have the same dimension.")
@@ -112,28 +107,12 @@ logistic_gaussian_ilr_to_simplex <- function(z, ambient_dim = NULL) {
   } else {
     z <- as.matrix(z)
   }
-
-  if (nrow(z) == 0L || ncol(z) == 0L || any(!is.finite(z))) {
-    stop("`z` must be a non-empty finite matrix.")
-  }
-
-  ilr_dim <- ncol(z)
-  ambient_dim <- ambient_dim %||% (ilr_dim + 1L)
-  ambient_dim <- as.integer(ambient_dim)
-  if (ambient_dim != ilr_dim + 1L) {
-    stop("`ambient_dim` is incompatible with the number of ilr coordinates.")
-  }
-
-  basis <- logistic_gaussian_ilr_basis(ambient_dim)
+  basis <- logistic_gaussian_ilr_basis(ambient_dim %||% (ncol(z) + 1L))
   clr_matrix <- z %*% t(basis)
   row_softmax_matrix(clr_matrix)
 }
 rlogistic_gaussian_simplex <- function(n, mu_ilr, Sigma_ilr, control = list()) {
   n <- as.integer(n)
-  if (length(n) != 1L || !is.finite(n) || n <= 0L) {
-    stop("`n` must be a strictly positive integer.")
-  }
-
   theta <- normalize_logistic_gaussian_theta(list(mu_ilr = mu_ilr, Sigma_ilr = Sigma_ilr),
                               control = control)
   z <- mvtnorm::rmvnorm(n = n, mean = theta$mu_ilr, sigma = theta$Sigma_ilr)
@@ -148,7 +127,7 @@ normalize_logistic_gaussian_theta <- function(theta, ambient_dim = NULL, control
     as.integer(ambient_dim %||% theta$ambient_dim %||% (length(mu_ilr) + 1L))
   if (length(ambient_dim) != 1L || !is.finite(ambient_dim) ||
       ambient_dim < 2L) {
-    stop("`ambient_dim` must be an integer greater than or equal to 2.")
+    stop("ambient_dim must be an integer greater than or equal to 2.")
   }
 
   # In ilr coordinates the model is the multivariate normal
@@ -169,17 +148,15 @@ lg_theta_from_mvnormal <- function(ilr, basis = NULL) {
 fit_logistic_gaussian_theta <- function(data, weights = NULL, null, unknown_param = "both",
                          control = list()) {
   normalized <- normalize_logistic_gaussian_data(data, control)
-  if (is.list(null) && identical(null$type, "simple")) {
+  if (null$type == "simple") {
     return(normalize_logistic_gaussian_theta(null$theta, ambient_dim = normalized$ambient_dim,
                               control = control))
   }
 
   # Composite null: fit the multivariate normal to the ilr coordinates
-  if (is.list(null)) {
-    fixed <- null$fixed %||% list()
-    null$fixed <- list(mu = fixed$mu_ilr %||% fixed$mu,
-                       Sigma = fixed$Sigma_ilr %||% fixed$Sigma)
-  }
+  fixed <- null$fixed %||% list()
+  null$fixed <- list(mu = fixed$mu_ilr %||% fixed$mu,
+                     Sigma = fixed$Sigma_ilr %||% fixed$Sigma)
   ilr <- fit_mvnormal_theta(normalized$ilr, weights = weights, null = null,
                             unknown_param = unknown_param, control = control,
                             label = "Logistic Gaussian")
@@ -209,8 +186,6 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
   make_gaussian_spec(
     name = "logistic_gaussian_aitchison",
     label = "logistic-Gaussian ilr",
-    distance_type = "aitchison",
-    unknown_param = unknown_param,
     fit_theta = function(data, weights = NULL, null, control = list()) {
       fit_logistic_gaussian_theta(data = data, weights = weights, null = null,
                    unknown_param = unknown_param, control = control)
@@ -232,7 +207,7 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
       # avoid rounding the same observations twice at their own centers.
       centers <- if (identical(omega, x$simplex)) x else
         normalize_logistic_gaussian_data(omega, control)
-      euclidean_distance_matrix(x$ilr, centers$ilr)
+      cpp_euclidean_distance_matrix(x$ilr, centers$ilr)
     },
     normalize_data = function(data, control, keep_scale = FALSE) {
       normalize_logistic_gaussian_data(data, control, common_scale = TRUE,

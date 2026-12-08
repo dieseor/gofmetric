@@ -54,5 +54,5 @@ test_that("simple fixed-kappa vMF uses the external concentration", {
   expect_identical(simple$observed, near$observed)
   expect_identical(simple$inference, near$inference)
   expect_error(run(list(mu = c(1, 0, 0), kappa = 3)),
-               "theta\\$kappa.*inconsistent.*argument `kappa`")
+               "theta\\$kappa.*inconsistent.*argument kappa")
 })

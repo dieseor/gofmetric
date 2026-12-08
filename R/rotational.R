@@ -4,7 +4,7 @@ small_circle_gauss_legendre_cache <- new.env(parent = emptyenv())
 small_circle_gauss_legendre <- function(n) {
   n <- as.integer(n)
   if (length(n) != 1L || !is.finite(n) || n < 2L) {
-    stop("`n` must be an integer >= 2.")
+    stop("n must be an integer >= 2.")
   }
 
   key <- as.character(n)
@@ -28,9 +28,8 @@ small_circle_legendre_matrix <- function(x, l_max) {
   x <- pmin(pmax(as.numeric(x), -1), 1)
   l_max <- as.integer(l_max)
   if (length(l_max) != 1L || !is.finite(l_max) || l_max < 0L) {
-    stop("`l_max` must be a nonnegative integer.")
+    stop("l_max must be a nonnegative integer.")
   }
-
 
   out <- matrix(0, nrow = length(x), ncol = l_max + 1L)
   out[, 1L] <- 1
@@ -98,7 +97,7 @@ rotational_weighted_quantile <- function(x, weights, prob) {
   prob <- as.numeric(prob)
 
   if (length(prob) != 1L || !is.finite(prob) || prob < 0 || prob > 1) {
-    stop("`prob` must be a finite scalar in [0, 1].")
+    stop("prob must be a finite scalar in [0, 1].")
   }
 
   ord <- order(x)
@@ -157,9 +156,6 @@ beta_mixture2_gauss_jacobi <- function(n, alpha, beta) {
   n <- as.integer(n)
   alpha <- as.numeric(alpha)
   beta <- as.numeric(beta)
-  if (length(n) != 1L || !is.finite(n) || n < 1L) {
-    stop("`n` must be a strictly positive integer.")
-  }
   if (length(alpha) != 1L || !is.finite(alpha) || alpha <= -1 ||
       length(beta) != 1L || !is.finite(beta) || beta <= -1) {
     stop("Gauss-Jacobi parameters must be finite and greater than -1.")

@@ -2,11 +2,11 @@ test_that("weighted vMF estimator satisfies the resultant equation", {
   x <- rbind(c(1, 0, 0), c(1, 0, 0), c(0, 1, 0), c(0, 0, 1))
   weights <- c(2, 1, 1, 1)
 
-  spec <- make_vmf_spec(distance_type = "chordal", unknown_param = "xi")
+  spec <- make_vmf_spec(distance_type = "chordal")
   theta_hat <- spec$fit_theta(data = x, weights = weights,
                               null = list(type = "composite"), control = list())
 
-  prob_weights <- normalize_probability_weights(weights, n_expected = nrow(x))
+  prob_weights <- normalize_probability_weights(weights)
   x_normalized <- normalize_vmf_data(x)
   resultant <- colSums(x_normalized * prob_weights)
   r_bar <- sqrt(sum(resultant^2))
@@ -87,10 +87,9 @@ test_that("vMF fast multiplier preparation has the expected dimensions and sign 
   x <- normalize_vmf_data(rotasym::r_vMF(9, mu = c(1, 0, 0), kappa = 2))
   theta_hat <- fit_vmf_theta(x, weights = NULL, null = list(type = "composite"))
   ks_grid <- list(omega_grid = sphere_lattice(3), t_grid = c(0.4, 0.8))
-  ks_prep <- prep_ks_obs(x, make_vmf_spec("geodesic", "xi"), theta_hat, ks_grid)
-  cvm_prep <- prep_cvm_obs(x, make_vmf_spec("geodesic", "xi"), theta_hat, light = TRUE)
-  prep <- spec_fast_prepare(
-    spec = make_vmf_spec("geodesic", "xi"),
+  ks_prep <- prep_ks_obs(x, make_vmf_spec("geodesic"), theta_hat, ks_grid)
+  cvm_prep <- prep_cvm_obs(x, make_vmf_spec("geodesic"), theta_hat, light = TRUE)
+  prep <- make_vmf_spec("geodesic")$fast_multiplier_prepare(
     data = x,
     theta_hat = theta_hat,
     ks_prep = ks_prep,
@@ -125,9 +124,8 @@ test_that("vMF score-MC derivative sign agrees with a finite-difference sanity c
   ks_grid <- list(omega_grid = rbind(c(1, 0, 0)), t_grid = c(0.5))
   x <- normalize_vmf_data(rotasym::r_vMF(8, mu = theta_hat$mu,
                                          kappa = theta_hat$kappa))
-  ks_prep <- prep_ks_obs(x, make_vmf_spec("geodesic", "xi"), theta_hat, ks_grid)
-  prep <- spec_fast_prepare(
-    spec = make_vmf_spec("geodesic", "xi"),
+  ks_prep <- prep_ks_obs(x, make_vmf_spec("geodesic"), theta_hat, ks_grid)
+  prep <- make_vmf_spec("geodesic")$fast_multiplier_prepare(
     data = x,
     theta_hat = theta_hat,
     ks_prep = ks_prep,

@@ -4,10 +4,10 @@ logistic_gaussian_ar1_covariance <- function(ilr_dim, rho) {
   rho <- as.numeric(rho)
 
   if (length(d) != 1L || !is.finite(d) || d < 1L) {
-    stop("`ilr_dim` must be a strictly positive integer.")
+    stop("ilr_dim must be a strictly positive integer.")
   }
   if (length(rho) != 1L || !is.finite(rho) || abs(rho) >= 1) {
-    stop("AR(1) parameter `rho` must be a finite scalar in (-1, 1).")
+    stop("AR(1) parameter rho must be a finite scalar in (-1, 1).")
   }
 
   idx <- seq_len(d)
@@ -18,10 +18,10 @@ logistic_gaussian_ar1_covariance_deriv <- function(ilr_dim, rho) {
   rho <- as.numeric(rho)
 
   if (length(d) != 1L || !is.finite(d) || d < 1L) {
-    stop("`ilr_dim` must be a strictly positive integer.")
+    stop("ilr_dim must be a strictly positive integer.")
   }
   if (length(rho) != 1L || !is.finite(rho) || abs(rho) >= 1) {
-    stop("AR(1) parameter `rho` must be a finite scalar in (-1, 1).")
+    stop("AR(1) parameter rho must be a finite scalar in (-1, 1).")
   }
 
   idx <- seq_len(d)
@@ -33,17 +33,17 @@ logistic_gaussian_ar1_covariance_deriv <- function(ilr_dim, rho) {
 }
 normalize_logistic_gaussian_ar1_theta <- function(theta, ambient_dim = NULL, control = list()) {
   if (!is.list(theta)) {
-    stop("Logistic-Gaussian AR(1) theta must contain `mu_ilr` and `rho`.")
+    stop("Logistic-Gaussian AR(1) theta must contain mu_ilr and rho.")
   }
 
   mu_ilr <- as.numeric(theta$mu_ilr %||% theta$mu)
-  rho <- suppressWarnings(as.numeric(theta$rho))
+  rho <- as.numeric(theta$rho)
 
   if (!length(mu_ilr) || any(!is.finite(mu_ilr))) {
-    stop("Logistic-Gaussian AR(1) theta requires a finite `mu_ilr` vector.")
+    stop("Logistic-Gaussian AR(1) theta requires a finite mu_ilr vector.")
   }
   if (length(rho) != 1L || !is.finite(rho) || abs(rho) >= 1) {
-    stop("Logistic-Gaussian AR(1) `rho` must lie in (-1, 1).")
+    stop("Logistic-Gaussian AR(1) rho must lie in (-1, 1).")
   }
 
   ambient_dim <- as.integer(
@@ -79,7 +79,7 @@ logistic_gaussian_ar1_loglik <- function(data, theta, weights = NULL, control = 
   probability_weights <- if (is.null(weights)) {
     rep.int(1 / nrow(z), nrow(z))
   } else {
-    normalize_probability_weights(weights, nrow(z))
+    normalize_probability_weights(weights)
   }
 
   centered <- sweep(z, 2L, theta$mu_ilr, FUN = "-")
@@ -132,9 +132,6 @@ logistic_gaussian_ar1_fisher_information <- function(theta, control = list()) {
     0.5 * sum(diag(K %*% K))
 
   information
-}
-logistic_gaussian_ar1_score_jacobian_V <- function(theta, control = list()) {
-  -logistic_gaussian_ar1_fisher_information(theta, control = control)
 }
 logistic_gaussian_ar1_profile_moments <- function(centered, probability_weights) {
   centered <- as.matrix(centered)
@@ -205,18 +202,6 @@ fit_logistic_gaussian_ar1_rho_global <- function(centered, probability_weights,
     stop("The AR(1) correlation parameter requires ilr dimension d >= 2.")
   }
 
-  rho_bound <- as.numeric(rho_bound)
-  if (length(rho_bound) != 1L || !is.finite(rho_bound) ||
-      rho_bound <= 0 || rho_bound >= 1) {
-    stop("`rho_bound` must lie in (0,1).")
-  }
-
-  root_imag_tol <- as.numeric(root_imag_tol)
-  if (length(root_imag_tol) != 1L || !is.finite(root_imag_tol) ||
-      root_imag_tol <= 0) {
-    stop("`root_imag_tol` must be strictly positive.")
-  }
-
   moments <- logistic_gaussian_ar1_profile_moments(centered = centered,
                                   probability_weights = probability_weights)
 
@@ -258,18 +243,10 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
   normalized <- normalize_logistic_gaussian_data(data, control)
   z <- normalized$ilr
 
-  if (!is.list(null) || is.null(null$type)) {
-    stop("`null` must be a list containing at least `type`.")
-  }
-
-  if (identical(null$type, "simple")) {
+  if (null$type == "simple") {
     return(normalize_logistic_gaussian_ar1_theta(null$theta,
                                 ambient_dim = normalized$ambient_dim,
                                 control = control))
-  }
-
-  if (!identical(null$type, "composite")) {
-    stop("`null$type` must be either `simple` or `composite`.")
   }
 
   if (normalized$ilr_dim < 2L) {
@@ -279,7 +256,7 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
   probability_weights <- if (is.null(weights)) {
     rep.int(1 / nrow(z), nrow(z))
   } else {
-    normalize_probability_weights(weights, nrow(z))
+    normalize_probability_weights(weights)
   }
 
   # Exact profiled MLE:
@@ -287,24 +264,8 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
   mu_hat <- colSums(z * probability_weights)
   centered <- sweep(z, 2L, mu_hat, FUN = "-")
 
-  rho_bound <- as.numeric(control$logistic_gaussian_ar1_fit_bound %||% 0.995)
-  if (length(rho_bound) != 1L || !is.finite(rho_bound) ||
-      rho_bound <= 0 || rho_bound >= 1) {
-    stop("`control$logistic_gaussian_ar1_fit_bound` must lie in (0,1).")
-  }
-
-  root_imag_tol <- as.numeric(
-    control$logistic_gaussian_ar1_root_imag_tol %||% 1e-9
-  )
-  if (length(root_imag_tol) != 1L || !is.finite(root_imag_tol) ||
-      root_imag_tol <= 0) {
-    stop("`control$logistic_gaussian_ar1_root_imag_tol` must be positive.")
-  }
-
   rho_fit <- fit_logistic_gaussian_ar1_rho_global(centered = centered,
-                                 probability_weights = probability_weights,
-                                 rho_bound = rho_bound,
-                                 root_imag_tol = root_imag_tol)
+                                 probability_weights = probability_weights)
 
   rho_hat <- rho_fit$rho
 
@@ -318,7 +279,7 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
     weighted = !is.null(weights),
     optimizer = rho_fit$method,
     covariance_shape = "AR1",
-    rho_bound = rho_bound,
+    rho_bound = 0.995,
     rho_at_boundary = rho_fit$at_boundary,
     rho_stationary_roots = rho_fit$stationary_roots,
     rho_candidate_objectives = rho_fit$candidate_objectives
@@ -377,7 +338,6 @@ prep_logistic_gaussian_ar1_fast <- function(spec, data, theta_hat, ks_prep = NUL
   )
 }
 make_logistic_gaussian_ar1_spec <- function() {
-  # Reuse the existing Aitchison-distance and LG profile machinery.
   spec <- make_logistic_gaussian_spec(unknown_param = "both")
 
   base_profile_eval <- spec$profile_eval
@@ -429,11 +389,6 @@ make_logistic_gaussian_ar1_spec <- function() {
     }
   }
 
-  spec$score_matrix <- logistic_gaussian_ar1_score_matrix
-  spec$fisher_information <- logistic_gaussian_ar1_fisher_information
-  spec$score_jacobian_V <- logistic_gaussian_ar1_score_jacobian_V
-  spec$weighted_mle <- TRUE
-
   spec$fast_multiplier_prepare <- function(data, theta_hat, ks_prep = NULL,
                                            cvm_prep = NULL, control = list()) {
     prep_logistic_gaussian_ar1_fast(spec = make_logistic_gaussian_ar1_spec(), data = data,
@@ -441,6 +396,5 @@ make_logistic_gaussian_ar1_spec <- function() {
                    cvm_prep = cvm_prep, control = control)
   }
 
-  validate_model_spec(spec)
   spec
 }

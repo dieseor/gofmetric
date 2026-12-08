@@ -12,7 +12,7 @@ test_that("chordal sample profiles reuse only the coefficients of their own fit"
   scalar_rows <- function(data, distances, fit) {
     normalized <- spec_normalize_data(spec, data, control)
     do.call(rbind, lapply(seq_len(nrow(data)), function(i) {
-      omega <- spec_observation_at_normalized(spec, normalized, i, control)
+      omega <- spec$observation_at(normalized, i, control)
       spec$profile_eval(omega, distances[i, ], fit, control)
     }))
   }

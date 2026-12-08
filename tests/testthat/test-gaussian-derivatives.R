@@ -1,14 +1,10 @@
 gaussian_test_reference_F <- function(omega, mu, Sigma, t) {
   eig <- eigen(Sigma, symmetric = TRUE)
   nu <- drop(crossprod(eig$vectors, mu - omega))
-  mvnormal_quadform_cdf(
-    q = t^2,
-    lambda = eig$values,
-    h = rep.int(1, length(mu)),
-    delta = nu^2 / eig$values,
-    control = list(mvnormal_quadform_method = "farebrother",
-                   mvnormal_quadform_eps = 1e-12)
-  )
+  # Farebrother at a tighter tolerance than the package uses
+  vapply(t^2, function(q) if (q <= 0) 0 else
+    1 - CompQuadForm::farebrother(q, lambda = eig$values, h = rep.int(1, length(mu)),
+                                  delta = nu^2 / eig$values, eps = 1e-12)$Qq, numeric(1))
 }
 
 gaussian_test_theta_to_state <- function(theta, q) {

@@ -10,7 +10,7 @@ normalize_spherical_time_spec_data <- function(data, control = list(), common_ra
   if (!is.matrix(mat) || ncol(mat) != 4L || nrow(mat) == 0L ||
       any(!is.finite(mat))) {
     stop("Spherical time mixture data must be a non-empty finite matrix with ",
-         "four columns (x1, x2, x3, s), or a list with fields `x` and `s`.")
+         "four columns (x1, x2, x3, s), or a list with fields x and s.")
   }
 
   spherical_time_validate_data(x = mat[, 1:3, drop = FALSE], s = mat[, 4L],
@@ -25,48 +25,6 @@ spherical_time_spec_parts <- function(data) {
 }
 spherical_time_spec_obs_row <- function(data, idx) {
   c(data$x[idx, , drop = TRUE], data$s[idx])
-}
-fit_spherical_time_spec_theta <- function(data, weights = NULL, null, control = list()) {
-  normalized <- data
-
-  if (!is.list(null) || is.null(null$type)) {
-    stop("`null` must be a list containing at least `type`.")
-  }
-
-  if (identical(null$type, "simple")) {
-    theta_simple <- null$theta
-    if (!is.list(theta_simple) || is.null(theta_simple$eta_hat) ||
-        is.null(theta_simple$theta_hat)) {
-      stop("For `null$type = 'simple'`, `null$theta` must contain `eta_hat` ",
-           "and `theta_hat`.")
-    }
-    return(fit_spherical_time_mixture(
-      x = normalized$x,
-      s = normalized$s,
-      hemisphere_regression = control$hemisphere_regression %||% "asymmetric",
-      control = control,
-      eta_hat = theta_simple$eta_hat,
-      theta_hat = theta_simple$theta_hat,
-      data_normalized = TRUE
-    ))
-  }
-
-  if (!identical(null$type, "composite")) {
-    stop("`null$type` must be either `simple` or `composite`.")
-  }
-
-  if (!is.null(weights)) {
-    stop("The spherical time mixture spec only supports `bootstrap_method = ",
-         "'fast_multiplier'`; weighted composite refits are not implemented.")
-  }
-
-  fit_spherical_time_mixture(
-    x = normalized$x,
-    s = normalized$s,
-    hemisphere_regression = control$hemisphere_regression %||% "asymmetric",
-    control = control,
-    data_normalized = TRUE
-  )
 }
 spherical_time_spec_distance_matrix <- function(data, omega, control = list()) {
 
@@ -96,15 +54,8 @@ spherical_time_spec_distance_matrix <- function(data, omega, control = list()) {
 }
 spherical_time_spec_profile_eval <- function(omega, t, theta, control = list()) {
   omega <- as.numeric(omega)
-  if (length(omega) != 4L || any(!is.finite(omega))) {
-    stop("`omega` must be a finite vector with four entries (x1, x2, x3, s).")
-  }
   center <- list(x = matrix(omega[1:3], nrow = 1L), s = omega[[4L]])
   fit <- theta
-  if (!is.list(fit) || is.null(fit$eta_hat) || is.null(fit$theta_hat)) {
-    stop("`theta` must be the fitted joint object containing `eta_hat` and ",
-         "`theta_hat`.")
-  }
 
   t <- as.numeric(t)
   quadrature <- spherical_time_temporal_quadrature(
@@ -159,23 +110,7 @@ spherical_time_spec_sample_profile_sorted_prepare <- function(data, sorted_dista
 
   normalized <- data
   fit <- theta
-  if (!is.list(fit) ||
-      is.null(fit$eta_hat) ||
-      is.null(fit$theta_hat)) {
-    stop(
-      paste("`theta` must be the fitted joint object containing",
-            "`eta_hat` and `theta_hat`.")
-    )
-  }
-
-  sorted_distance_matrix <- as.matrix(sorted_distance_matrix)
   n <- nrow(normalized$x)
-  if (!identical(dim(sorted_distance_matrix), c(n, n))) {
-    stop(
-      paste("`sorted_distance_matrix` has incompatible dimensions",
-            "for sample-profile evaluation.")
-    )
-  }
 
   quadrature <- spherical_time_temporal_quadrature(
     fit$eta_hat,
@@ -200,33 +135,6 @@ spherical_time_spec_sample_profile_sorted_block_eval <- function(data, sorted_di
 
   sorted_distance_matrix <- as.matrix(sorted_distance_matrix)
   n <- nrow(sorted_distance_matrix)
-  if (ncol(sorted_distance_matrix) != n) {
-    stop("`sorted_distance_matrix` must be square.")
-  }
-
-  row_indices <- as.integer(row_indices)
-  if (length(row_indices) == 0L ||
-      any(!is.finite(row_indices)) ||
-      any(row_indices < 1L) ||
-      any(row_indices > n)) {
-    stop("`row_indices` must contain valid row indices of the sample matrix.")
-  }
-
-  if (is.null(prepared)) {
-    prepared <- spherical_time_spec_sample_profile_sorted_prepare(
-      data = data,
-      sorted_distance_matrix = sorted_distance_matrix,
-      theta = theta,
-      control = control
-    )
-  }
-
-  if (!is.list(prepared) ||
-      !identical(as.integer(prepared$n), as.integer(n)) ||
-      length(prepared$rho) != n ||
-      length(prepared$center_s) != n) {
-    stop("The prepared sample-profile context is incompatible.")
-  }
 
   values <- spherical_time_profile_block_sorted(
     radii = sorted_distance_matrix[row_indices, , drop = FALSE],
@@ -242,12 +150,6 @@ spherical_time_spec_sample_profile_sorted_block_eval <- function(data, sorted_di
 prep_spherical_time_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                           cvm_prep = NULL, control = list()) {
   normalized <- data
-
-  if (!is.list(theta_hat) || is.null(theta_hat$eta_hat) ||
-      is.null(theta_hat$theta_hat)) {
-    stop("`theta_hat` must be a fitted joint object containing `eta_hat` and ",
-         "`theta_hat`.")
-  }
 
   boundary_flags <- theta_hat$eta_hat$boundary_flags %||% list()
   if (isTRUE(boundary_flags$weight) ||
@@ -278,37 +180,16 @@ prep_spherical_time_fast <- function(spec, data, theta_hat, ks_prep = NULL,
     }
   )
 }
-make_spherical_time_mixture_spec <- function(
-    hemisphere_regression = c("asymmetric", "shared")) {
-  hemisphere_regression <- spherical_time_spatial_normalize_hemisphere_regression(
-    match.arg(hemisphere_regression)
-  )
-
+make_spherical_time_mixture_spec <- function() {
   new_model_spec(
-    name = sprintf("spherical_time_mixture_%s", hemisphere_regression),
+    name = "spherical_time_mixture_shared",
+    # Composite null and fast bootstrap only: the fit is the unweighted MLE
     fit_theta = function(data, weights = NULL, null, control = list()) {
-      control <- utils::modifyList(control, list(
-        hemisphere_regression = hemisphere_regression
-      ))
-      fit_spherical_time_spec_theta(data = data, weights = weights, null = null,
-                    control = control)
+      fit_spherical_time_mixture(data$x, data$s, control)
     },
-    distance_matrix = function(data, omega, control = list()) {
-      control <- utils::modifyList(control, list(
-        hemisphere_regression = hemisphere_regression
-      ))
-      spherical_time_spec_distance_matrix(data, omega, control = control)
-    },
-    profile_eval = function(omega, t, theta, control = list()) {
-      control <- utils::modifyList(control, list(
-        hemisphere_regression = hemisphere_regression
-      ))
-      spherical_time_spec_profile_eval(omega, t, theta, control = control)
-    },
+    distance_matrix = spherical_time_spec_distance_matrix,
+    profile_eval = spherical_time_spec_profile_eval,
     normalize_data = function(data, control = list(), keep_scale = FALSE) {
-      control <- utils::modifyList(control, list(
-        hemisphere_regression = hemisphere_regression
-      ))
       normalize_spherical_time_spec_data(data, control, common_radius = TRUE,
                          keep_scale = keep_scale)
     },
@@ -321,80 +202,36 @@ make_spherical_time_mixture_spec <- function(
                                       reference_scale = reference_scale)
         cbind(centers$x, centers$s)
       },
-      sample_profile_matrix_eval = function(data, distance_matrix, theta,
-                                            control = list()) {
-        control <- utils::modifyList(control, list(
-          hemisphere_regression = hemisphere_regression
-        ))
-        spherical_time_spec_sample_profile_matrix_eval(data = data,
-                                       distance_matrix = distance_matrix,
-                                       theta = theta, control = control)
-      },
-      sample_profile_sorted_prepare = function(data, sorted_distance_matrix,
-                                               theta, control = list()) {
-        control <- utils::modifyList(control, list(
-          hemisphere_regression = hemisphere_regression
-        ))
-        spherical_time_spec_sample_profile_sorted_prepare(
-          data = data,
-          sorted_distance_matrix = sorted_distance_matrix,
-          theta = theta,
-          control = control
-        )
-      },
-      sample_profile_sorted_block_eval = function(data, sorted_distance_matrix,
-                                                  theta, row_indices,
-                                                  prepared = NULL,
-                                                  control = list()) {
-        control <- utils::modifyList(control, list(
-          hemisphere_regression = hemisphere_regression
-        ))
-        spherical_time_spec_sample_profile_sorted_block_eval(
-          data = data,
-          sorted_distance_matrix = sorted_distance_matrix,
-          theta = theta,
-          row_indices = row_indices,
-          prepared = prepared,
-          control = control
-        )
-      },
-
+      sample_profile_matrix_eval = spherical_time_spec_sample_profile_matrix_eval,
+      sample_profile_sorted_prepare =
+        spherical_time_spec_sample_profile_sorted_prepare,
+      sample_profile_sorted_block_eval =
+        spherical_time_spec_sample_profile_sorted_block_eval,
       fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
                                          cvm_prep = NULL, control = list()) {
-        control <- utils::modifyList(control, list(
-          hemisphere_regression = hemisphere_regression
-        ))
         prep_spherical_time_fast(
-          spec = make_spherical_time_mixture_spec(
-            hemisphere_regression = hemisphere_regression
-          ),
+          spec = make_spherical_time_mixture_spec(),
           data = data,
           theta_hat = theta_hat,
           ks_prep = ks_prep,
           cvm_prep = cvm_prep,
           control = control
         )
-      },
-      weighted_mle = FALSE
+      }
     )
   )
 }
 
 # Fitting, sampling and profiles for the spherical time mixture.
 
-fit_spherical_time_mixture <- function(x, s, hemisphere_regression = "asymmetric",
-                            control = list(), eta_hat = NULL, theta_hat = NULL,
-                            data_normalized = FALSE) {
-  data <- if (data_normalized) list(x = x, s = s) else spherical_time_validate_data(x, s)
-  if (is.null(eta_hat)) eta_hat <- fit_spherical_time_temporal_beta_mixture2(data$s, control)
-  if (is.null(theta_hat)) {
-    theta_hat <- fit_spherical_time_spatial_asymmetric_mixture(
-      data$x, data$s, hemisphere_regression = hemisphere_regression,
-      control = control, data_normalized = data_normalized)
-  }
+fit_spherical_time_mixture <- function(x, s, control = list()) {
+  data <- list(x = x, s = s)
+  eta_hat <- fit_spherical_time_temporal_beta_mixture2(data$s, control)
+  theta_hat <- fit_spherical_time_spatial_mixture(
+    data$x, data$s, control = control, data_normalized = TRUE)
   temporal_loglik <- sum(spherical_time_temporal_log_density(data$s, eta_hat, control))
   conditional_loglik <- spherical_time_spatial_loglik(data$x, data$s, theta_hat,
-                                           data_normalized = data_normalized)
+                                           data_normalized = TRUE)
   n_parameters <- 5L + theta_hat$n_parameters
   list(
     eta_hat = eta_hat,
@@ -408,14 +245,6 @@ fit_spherical_time_mixture <- function(x, s, hemisphere_regression = "asymmetric
       2 * (temporal_loglik + conditional_loglik)
   )
 }
-spherical_time_spatial_normalize_hemisphere_regression <- function(hemisphere_regression = "asymmetric") {
-  hemisphere_regression <- tolower(as.character(hemisphere_regression))
-  if (length(hemisphere_regression) != 1L ||
-      !hemisphere_regression %in% c("asymmetric", "shared")) {
-    stop("`hemisphere_regression` must be either 'asymmetric' or 'shared'.")
-  }
-  hemisphere_regression
-}
 spherical_time_validate_data <- function(x, s, common_radius = FALSE,
                               reference_scale = NULL, keep_scale = FALSE) {
   x <- jp_normalize_unit_matrix(x, common_radius = common_radius,
@@ -426,7 +255,7 @@ spherical_time_validate_data <- function(x, s, common_radius = FALSE,
   }
   if (!is.numeric(s) || is.complex(s) || length(s) != nrow(x) ||
       any(!is.finite(s)) || any(s <= 0 | s >= 1)) {
-    stop("`s` must contain one finite value in (0, 1) for each row of `x`.")
+    stop("s must contain one finite value in (0, 1) for each row of x.")
   }
   s <- as.numeric(s)
   data <- list(x = x, s = s)
@@ -443,8 +272,7 @@ spherical_time_pack_par <- function(fit, control = list()) {
       fit$theta_hat,
       nu_eps = 1e-6,
       c_min = 1e-8,
-      c_max = 1e6,
-      hemisphere_regression = control$hemisphere_regression %||% "asymmetric"
+      c_max = 1e6
     )
   )
 }
@@ -458,7 +286,6 @@ spherical_time_score_matrix <- function(data, par, control = list()) {
 }
 sample_spherical_time_mixture <- function(n, par, control = list()) {
   n <- as.integer(n)
-  if (!is.finite(n) || n <= 0L) stop("`n` must be a positive integer.")
   state <- spherical_time_state_from_par(par, control)
   s <- sample_spherical_time_temporal_beta_mixture2(n, state$eta, control)
   nu <- spherical_time_spatial_nu(s, state$theta)
@@ -467,16 +294,12 @@ sample_spherical_time_mixture <- function(n, par, control = list()) {
   for (i in seq_len(n)) {
     x[i, ] <- r_sph_small_circle(n = 1L, mu = if (north[[i]]) c(0, 0, 1) else c(0, 0, -1),
                        kappa = state$theta$c,
-                       nu = if (north[[i]]) nu$north[[i]] else nu$south[[i]],
-                       check = FALSE)
+                       nu = if (north[[i]]) nu$north[[i]] else nu$south[[i]])
   }
   list(x = x, s = s)
 }
 spherical_time_temporal_quadrature <- function(eta, n_nodes = 64L, control = list()) {
   n_nodes <- as.integer(n_nodes)
-  if (!is.finite(n_nodes) || n_nodes < 2L) {
-    stop("`n_nodes` must be an integer >= 2.")
-  }
   eta <- spherical_time_temporal_canonicalize_eta(eta, control)
   component_rule <- function(alpha, beta, mixture_weight) {
     rule <- beta_mixture2_gauss_jacobi(n_nodes, alpha = beta - 1,
@@ -496,10 +319,6 @@ spherical_time_conditional_legendre_coefs <- function(theta, time_nodes, l_max =
                                           quad_n = 400L) {
   theta <- spherical_time_spatial_validate_theta(theta)
   time_nodes <- as.numeric(time_nodes)
-  if (length(time_nodes) == 0L || any(!is.finite(time_nodes)) ||
-      any(time_nodes <= 0 | time_nodes >= 1)) {
-    stop("`time_nodes` must be finite and lie in (0, 1).")
-  }
   quadrature <- small_circle_gauss_legendre(as.integer(quad_n))
   z_nodes <- quadrature$nodes
   legendre <- cpp_dp_legendre_matrix(pmin(pmax(as.numeric(z_nodes), -1), 1),
@@ -539,7 +358,7 @@ spherical_time_profile_block_sorted <- function(radii, rho, center_s, time_nodes
 fit_spherical_time_temporal_beta_mixture2 <- function(s, control = list()) {
   s <- as.numeric(s)
   if (length(s) < 4L || any(!is.finite(s)) || any(s <= 0 | s >= 1)) {
-    stop("`s` must contain at least four values in (0, 1).")
+    stop("s must contain at least four values in (0, 1).")
   }
   starts <- spherical_time_temporal_start_etas(s, control)
   nelder_mead_control <- list(maxit = 4000L, reltol = 1e-10)
@@ -588,46 +407,34 @@ fit_spherical_time_temporal_beta_mixture2 <- function(s, control = list()) {
                   boundary_flags = boundary,
                   boundary_diagnostics = boundary_diagnostics))
 }
-fit_spherical_time_spatial_asymmetric_mixture <- function(
-  x, u, hemisphere_regression = "asymmetric", control = list(),
-  data_normalized = FALSE) {
+fit_spherical_time_spatial_mixture <- function(x, u, control = list(),
+                                               data_normalized = FALSE) {
   if (!data_normalized) {
-    x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
+    x <- jp_normalize_unit_matrix(x, arg_name = "x", min_ncol = 3L)
   }
   u <- as.numeric(u)
-  if (length(u) != nrow(x)) stop("`u` must have one entry per row of `x`.")
-  if (any(!is.finite(u)) || any(u <= 0) || any(u >= 1)) {
-    stop("`u` must lie in (0, 1).")
-  }
 
   nu_eps <- 1e-6
   c_min <- 1e-8
   c_max <- 1e6
-  hemisphere_regression <-
-    spherical_time_spatial_normalize_hemisphere_regression(hemisphere_regression)
   optim_control <- control$optim_control %||% list(maxit = 500L, reltol = 1e-10)
   base_start <- control$start_theta %||%
     spherical_time_spatial_initial_theta(x = x, u = u, nu_eps = nu_eps)
-  if (identical(hemisphere_regression, "shared")) {
-    base_start <- spherical_time_spatial_shared_theta(base_start, nu_eps = nu_eps,
-                                           c_min = c_min, c_max = c_max)
-  }
+  base_start <- spherical_time_spatial_shared_theta(base_start, nu_eps = nu_eps,
+                                         c_min = c_min, c_max = c_max)
   base_start <- spherical_time_spatial_validate_theta(
-    base_start, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
-    hemisphere_regression = hemisphere_regression
+    base_start, nu_eps = nu_eps, c_min = c_min, c_max = c_max
   )
 
   start_thetas <- list(base_start, modifyList(base_start, list(c = 10)),
                        modifyList(base_start, list(c = 30)),
                        modifyList(base_start, list(c = 60)))
   start_thetas <- lapply(start_thetas, spherical_time_spatial_validate_theta,
-                         nu_eps = nu_eps, c_min = c_min, c_max = c_max,
-                         hemisphere_regression = hemisphere_regression)
+                         nu_eps = nu_eps, c_min = c_min, c_max = c_max)
 
   objective <- function(par) {
     theta <- spherical_time_spatial_unpack_par(
-      par, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
-      hemisphere_regression = hemisphere_regression
+      par, nu_eps = nu_eps, c_min = c_min, c_max = c_max
     )
     value <- -spherical_time_spatial_loglik(x = x, u = u, theta = theta,
                                            data_normalized = data_normalized)
@@ -636,8 +443,7 @@ fit_spherical_time_spatial_asymmetric_mixture <- function(
 
   fits <- lapply(start_thetas, function(start_theta) {
     par0 <- spherical_time_spatial_pack_theta(
-      start_theta, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
-      hemisphere_regression = hemisphere_regression
+      start_theta, nu_eps = nu_eps, c_min = c_min, c_max = c_max
     )
     try(stats::optim(par = par0, fn = objective, method = "BFGS", control = optim_control), silent = TRUE)
   })
@@ -645,8 +451,7 @@ fit_spherical_time_spatial_asymmetric_mixture <- function(
   if (is.null(selection)) stop("All time-varying mixture optimizations failed.")
   best <- selection$fit
   theta_hat <- spherical_time_spatial_unpack_par(
-    best$par, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
-    hemisphere_regression = hemisphere_regression
+    best$par, nu_eps = nu_eps, c_min = c_min, c_max = c_max
   )
   warn_bootstrap_optim(best, "Observed spherical mixture spatial fit")
   c(theta_hat, list(loglik = -best$value, opt = best,
@@ -656,9 +461,6 @@ fit_spherical_time_spatial_asymmetric_mixture <- function(
 }
 spherical_time_temporal_log_density <- function(s, eta, control = list()) {
   s <- as.numeric(s)
-  if (any(!is.finite(s)) || any(s <= 0 | s >= 1)) {
-    stop("`s` must lie in (0, 1).")
-  }
   eta <- spherical_time_temporal_canonicalize_eta(eta, control)
   log1 <- stats::dbeta(s, eta$alpha1, eta$beta1, log = TRUE)
   log2 <- stats::dbeta(s, eta$alpha2, eta$beta2, log = TRUE)
@@ -674,44 +476,28 @@ spherical_time_temporal_pack_eta <- function(eta, control = list()) {
     log(eta$alpha2), log(eta$beta2))
 }
 spherical_time_spatial_pack_theta <- function(theta, nu_eps = 1e-6, c_min = 1e-8,
-                                   c_max = 1e6,
-                                   hemisphere_regression = "asymmetric") {
-  hemisphere_regression <-
-    spherical_time_spatial_normalize_hemisphere_regression(hemisphere_regression)
+                                   c_max = 1e6) {
   theta <- spherical_time_spatial_validate_theta(
-    theta, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
-    hemisphere_regression = hemisphere_regression
+    theta, nu_eps = nu_eps, c_min = c_min, c_max = c_max
   )
   encode_path <- function(start, end) {
     start_prob <- (start - nu_eps) / (1 - 2 * nu_eps)
     end_prob <- (end - nu_eps) / (start - nu_eps)
     c(stats::qlogis(start_prob), stats::qlogis(end_prob))
   }
-  if (identical(hemisphere_regression, "shared")) {
-    return(c(encode_path(theta$a_N, theta$nu_N_end),
-             spherical_time_spatial_inverse_softplus(theta$c)))
-  }
   c(encode_path(theta$a_N, theta$nu_N_end),
-    encode_path(theta$a_S, theta$nu_S_end),
     spherical_time_spatial_inverse_softplus(theta$c))
 }
 spherical_time_state_from_par <- function(par, control = list()) {
-  hemisphere_regression <- spherical_time_spatial_normalize_hemisphere_regression(
-    control$hemisphere_regression %||% "asymmetric"
-  )
-  spatial_length <- if (identical(hemisphere_regression, "shared")) 3L else 5L
+  spatial_length <- 3L
   par <- as.numeric(par)
-  if (length(par) != 5L + spatial_length) {
-    stop("Joint parameter vector has an incompatible length.")
-  }
   list(
     eta = spherical_time_temporal_unpack_eta(par[seq_len(5L)], control),
     theta = spherical_time_spatial_unpack_par(
       par[5L + seq_len(spatial_length)],
       nu_eps = 1e-6,
       c_min = 1e-8,
-      c_max = 1e6,
-      hemisphere_regression = hemisphere_regression
+      c_max = 1e6
     ),
     eta_par = par[seq_len(5L)],
     theta_par = par[5L + seq_len(spatial_length)]
@@ -743,11 +529,7 @@ spherical_time_spatial_score_matrix <- function(data, par, control = list()) {
   theta <- state$theta
   north_path <- spherical_time_spatial_path_state(par[[1L]], par[[2L]], data$u,
                                        state$nu_eps)
-  south_path <- if (identical(state$hemisphere_regression, "shared")) {
-    north_path
-  } else {
-    spherical_time_spatial_path_state(par[[3L]], par[[4L]], data$u, state$nu_eps)
-  }
+  south_path <- north_path
   z <- pmin(pmax(data$x[, 3L], -1), 1)
 
   log_north <- spherical_time_spatial_component_log_axis_density(z, theta$c, north_path$nu)
@@ -762,30 +544,20 @@ spherical_time_spatial_score_matrix <- function(data, par, control = list()) {
   score_south <- small_circle_component_scores(s = -z, kappa = theta$c,
                                                   nu = south_path$nu)
   c_derivative <-
-    stats::plogis(par[[if (identical(state$hemisphere_regression, "shared")) 3L else 5L]])
+    stats::plogis(par[[3L]])
 
   score_c <- (responsibility_north * score_north[, 1L] +
     responsibility_south * score_south[, 1L]) * c_derivative
-  if (identical(state$hemisphere_regression, "shared")) {
-    return(cbind(
-      (responsibility_north * score_north[, 2L] + responsibility_south * score_south[, 2L]) *
-        north_path$d_start_raw,
-      (responsibility_north * score_north[, 2L] + responsibility_south * score_south[, 2L]) *
-        north_path$d_end_raw,
-      score_c
-    ))
-  }
   cbind(
-    responsibility_north * score_north[, 2L] * north_path$d_start_raw,
-    responsibility_north * score_north[, 2L] * north_path$d_end_raw,
-    responsibility_south * score_south[, 2L] * south_path$d_start_raw,
-    responsibility_south * score_south[, 2L] * south_path$d_end_raw,
+    (responsibility_north * score_north[, 2L] + responsibility_south * score_south[, 2L]) *
+      north_path$d_start_raw,
+    (responsibility_north * score_north[, 2L] + responsibility_south * score_south[, 2L]) *
+      north_path$d_end_raw,
     score_c
   )
 }
 sample_spherical_time_temporal_beta_mixture2 <- function(n, eta, control = list()) {
   n <- as.integer(n)
-  if (!is.finite(n) || n <= 0L) stop("`n` must be a positive integer.")
   eta <- spherical_time_temporal_canonicalize_eta(eta, control)
   component1 <- stats::runif(n) <= eta$weight1
   out <- numeric(n)
@@ -795,9 +567,6 @@ sample_spherical_time_temporal_beta_mixture2 <- function(n, eta, control = list(
 }
 spherical_time_spatial_nu <- function(u, theta) {
   u <- as.numeric(u)
-  if (any(!is.finite(u)) || any(u <= 0) || any(u >= 1)) {
-    stop("`u` must contain finite values in (0, 1).")
-  }
   theta <- spherical_time_spatial_validate_theta(theta)
   list(north = theta$a_N + theta$b_N * u, south = theta$a_S + theta$b_S * u)
 }
@@ -816,30 +585,20 @@ spherical_time_temporal_canonicalize_eta <- function(eta, control = list()) {
               component_swapped = TRUE))
 }
 spherical_time_spatial_validate_theta <- function(theta, nu_eps = 1e-6, c_min = 1e-8,
-                                       c_max = 1e6,
-                                       hemisphere_regression = "asymmetric") {
-  hemisphere_regression <-
-    spherical_time_spatial_normalize_hemisphere_regression(hemisphere_regression)
-  if (identical(hemisphere_regression, "shared") &&
-      all(c("a", "b", "c") %in% names(theta)) &&
+                                       c_max = 1e6) {
+  if (all(c("a", "b", "c") %in% names(theta)) &&
       !all(c("a_N", "b_N", "a_S", "b_S") %in% names(theta))) {
     theta <- c(list(a_N = theta$a, b_N = theta$b, a_S = theta$a, b_S = theta$b),
                theta["c"])
   }
   required <- c("a_N", "b_N", "a_S", "b_S", "c")
   if (!is.list(theta) || !all(required %in% names(theta))) {
-    stop("`theta` must contain a_N, b_N, a_S, b_S, and c.")
+    stop("theta must contain a_N, b_N, a_S, b_S, and c.")
   }
 
   values <- vapply(theta[required], as.numeric, numeric(1L))
   if (any(!is.finite(values))) {
     stop("All time-varying mixture parameters must be finite scalars.")
-  }
-  if (!is.finite(nu_eps) || nu_eps <= 0 || nu_eps >= 0.5) {
-    stop("`nu_eps` must lie in (0, 0.5).")
-  }
-  if (!is.finite(c_min) || !is.finite(c_max) || c_min <= 0 || c_max <= c_min) {
-    stop("`c_min` and `c_max` must satisfy 0 < c_min < c_max.")
   }
 
   nu_N_end <- values[["a_N"]] + values[["b_N"]]
@@ -848,11 +607,6 @@ spherical_time_spatial_validate_theta <- function(theta, nu_eps = 1e-6, c_min = 
     stop("Both latitude regressions must be strictly decreasing: b_N < 0 and ",
          "b_S < 0.")
   }
-  if (identical(hemisphere_regression, "shared") &&
-      (!isTRUE(all.equal(values[["a_N"]], values[["a_S"]], tolerance = 0)) ||
-       !isTRUE(all.equal(values[["b_N"]], values[["b_S"]], tolerance = 0)))) {
-    stop("The shared hemisphere regression requires a_N = a_S and b_N = b_S.")
-  }
   if (any(c(values[["a_N"]], nu_N_end, values[["a_S"]], nu_S_end) <= nu_eps) ||
       any(c(values[["a_N"]], nu_N_end, values[["a_S"]], nu_S_end) >= 1 -
         nu_eps)) {
@@ -860,14 +614,14 @@ spherical_time_spatial_validate_theta <- function(theta, nu_eps = 1e-6, c_min = 
          "[0, 1].")
   }
   if (values[["c"]] < c_min || values[["c"]] > c_max) {
-    stop("`c` is outside the configured admissible interval.")
+    stop("c is outside the configured admissible interval.")
   }
 
   c(values, list(
     nu_N_end = nu_N_end,
     nu_S_end = nu_S_end,
-    hemisphere_regression = hemisphere_regression,
-    n_parameters = if (identical(hemisphere_regression, "shared")) 3L else 5L
+    hemisphere_regression = "shared",
+    n_parameters = 3L
   ))
 }
 spherical_time_temporal_boundary_flags <- function(eta, control = list(), tol = 1e-5) {
@@ -879,30 +633,11 @@ spherical_time_temporal_boundary_flags <- function(eta, control = list(), tol = 
   )
 }
 spherical_time_temporal_control <- function(control = list()) {
-  shape_lower <- 1e-6
-  shape_upper <- 1e3
-  weight_eps <- 0.01
-
-  if (!is.finite(shape_lower) ||
-      shape_lower <= 0 ||
-      !is.finite(shape_upper) ||
-      shape_upper <= shape_lower) {
-    stop("Time-beta shape bounds must satisfy 0 < lower < upper.")
-  }
-  if (!is.finite(weight_eps) || weight_eps <= 0 || weight_eps >= 0.5) {
-    stop("`time_beta_weight_eps` must lie in (0, 0.5).")
-  }
-
-  list(shape_lower = shape_lower, shape_upper = shape_upper,
-       weight_eps = weight_eps)
+  list(shape_lower = 1e-6, shape_upper = 1e3, weight_eps = 0.01)
 }
 spherical_time_temporal_parameter_boundaries <- function(eta, control = list(), tol = 1e-5) {
   eta <- spherical_time_temporal_canonicalize_eta(eta, control)
   bounds <- spherical_time_temporal_control(control)
-  tol <- as.numeric(tol)
-  if (length(tol) != 1L || !is.finite(tol) || tol < 0) {
-    stop("`tol` must be one nonnegative finite value.")
-  }
   parameter <- c("weight1", "alpha1", "beta1", "alpha2", "beta2")
   value <- unlist(eta[parameter], use.names = FALSE)
   lower <- c(bounds$weight_eps, rep(bounds$shape_lower, 4L))
@@ -997,16 +732,10 @@ spherical_time_spatial_shared_theta <- function(theta, nu_eps = 1e-6, c_min = 1e
        c = theta$c)
 }
 spherical_time_spatial_unpack_par <- function(par, nu_eps = 1e-6, c_min = 1e-8,
-                                   c_max = 1e6,
-                                   hemisphere_regression = "asymmetric") {
-  hemisphere_regression <-
-    spherical_time_spatial_normalize_hemisphere_regression(hemisphere_regression)
+                                   c_max = 1e6) {
   par <- as.numeric(par)
-  expected_length <- if (identical(hemisphere_regression, "shared")) 3L else 5L
-  if (length(par) != expected_length || any(!is.finite(par))) {
-    stop(sprintf(
-      "The unconstrained parameter vector must contain %d finite values.",
-      expected_length))
+  if (length(par) != 3L || any(!is.finite(par))) {
+    stop("The unconstrained parameter vector must contain 3 finite values.")
   }
 
   nu_upper <- 1 - nu_eps
@@ -1022,28 +751,21 @@ spherical_time_spatial_unpack_par <- function(par, nu_eps = 1e-6, c_min = 1e-8,
   }
 
   north <- decode_path(par[[1L]], par[[2L]])
-  south <- if (identical(hemisphere_regression, "shared")) north else
-    decode_path(par[[3L]], par[[4L]])
-  c_index <- if (identical(hemisphere_regression, "shared")) 3L else 5L
   theta <- list(
     a_N = north[["a"]],
     b_N = north[["b"]],
-    a_S = south[["a"]],
-    b_S = south[["b"]],
-    c = min(max(spherical_time_spatial_softplus(par[[c_index]]), c_min), c_max)
+    a_S = north[["a"]],
+    b_S = north[["b"]],
+    c = min(max(spherical_time_spatial_softplus(par[[3L]]), c_min), c_max)
   )
   spherical_time_spatial_validate_theta(theta, nu_eps = nu_eps, c_min = c_min,
-                             c_max = c_max,
-                             hemisphere_regression = hemisphere_regression)
+                             c_max = c_max)
 }
 spherical_time_spatial_log_density <- function(x, u, theta, data_normalized = FALSE) {
   if (!data_normalized) {
-    x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
+    x <- jp_normalize_unit_matrix(x, arg_name = "x", min_ncol = 3L)
   }
   u <- as.numeric(u)
-  if (length(u) != nrow(x)) {
-    stop("`u` must have one entry per row of `x`.")
-  }
   theta <- spherical_time_spatial_validate_theta(theta)
   nu <- spherical_time_spatial_nu(u, theta)
   z <- pmin(pmax(x[, 3L], -1), 1)
@@ -1076,21 +798,13 @@ spherical_time_spatial_state_from_par <- function(par, control = list()) {
   nu_eps <- 1e-6
   c_min <- 1e-8
   c_max <- 1e6
-  hemisphere_regression <- spherical_time_spatial_normalize_hemisphere_regression(
-    control$hemisphere_regression %||% "asymmetric"
-  )
   theta <- spherical_time_spatial_unpack_par(par, nu_eps = nu_eps, c_min = c_min,
-                                  c_max = c_max,
-                                  hemisphere_regression = hemisphere_regression)
-  list(theta = theta, nu_eps = nu_eps, c_min = c_min, c_max = c_max,
-       hemisphere_regression = hemisphere_regression)
+                                  c_max = c_max)
+  list(theta = theta, nu_eps = nu_eps, c_min = c_min, c_max = c_max)
 }
 spherical_time_spatial_component_log_axis_density <- function(z, c_value, nu) {
   z <- as.numeric(z)
   nu <- as.numeric(nu)
-  if (length(z) != length(nu)) {
-    stop("`z` and `nu` must have the same length.")
-  }
   log_norm <- small_circle_log_norm_constant(kappa = c_value, nu = nu)
   -log(2) - log_norm - c_value * (z - nu)^2
 }
@@ -1098,7 +812,7 @@ spherical_time_temporal_validate_eta <- function(eta, control = list()) {
   bounds <- spherical_time_temporal_control(control)
   required <- c("weight1", "alpha1", "beta1", "alpha2", "beta2")
   if (!is.list(eta) || !all(required %in% names(eta))) {
-    stop("`eta` must contain weight1, alpha1, beta1, alpha2, and beta2.")
+    stop("eta must contain weight1, alpha1, beta1, alpha2, and beta2.")
   }
   values <- vapply(eta[required], as.numeric, numeric(1L))
   if (any(!is.finite(values))) {
@@ -1106,7 +820,7 @@ spherical_time_temporal_validate_eta <- function(eta, control = list()) {
   }
   if (values[["weight1"]] < bounds$weight_eps || values[["weight1"]] > 1 -
     bounds$weight_eps) {
-    stop("`weight1` is outside its admissible interval.")
+    stop("weight1 is outside its admissible interval.")
   }
   shapes <- values[c("alpha1", "beta1", "alpha2", "beta2")]
   if (any(shapes < bounds$shape_lower) || any(shapes > bounds$shape_upper)) {

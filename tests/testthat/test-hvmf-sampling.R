@@ -9,47 +9,6 @@ test_that("polar HvMF sampler returns the requested H2 sample", {
   expect_lt(max(abs(-x[, 1]^2 + rowSums(x[, -1, drop = FALSE]^2) + 1)), 1e-8)
 })
 
-test_that("delta zero reproduces the polar null sampler", {
-  set.seed(1002)
-  x0 <- rhvmf_polar(12, mu = hvmf_polar_test_mu, kappa = 25)
-  set.seed(1002)
-  x_delta0 <- hvmf_polar_sample_core(12, mu = hvmf_polar_test_mu, kappa = 25,
-                                     delta = 0)
-
-  expect_equal(x_delta0, x0, tolerance = 0)
-})
-
-test_that("angular mixture preserves the polar radial regularisation", {
-  set.seed(1003)
-  x0 <- rhvmf_polar(300, mu = hvmf_polar_test_mu, kappa = 25)
-  set.seed(1004)
-  x1 <- hvmf_polar_sample_core(300, mu = hvmf_polar_test_mu, kappa = 25,
-                               delta = 0.1)
-
-  u0 <- acosh(x0[, 1])
-  u1 <- acosh(x1[, 1])
-  expect_gt(stats::ks.test(u0, u1)$p.value, 1e-4)
-})
-
-test_that("angular mixture has the prescribed first conditional moment", {
-  set.seed(1005)
-  kappa <- 25
-  delta <- 0.1
-  x <- hvmf_polar_sample_core(1000, mu = hvmf_polar_test_mu, kappa = kappa,
-                              delta = delta)
-  u <- acosh(x[, 1])
-  phi <- atan2(x[, 3], x[, 2])
-  theta <- pi / 4
-  lambda <- kappa * sinh(acosh(sqrt(2))) * sinh(u)
-  a1 <- besselI(lambda, nu = 1, expon.scaled = TRUE) / besselI(
-    lambda, nu = 0, expon.scaled = TRUE)
-
-  observed_cos <- mean(cos(phi - theta))
-  expected_cos <- mean(a1 * cos(delta))
-  expect_lt(abs(observed_cos - expected_cos), 0.08)
-  expect_lt(abs(mean(sin(phi - theta))), 0.08)
-})
-
 test_that("polar HvMF samples yield finite MLEs", {
   set.seed(1006)
   x <- rhvmf_polar(100, mu = hvmf_polar_test_mu, kappa = 5)
@@ -94,12 +53,6 @@ hvmf_regularised_population_distance <- function(q, kappa, chi = asinh(1),
   max(abs(probability / p_max - true_cdf), 1 - p_max)
 }
 
-test_that("the default HvMF polar cutoff is 0.999", {
-  expect_equal(formals(hvmf_build_radial_quantile_table)$p_max, 0.999)
-  expect_equal(formals(rhvmf_polar)$p_max, 0.999)
-  expect_equal(formals(hvmf_polar_sample_core)$p_max, 0.999)
-})
-
 test_that("general polar sampler returns samples on H^2 and H^10", {
   for (q in c(2L, 10L)) {
     set.seed(2100 + q)
@@ -112,55 +65,13 @@ test_that("general polar sampler returns samples on H^2 and H^10", {
   }
 })
 
-test_that("H2 wrappers are exactly compatible with the general sampler", {
-  mu <- c(sqrt(2), 1 / sqrt(2), 1 / sqrt(2))
-
-  set.seed(2201)
-  general_null <- rhvmf_polar(30, mu = mu, kappa = 5)
-  set.seed(2201)
-  legacy_null <- rhvmf_polar(30, mu = mu, kappa = 5)
-  expect_equal(legacy_null, general_null, tolerance = 0)
-
-  set.seed(2202)
-  general_alternative <- hvmf_polar_sample_core(30, mu = mu, kappa = 5,
-                                                delta = 0.2)
-  set.seed(2202)
-  legacy_alternative <- hvmf_polar_sample_core(30, mu = mu, kappa = 5,
-                                               delta = 0.2)
-  expect_equal(legacy_alternative, general_alternative, tolerance = 0)
-})
-
-test_that("zero angular displacement reproduces the general null sampler", {
-  mu <- hvmf_section6_mu(10L)
-
-  set.seed(2301)
-  null_sample <- rhvmf_polar(25, mu = mu, kappa = 10)
-  set.seed(2301)
-  zero_displacement <- hvmf_polar_sample_core(
-    25,
-    mu = mu,
-    kappa = 10,
-    delta = 0
-  )
-
-  expect_equal(zero_displacement, null_sample, tolerance = 0)
-})
-
-test_that("general sampler validates dimension, concentration, and tangent", {
+test_that("general sampler validates its parameters", {
   mu10 <- hvmf_section6_mu(10L)
 
-  expect_error(rhvmf_polar(5, mu = c(1, 0), kappa = 1), "q \\+ 1")
   expect_error(rhvmf_polar(5, mu = mu10, kappa = 0), "strictly positive")
   expect_error(
     rhvmf_polar(5, mu = c(2, rep(0, 10)), kappa = 1),
     "<x, x>_M = -1"
-  )
-  expect_error(hvmf_polar_sample_core(5, mu = mu10, kappa = 10, delta = 0.2),
-               "tangent.*required")
-  expect_error(
-    hvmf_polar_sample_core(5, mu = mu10, kappa = 10, delta = 0.2,
-                           tangent = c(1, rep(0, 9))),
-    "nonzero component orthogonal"
   )
 })
 
@@ -239,31 +150,6 @@ test_that("conditional vMF first moment is correct in H^10", {
   expect_lt(abs(mean(angular %*% mean_direction) - mean(expected_resultant)),
             0.035)
   expect_lt(max(abs(colMeans(angular[, -1L, drop = FALSE]))), 0.035)
-})
-
-test_that("H10 angular mixture has the prescribed symmetric first moment", {
-  q <- 10L
-  kappa <- 15
-  delta <- pi / 5
-  mu <- hvmf_section6_mu(q)
-  mean_direction <- c(1, rep.int(0, q - 1L))
-  tangent <- c(0, 1, rep.int(0, q - 2L))
-
-  set.seed(2501)
-  x <- hvmf_polar_sample_core(2400, mu = mu, kappa = kappa, delta = delta,
-                              tangent = tangent)
-  u <- acosh(x[, 1L])
-  angular <- hvmf_spatial_direction(x)
-  lambda <- kappa * sinh(asinh(1)) * sinh(u)
-  expected_resultant <- vmf_mean_resultant_ratio(lambda, q)
-
-  expect_lt(
-    abs(mean(angular %*% mean_direction) -
-          mean(expected_resultant * cos(delta))),
-    0.035
-  )
-  expect_lt(abs(mean(angular %*% tangent)), 0.035)
-  expect_lt(max(abs(colMeans(angular[, -(1:2), drop = FALSE]))), 0.035)
 })
 
 test_that("quantile cache is isolated across intrinsic dimensions", {

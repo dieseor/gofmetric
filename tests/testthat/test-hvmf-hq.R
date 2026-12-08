@@ -37,7 +37,7 @@ test_that("general HvMF MLE respects integer weights and solves all score equati
   expect_equal(weighted$mu, replicated$mu, tolerance = 1e-10)
   expect_equal(weighted$kappa, replicated$kappa, tolerance = 1e-9)
 
-  spec <- make_hvmf_spec(unknown_param = "both")
+  spec <- make_hvmf_spec()
   prep <- prep_hvmf_hq_fast(
     spec = spec,
     data = x,
@@ -120,7 +120,7 @@ test_that("the HvMF model uses adaptive radial integration beyond H2", {
     omega <- c(1, rep.int(0, q))
     radii <- seq(0.05, 2.5, length.out = 13L)
     theta <- list(mu = mu, kappa = q)
-    spec <- make_hvmf_spec(unknown_param = "both")
+    spec <- make_hvmf_spec()
     direct <- hvmf_profile_hq_integral(omega, mu, theta$kappa, radii)
 
     expect_identical(spec$profile_eval(omega, radii, theta), direct)

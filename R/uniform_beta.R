@@ -77,7 +77,7 @@ prep_uniform_beta_mixture_fast <- function(spec, data, theta_hat, ks_prep = NULL
 }
 normalize_uniform_beta_mixture_data <- function(data, control = list(), common_radius = FALSE,
                                reference_scale = NULL, keep_scale = FALSE) {
-  x <- jp_normalize_unit_matrix(data, arg_name = "`data`",
+  x <- jp_normalize_unit_matrix(data, arg_name = "data",
                                 common_radius = common_radius,
                                 reference_scale = reference_scale,
                                 keep_scale = keep_scale)
@@ -94,16 +94,8 @@ fit_uniform_beta_mixture_theta <- function(data, weights = NULL, null, control =
                           data_normalized = FALSE) {
   x <- if (data_normalized) data else normalize_uniform_beta_mixture_data(data, control)
 
-  if (!is.list(null) || is.null(null$type)) {
-    stop("`null` must be a list containing at least the field `type`.")
-  }
-
-  if (identical(null$type, "simple")) {
+  if (null$type == "simple") {
     return(normalize_uniform_beta_mixture_theta(null$theta, ambient_dim = ncol(x)))
-  }
-
-  if (!identical(null$type, "composite")) {
-    stop("`null$type` must be either `simple` or `composite`.")
   }
 
   fit <- uniform_beta_mixture_mle_s2_weighted(x = x, weights = weights, control = control,
@@ -142,7 +134,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
     },
     distance_matrix = function(data, omega, control = list()) {
       if (ncol(data) != ncol(omega)) {
-        stop("`data` and `omega` have incompatible ambient dimensions.")
+        stop("data and omega have incompatible ambient dimensions.")
       }
 
       sphere_distance_matrix_normalized(data, omega, distance_type)
@@ -199,9 +191,6 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
           tol = 1e-6
         )
       },
-      distance_type = distance_type,
-      unknown_param = "theta",
-      weighted_mle = TRUE,
       fast_multiplier_fallback = function(data, theta_hat, control) {
         theta_hat <- normalize_uniform_beta_mixture_theta(theta_hat, ambient_dim = ncol(data))
         fast_shape_regular_eps <- 0
@@ -291,7 +280,7 @@ profile_uniform_beta_mixture_cvm_grid <- function(X, mu, weight_uniform, alpha, 
   } else {
     distance_matrix <- as.matrix(distance_matrix)
     if (!all(dim(distance_matrix) == c(nrow(X), nrow(X)))) {
-      stop("`distance_matrix` must be an n x n matrix compatible with `X`.")
+      stop("distance_matrix must be an n x n matrix compatible with X.")
     }
     dot_products <- cos(pmin(pmax(distance_matrix, 0), pi))
   }
@@ -348,7 +337,7 @@ uniform_beta_mixture_normalize_theta <- function(theta, ambient_dim = 3L) {
 beta_mixture2_moment_match <- function(y, weights, shape_floor = 1e-3,
                                        shape_ceiling = 1e4) {
   y <- rotational_clamp_unit_interval(y, eps = 1e-8)
-  weights <- normalize_probability_weights(weights, length(y))
+  weights <- normalize_probability_weights(weights)
   m <- min(max(rotational_weighted_mean(y, weights), 1e-4), 1 - 1e-4)
   v <- rotational_weighted_variance(y, weights, center = m)
   max_var <- m * (1 - m) * (1 - 1e-6)
@@ -369,7 +358,7 @@ beta_mixture2_legendre_expectations_one_beta <- function(alpha, beta, l_max,
     stop("Beta shape parameters must be finite and strictly positive.")
   }
   if (length(l_max) != 1L || !is.finite(l_max) || l_max < 0L) {
-    stop("`l_max` must be a nonnegative integer.")
+    stop("l_max must be a nonnegative integer.")
   }
 
   n_nodes <- max(quad_n, as.integer(ceiling((l_max + 1L) / 2)))
@@ -383,7 +372,7 @@ beta_mixture2_legendre_expectations_one_beta <- function(alpha, beta, l_max,
        mass_error = abs(sum(normalized_weights) - 1), n_nodes = n_nodes)
 }
 uniform_beta_mixture_validate_pars <- function(mu, weight_uniform, alpha, beta) {
-  mu <- jp_normalize_unit_vector(mu, arg_name = "`mu`", min_length = 3L)
+  mu <- jp_normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
   if (length(mu) != 3L) {
     stop("Rotational uniform-beta-mixture utilities currently support only ",
          "S^2.")
@@ -395,7 +384,7 @@ uniform_beta_mixture_validate_pars <- function(mu, weight_uniform, alpha, beta) 
 
   if (length(weight_uniform) != 1L || !is.finite(weight_uniform) ||
       weight_uniform <= 0 || weight_uniform >= 1) {
-    stop("`weight_uniform` must be a finite scalar in (0, 1).")
+    stop("weight_uniform must be a finite scalar in (0, 1).")
   }
   if (length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 ||
       length(beta) != 1L || !is.finite(beta) || beta <= 0) {
@@ -437,12 +426,12 @@ uniform_beta_mixture_weighted_loglik_s2 <- function(mu, weight_uniform, alpha, b
   params <- uniform_beta_mixture_validate_pars(mu = mu, weight_uniform = weight_uniform,
                               alpha = alpha, beta = beta)
   if (!data_normalized) {
-    x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
+    x <- jp_normalize_unit_matrix(x, arg_name = "x", min_ncol = 3L)
   }
   prob_weights <- if (is.null(prob_weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
-    normalize_probability_weights(prob_weights, nrow(x))
+    normalize_probability_weights(prob_weights)
   }
 
   y <- rotational_clamp_unit_interval(
@@ -457,12 +446,12 @@ uniform_beta_mixture_weighted_loglik_s2 <- function(mu, weight_uniform, alpha, b
 uniform_beta_mixture_start_thetas_s2 <- function(x, weights = NULL, control = list(),
                                 data_normalized = FALSE) {
   if (!data_normalized) {
-    x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
+    x <- jp_normalize_unit_matrix(x, arg_name = "x", min_ncol = 3L)
   }
   prob_weights <- if (is.null(weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
-    normalize_probability_weights(weights, nrow(x))
+    normalize_probability_weights(weights)
   }
 
   warm_start <- control$uniform_beta_mixture_start_theta %||%
@@ -555,12 +544,12 @@ uniform_beta_mixture_unpack_par <- function(par, control = list()) {
 uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = list(),
                                 data_normalized = FALSE) {
   if (!data_normalized) {
-    x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
+    x <- jp_normalize_unit_matrix(x, arg_name = "x", min_ncol = 3L)
   }
   prob_weights <- if (is.null(weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
-    normalize_probability_weights(weights, nrow(x))
+    normalize_probability_weights(weights)
   }
 
   candidate_thetas <- uniform_beta_mixture_start_thetas_s2(x = x, weights = prob_weights,
@@ -631,10 +620,10 @@ uniform_beta_mixture_legendre_coefs <- function(theta,
   tol <- as.numeric(tol)
 
   if (length(l_max) != 1L || !is.finite(l_max) || l_max < 0L) {
-    stop("`l_max` must be a nonnegative integer.")
+    stop("l_max must be a nonnegative integer.")
   }
   if (length(quad_n) != 1L || !is.finite(quad_n) || quad_n < 1L) {
-    stop("`quad_n` must be a strictly positive integer.")
+    stop("quad_n must be a strictly positive integer.")
   }
 
   beta_part <- beta_mixture2_legendre_expectations_one_beta(alpha = theta$alpha,
@@ -665,12 +654,8 @@ uniform_beta_mixture_legendre_coefs <- function(theta,
        mass_error = beta_part$mass_error, method = "gauss_jacobi",
        quad_n = beta_part$n_nodes)
 }
-r_sph_uniform_beta_mixture <- function(n, mu, weight_uniform, alpha, beta, check = TRUE) {
+r_sph_uniform_beta_mixture <- function(n, mu, weight_uniform, alpha, beta) {
   n <- as.integer(n)
-  if (length(n) != 1L || !is.finite(n) || n < 1L) {
-    stop("`n` must be a strictly positive integer.")
-  }
-
   theta <- uniform_beta_mixture_validate_pars(mu = mu, weight_uniform = weight_uniform,
                              alpha = alpha, beta = beta)
 
@@ -692,13 +677,6 @@ r_sph_uniform_beta_mixture <- function(n, mu, weight_uniform, alpha, beta, check
     radial <- sqrt(pmax(0, 1 - z^2))
     x[!component_uniform, ] <- tcrossprod(z, theta$mu) + sweep(
       tangent, 1L, radial, FUN = "*")
-  }
-
-  if (isTRUE(check)) {
-    norms <- sqrt(rowSums(x^2))
-    if (any(!is.finite(norms)) || max(abs(norms - 1)) > 1e-8) {
-      stop("Uniform-beta-mixture sampler returned non-unit vectors.")
-    }
   }
 
   x

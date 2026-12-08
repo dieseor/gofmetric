@@ -113,8 +113,7 @@ test_that("logistic Gaussian fast preparation uses Gaussian MLE influence correc
   ks_grid <- list(omega_grid = x[1:4, , drop = FALSE], t_grid = c(0.35, 0.8))
   ks_prep <- prep_ks_obs(x, spec, theta_hat, ks_grid)
   cvm_prep <- prep_cvm_obs(x, spec, theta_hat, light = TRUE)
-  prep <- spec_fast_prepare(
-    spec = spec,
+  prep <- spec$fast_multiplier_prepare(
     data = x,
     theta_hat = theta_hat,
     ks_prep = ks_prep,

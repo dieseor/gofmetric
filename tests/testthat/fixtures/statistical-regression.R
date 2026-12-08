@@ -1,4 +1,4 @@
-# Data and outputs from the N01 paired regression (seed 204 for the inputs).
+# Reference data and outputs (seed 204 for the inputs).
 # Reference columns: observed, three bootstrap replicates, critical value,
 # p-value.
 list(

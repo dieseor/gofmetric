@@ -1,5 +1,5 @@
 sphere_chart <- function(mu) {
-  mu <- jp_normalize_unit_vector(mu, arg_name = "`mu`", min_length = 3L)
+  mu <- jp_normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
   list(
     mu0 = mu,
     basis = jp_orthonormal_complement(mu),
@@ -7,17 +7,8 @@ sphere_chart <- function(mu) {
   )
 }
 sphere_chart_map <- function(chart, a) {
-  a <- as.numeric(a)
-  if (length(a) != ncol(chart$basis)) {
-    stop("Sphere chart coordinates have incompatible dimension.")
-  }
-
   u <- chart$mu0 + drop(chart$basis %*% a)
   norm_u <- sqrt(sum(u^2))
-  if (!is.finite(norm_u) || norm_u <= 0) {
-    stop("The local spherical chart produced an invalid nonpositive norm.")
-  }
-
   list(mu = u / norm_u, u = u, norm_u = norm_u)
 }
 sphere_chart_jacobian <- function(chart, a) {
@@ -48,7 +39,7 @@ normalize_hvmf_hq_data <- function(data, q = NULL, tol = 1e-10,
   }
 
   if (nrow(data) == 0L || ncol(data) < 3L) {
-    stop("`data` must be a non-empty n x (q + 1) matrix with q >= 2.")
+    stop("data must be a non-empty n x (q + 1) matrix with q >= 2.")
   }
 
   inferred_q <- ncol(data) - 1L
@@ -58,11 +49,11 @@ normalize_hvmf_hq_data <- function(data, q = NULL, tol = 1e-10,
     q_numeric <- as.numeric(q)
     if (length(q_numeric) != 1L || !is.finite(q_numeric) ||
         q_numeric < 2 || q_numeric != floor(q_numeric)) {
-      stop("`q` must be an integer greater than or equal to 2.")
+      stop("q must be an integer greater than or equal to 2.")
     }
     q <- as.integer(q_numeric)
     if (inferred_q != q) {
-      stop("`data` must have exactly q + 1 columns.")
+      stop("data must have exactly q + 1 columns.")
     }
   }
 
@@ -97,13 +88,6 @@ normalize_hvmf_hq_data <- function(data, q = NULL, tol = 1e-10,
   data
 }
 hvmf_minkowski_inner_product <- function(x, y) {
-  x <- as.numeric(x)
-  y <- as.numeric(y)
-  if (length(x) < 3L || length(x) != length(y) ||
-      any(!is.finite(x)) || any(!is.finite(y))) {
-    stop("`x` and `y` must be finite vectors of the same length q + 1, with ",
-         "q >= 2.")
-  }
   -x[[1L]] * y[[1L]] + sum(x[-1L] * y[-1L])
 }
 hvmf_distance_matrix_hq <- function(omega_grid, data, tol = 1e-12) {
@@ -137,13 +121,13 @@ sphere_distance_to_dot_threshold <- function(t, distance_type = "chordal") {
     threshold <- cos(t)
   }
   threshold <- pmin(pmax(threshold, -1), 1)
-  if (isTRUE(input_is_matrix)) {
+  if (input_is_matrix) {
     matrix(threshold, nrow = t_dims[[1L]], ncol = t_dims[[2L]])
   } else {
     threshold
   }
 }
-jp_normalize_unit_vector <- function(x, arg_name = "`x`", min_length = 3L) {
+jp_normalize_unit_vector <- function(x, arg_name = "x", min_length = 3L) {
   x <- as.numeric(x)
   if (length(x) < min_length) {
     stop(sprintf("%s must have length at least %d.", arg_name, min_length))
@@ -170,7 +154,7 @@ check_fixed_center_scale <- function(scales, reference_scale, tol) {
   }
 }
 jp_normalize_unit_matrix <- function(
-  x, arg_name = "`x`", min_ncol = 3L, common_radius = FALSE,
+  x, arg_name = "x", min_ncol = 3L, common_radius = FALSE,
   reference_scale = NULL, keep_scale = FALSE) {
   if (is.vector(x)) {
     x <- matrix(x, nrow = 1L)
@@ -209,7 +193,7 @@ jp_uniform_sphere <- function(n, ambient_dim) {
   z / sqrt(rowSums(z^2))
 }
 jp_orthonormal_complement <- function(mu) {
-  mu <- jp_normalize_unit_vector(mu, arg_name = "`mu`", min_length = 3L)
+  mu <- jp_normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
   q_complete <- qr.Q(qr(cbind(mu, diag(length(mu)))), complete = TRUE)
   q_complete[, -1L, drop = FALSE]
 }
@@ -236,20 +220,8 @@ s1_event_segments_chordal <- function(omega, t, tol = 1e-12) {
 
 # Mathematical and numerical helpers: numerics.
 
-wrap_angle_2pi <- function(theta) {
-  wrapped <- theta %% (2 * pi)
-  wrapped[wrapped < 0] <- wrapped[wrapped < 0] + 2 * pi
-  wrapped
-}
-circle_angle_from_point <- function(omega, tol = 1e-8) {
-  omega <- as.numeric(omega)
-  if (length(omega) != 2) {
-    stop("`omega` must have length 2 for S^1 computations.")
-  }
-  omega_norm <- sqrt(sum(omega^2))
-  if (abs(omega_norm - 1) > tol) {
-    stop("`omega` must have unit norm for S^1 computations.")
-  }
+wrap_angle_2pi <- function(theta) theta %% (2 * pi)
+circle_angle_from_point <- function(omega) {
   wrap_angle_2pi(atan2(omega[2], omega[1]))
 }
 s1_interval_to_segments <- function(start, end, tol = 1e-12) {
@@ -271,44 +243,4 @@ s1_interval_to_segments <- function(start, end, tol = 1e-12) {
   }
 
   rbind(c(0, end_wrapped), c(start_wrapped, 2 * pi))
-}
-
-# The installed package provides the native distance kernel independently of
-# the model's profile and multiplier backends. Sourced R code works on its own.
-euclidean_distance_matrix <- function(x, centers) {
-  if (isNamespace(environment(euclidean_distance_matrix))) {
-    return(cpp_euclidean_distance_matrix(x, centers))
-  }
-  euclidean_distance_matrix_r(x, centers)
-}
-
-euclidean_distance_matrix_r <- function(x, centers) {
-  d <- ncol(x)
-  if (ncol(centers) != d) {
-    stop("`data` and `omega` have incompatible ambient dimensions.")
-  }
-  result <- matrix(0, nrow(x), nrow(centers))
-  for (first in seq.int(1L, nrow(centers), by = 32L)) {
-    cols <- seq.int(first, min(first + 31, nrow(centers)))
-    squares <- matrix(0, nrow(x), length(cols))
-    for (k in seq_len(d)) {
-      delta <- outer(x[, k], centers[cols, k], "-")
-      squares <- squares + delta * delta
-    }
-    # Recompute only norms whose sum of squares could overflow or lose
-    # relative accuracy to underflow. An overflowing difference is genuine.
-    rare <- which(!is.finite(squares) | squares <= d * .Machine$double.xmin,
-                  arr.ind = TRUE)
-    norms <- sqrt(squares)
-    for (pair in seq_len(nrow(rare))) {
-      i <- rare[pair, 1L]
-      j <- rare[pair, 2L]
-      delta <- x[i, ] - centers[cols[j], ]
-      scale <- max(abs(delta))
-      norms[i, j] <- if (scale == 0 || is.infinite(scale)) scale else
-        scale * sqrt(sum((delta / scale)^2))
-    }
-    result[, cols] <- norms
-  }
-  result
 }

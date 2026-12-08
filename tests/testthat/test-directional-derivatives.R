@@ -412,7 +412,7 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
   x <- rotasym::r_vMF(14, mu = c(1, 0, 0), kappa = 3)
   default_prep <- prep_vmf_fast(data = x,
                                 theta_hat = normalize_vmf_theta(mle_xi(x)),
-                                spec = make_vmf_spec("geodesic", "xi"),
+                                spec = make_vmf_spec("geodesic"),
                                 control = list(), distance_type = "geodesic")
   expect_identical(default_prep$derivative_method, "quadrature")
   run <- function(control) {
@@ -451,7 +451,7 @@ test_that("HvMF score_mc uses the same Cartesian scores in H² and higher dimens
     kappa <- if (q == 2L) 3 else 10
     set.seed(data_seed)
     data <- rhvmf_polar(24L, mu = mu, kappa = kappa)
-    spec <- make_hvmf_spec(unknown_param = "both")
+    spec <- make_hvmf_spec()
     theta_hat <- fit_hvmf_theta(data, null = list(type = "composite"))
     prep <- prep_hvmf_fast(
       spec = spec,

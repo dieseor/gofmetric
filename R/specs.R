@@ -7,64 +7,17 @@
   }
 }
 new_model_spec <- function(name, fit_theta, distance_matrix, profile_eval,
-                           normalize_data = NULL, n_obs = NULL,
-                           observation_at = NULL, extras = list()) {
-  spec <- c(
-    list(name = name, fit_theta = fit_theta, distance_matrix = distance_matrix,
+                           normalize_data, n_obs, observation_at,
+                           extras = list()) {
+  c(list(name = name, fit_theta = fit_theta, distance_matrix = distance_matrix,
          profile_eval = profile_eval, normalize_data = normalize_data,
          n_obs = n_obs, observation_at = observation_at),
-    extras
-  )
-
-  class(spec) <- c("gof_model_spec", "list")
-  validate_model_spec(spec)
-  spec
-}
-validate_model_spec <- function(spec) {
-  if (!is.list(spec)) {
-    stop("`spec` must be a list.")
-  }
-
-  required_fields <- c("name", "fit_theta", "distance_matrix", "profile_eval")
-  missing_fields <- required_fields[!vapply(required_fields, function(field) {
-    !is.null(spec[[field]])
-  }, logical(1))]
-
-  if (length(missing_fields) > 0) {
-    stop(sprintf("Model spec is missing required fields: %s",
-                 paste(missing_fields, collapse = ", ")))
-  }
-
-  function_fields <- c("fit_theta", "distance_matrix", "profile_eval")
-  invalid_functions <- function_fields[!vapply(function_fields, function(field) {
-    is.function(spec[[field]])
-  }, logical(1))]
-
-  if (length(invalid_functions) > 0) {
-    stop(sprintf("Model spec fields must be functions: %s",
-                 paste(invalid_functions, collapse = ", ")))
-  }
-
-  invisible(spec)
+    extras)
 }
 spec_normalize_data <- function(
   spec, data, control = list(), keep_scale = FALSE) {
   if (keep_scale) return(spec$normalize_data(data, control, keep_scale = TRUE))
-  if (is.function(spec$normalize_data)) {
-    return(spec$normalize_data(data, control))
-  }
-  data
-}
-spec_n_obs_normalized <- function(spec, normalized_data, control = list()) {
-  if (is.function(spec$n_obs)) {
-    return(spec$n_obs(normalized_data, control))
-  }
-
-  if (is.matrix(normalized_data) || is.data.frame(normalized_data)) {
-    return(nrow(normalized_data))
-  }
-
-  length(normalized_data)
+  spec$normalize_data(data, control)
 }
 # Families with `normalize_centers` compute on observations admitted once by
 # `spec_normalize_data` and on centers admitted once by `normalize_centers`.
@@ -75,19 +28,7 @@ spec_admitted_data <- function(spec, data, control = list()) {
 }
 spec_n_obs <- function(spec, data, control = list()) {
   normalized_data <- spec_admitted_data(spec, data, control)
-  spec_n_obs_normalized(spec, normalized_data, control)
-}
-spec_observation_at_normalized <- function(spec, normalized_data, idx,
-                                           control = list()) {
-  if (is.function(spec$observation_at)) {
-    return(spec$observation_at(normalized_data, idx, control))
-  }
-
-  if (is.matrix(normalized_data) || is.data.frame(normalized_data)) {
-    return(as.numeric(normalized_data[idx, , drop = TRUE]))
-  }
-
-  normalized_data[[idx]]
+  spec$n_obs(normalized_data, control)
 }
 spec_profile_matrix_eval <- function(spec, omega_grid, t_grid, theta,
                                      control = list()) {
@@ -136,36 +77,7 @@ spec_sample_profile_sorted_block_eval <- function(spec, data,
     control = control
   )
 }
-spec_fast_prepare <- function(spec, data, theta_hat, ks_prep = NULL,
-                              cvm_prep = NULL, control = list()) {
-  if (!is.function(spec$fast_multiplier_prepare)) {
-    return(NULL)
-  }
-
-  spec$fast_multiplier_prepare(data = data, theta_hat = theta_hat,
-                               ks_prep = ks_prep, cvm_prep = cvm_prep,
-                               control = control)
-}
-normalize_probability_weights <- function(weights, n_expected = NULL) {
+normalize_probability_weights <- function(weights) {
   weights <- as.numeric(weights)
-
-  if (!is.null(n_expected) && length(weights) != n_expected) {
-    stop("`weights` has incompatible length.")
-  }
-  if (length(weights) == 0) {
-    stop("`weights` cannot be empty.")
-  }
-  if (any(!is.finite(weights))) {
-    stop("`weights` must be finite.")
-  }
-  if (any(weights < 0)) {
-    stop("`weights` must be nonnegative.")
-  }
-
-  total_weight <- sum(weights)
-  if (!is.finite(total_weight) || total_weight <= 0) {
-    stop("`weights` must have strictly positive sum.")
-  }
-
-  weights / total_weight
+  weights / sum(weights)
 }

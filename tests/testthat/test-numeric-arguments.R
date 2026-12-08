@@ -9,23 +9,23 @@ test_that("bootstrap scalars are checked before coercion and fitting", {
     for (value in invalid) {
       args <- setNames(list(value), arg)
       expect_error(do.call(gof_test, c(list(data = NULL, h0 = "normal"), args)),
-                   paste0("`", arg, "`"), fixed = TRUE)
+                   paste0("", arg, ""), fixed = TRUE)
     }
   }
   for (family in gof_test_families()) {
     args <- list(data = NULL, h0 = family, bootstrap = "fast", B = 2.8)
     if (family == "cardioid") args$k <- 2L
     if (family == "vmf_fixed_kappa") args$kappa <- 2
-    expect_error(do.call(gof_test, args), "`B`", fixed = TRUE)
+    expect_error(do.call(gof_test, args), "B", fixed = TRUE)
   }
 })
 
 test_that("model orders, fixed concentration and multiplier moments are numeric scalars", {
   for (k in list("2", TRUE, 2 + 1i, 2.8, .Machine$integer.max + 1)) {
-    expect_error(gof_test(NULL, "cardioid", k = k), "`k`", fixed = TRUE)
+    expect_error(gof_test(NULL, "cardioid", k = k), "k", fixed = TRUE)
   }
   for (kappa in list("2", TRUE, 2 + 1i, numeric(), c(1, 2), Inf, 0)) {
-    expect_error(gof_test(NULL, "vmf_fixed_kappa", kappa = kappa), "`kappa`",
+    expect_error(gof_test(NULL, "vmf_fixed_kappa", kappa = kappa), "kappa",
                  fixed = TRUE)
   }
   x <- c(-1, 0, 1)
@@ -34,7 +34,7 @@ test_that("model orders, fixed concentration and multiplier moments are numeric 
     for (value in list("1", TRUE, 1 + 1i, c(1, 2), NA_real_, 0)) {
       multipliers[[arg]] <- value
       expect_error(gof_test(x, "normal", multipliers = multipliers),
-                   paste0("`multipliers$", arg, "`"), fixed = TRUE)
+                   paste0("multipliers$", arg, ""), fixed = TRUE)
     }
     multipliers[[arg]] <- 1
   }
@@ -43,23 +43,23 @@ test_that("model orders, fixed concentration and multiplier moments are numeric 
 test_that("invalid KS grids name the offending component", {
   run <- function(grid) gof_test(c(-1, 0, 1), "normal", statistics = "ks",
                                  B = 1L, ks_grid = grid)
-  expect_error(run(1), "`ks_grid`", fixed = TRUE)
+  expect_error(run(1), "ks_grid", fixed = TRUE)
   for (radii in list(NULL, numeric(), c(0, NA_real_), NaN, -Inf, -1, "1", TRUE,
                      1 + 1i)) {
-    expect_error(run(list(omega_grid = 0, t_grid = radii)), "`ks_grid$t_grid`",
+    expect_error(run(list(omega_grid = 0, t_grid = radii)), "ks_grid$t_grid",
                  fixed = TRUE)
   }
   for (centers in list(NULL, numeric(), c(0, NA_real_), Inf, "1", 1 + 1i,
                        matrix(numeric(), 0, 2), list(
                          c(.2, .8), c(.2, .3, .5)))) {
     expect_error(run(list(omega_grid = centers, t_grid = 0)),
-                 "`ks_grid$omega_grid`", fixed = TRUE)
+                 "ks_grid$omega_grid", fixed = TRUE)
   }
   expect_error(gof_test(
     cbind(c(-1, 0, 1), c(1, 1, 1)), "mvnormal", statistics = "ks", B = 1L,
     ks_grid = list(omega_grid = matrix(0, 1, 3), t_grid = 0)
   ), paste0("Could not compute distances for the fixed KS grid: ",
-            "`data` and `omega` have incompatible ambient dimensions."), fixed = TRUE)
+            "data and omega have incompatible ambient dimensions."), fixed = TRUE)
 })
 
 test_that("integer-valued doubles and valid KS grid boundaries retain their meaning", {
@@ -82,6 +82,6 @@ test_that("integer-valued doubles and valid KS grid boundaries retain their mean
     run(list(mode = "SAMPLE_POINTS_UNIQUE_DISTANCES"), seed = -1L)$inference)
   expect_error(
     gof_test(x, "normal", statistics = "cvm", B = 1L, ks_grid = grid),
-    "`ks_grid` requires the KS statistic.", fixed = TRUE)
+    "ks_grid requires the KS statistic.", fixed = TRUE)
   expect_null(gof_test(x, "normal", statistics = "cvm", B = 1L)$grid)
 })

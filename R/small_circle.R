@@ -24,7 +24,7 @@ small_circle_component_scores <- function(s, kappa, nu) {
 }
 normalize_small_circle_data <- function(data, control = list(), common_radius = FALSE,
                               reference_scale = NULL, keep_scale = FALSE) {
-  x <- jp_normalize_unit_matrix(data, arg_name = "`data`",
+  x <- jp_normalize_unit_matrix(data, arg_name = "data",
                                 common_radius = common_radius,
                                 reference_scale = reference_scale,
                                 keep_scale = keep_scale)
@@ -35,7 +35,7 @@ normalize_small_circle_data <- function(data, control = list(), common_radius = 
 }
 normalize_small_circle_theta <- function(theta, ambient_dim = 3L) {
   if (!is.list(theta)) {
-    stop("Small Circle theta must be a list containing `mu`, `kappa` and `nu`.")
+    stop("Small Circle theta must be a list containing mu, kappa and nu.")
   }
 
   params <- small_circle_validate_pars(mu = theta$mu, kappa = theta$kappa, nu = theta$nu,
@@ -54,16 +54,8 @@ normalize_small_circle_theta <- function(theta, ambient_dim = 3L) {
 fit_small_circle_theta <- function(data, weights = NULL, null, control = list()) {
   x <- data
 
-  if (!is.list(null) || is.null(null$type)) {
-    stop("`null` must be a list containing at least the field `type`.")
-  }
-
-  if (identical(null$type, "simple")) {
+  if (null$type == "simple") {
     return(normalize_small_circle_theta(null$theta, ambient_dim = ncol(x)))
-  }
-
-  if (!identical(null$type, "composite")) {
-    stop("`null$type` must be either `simple` or `composite`.")
   }
 
   fit <- small_circle_mle_s2_weighted(x = x, weights = weights, control = control)
@@ -143,7 +135,7 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
     },
     distance_matrix = function(data, omega, control = list()) {
       if (ncol(data) != ncol(omega)) {
-        stop("`data` and `omega` have incompatible ambient dimensions.")
+        stop("data and omega have incompatible ambient dimensions.")
       }
 
       sphere_distance_matrix_normalized(data, omega, distance_type)
@@ -193,9 +185,6 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
           tol = 1e-10
         )
       },
-      distance_type = distance_type,
-      unknown_param = "theta",
-      weighted_mle = TRUE,
       fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
                                          cvm_prep = NULL, control = list()) {
         prep_small_circle_fast(
@@ -212,35 +201,35 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
 }
 
 small_circle_validate_pars <- function(mu, kappa, nu, allow_negative_nu = FALSE) {
-  mu <- jp_normalize_unit_vector(mu, arg_name = "`mu`", min_length = 3L)
+  mu <- jp_normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
   if (length(mu) != 3L) {
     stop("The Small Circle implementation currently supports only S^2, i.e. ",
-         "`mu` of length 3.")
+         "mu of length 3.")
   }
 
   kappa <- as.numeric(kappa)
   nu <- as.numeric(nu)
   if (length(kappa) != 1L || !is.finite(kappa) || kappa < 0) {
-    stop("`kappa` must be a finite scalar in [0, Inf).")
+    stop("kappa must be a finite scalar in [0, Inf).")
   }
   if (length(nu) != 1L || !is.finite(nu)) {
-    stop("`nu` must be a finite scalar.")
+    stop("nu must be a finite scalar.")
   }
 
   if (!allow_negative_nu && (nu < 0 || nu >= 1)) {
-    stop("`nu` must lie in [0, 1).")
+    stop("nu must lie in [0, 1).")
   }
   if (allow_negative_nu && abs(nu) >= 1) {
-    stop("`nu` must lie in (-1, 1) before canonicalization.")
+    stop("nu must lie in (-1, 1) before canonicalization.")
   }
 
   list(mu = mu, kappa = kappa, nu = nu)
 }
 small_circle_canonicalize_theta <- function(mu, nu, tol = 1e-12) {
-  mu <- jp_normalize_unit_vector(mu, arg_name = "`mu`", min_length = 3L)
+  mu <- jp_normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
   nu <- as.numeric(nu)
   if (length(nu) != 1L || !is.finite(nu) || abs(nu) >= 1) {
-    stop("`nu` must be a finite scalar in (-1, 1).")
+    stop("nu must be a finite scalar in (-1, 1).")
   }
 
   if (nu < 0) {
@@ -262,7 +251,7 @@ small_circle_log_norm_constant <- function(kappa, nu) {
   params <- small_circle_validate_pars(mu = c(0, 0, 1), kappa = kappa, nu = 0)
   nu <- as.numeric(nu)
   if (length(nu) == 0L || any(!is.finite(nu)) || any(nu < 0 | nu >= 1)) {
-    stop("`nu` must contain finite values in [0, 1).")
+    stop("nu must contain finite values in [0, 1).")
   }
   if (params$kappa <= 0) {
     return(rep(0, length(nu)))
@@ -314,7 +303,7 @@ small_circle_projection_cdf_legendre <- function(x,
   l_max <- length(coefficients) - 1L
 
   if (length(r) != 1L || !is.finite(r)) {
-    stop("`r` must be a finite scalar.")
+    stop("r must be a finite scalar.")
   }
 
   out <- (x + 1) / 2
@@ -330,7 +319,7 @@ small_circle_projection_cdf_legendre <- function(x,
   }
 
   out <- out + as.numeric(basis_matrix %*% (coefficients[-1L] * p_r[-1L]))
-  if (isTRUE(enforce_bounds)) {
+  if (enforce_bounds) {
     out <- pmin(pmax(out, 0), 1)
   }
   out
@@ -343,9 +332,8 @@ small_circle_projection_cdf_legendre_matrix <- function(x_matrix, r, coefficient
   l_max <- length(coefficients) - 1L
 
   if (length(r) != nrow(x_matrix) || any(!is.finite(r))) {
-    stop("`r` must be a finite vector of length nrow(`x_matrix`).")
+    stop("r must be a finite vector of length nrow(x_matrix).")
   }
-
 
   x_matrix <- pmin(pmax(x_matrix, -1), 1)
   out <- (x_matrix + 1) / 2
@@ -363,18 +351,18 @@ small_circle_projection_cdf_legendre_matrix <- function(x_matrix, r, coefficient
                        coefficients[[ell + 1L]] * p_r[, ell + 1L], FUN = "*")
   }
 
-  if (isTRUE(enforce_bounds)) {
+  if (enforce_bounds) {
     out <- pmin(pmax(out, 0), 1)
   }
   out
 }
 small_circle_sample_profile_matrix_legendre <- function(X, mu, coeffs,
                                               l_max = length(coeffs) - 1L) {
-  mu <- jp_normalize_unit_vector(mu, arg_name = "`mu`", min_length = ncol(X))
+  mu <- jp_normalize_unit_vector(mu, arg_name = "mu", min_length = ncol(X))
   coeffs <- as.numeric(coeffs)
   l_max <- as.integer(l_max)
   if (l_max != length(coeffs) - 1L) {
-    stop("`l_max` must match `length(coeffs) - 1`.")
+    stop("l_max must match length(coeffs) - 1.")
   }
 
   dot_products <- pmin(pmax(X %*% t(X), -1), 1)
@@ -451,22 +439,11 @@ profile_small_circle_cvm_grid <- function(X, mu, kappa, nu, l_max = 150L, quad_n
   small_circle_sample_profile_matrix_legendre(X = X, mu = params$mu, coeffs = coeffs,
                                     l_max = l_max)
 }
-r_sph_small_circle <- function(n, mu, kappa, nu, check = TRUE) {
+r_sph_small_circle <- function(n, mu, kappa, nu) {
   n <- as.integer(n)
-  if (length(n) != 1L || !is.finite(n) || n < 1L) {
-    stop("`n` must be a strictly positive integer.")
-  }
-
   params <- small_circle_validate_pars(mu = mu, kappa = kappa, nu = nu)
   if (params$kappa <= 0) {
-    x <- jp_uniform_sphere(n = n, ambient_dim = 3L)
-    if (isTRUE(check)) {
-      expect_norms <- sqrt(rowSums(x^2))
-      if (max(abs(expect_norms - 1)) > 1e-8) {
-        stop("Small Circle uniform sampler returned non-unit vectors.")
-      }
-    }
-    return(x)
+    return(jp_uniform_sphere(n = n, ambient_dim = 3L))
   }
 
   sigma <- 1 / sqrt(2 * params$kappa)
@@ -485,13 +462,6 @@ r_sph_small_circle <- function(n, mu, kappa, nu, check = TRUE) {
   radial <- sqrt(pmax(0, 1 - z^2))
   x <- tcrossprod(z, params$mu) + sweep(tangent, 1, radial, "*")
 
-  if (isTRUE(check)) {
-    norms <- sqrt(rowSums(x^2))
-    if (any(!is.finite(norms)) || max(abs(norms - 1)) > 1e-8) {
-      stop("Small Circle sampler returned non-unit vectors.")
-    }
-  }
-
   x
 }
 small_circle_weighted_loglik_s2 <- function(mu, kappa, nu, x, prob_weights = NULL) {
@@ -499,7 +469,7 @@ small_circle_weighted_loglik_s2 <- function(mu, kappa, nu, x, prob_weights = NUL
   prob_weights <- if (is.null(prob_weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
-    normalize_probability_weights(prob_weights, nrow(x))
+    normalize_probability_weights(prob_weights)
   }
 
   projections <- as.numeric(x %*% params$mu)
@@ -511,7 +481,7 @@ small_circle_start_theta_s2 <- function(x, weights = NULL, nu_min = 1e-6, nu_eps
   prob_weights <- if (is.null(weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
-    normalize_probability_weights(weights, nrow(x))
+    normalize_probability_weights(weights)
   }
 
   xbar <- colSums(x * prob_weights)
@@ -535,7 +505,7 @@ small_circle_mle_s2_weighted <- function(x, weights = NULL, control = list()) {
   prob_weights <- if (is.null(weights)) {
     rep(1 / nrow(x), nrow(x))
   } else {
-    normalize_probability_weights(weights, nrow(x))
+    normalize_probability_weights(weights)
   }
 
   nu_eps <- 1e-6

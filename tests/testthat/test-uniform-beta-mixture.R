@@ -198,7 +198,7 @@ test_that("uniform-beta fallback shares the direct reestimated preparation and r
       constructs <<- constructs + 1L
       construct(...)
     },
-    spec_fast_prepare = function(...) stop("Unexpected FAST preparation"),
+    prep_uniform_beta_mixture_fast = function(...) stop("Unexpected FAST preparation"),
     .package = "gofmetric"
   )
   run <- function(method) {
@@ -210,9 +210,9 @@ test_that("uniform-beta fallback shares the direct reestimated preparation and r
       control = list(uniform_beta_mixture_quad_n = 100L)
     )
   }
-  fallback <- suppressWarnings(run("fast_multiplier"))
+  fallback <- run("fast_multiplier")
   expect_identical(constructs, 4L)
-  direct <- suppressWarnings(run("reestimated"))
+  direct <- run("reestimated")
   expect_identical(constructs, 8L)
   expect_identical(fallback$observed, direct$observed)
   expect_identical(fallback$bootstrap, direct$bootstrap)

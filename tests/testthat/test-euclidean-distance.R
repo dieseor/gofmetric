@@ -3,8 +3,7 @@ test_that("rectangular Euclidean distances preserve ties and exact translations"
   centers <- rbind(c(0, 0), c(3, 0))
   expected <- rbind(c(0, 3), c(5, 4), c(5, 4), c(0, 3))
   shift <- c(2^40, -2^38)
-  for (distance in list(euclidean_distance_matrix_r,
-                        cpp_euclidean_distance_matrix)) {
+  for (distance in list(cpp_euclidean_distance_matrix)) {
     expect_identical(distance(x, centers), expected)
     expect_identical(distance(sweep(x, 2, shift, "+"),
                               sweep(centers, 2, shift, "+")), expected)
@@ -28,8 +27,7 @@ test_that("rectangular Euclidean distances preserve ties and exact translations"
 })
 
 test_that("Euclidean norms survive overflow and underflow in intermediate squares", {
-  for (distance in list(euclidean_distance_matrix_r,
-                        cpp_euclidean_distance_matrix)) {
+  for (distance in list(cpp_euclidean_distance_matrix)) {
     for (u in c(1e307, 1e-160, 1e-310)) {
       actual <- distance(matrix(c(3 * u, 4 * u), 1), matrix(0, 1, 2))
       expect_equal(as.numeric(actual) / u, 5, tolerance = 1e-13)

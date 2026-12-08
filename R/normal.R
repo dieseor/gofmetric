@@ -13,7 +13,7 @@ normalize_normal_data <- function(data, control = list()) {
   }
   data <- as.numeric(data)
   if (length(data) == 0) {
-    stop("`data` cannot be empty.")
+    stop("data cannot be empty.")
   }
   if (any(!is.finite(data))) {
     stop("Normal data must be finite.")
@@ -27,17 +27,17 @@ normalize_normal_theta <- function(theta) {
   }
 
   if (!is.list(theta)) {
-    stop("Normal theta must be a list with entries `mu` and `sigma`.")
+    stop("Normal theta must be a list with entries mu and sigma.")
   }
 
   mu <- as.numeric(theta$mu)
   sigma <- as.numeric(theta$sigma)
 
   if (length(mu) != 1L || !is.finite(mu)) {
-    stop("Normal theta requires a finite scalar `mu`.")
+    stop("Normal theta requires a finite scalar mu.")
   }
   if (length(sigma) != 1L || !is.finite(sigma) || sigma <= 0) {
-    stop("Normal theta requires a strictly positive finite scalar `sigma`.")
+    stop("Normal theta requires a strictly positive finite scalar sigma.")
   }
 
   list(mu = mu, sigma = sigma)
@@ -46,27 +46,15 @@ fit_normal_theta <- function(data, weights = NULL, null, unknown_param = NULL,
                              control = list()) {
   x <- normalize_normal_data(data, control)
 
-  if (!is.list(null) || is.null(null$type)) {
-    stop("`null` must be a list containing at least the field `type`.")
-  }
-
-  if (identical(null$type, "simple")) {
+  if (null$type == "simple") {
     return(normalize_normal_theta(null$theta))
-  }
-
-  if (!identical(null$type, "composite")) {
-    stop("`null$type` must be either `simple` or `composite`.")
-  }
-
-  if (is.null(unknown_param)) {
-    stop("Normal composite null requires `unknown_param` in the spec.")
   }
 
   fixed <- null$fixed %||% list()
   prob_weights <- if (is.null(weights)) {
     rep.int(1 / length(x), length(x))
   } else {
-    normalize_probability_weights(weights, length(x))
+    normalize_probability_weights(weights)
   }
 
   weighted_mean <- function(values) {
@@ -77,52 +65,42 @@ fit_normal_theta <- function(data, weights = NULL, null, unknown_param = NULL,
     sqrt(sum(prob_weights * (values - center)^2))
   }
 
-  if (identical(unknown_param, "mu")) {
+  if (unknown_param == "mu") {
     sigma_fixed <- as.numeric(fixed$sigma)
     if (length(sigma_fixed) != 1L || !is.finite(sigma_fixed) ||
         sigma_fixed <= 0) {
-      stop("Composite normal null with unknown `mu` requires ",
-           "`null$fixed$sigma`.")
+      stop("Composite normal null with unknown mu requires ",
+           "null$fixed$sigma.")
     }
     return(list(mu = weighted_mean(x), sigma = sigma_fixed))
   }
 
-  if (identical(unknown_param, "sigma")) {
+  if (unknown_param == "sigma") {
     mu_fixed <- as.numeric(fixed$mu)
     if (length(mu_fixed) != 1L || !is.finite(mu_fixed)) {
-      stop("Composite normal null with unknown `sigma` requires ",
-           "`null$fixed$mu`.")
+      stop("Composite normal null with unknown sigma requires ",
+           "null$fixed$mu.")
     }
     return(list(mu = mu_fixed, sigma = weighted_sigma(x, mu_fixed)))
   }
 
-  if (identical(unknown_param, "both")) {
-    mu_hat <- weighted_mean(x)
-    return(list(mu = mu_hat, sigma = weighted_sigma(x, mu_hat)))
-  }
-
-  stop("Unsupported `unknown_param` for the normal model.")
+  mu_hat <- weighted_mean(x)
+  list(mu = mu_hat, sigma = weighted_sigma(x, mu_hat))
 }
 prep_normal_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                              cvm_prep = NULL, control = list(),
                              unknown_param = "both") {
   x <- normalize_normal_data(data, control)
   theta_hat <- normalize_normal_theta(theta_hat)
-  unknown_param <- tolower(as.character(unknown_param %||% "both"))
-
-  if (!unknown_param %in% c("mu", "sigma", "both")) {
-    stop("Unsupported `unknown_param` for the fast normal multiplier ",
-         "bootstrap.")
-  }
 
   par0 <- switch(unknown_param, mu = c(theta_hat$mu),
                  sigma = c(log(theta_hat$sigma)),
                  both = c(theta_hat$mu, log(theta_hat$sigma)))
 
   state_from_par <- function(par) {
-    if (identical(unknown_param, "mu")) {
+    if (unknown_param == "mu") {
       normalize_normal_theta(list(mu = par[[1L]], sigma = theta_hat$sigma))
-    } else if (identical(unknown_param, "sigma")) {
+    } else if (unknown_param == "sigma") {
       normalize_normal_theta(list(mu = theta_hat$mu, sigma = exp(par[[1L]])))
     } else {
       normalize_normal_theta(list(mu = par[[1L]], sigma = exp(par[[2L]])))
@@ -170,11 +148,7 @@ make_normal_spec <- function(unknown_param = NULL) {
     },
     distance_matrix = function(data, omega, control = list()) {
       x <- normalize_normal_data(data, control)
-      omega_vec <- as.numeric(omega)
-      if (length(omega_vec) == 0) {
-        stop("`omega` cannot be empty.")
-      }
-      abs(outer(x, omega_vec, FUN = "-"))
+      abs(outer(x, as.numeric(omega), FUN = "-"))
     },
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_normal_theta(theta)
@@ -189,13 +163,8 @@ make_normal_spec <- function(unknown_param = NULL) {
       normalize_normal_data(data, control)[[idx]]
     },
     extras = list(
-      unknown_param = unknown_param,
       fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
                                          cvm_prep = NULL, control = list()) {
-        if (is.null(unknown_param)) {
-          stop("The fast normal multiplier bootstrap requires ",
-               "`unknown_param` in the model spec.")
-        }
         prep_normal_fast(spec = make_normal_spec(unknown_param = unknown_param),
                          data = data, theta_hat = theta_hat, ks_prep = ks_prep,
                          cvm_prep = cvm_prep, control = control,
@@ -221,18 +190,17 @@ profile_normal <- function(omega, mu, sigma, t_values) {
   return(result)
 }
 
-
 normalize_normal_sigma_Id_data <- function(data, control = list()) {
   normalize_mvnormal_data(data, control)
 }
 normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL, control = list()) {
   if (!is.list(theta)) {
-    stop("Normal-sigma-Id theta must be a list containing `mu` and `sigma`.")
+    stop("Normal-sigma-Id theta must be a list containing mu and sigma.")
   }
   mu <- as.numeric(theta$mu %||% theta$theta)
-  sigma <- suppressWarnings(as.numeric(theta$sigma))
+  sigma <- as.numeric(theta$sigma)
   if (!length(mu) || any(!is.finite(mu))) {
-    stop("Normal-sigma-Id theta requires a finite, non-empty `mu` vector.")
+    stop("Normal-sigma-Id theta requires a finite, non-empty mu vector.")
   }
   ambient_dim <- as.integer(ambient_dim %||% theta$ambient_dim %||% length(mu))
   if (length(ambient_dim) != 1L || !is.finite(ambient_dim) ||
@@ -241,7 +209,7 @@ normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL, control =
     stop("Normal-sigma-Id theta has incompatible ambient dimension.")
   }
   if (length(sigma) != 1L || !is.finite(sigma) || sigma <= 0) {
-    stop("Normal-sigma-Id `sigma` must be a strictly positive finite scalar.")
+    stop("Normal-sigma-Id sigma must be a strictly positive finite scalar.")
   }
   base <- normalize_mvnormal_theta(
     list(mu = mu, Sigma = diag(sigma^2, ambient_dim)),
@@ -252,9 +220,6 @@ normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL, control =
 }
 rnormal_sigma_Id <- function(n, mu, sigma, control = list()) {
   n <- as.integer(n)
-  if (length(n) != 1L || !is.finite(n) || n <= 0L) {
-    stop("`n` must be a strictly positive integer.")
-  }
   theta <- normalize_normal_sigma_Id_theta(list(mu = mu, sigma = sigma), control = control)
   mvtnorm::rmvnorm(n, mean = theta$mu, sigma = theta$Sigma)
 }
@@ -264,7 +229,7 @@ normal_sigma_Id_loglik <- function(data, theta, weights = NULL, control = list()
   probability_weights <- if (is.null(weights)) {
     rep.int(1 / nrow(x), nrow(x))
   } else {
-    normalize_probability_weights(weights, nrow(x))
+    normalize_probability_weights(weights)
   }
   z <- sweep(x, 2L, theta$mu, FUN = "-")
   sum(probability_weights * (
@@ -290,20 +255,14 @@ normal_sigma_Id_score_jacobian_V <- function(theta, control = list()) {
 }
 fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list()) {
   x <- normalize_normal_sigma_Id_data(data, control)
-  if (!is.list(null) || is.null(null$type)) {
-    stop("`null` must be a list containing at least the field `type`.")
-  }
-  if (identical(null$type, "simple")) {
+  if (null$type == "simple") {
     return(normalize_normal_sigma_Id_theta(null$theta, ambient_dim = ncol(x),
                                control = control))
-  }
-  if (!identical(null$type, "composite")) {
-    stop("`null$type` must be either `simple` or `composite`.")
   }
   probability_weights <- if (is.null(weights)) {
     rep.int(1 / nrow(x), nrow(x))
   } else {
-    normalize_probability_weights(weights, nrow(x))
+    normalize_probability_weights(weights)
   }
   mu_hat <- colSums(x * probability_weights)
   z <- sweep(x, 2L, mu_hat, FUN = "-")
@@ -327,11 +286,6 @@ prep_normal_sigma_Id_fast <- function(spec, data, theta_hat, ks_prep = NULL,
   d <- theta_hat$ambient_dim
   par0 <- c(theta_hat$mu, theta_hat$sigma)
   state_from_par <- function(par) {
-    par <- as.numeric(par)
-    if (length(par) != d + 1L) {
-      stop("Normal-sigma-Id fast-multiplier parameters have incompatible ",
-           "dimension.")
-    }
     normalize_normal_sigma_Id_theta(list(mu = par[seq_len(d)], sigma = par[[d + 1L]]),
                         ambient_dim = d, control = control)
   }
@@ -398,6 +352,5 @@ make_normal_sigma_Id_spec <- function() {
                   theta_hat = theta_hat, ks_prep = ks_prep, cvm_prep = cvm_prep,
                   control = control)
   }
-  validate_model_spec(spec)
   spec
 }

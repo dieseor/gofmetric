@@ -48,7 +48,7 @@ test_that("shared vMF log normalizer agrees with rotasym", {
   }
 })
 
-test_that("general vMF direct integral preserves the old S5 values", {
+test_that("general vMF direct integral matches reference values on S5", {
   mu <- integral_profile_unit(c(1, -0.4, 0.7, 0.2, -0.5, 0.9))
   omega <- integral_profile_unit(c(-0.3, 0.8, 0.1, -0.6, 0.4, 1.1))
   radii <- c(0.35, 0.9, 1.4, 2.1)
@@ -83,7 +83,7 @@ test_that("HvMF H2 uses the established integral evaluator", {
   omega <- integral_profile_hpoint(0.5, -0.2)
   theta <- list(mu = integral_profile_hpoint(0.7, 0.1), kappa = 4)
   radii <- c(0.2, 0.7, 1.2)
-  spec <- make_hvmf_spec(unknown_param = "both")
+  spec <- make_hvmf_spec()
 
   expect_identical(spec$profile_eval(omega, radii, theta),
                    profile_hvmf(omega, theta$mu, theta$kappa, radii))
@@ -96,6 +96,6 @@ test_that("vMF and HvMF profile selectors and obsolete mesh keys are rejected", 
                 "hvmf_profile_n_y", "hvmf_profile_grid_size")
   for (key in controls) {
     expect_error(gof_test(NULL, "vmf", control = setNames(list(NULL), key)),
-                 paste0("Unknown name `", key, "`"), fixed = TRUE)
+                 paste0("Unknown name ", key, ""), fixed = TRUE)
   }
 })

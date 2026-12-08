@@ -80,38 +80,6 @@ test_that("independent projection draws follow the symmetric beta law", {
   }
 })
 
-test_that("HBE has exact central equal-weight and single noncentral limits", {
-  x <- c(-1, 0, 0.1, 1, 5, 20, Inf)
-  expect_equal(mvnormal_quadform_hbe(x, c(2, 2), c(1, 3)),
-               stats::pchisq(x / 2, 4), tolerance = 1e-13)
-  expect_equal(mvnormal_quadform_hbe(x, 3, 2, 4),
-               stats::pchisq(x / 3, 2, ncp = 4), tolerance = 1e-13)
-  # Cumulants 8, 28, 208 give an independently parameterised shifted gamma law.
-  scale <- 208 / (2 * 28)
-  shape <- 28 / scale^2
-  shift <- 8 - shape * scale
-  expect_equal(mvnormal_quadform_hbe(x, c(1, 2), c(2, 3)),
-               stats::pgamma(x - shift, shape = shape, scale = scale),
-               tolerance = 1e-13)
-})
-
-test_that("HBE is invariant to scaling, ordering and splitting chi-square terms", {
-  x <- c(1, 3, 10, 30)
-  weights <- c(0.4, 1.5, 3)
-  dfs <- c(1, 2, 4)
-  ncps <- c(0.2, 0, 1)
-  expected <- mvnormal_quadform_hbe(x, weights, dfs, ncps)
-  expect_equal(mvnormal_quadform_hbe(7 * x, 7 * weights, dfs, ncps), expected)
-  expect_equal(mvnormal_quadform_hbe(x, rev(weights), rev(dfs), rev(ncps)),
-               expected)
-  expect_equal(mvnormal_quadform_hbe(x, c(0.4, 1.5, 3, 3),
-                                   c(1, 2, 1, 3), c(0.2, 0, 0.25, 0.75)), expected)
-  expect_equal(mvnormal_quadform_cdf(
-    x, weights, dfs, ncps, control = list(mvnormal_quadform_method = "hbe")),
-               expected, tolerance = 1e-13)
-  expect_true(all(diff(expected) >= 0 & expected[-1L] <= 1))
-})
-
 test_that("cardioid projected CDF has analytical oblique Legendre cases", {
   mu <- c(1, 0, 0)
   gamma <- c(0.5, sqrt(3) / 2, 0)

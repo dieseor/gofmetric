@@ -42,7 +42,7 @@ test_that("removed rotational profile controls are rejected", {
   for (family in c("small_circle", "uniform_beta_mixture")) {
     for (key in paste(family, keys, sep = "_")) {
       expect_error(gof_test(NULL, family, control = setNames(list(NULL), key)),
-                   paste0("Unknown name `", key, "`"), fixed = TRUE)
+                   paste0("Unknown name ", key, ""), fixed = TRUE)
     }
   }
 })

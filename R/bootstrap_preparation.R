@@ -4,10 +4,10 @@ normalize_requested_statistics <- function(statistics) {
   valid_statistics <- c("ks", "cvm")
 
   if (length(statistics) == 0) {
-    stop("`statistics` cannot be empty.")
+    stop("statistics cannot be empty.")
   }
   if (!all(statistics %in% valid_statistics)) {
-    stop("`statistics` must be a subset of c('ks', 'cvm').")
+    stop("statistics must be a subset of c('ks', 'cvm').")
   }
 
   statistics
@@ -15,7 +15,7 @@ normalize_requested_statistics <- function(statistics) {
 check_selector <- function(value, name, choices) {
   if (!is.character(value) || length(value) != 1L || !is.null(dim(value)) ||
       is.na(value) || !tolower(value) %in% choices) {
-    stop("`", name, "` must be one of: ", paste(choices, collapse = ", "), ".",
+    stop("", name, " must be one of: ", paste(choices, collapse = ", "), ".",
          call. = FALSE)
   }
 }
@@ -24,11 +24,11 @@ check_deriv_selector <- function(value, replacement = NULL) {
   if (is.character(value) && length(value) == 1L &&
       identical(tolower(value), "deterministic")) {
     advice <- if (is.null(replacement)) {
-      "Omit `control$derivative_method` to use the model default."
+      "Omit control$derivative_method to use the model default."
     } else {
       paste0("Use '", replacement, "'.")
     }
-    stop("Invalid value 'deterministic' for `control$derivative_method`. ",
+    stop("Invalid value 'deterministic' for control$derivative_method. ",
          advice, call. = FALSE)
   }
   if (!is.null(value)) {
@@ -46,7 +46,7 @@ normalize_fast_cache <- function(cache_block_corrections = c(
   if (length(cache_block_corrections) != 1L ||
       is.na(cache_block_corrections) ||
       !cache_block_corrections %in% c("auto", "true", "false")) {
-    stop("`cache_block_corrections` must be TRUE, FALSE, or one of 'auto', ",
+    stop("cache_block_corrections must be TRUE, FALSE, or one of 'auto', ",
          "'true', and 'false'.")
   }
   cache_block_corrections
@@ -66,15 +66,15 @@ normalize_keep_options <- function(keep) {
 }
 validate_null_object <- function(null) {
   if (!is.list(null) || is.null(null[["type"]])) {
-    stop("`null` must be a list with a field `type`.", call. = FALSE)
+    stop("null must be a list with a field type.", call. = FALSE)
   }
 
   null$type <- tolower(as.character(null[["type"]]))
   if (length(null$type) != 1L || !null$type %in% c("simple", "composite")) {
-    stop("`null$type` must be either `simple` or `composite`.", call. = FALSE)
+    stop("null$type must be either simple or composite.", call. = FALSE)
   }
   if (identical(null$type, "simple") && is.null(null[["theta"]])) {
-    stop("Simple nulls require `null$theta`.", call. = FALSE)
+    stop("Simple nulls require null$theta.", call. = FALSE)
   }
 
   null
@@ -87,7 +87,7 @@ is_finite_numeric_scalar <- function(x) {
 check_integer_argument <- function(x, name, lower = 1L) {
   if (!is_finite_numeric_scalar(x) || x < lower || x > .Machine$integer.max ||
       x != trunc(x)) {
-    stop("`", name, "` must be a single integer between ", lower, " and ",
+    stop("", name, " must be a single integer between ", lower, " and ",
          .Machine$integer.max, ".", call. = FALSE)
   }
 }
@@ -100,22 +100,22 @@ resolve_multiplier_spec <- function(multipliers = NULL) {
   }
 
   if (!is.list(multipliers) || !is.function(multipliers$generator)) {
-    stop("`multipliers` must be NULL or a list with a `generator` function.")
+    stop("multipliers must be NULL or a list with a generator function.")
   }
 
   mean_value <- multipliers$mean
   sd_value <- multipliers$sd
 
   if (!is_finite_numeric_scalar(mean_value) || mean_value <= 0) {
-    stop("`multipliers$mean` must be a strictly positive finite scalar.")
+    stop("multipliers$mean must be a strictly positive finite scalar.")
   }
   if (!is_finite_numeric_scalar(sd_value) || sd_value <= 0) {
-    stop("`multipliers$sd` must be a strictly positive finite scalar.")
+    stop("multipliers$sd must be a strictly positive finite scalar.")
   }
 
   scale <- mean_value / sd_value
   if (!is.finite(scale) || scale <= 0) {
-    stop("`multipliers$mean / multipliers$sd` must be positive and finite.",
+    stop("multipliers$mean / multipliers$sd must be positive and finite.",
          call. = FALSE)
   }
 
@@ -199,7 +199,7 @@ is_sample_unique_distance_ks_grid <- function(ks_grid) {
 check_ks_grid <- function(ks_grid) {
   if (is.null(ks_grid)) return(invisible(NULL))
   if (!is.list(ks_grid) || is.data.frame(ks_grid)) {
-    stop("`ks_grid` must be a list with `omega_grid` and `t_grid`.",
+    stop("ks_grid must be a list with omega_grid and t_grid.",
          call. = FALSE)
   }
   if (!is.null(ks_grid[["mode"]])) {
@@ -211,7 +211,7 @@ check_ks_grid <- function(ks_grid) {
   radii <- ks_grid[["t_grid"]]
   if (!is.numeric(radii) || is.complex(radii) || !is.null(dim(radii)) ||
       !length(radii) || anyNA(radii) || any(radii < 0)) {
-    stop("`ks_grid$t_grid` must be a non-empty numeric vector of nonnegative ",
+    stop("ks_grid$t_grid must be a non-empty numeric vector of nonnegative ",
          "radii without missing values.", call. = FALSE)
   }
   centers <- ks_grid[["omega_grid"]]
@@ -228,7 +228,7 @@ check_ks_grid <- function(ks_grid) {
     (is.null(dim(centers)) || is.matrix(centers)) && finite_coordinates(centers)
   }
   if (!valid_centers) {
-    stop("`ks_grid$omega_grid` must contain non-empty centers with finite ",
+    stop("ks_grid$omega_grid must contain non-empty centers with finite ",
          "numeric coordinates.", call. = FALSE)
   }
 }
@@ -239,10 +239,9 @@ build_sample_omega_grid <- function(spec, data, control = list()) {
     return(as.matrix(normalized_data))
   }
 
-  n <- spec_n_obs_normalized(spec, normalized_data, control)
+  n <- spec$n_obs(normalized_data, control)
   do.call(rbind, lapply(seq_len(n), function(i) {
-    as.numeric(spec_observation_at_normalized(
-      spec, normalized_data, i, control))
+    as.numeric(spec$observation_at(normalized_data, i, control))
   }))
 }
 derive_sample_ks_grid_components <- function(data, spec, control = list()) {
@@ -411,7 +410,7 @@ fixed_ks_distance_matrix <- function(data, spec, omega_grid, control,
                              "grid: ", conditionMessage(e), call. = FALSE)
   )
   if (ncol(distances) != grid_n_points(omega_grid)) {
-    stop("`ks_grid$omega_grid` must specify each center separately.",
+    stop("ks_grid$omega_grid must specify each center separately.",
          call. = FALSE)
   }
   distances
@@ -420,10 +419,6 @@ fixed_ks_distance_matrix <- function(data, spec, omega_grid, control,
 prep_ks_obs <- function(data, spec, theta_hat, ks_grid, control = list(),
                         light = FALSE, share_cvm_statistic = FALSE,
                         fixed_distances = NULL, keep_profiles = FALSE) {
-  if (!is.list(ks_grid)) {
-    stop("KS requires `ks_grid = list(omega_grid = ..., t_grid = ...)`.")
-  }
-
   if (is_sample_unique_distance_ks_grid(ks_grid)) {
     derived_grid <- derive_sample_ks_grid_components(data = data, spec = spec,
                                                      control = control)
@@ -435,9 +430,9 @@ prep_ks_obs <- function(data, spec, theta_hat, ks_grid, control = list(),
     sorted_distance_matrix <- sorted_rows$sorted_distance_matrix
     n <- nrow(sorted_distance_matrix)
 
-    if (isTRUE(light)) {
+    if (light) {
       profile_order <- if (keep_profiles) order_matrix
-      shared_statistics <- if (isTRUE(share_cvm_statistic)) {
+      shared_statistics <- if (share_cvm_statistic) {
         sample_ks_cvm_observed_stats_light(
           spec = spec,
           normalized_data = derived_grid$normalized_data,
@@ -493,14 +488,8 @@ prep_ks_obs <- function(data, spec, theta_hat, ks_grid, control = list(),
                 process_matrix = process_matrix,
                 statistic = max(abs(process_matrix)), light = FALSE))
   } else {
-    if (is.null(ks_grid$omega_grid) || is.null(ks_grid$t_grid)) {
-      stop("KS requires `ks_grid = list(omega_grid = ..., t_grid = ...)`.")
-    }
     omega_grid <- ks_grid$omega_grid
     t_grid <- as.numeric(ks_grid$t_grid)
-    if (length(t_grid) == 0) {
-      stop("`ks_grid$t_grid` cannot be empty.")
-    }
     distance_matrix <- fixed_distances %||% fixed_ks_distance_matrix(data, spec,
                                                                      omega_grid,
                                                                      control)
@@ -551,7 +540,7 @@ theoretical_sample_profile_matrix <- function(spec, data, distance_matrix, theta
   normalized_data <- spec_admitted_data(spec, data, control)
 
   for (i in seq_len(n)) {
-    omega_i <- spec_observation_at_normalized(spec, normalized_data, i, control)
+    omega_i <- spec$observation_at(normalized_data, i, control)
     output[i, ] <- as.numeric(spec$profile_eval(omega_i, distance_matrix[i, ],
                                                 theta, control))
   }
@@ -581,30 +570,13 @@ theoretical_sample_profile_sorted_block <- function(spec, normalized_data,
 
   for (k in seq_along(row_indices)) {
     i <- row_indices[[k]]
-    omega_i <- spec_observation_at_normalized(spec, normalized_data, i, control)
+    omega_i <- spec$observation_at(normalized_data, i, control)
     output[k, ] <- as.numeric(
       spec$profile_eval(omega_i, sorted_distance_matrix[i, ], theta, control)
     )
   }
 
   output
-}
-normalize_observed_profile_n_cores <- function(n_cores = 1L, n_blocks = 1L) {
-  n_cores <- as.integer(n_cores)
-  n_blocks <- as.integer(n_blocks)
-
-  if (length(n_cores) != 1L ||
-      !is.finite(n_cores) ||
-      n_cores < 1L) {
-    stop("`control$observed_profile_n_cores` must be a positive integer.")
-  }
-  if (length(n_blocks) != 1L ||
-      !is.finite(n_blocks) ||
-      n_blocks < 1L) {
-    stop("`n_blocks` must be a positive integer.")
-  }
-
-  min(n_cores, n_blocks)
 }
 make_observed_profile_row_blocks <- function(n_rows, block_size) {
   starts <- seq.int(1L, n_rows, by = block_size)
@@ -649,6 +621,7 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
   workers <- min(n_cores, length(ids))
   # A user-supplied normal generator needs the caller's DLL, which PSOCK
   # workers lack: run locally.
+  # Option gofmetric.psock: lets the tests run the Windows socket route on Unix
   use_psock <- workers > 1L &&
     (.Platform$OS.type != "unix" || isTRUE(getOption("gofmetric.psock"))) &&
       !is.null(psock) &&
@@ -702,49 +675,13 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
     }
   } else if (cores <= 1L) {
     for (i in ids) store(i, run(i))
-  } else if (!progress) {
-    batch <- parallel::mclapply(ids, run, mc.cores = cores,
-                                mc.set.seed = mc_set_seed)
-    if (length(batch) > length(ids)) {
-      stop(sprintf("%s: unexpected extra result after block %d.", label,
-                   length(ids)),
-           call. = FALSE)
-    }
-    for (i in ids) store(i, if (i <= length(batch)) batch[[i]])
   } else {
-    # Collect ready jobs only. Cleanup is restricted to this call's active
-    # children.
-    active <- list()
-    on.exit(suspendInterrupts({
-      if (length(active)) {
-        tools::pskill(as.integer(names(active)), signal = tools::SIGKILL)
-        suppressWarnings(parallel::mccollect(lapply(active, `[[`, "job")))
-      }
-    }), add = TRUE)
-    if (mc_set_seed) parallel::mc.reset.stream()
-    launch <- function(i) suspendInterrupts({
-      job <- parallel::mcparallel(run(i), mc.set.seed = mc_set_seed,
-                                  silent = TRUE)
-      active[[as.character(job$pid)]] <<- list(job = job, index = i)
-    })
-    for (i in seq_len(cores)) launch(i)
-    next_index <- cores + 1L
-    while (length(active)) {
-      # Defer interrupts until collected jobs have been removed from the
-      # cleanup set.
-      suspendInterrupts({
-        ready <- suppressWarnings(parallel::mccollect(
-          lapply(active, `[[`, "job"), wait = FALSE, timeout = 0.5))
-        finished <- active[names(ready)]
-        active[names(ready)] <- NULL
-      })
-      for (pid in names(ready)) {
-        store(finished[[pid]]$index, ready[[pid]])
-        if (next_index <= length(ids)) {
-          launch(next_index)
-          next_index <- next_index + 1L
-        }
-      }
+    # With a progress bar, run `cores` blocks at a time so that the bar moves
+    waves <- if (progress) split(ids, ceiling(seq_along(ids) / cores)) else list(ids)
+    for (wave in waves) {
+      batch <- parallel::mclapply(wave, run, mc.cores = cores,
+                                  mc.set.seed = mc_set_seed)
+      for (k in seq_along(wave)) store(wave[[k]], batch[[k]])
     }
   }
   results
@@ -753,15 +690,7 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
 map_observed_profile_blocks <- function(row_blocks, worker, n_cores = 1L,
                                         joint = FALSE, keep_profiles = FALSE,
                                         psock = NULL) {
-  if (!is.list(row_blocks) || length(row_blocks) == 0L) {
-    stop("`row_blocks` must be a non-empty list.")
-  }
-  if (!is.function(worker)) {
-    stop("`worker` must be a function.")
-  }
-
-  n_cores <- normalize_observed_profile_n_cores(n_cores = n_cores,
-                                                n_blocks = length(row_blocks))
+  n_cores <- min(as.integer(n_cores), length(row_blocks))
 
   map_checked_blocks(row_blocks, function(i) {
     check_observed_profile_block(worker(row_blocks[[i]]), joint, keep_profiles)
@@ -914,7 +843,7 @@ prep_cvm_obs <- function(data, spec, theta_hat, control = list(), light = FALSE,
   sorted_distance_matrix <- sorted_rows$sorted_distance_matrix
   n <- nrow(distance_matrix)
 
-  if (isTRUE(light)) {
+  if (light) {
     statistic <- cvm_observed_stat_light(
       spec = spec,
       normalized_data = spec_admitted_data(spec, data, control),
@@ -968,7 +897,7 @@ prep_cvm_obs_from_sample_ks <- function(data, spec, theta_hat, ks_prep,
   }
 
   normalized_data <- spec_admitted_data(spec, data, control)
-  n <- spec_n_obs_normalized(spec, normalized_data, control)
+  n <- spec$n_obs(normalized_data, control)
   if (!identical(dim(ks_prep$order_matrix), c(n, n)) ||
       !identical(dim(ks_prep$sorted_distance_matrix), c(n, n))) {
     stop("The KS ordering cache has incompatible dimensions for the CvM ",
@@ -1061,7 +990,7 @@ theoretical_sample_profile_block <- function(spec, normalized_data, distance_mat
 
   for (k in seq_along(row_indices)) {
     i <- row_indices[[k]]
-    omega_i <- spec_observation_at_normalized(spec, normalized_data, i, control)
+    omega_i <- spec$observation_at(normalized_data, i, control)
     output[k, ] <- as.numeric(spec$profile_eval(omega_i, distance_matrix[i, ],
                                                 theta, control))
   }

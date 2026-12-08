@@ -3,7 +3,7 @@ cardioid_rho_bounds <- function(k) {
   k_numeric <- as.numeric(k)
   if (length(k_numeric) != 1L || !is.finite(k_numeric) ||
       k_numeric < 1 || k_numeric != floor(k_numeric)) {
-    stop("`k` must be a positive integer.")
+    stop("k must be a positive integer.")
   }
 
   c(lower = if (as.integer(k_numeric) %% 2L == 0L) -1 else 0, upper = 1)
@@ -33,17 +33,17 @@ normalize_cardioid_data <- function(
 }
 normalize_cardioid_theta <- function(theta, k = NULL, ambient_dim = NULL) {
   if (!is.list(theta)) {
-    stop("Cardioid theta must be a list containing `mu` and `rho`.")
+    stop("Cardioid theta must be a list containing mu and rho.")
   }
 
   if (!is.null(k) && !is.null(theta$k) && !isTRUE(theta$k == k)) {
-    stop("`theta$k` is inconsistent with the cardioid argument `k`.",
+    stop("theta$k is inconsistent with the cardioid argument k.",
          call. = FALSE)
   }
   theta_k <- k %||% theta$k
 
   if (is.null(theta_k)) {
-    stop("Cardioid theta requires `k`.")
+    stop("Cardioid theta requires k.")
   }
   rho_bounds <- cardioid_rho_bounds(theta_k)
 
@@ -51,16 +51,16 @@ normalize_cardioid_theta <- function(theta, k = NULL, ambient_dim = NULL) {
   mu <- as.numeric(theta$mu)
   if (length(rho) != 1L || !is.finite(rho) ||
       rho < rho_bounds[["lower"]] || rho > rho_bounds[["upper"]]) {
-    stop(sprintf("Cardioid theta requires `rho` in [%g, %g] for k = %d.",
+    stop(sprintf("Cardioid theta requires rho in [%g, %g] for k = %d.",
                  rho_bounds[["lower"]], rho_bounds[["upper"]],
                  as.integer(theta_k)))
   }
   if (length(mu) < 2L || any(!is.finite(mu))) {
-    stop("Cardioid theta requires a finite vector `mu` of length at least 2.")
+    stop("Cardioid theta requires a finite vector mu of length at least 2.")
   }
   mu_norm <- sqrt(sum(mu^2))
   if (mu_norm <= 0) {
-    stop("Cardioid theta requires `mu` with strictly positive norm.")
+    stop("Cardioid theta requires mu with strictly positive norm.")
   }
   mu <- mu / mu_norm
 
@@ -75,7 +75,7 @@ weighted_cardioid_resultant <- function(X, weights = NULL) {
     return(colMeans(X))
   }
 
-  prob_weights <- normalize_probability_weights(weights, n_expected = nrow(X))
+  prob_weights <- normalize_probability_weights(weights)
   colSums(X * prob_weights)
 }
 weighted_cardioid_k2_moment_start <- function(X, scaled_weights) {
@@ -97,22 +97,7 @@ normalize_cardioid_mle_weights <- function(weights, n_expected) {
   }
 
   weights <- as.numeric(weights)
-  if (length(weights) != n_expected) {
-    stop("`weights` has incompatible length.")
-  }
-  if (any(!is.finite(weights))) {
-    stop("`weights` must be finite.")
-  }
-  if (any(weights < 0)) {
-    stop("`weights` must be nonnegative.")
-  }
-
-  weight_mean <- mean(weights)
-  if (weight_mean <= 0) {
-    stop("`weights` must have strictly positive mean.")
-  }
-
-  weights / weight_mean
+  weights / mean(weights)
 }
 cardioid_distance_threshold <- function(
   t_values, distance_type = c("geodesic", "chordal")) {
@@ -194,11 +179,11 @@ mle_sph_car_weighted <- function(X, k, weights = NULL, mu0 = NULL, rho0 = NULL,
   } else {
     mu0 <- as.numeric(mu0)
     if (length(mu0) != p || any(!is.finite(mu0))) {
-      stop("`mu0` has incompatible dimension or contains non-finite values.")
+      stop("mu0 has incompatible dimension or contains non-finite values.")
     }
     mu0_norm <- sqrt(sum(mu0^2))
     if (mu0_norm <= 0) {
-      stop("`mu0` must have strictly positive norm.")
+      stop("mu0 must have strictly positive norm.")
     }
     mu0 <- mu0 / mu0_norm
   }
@@ -212,7 +197,7 @@ mle_sph_car_weighted <- function(X, k, weights = NULL, mu0 = NULL, rho0 = NULL,
   } else {
     rho0 <- as.numeric(rho0)
     if (length(rho0) != 1L || !is.finite(rho0)) {
-      stop("`rho0` must be a finite scalar.")
+      stop("rho0 must be a finite scalar.")
     }
     rho0 <- min(max(rho0, rho_bounds[["lower"]]), rho_bounds[["upper"]])
   }
@@ -248,27 +233,15 @@ mle_sph_car_weighted <- function(X, k, weights = NULL, mu0 = NULL, rho0 = NULL,
        opt = opt)
 }
 fit_cardioid_theta <- function(data, k, weights = NULL, null,
-                               unknown_param = "both", control = list()) {
+                               control = list()) {
   X <- data
 
-  if (!is.list(null) || is.null(null$type)) {
-    stop("`null` must be a list containing at least the field `type`.")
-  }
-
-  if (identical(null$type, "simple")) {
+  if (null$type == "simple") {
     theta_simple <- normalize_cardioid_theta(null$theta, k = k,
                                              ambient_dim = ncol(X))
     return(c(theta_simple, list(weighted_mle = FALSE)))
   }
 
-  if (!identical(null$type, "composite")) {
-    stop("`null$type` must be either `simple` or `composite`.")
-  }
-
-  if (!identical(unknown_param, "both")) {
-    stop("The cardioid adapter currently supports only `unknown_param = ",
-         "'both'`.")
-  }
   if (!is.null(null$fixed) && length(null$fixed) > 0L) {
     stop("The cardioid adapter does not currently support fixed ",
          "sub-parameters.")
@@ -336,8 +309,7 @@ prep_cardioid_fast <- function(spec, data, theta_hat, ks_prep = NULL,
     sample_fn = sample_fn
   )
 }
-make_cardioid_spec <- function(k, distance_type = c("geodesic", "chordal"),
-                               unknown_param = "both") {
+make_cardioid_spec <- function(k, distance_type = c("geodesic", "chordal")) {
   distance_type <- match.arg(distance_type)
   check_integer_argument(k, "k")
   k <- as.integer(k)
@@ -346,11 +318,11 @@ make_cardioid_spec <- function(k, distance_type = c("geodesic", "chordal"),
     name = sprintf("cardioid_k%d_%s", k, distance_type),
     fit_theta = function(data, weights = NULL, null, control = list()) {
       fit_cardioid_theta(data = data, k = k, weights = weights, null = null,
-                         unknown_param = unknown_param, control = control)
+                         control = control)
     },
     distance_matrix = function(data, omega, control = list()) {
       if (ncol(data) != ncol(omega)) {
-        stop("`data` and `omega` have incompatible ambient dimensions.")
+        stop("data and omega have incompatible ambient dimensions.")
       }
 
       sphere_distance_matrix_normalized(data, omega, distance_type)
@@ -372,10 +344,6 @@ make_cardioid_spec <- function(k, distance_type = c("geodesic", "chordal"),
         normalize_cardioid_data(omega, control,
                                 reference_scale = reference_scale)
       },
-      distance_type = distance_type,
-      unknown_param = unknown_param,
-      k = k,
-      weighted_mle = TRUE,
       fast_multiplier_fallback = function(data, theta_hat, control) {
         theta_hat <- normalize_cardioid_theta(theta_hat, k = k,
                                               ambient_dim = ncol(data))
@@ -388,8 +356,7 @@ make_cardioid_spec <- function(k, distance_type = c("geodesic", "chordal"),
       fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
                                          cvm_prep = NULL, control = list()) {
         prep_cardioid_fast(
-          spec = make_cardioid_spec(k = k, distance_type = distance_type,
-                                    unknown_param = unknown_param),
+          spec = make_cardioid_spec(k = k, distance_type = distance_type),
           data = data,
           theta_hat = theta_hat,
           ks_prep = ks_prep,
@@ -403,7 +370,6 @@ make_cardioid_spec <- function(k, distance_type = c("geodesic", "chordal"),
 }
 
 # Cardioid routines by Eduardo García-Portugués, adapted with permission.
-# Retained only where used by the distance-profile GOF implementation.
 
 d_sph_car <- function(x, mu, rho, k, log = FALSE) {
 
@@ -523,9 +489,7 @@ p_proj_car_gamma <- function(x, rho, k, p, mu, gamma) {
 
 }
 
-# These internal interfaces follow sphunif's cardioid helpers. Unlike
-# sphunif::Gegen_polyn(), which uses GSL, the polynomial uses an independent
-# standard three-term Gegenbauer recurrence in src/gegenbauer.cpp.
+# As in sphunif; the Gegenbauer recurrence is in src/gegenbauer.cpp.
 Gegen_polyn <- function(theta, k, p) {
   stopifnot(length(p) == 1L, is.finite(p), p >= 2,
             length(k) > 0L, all(is.finite(k)), all(k >= 0),
@@ -568,7 +532,6 @@ p_proj_unif <- function(x, p) {
 
 r_proj_unif <- function(n, p) {
   if (length(p) != 1L || !is.finite(p) || p < 2) stop("p must be >= 2.")
-  # Affine transform of the symmetric beta law; seeded draws need not match
-  # the previous magnitude-and-sign sampler.
+  # Affine transform of the symmetric beta law
   2 * stats::rbeta(n, (p - 1) / 2, (p - 1) / 2) - 1
 }

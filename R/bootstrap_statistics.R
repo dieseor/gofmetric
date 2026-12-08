@@ -37,7 +37,7 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
   n_reps <- nrow(weight_chunk)
   zero_multiplier <-
     (replicate_indices %||% seq_len(n_reps)) %in% zero_multiplier_rows
-  composite_null <- identical(null$type, "composite")
+  composite_null <- null$type == "composite"
   ks_values <- if (want_ks) numeric(n_reps) else NULL
   cvm_values <- if (want_cvm) numeric(n_reps) else NULL
   theta_values <- if (keep_bootstrap_thetas && composite_null) {
@@ -103,7 +103,7 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
     }
 
     stage <- "profile/statistic evaluation"
-    if (want_ks && !isTRUE(fuse_sample_ks_cvm)) {
+    if (want_ks && !fuse_sample_ks_cvm) {
       if (identical(ks_prep$ks_grid_mode %||% "",
                     "sample_points_unique_distances")) {
         ks_values[b] <- ks_sample_stat_blocked(
@@ -112,7 +112,7 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
           ks_prep = ks_prep,
           normalized_weights = normalized_weights,
           scale_factor = scale_factor,
-          theta_star = if (identical(null$type, "composite")) theta_star else
+          theta_star = if (null$type == "composite") theta_star else
             NULL,
           null_type = null$type,
           control = control
@@ -127,7 +127,7 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
           threshold_index_matrix = ks_prep$threshold_index_matrix
         )
 
-        if (identical(null$type, "simple")) {
+        if (null$type == "simple") {
           process_star_grid <-
             scale_factor * sqrt(n) * (f_star_grid - ks_prep$empirical_profile)
         } else {
@@ -147,7 +147,7 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
     }
 
     if (want_cvm) {
-      sample_prep <- if (isTRUE(fuse_sample_ks_cvm)) ks_prep else cvm_prep
+      sample_prep <- if (fuse_sample_ks_cvm) ks_prep else cvm_prep
       f_star_sample <- weighted_sample_profile_matrix(
         order_matrix = sample_prep$order_matrix,
         rank_linear_index = sample_prep$rank_linear_index,
@@ -170,7 +170,7 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
             (sample_prep$empirical_profile - sample_prep$theoretical_profile)
         )
       }
-      if (isTRUE(fuse_sample_ks_cvm)) {
+      if (fuse_sample_ks_cvm) {
         ks_values[b] <- max(abs(process_star_sample))
       }
       cvm_values[b] <- mean(process_star_sample^2)
