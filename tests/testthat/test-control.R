@@ -54,7 +54,7 @@ test_that("Gaussian numerical controls apply only where the corresponding route 
   x <- c(-2, -1, .3, 1, 1.8)
   simplex <- cbind(plogis(x), plogis(-x))
   mc <- list(quadform_control = list(mc_batch_size = 16L))
-  quad <- list(profile_method = "gaussian_quadrature",
+  quad <- list(derivative_method = "quadrature",
                gaussian_quadrature_abs_tol = 1e-7)
   expect_error(gof_test(cbind(x, x^2), "normal_sigma_Id", control = mc),
                "isotropic")
@@ -66,17 +66,18 @@ test_that("Gaussian numerical controls apply only where the corresponding route 
                "one-coordinate")
   expect_error(gof_test(simplex, "logistic_gaussian_ar1", control = mc,
                         theta = list(mu_ilr = 0, rho = .4)), "one-coordinate")
-  expect_error(gof_test(matrix(x), "mvnormal", control = quad,
-                        theta = list(mu = 0, Sigma = matrix(1))), "at least two Gaussian coordinates")
-  expect_error(gof_test(simplex, "logistic_gaussian", control = quad,
-                        theta = list(mu_ilr = 0, Sigma_ilr = matrix(1))),
+  expect_error(gof_test(matrix(x), "mvnormal", control = quad),
                "at least two Gaussian coordinates")
+  expect_error(gof_test(simplex, "logistic_gaussian", control = quad),
+               "at least two Gaussian coordinates")
+  expect_error(gof_test(cbind(x, x^2), "mvnormal",
+                        control = quad["gaussian_quadrature_abs_tol"],
+                        theta = list(mu = c(0, 0), Sigma = diag(2))),
+               "gaussian_quadrature_abs_tol requires")
   expect_silent(gof_test(cbind(x, x^2), "mvnormal", control = c(mc, quad),
-                         B = 2L, seed = 41L,
-                         theta = list(mu = c(0, 0), Sigma = diag(c(.8, 1.2)))))
-  expect_silent(gof_test(matrix(x), "mvnormal",
-                         control = quad["profile_method"], B = 2L, seed = 41L,
-                         theta = list(mu = 0, Sigma = matrix(1))))
+                         B = 2L, seed = 41L))
+  expect_silent(gof_test(matrix(x), "mvnormal", control = quad["derivative_method"],
+                         B = 2L, seed = 41L))
 })
 
 test_that("time quadrature and the HvMF distance report their actual limits", {
@@ -135,7 +136,6 @@ test_that("public controls reject incompatible phases, families and modes", {
   }
   expect_error(run(control = list(quadform_control = list(mc_seed = 21L))),
                "quadratic-form")
-  expect_error(run(control = list(profile_method = "standard")), "does not apply")
   expect_error(run(control = list(progress_bar = 1L)), "TRUE or FALSE")
   expect_error(run(statistics = "ks", ks_grid = list(
     omega_grid = 0, t_grid = .3),
@@ -147,9 +147,6 @@ test_that("public controls reject incompatible phases, families and modes", {
                "requires a fast 'score_mc'")
   expect_error(
     gof_test(NULL, "vmf", control = list(derivative_grid_size = 32L)), "odd")
-  expect_error(gof_test(NULL, "mvnormal",
-                        control = list(profile_method = "gaussian_quadrature")),
-               "selected by.*derivative_method")
   expect_error(gof_test(
     NULL, "mvnormal",
     control = list(quadform_control = list(mc_batch_size = .5))),
@@ -176,18 +173,13 @@ test_that("gof_test rejects selectors for profiles and corrections with a single
     if (family == "vmf_fixed_kappa") args$kappa <- 3
     do.call(gof_test, args)
   }
-  for (family in c("vmf", "hvmf", "vmf_fixed_kappa", "small_circle",
-                   "uniform_beta_mixture")) {
-    expect_error(call_family(family, list(profile_method = "standard")),
-                 "profile_method.*does not apply")
-  }
   for (family in c(
     "normal", "vmf_fixed_kappa", "cardioid", "normal_sigma_Id")) {
     expect_error(call_family(family, list(derivative_method = "auto")),
                  "derivative_method.*is not configurable")
   }
-  for (name in c(
-    "profile_normalization_tol", "logistic_gaussian_simplex_tol")) {
+  for (name in c("profile_method", "profile_normalization_tol",
+                 "logistic_gaussian_simplex_tol")) {
     expect_error(
       gof_test(NULL, "logistic_gaussian", control = setNames(list(1e-8), name)),
       paste0("Unknown name ", name, ""), fixed = TRUE)

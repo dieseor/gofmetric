@@ -278,8 +278,8 @@ test_that("mvnormal auto and default derivative selection use score_mc", {
   for (control in list(list(), list(derivative_method = "auto"),
                        list(derivative_method = "score_mc",
                             derivative_mc_size = 100L))) {
-    expect_identical(run(control)$diagnostics$derivative_method_effective,
-                     "score_mc")
+    expect_identical(run(control)$diagnostics$derivative_mc_size,
+                     control$derivative_mc_size %||% 10000L)
   }
 })
 test_that("Gaussian quadrature handles nearly repeated eigenvalues and limiting radii", {

@@ -77,8 +77,6 @@ test_that("vMF fast multiplier bootstrap runs and matches the observed statistic
   expect_true(all(is.finite(result_fast$bootstrap$statistics$ks)))
   expect_true(all(is.finite(result_fast$bootstrap$statistics$cvm)))
   expect_identical(result_fast$bootstrap$used, "fast")
-  expect_identical(result_fast$diagnostics$derivative_method_effective,
-                   "score_mc")
   expect_equal(result_fast$diagnostics$derivative_mc_size, 4000L)
 })
 

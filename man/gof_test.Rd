@@ -40,9 +40,9 @@ both (default).}
 RNG state is restored on exit.}
 
 \item{n_cores}{number of bootstrap workers, a positive integer. Defaults to
-\code{1} (serial). The observed sample-grid profiles use the same setting.
-At most \code{B} workers and one worker per bootstrap block are used for
-bootstrap calibration.}
+\code{1} (serial). The fast sample-grid preparation also uses this setting
+for the observed profiles. At most \code{B} workers and one worker per
+bootstrap block are used for bootstrap calibration.}
 
 \item{...}{named model arguments and options. See \sQuote{Models} and
 \sQuote{Advanced options}.}
@@ -89,16 +89,12 @@ are described below.
   not requested.}
   \item{\code{diagnostics}}{records the sample size (\code{n}), significance
   level (\code{alpha}), null type (\code{null_type}), model identifier
-  (\code{spec_name}). Fast tests can also report the derivative method
-  (\code{derivative_method_effective}), information
-  matrix method (\code{vhat_method}) and reciprocal condition number
+  (\code{spec_name}). Fast tests can also report the information matrix
+  method (\code{vhat_method}) and reciprocal condition number
   (\code{Vhat_rcond}). The score Monte Carlo settings are
   \code{derivative_mc_size} and \code{derivative_mc_seed} (if supplied).
-  \code{fast_multiplier_cache_corrections_effective} indicates whether
-  sample-based corrections were cached. \code{bootstrap_fit_warnings}
-  gives the indices and messages of refits that warned.
-  Inapplicable or unavailable fields are omitted. An applicable logical
-  flag keeps \code{FALSE} when the operation did not occur.}
+  \code{bootstrap_fit_warnings} gives the indices and messages of refits
+  that warned. Inapplicable or unavailable fields are omitted.}
 }
 }
 \description{
@@ -291,16 +287,13 @@ Legendre expansions for Small Circle and uniform--beta profiles.
   For directional quadrature, \code{derivative_grid_size} defaults to
   4097, with an odd minimum of 17 for vMF (33 with fixed concentration)
   and a minimum of 3 for HvMF.}
-  \item{\code{profile_method}, \code{gaussian_quadrature_abs_tol}}{
-  For simple or re-estimated MVN and logistic Gaussian tests, use
-  \code{"standard"} (default) or \code{"gaussian_quadrature"}.
-  In fast tests, \code{derivative_method}
-  selects the matching preparation. \code{gaussian_quadrature_abs_tol} is
-  positive and defaults to \code{1e-5} for Gaussian quadrature with at least
-  two Gaussian coordinates.}
+  \item{\code{gaussian_quadrature_abs_tol}}{
+  Positive absolute tolerance (default \code{1e-5}) for fast MVN and
+  logistic Gaussian tests with \code{derivative_method = "quadrature"}
+  and at least two Gaussian coordinates.}
   \item{\code{profile_l_max}, \code{profile_quad_n}, \code{time_quad_n}}{
   Legendre degree and quadrature order default to 200 and 400 for
-  Small Circle, 150 and 1000 for uniform--beta, and 100 and 400 for the
+  Small Circle, 150 and 100 for uniform--beta, and 100 and 400 for the
   spatial part of the spherical time mixture. The degree is nonnegative
   and the order is positive, both integers.
   The spherical time mixture uses \code{time_quad_n = 64L} temporal nodes

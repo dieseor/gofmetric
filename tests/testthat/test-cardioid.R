@@ -171,7 +171,14 @@ test_that("joint fast KS and CvM use the shared fused C++ path", {
   set.seed(813)
   X <- r_sph_car(n = 12L, mu = c(0, 0, 1), rho = 0.35, k = 2L)
 
-  result <- multiplier_bootstrap_gof(
+  calls <- 0L
+  fused <- fast_sample_ks_cvm_stats_cpp
+  local_mocked_bindings(fast_sample_ks_cvm_stats_cpp = function(...) {
+    calls <<- calls + 1L
+    fused(...)
+  }, .package = "gofmetric")
+
+  multiplier_bootstrap_gof(
     data = X,
     spec = make_cardioid_spec(k = 2L, distance_type = "geodesic"),
     null = list(type = "composite"),
@@ -186,8 +193,7 @@ test_that("joint fast KS and CvM use the shared fused C++ path", {
     control = list(derivative_mc_size = 50L)
   )
 
-  expect_identical(result$diagnostics$fast_cvm_mode,
-                   "sample_points_unique_distances_sorted_rows")
+  expect_gt(calls, 0L)
 })
 
 
@@ -251,6 +257,13 @@ test_that("cardioid wrapper validates k without truncating it", {
 test_that("cardioid rho one uses the fast branch", {
   x_card <- r_sph_car(12, mu = c(0, 0, 1), rho = 0.4, k = 2)
   spec_card <- make_cardioid_spec(k = 2, distance_type = "geodesic")
+  fit <- spec_card$fit_theta
+  spec_card$fit_theta <- function(data, weights, null, control) {
+    if (is.null(weights)) {
+      return(list(mu = c(0, 0, 1), rho = 1, k = 2))
+    }
+    fit(data, weights, null, control)
+  }
   result <- multiplier_bootstrap_gof(
     data = x_card,
     spec = spec_card,
@@ -261,7 +274,6 @@ test_that("cardioid rho one uses the fast branch", {
     seed = 50,
     n_cores = 1,
     bootstrap_method = "fast_multiplier",
-    observed_theta_hat = list(mu = c(0, 0, 1), rho = 1, k = 2),
     keep = list(bootstrap_statistics = TRUE),
     control = list(derivative_mc_size = 500L, derivative_mc_seed = 51L)
   )
@@ -286,6 +298,13 @@ test_that("the cardioid FAST guard keeps its inclusive absolute boundary", {
 test_that("cardioid rho near zero uses the recorded slow fallback", {
   x_card <- r_sph_car(12, mu = c(0, 0, 1), rho = 0.3, k = 2)
   spec_card <- make_cardioid_spec(k = 2, distance_type = "geodesic")
+  fit <- spec_card$fit_theta
+  spec_card$fit_theta <- function(data, weights, null, control) {
+    if (is.null(weights)) {
+      return(list(mu = c(0, 0, 1), rho = 0, k = 2))
+    }
+    fit(data, weights, null, control)
+  }
   result <- multiplier_bootstrap_gof(
     data = x_card,
     spec = spec_card,
@@ -296,7 +315,6 @@ test_that("cardioid rho near zero uses the recorded slow fallback", {
     seed = 60,
     n_cores = 1,
     bootstrap_method = "fast_multiplier",
-    observed_theta_hat = list(mu = c(0, 0, 1), rho = 0, k = 2),
     keep = list(bootstrap_statistics = TRUE),
     control = list(derivative_mc_size = 500L, derivative_mc_seed = 61L)
   )
@@ -309,6 +327,13 @@ test_that("cardioid rho near zero uses the recorded slow fallback", {
 test_that("cardioid even-order negative rho uses the fast branch", {
   x_card <- r_sph_car(12, mu = c(0, 0, 1), rho = -0.3, k = 2)
   spec_card <- make_cardioid_spec(k = 2, distance_type = "geodesic")
+  fit <- spec_card$fit_theta
+  spec_card$fit_theta <- function(data, weights, null, control) {
+    if (is.null(weights)) {
+      return(list(mu = c(0, 0, 1), rho = -0.3, k = 2))
+    }
+    fit(data, weights, null, control)
+  }
   result <- multiplier_bootstrap_gof(
     data = x_card,
     spec = spec_card,
@@ -319,7 +344,6 @@ test_that("cardioid even-order negative rho uses the fast branch", {
     seed = 62,
     n_cores = 1,
     bootstrap_method = "fast_multiplier",
-    observed_theta_hat = list(mu = c(0, 0, 1), rho = -0.3, k = 2),
     keep = list(bootstrap_statistics = TRUE),
     control = list(derivative_mc_size = 500L, derivative_mc_seed = 63L)
   )

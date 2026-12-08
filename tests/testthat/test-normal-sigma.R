@@ -52,7 +52,7 @@ test_that("normal-sigma-Id fast multiplier uses score MC and the analytic Fisher
     keep = list(bootstrap_statistics = FALSE),
     control = list(derivative_mc_size = 1000L, derivative_mc_seed = 22L),
     bootstrap = "fast")
-  expect_identical(fit$diagnostics$derivative_method_effective, "score_mc")
+  expect_identical(fit$diagnostics$derivative_mc_size, 1000L)
   expect_identical(fit$diagnostics$vhat_method,
                    "normal_sigma_Id_analytic_fisher")
 })

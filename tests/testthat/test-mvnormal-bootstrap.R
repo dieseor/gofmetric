@@ -138,7 +138,6 @@ test_that("mvnormal fast multiplier supports the sample-based KS grid", {
   expect_equal(length(result$bootstrap$statistics$ks), 4L)
   expect_equal(length(result$bootstrap$statistics$cvm), 4L)
   expect_identical(result$bootstrap$used, "fast")
-  expect_true(result$diagnostics$fast_multiplier_cache_corrections_effective)
 })
 test_that("mvnormal fast bootstrap is unchanged by correction caching and workers", {
   for (d in c(2L, 10L)) {

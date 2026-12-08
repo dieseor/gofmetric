@@ -167,7 +167,7 @@ test_that("H5 integral profiles support the quadrature fast-multiplier path", {
   result <- gof_test(x, "hvmf", B = 9L, seed = 31046L,
                      control = list(derivative_method = "quadrature"))
   expect_identical(result$bootstrap$used, "fast")
-  expect_identical(result$diagnostics$derivative_method_effective, "quadrature")
+  expect_null(result$diagnostics$derivative_mc_size)
   p_values <- c(result$inference$ks$p_value, result$inference$cvm$p_value)
   expect_true(all(p_values >= 0 & p_values <= 1))
 })

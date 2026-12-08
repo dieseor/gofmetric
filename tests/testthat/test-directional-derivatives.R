@@ -422,10 +422,8 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
   deterministic <- run(list(derivative_method = "quadrature"))
   monte_carlo <- run(list(derivative_method = "score_mc",
                           derivative_mc_size = 200L, derivative_mc_seed = 733L))
-  expect_identical(deterministic$diagnostics$derivative_method_effective,
-                   "quadrature")
-  expect_identical(monte_carlo$diagnostics$derivative_method_effective,
-                   "score_mc")
+  expect_null(deterministic$diagnostics$derivative_mc_size)
+  expect_identical(monte_carlo$diagnostics$derivative_mc_size, 200L)
   expect_true(all(is.finite(c(deterministic$inference$ks$p_value,
                               deterministic$inference$cvm$p_value,
                               monte_carlo$inference$ks$p_value,
@@ -438,8 +436,7 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
                                    control = list())
   expect_identical(h_default_prep$derivative_method, "quadrature")
   h_result <- gof_test(h_data, "hvmf", B = 3L, seed = 734L)
-  expect_identical(h_result$diagnostics$derivative_method_effective,
-                   "quadrature")
+  expect_null(h_result$diagnostics$derivative_mc_size)
 })
 test_that("HvMF score_mc uses the same Cartesian scores in H² and higher dimensions", {
   check_case <- function(q, data_seed, derivative_seed) {

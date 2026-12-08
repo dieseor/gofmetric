@@ -115,7 +115,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
                 weight_uniform = theta$weight_uniform, alpha = theta$alpha,
                 beta = theta$beta, distance_type = distance_type,
                 l_max = as.integer(control$profile_l_max %||% 150L),
-                quad_n = as.integer(control$profile_quad_n %||% 1000L),
+                quad_n = as.integer(control$profile_quad_n %||% 100L),
                 tol = 1e-6, get_coefficients = get_coefficients)
   }
 
@@ -183,7 +183,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
           beta = theta$beta,
           distance_matrix = distance_matrix,
           l_max = as.integer(control$profile_l_max %||% 150L),
-          quad_n = as.integer(control$profile_quad_n %||% 1000L),
+          quad_n = as.integer(control$profile_quad_n %||% 100L),
           tol = 1e-6
         )
       },

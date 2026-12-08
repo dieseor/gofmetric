@@ -29,7 +29,7 @@ test_that("fixed-kappa vMF composite test takes the fast route with quadrature",
                   seed = 1403L, distance_type = "geodesic",
                   control = list(bootstrap_chunk_size = 5L))
   expect_identical(fit$bootstrap$used, "fast")
-  expect_identical(fit$diagnostics$derivative_method_effective, "quadrature")
+  expect_null(fit$diagnostics$derivative_mc_size)
   expect_true(all(is.finite(unlist(fit$bootstrap$statistics))))
 })
 

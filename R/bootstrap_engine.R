@@ -8,7 +8,6 @@ multiplier_bootstrap_gof <- function(data,
                                      multipliers = NULL,
                                      n_cores = 1,
                                      seed = NULL,
-                                     observed_theta_hat = NULL,
                                      bootstrap_method = c("reestimated",
                                                           "fast_multiplier"),
                                      keep = list(bootstrap_statistics = TRUE,
@@ -71,12 +70,8 @@ multiplier_bootstrap_gof <- function(data,
                              omega_input = ks_grid[["omega_grid"]])
   }
   # Use the specified parameter under a simple null, or fit under a composite null
-  theta_hat <- if (is.null(observed_theta_hat)) {
-    spec$fit_theta(data = data_normalized, weights = NULL, null = null,
-                   control = control)
-  } else {
-    observed_theta_hat
-  }
+  theta_hat <- spec$fit_theta(data = data_normalized, weights = NULL,
+                              null = null, control = control)
 
   # Refit when the fitted parameter makes the fast correction nonregular
   requested_fast <- identical(bootstrap_method, "fast_multiplier")
@@ -146,12 +141,13 @@ multiplier_bootstrap_gof <- function(data,
     rowSums(zeta[zero_mean_rows, , drop = FALSE] != 0) == 0
   ]
   zeta_bar[zero_multiplier_rows] <- 1
-  # Weights zeta_i / zeta_bar of the bootstrap measure P_n^*
-  W <- zeta / zeta_bar
-  if (!all(is.finite(W))) {
-    stop("The multiplier weights zeta / mean(zeta) are not finite; rescale the generator.",
+  # A custom generator can overflow or underflow the mean; Exp(1) cannot
+  if (!all(is.finite(zeta_bar) & zeta_bar > 0)) {
+    stop("The multiplier means are not positive and finite; rescale the generator.",
          call. = FALSE)
   }
+  # Weights zeta_i / zeta_bar of the bootstrap measure P_n^*
+  W <- zeta / zeta_bar
 
   # No more workers than replicates
   n_cores_effective <- min(n_cores, B)
@@ -267,20 +263,12 @@ multiplier_bootstrap_gof <- function(data,
       effective_bootstrap_method = effective_bootstrap_method,
       fallback_to_reestimated = fallback_to_reestimated,
       fallback_reason = fallback_reason,
-      derivative_method_effective = chunk_results[[1L]]$derivative_method %||%
-        NA_character_,
       derivative_mc_size = chunk_results[[1L]]$derivative_mc_size %||%
         NA_integer_,
       derivative_mc_seed = chunk_results[[1L]]$derivative_mc_seed %||%
         NA_integer_,
       vhat_method = chunk_results[[1L]]$vhat_method %||% NA_character_,
-      Vhat_rcond = chunk_results[[1L]]$Vhat_rcond %||% NA_real_,
-      fast_ks_mode = chunk_results[[1L]]$fast_ks_mode %||% NA_character_,
-      fast_cvm_mode = chunk_results[[1L]]$fast_cvm_mode %||% NA_character_,
-      fast_multiplier_cache_corrections_effective =
-        if (fallback_to_reestimated) FALSE else
-          chunk_results[[1L]]$fast_multiplier_cache_corrections_effective %||%
-            NA
+      Vhat_rcond = chunk_results[[1L]]$Vhat_rcond %||% NA_real_
     )
   )
 

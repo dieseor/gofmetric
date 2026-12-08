@@ -120,3 +120,25 @@ test_that("zero rows do not cause extra multiplier draws", {
   expect_identical(.Random.seed, after_draws)
   expect_identical(seeded$bootstrap, unseeded$bootstrap)
 })
+
+test_that("multipliers with a mean that is not positive and finite stop", {
+  # Without long doubles, the mean of 1e308's overflows; with them, it does not
+  # and the weights are those of a constant generator
+  run <- function(value, bootstrap) {
+    gof_test(zero_row_sample, "normal", bootstrap = bootstrap, B = 3L,
+             seed = 1L, multipliers = list(generator = function(n) rep(value, n),
+                                           mean = value, sd = value))
+  }
+  tiny <- list(generator = function(n) c(5e-324, rep(0, n - 1L)), mean = 1,
+               sd = 1)
+  for (bootstrap in c("fast", "reestimated")) {
+    expect_error(gof_test(zero_row_sample, "normal", bootstrap = bootstrap,
+                          B = 3L, multipliers = tiny), "positive and finite")
+    if (is.infinite(rowMeans(matrix(1e308, 1L, 5L)))) {
+      expect_error(run(1e308, bootstrap), "positive and finite")
+    } else {
+      expect_identical(run(1e308, bootstrap)$bootstrap$statistics,
+                       run(1, bootstrap)$bootstrap$statistics)
+    }
+  }
+})

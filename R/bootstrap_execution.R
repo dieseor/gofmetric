@@ -147,35 +147,15 @@ run_fast_bootstrap <- function(weight_matrix, spec, data, fast_options, control,
       cvm_values[idx] <- block_result$cvm
     }
   }
-  shared_correction_cache <- is.list(fast_prep$D_cvm) &&
-    isTRUE(fast_prep$D_cvm$shared_with_ks) &&
-    !is.null(ks_sample_stream_prep$correction_cache)
-  correction_cache_bytes <- c(
-    if (!is.null(ks_sample_stream_prep$correction_cache)) {
-      ks_sample_stream_prep$correction_cache$bytes
-    } else {
-      0
-    },
-    if (!is.null(cvm_stream_prep$correction_cache) &&
-        !shared_correction_cache) {
-      cvm_stream_prep$correction_cache$bytes
-    } else {
-      0
-    }
-  )
 
   list(
     ks = ks_values,
     cvm = cvm_values,
     theta = if (keep_bootstrap_thetas) vector("list", 0L) else NULL,
-    derivative_method = fast_prep$derivative_method,
     derivative_mc_size = fast_prep$derivative_mc_size,
     derivative_mc_seed = fast_prep$derivative_mc_seed,
     vhat_method = fast_prep$vhat_method %||% NA_character_,
-    fast_ks_mode = if (!is.null(ks_sample_stream_prep)) ks_sample_stream_prep$mode else if (!is.null(H_ks)) "dense_matrix" else NA_character_,
-    fast_cvm_mode = cvm_stream_prep$mode %||% NA_character_,
-    Vhat_rcond = fast_prep$vhat_diagnostics$Vhat_rcond %||% NA_real_,
-    fast_multiplier_cache_corrections_effective = any(correction_cache_bytes > 0)
+    Vhat_rcond = fast_prep$vhat_diagnostics$Vhat_rcond %||% NA_real_
   )
 }
 run_fast_bootstrap_block <- function(state, payload) {

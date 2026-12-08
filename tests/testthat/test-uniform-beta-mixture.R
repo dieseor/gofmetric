@@ -145,6 +145,12 @@ test_that("uniform_beta_mixture fallback reestimated path is stable across n_cor
                     beta = 0.8)
   ks_grid <- list(omega_grid = sphere_lattice(4), t_grid = c(0.4, 0.8))
 
+  fit <- spec$fit_theta
+  spec$fit_theta <- function(data, weights, null, control) {
+    if (is.null(weights)) return(theta_hat)
+    fit(data, weights, null, control)
+  }
+
   result_1 <- multiplier_bootstrap_gof(
     data = x,
     spec = spec,
@@ -154,8 +160,7 @@ test_that("uniform_beta_mixture fallback reestimated path is stable across n_cor
     B = 6L,
     seed = 1L,
     n_cores = 1L,
-    bootstrap_method = "fast_multiplier",
-    observed_theta_hat = theta_hat
+    bootstrap_method = "fast_multiplier"
   )
 
   result_2 <- multiplier_bootstrap_gof(
@@ -167,8 +172,7 @@ test_that("uniform_beta_mixture fallback reestimated path is stable across n_cor
     B = 6L,
     seed = 1L,
     n_cores = 2L,
-    bootstrap_method = "fast_multiplier",
-    observed_theta_hat = theta_hat
+    bootstrap_method = "fast_multiplier"
   )
 
   expect_identical(result_1$diagnostics$effective_bootstrap_method,
@@ -199,10 +203,16 @@ test_that("uniform-beta fallback shares the direct reestimated preparation and r
     prep_uniform_beta_mixture_fast = function(...) stop("Unexpected FAST preparation"),
     .package = "gofmetric"
   )
+  spec <- make_uniform_beta_mixture_spec("geodesic")
+  fit <- spec$fit_theta
+  spec$fit_theta <- function(data, weights, null, control) {
+    if (is.null(weights)) return(theta)
+    fit(data, weights, null, control)
+  }
   run <- function(method) {
     multiplier_bootstrap_gof(
-      x, make_uniform_beta_mixture_spec("geodesic"), list(type = "composite"),
-      B = 3L, seed = 11L, bootstrap_method = method, observed_theta_hat = theta,
+      x, spec, list(type = "composite"),
+      B = 3L, seed = 11L, bootstrap_method = method,
       keep = list(observed_profiles = TRUE,
                   bootstrap_thetas = TRUE),
       control = list(profile_quad_n = 100L)
