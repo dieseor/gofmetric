@@ -211,3 +211,23 @@ test_that("quantile cache is isolated across intrinsic dimensions", {
   expect_true(all(is.finite(x2)))
   expect_true(all(is.finite(x10)))
 })
+
+test_that("gof_test admits exact HvMF samples far from the vertex", {
+  mu <- c(cosh(1), sinh(1), 0)
+  for (kappa in c(0.1, 50)) {
+    set.seed(2)
+    x <- rhvmf_polar(300L, mu, kappa)
+    if (kappa < 1) {
+      # The rounding of x0^2 - |x|^2 exceeds 1e-12 in this sample
+      expect_gt(max(abs(x[, 1L]^2 - rowSums(x[, -1L]^2) - 1)), 1e-12)
+    }
+    result <- gof_test(x, "hvmf", B = 2L, seed = 1L, statistics = "ks",
+                       ks_grid = list(omega_grid = x[1:3, ], t_grid = c(0.5, 2)))
+    expect_true(all(is.finite(result$bootstrap$statistics$ks)))
+    # Same sample on another hyperboloid, with centers in the observation scale
+    scaled <- gof_test(3 * x, "hvmf", B = 2L, seed = 1L, statistics = "ks",
+                       ks_grid = list(omega_grid = 3 * rbind(c(1, 0, 0), mu),
+                                      t_grid = c(0.5, 2)))
+    expect_true(all(is.finite(scaled$bootstrap$statistics$ks)))
+  }
+})

@@ -267,3 +267,30 @@ test_that("mvnormal correction cache cutoff is explicit", {
   expect_true(forced$enabled)
   expect_identical(at_cutoff$n_max, 500L)
 })
+
+test_that("Gaussian statistics and p-values are invariant to the data scale", {
+  set.seed(3)
+  x <- matrix(rnorm(150L), 50L) %*% matrix(c(1, .3, .2, 0, 1, .4, 0, 0, 1), 3L)
+  for (h0 in c("mvnormal", "normal_sigma_Id")) {
+    run <- function(scale) gof_test(scale * x, h0, B = 19L, seed = 1L)$inference
+    reference <- run(1)
+    for (scale in c(1e-6, 1e6)) {
+      scaled <- run(scale)
+      for (name in c("ks", "cvm")) {
+        expect_equal(scaled[[name]]$observed, reference[[name]]$observed,
+                     tolerance = 1e-8)
+        expect_identical(scaled[[name]]$p_value, reference[[name]]$p_value)
+      }
+    }
+  }
+})
+
+test_that("a composite null with a fixed singular Sigma stops clearly", {
+  set.seed(4)
+  x <- matrix(rnorm(60L), 20L)
+  null <- list(type = "composite", fixed = list(Sigma = diag(c(1, 1, 0))))
+  for (bootstrap in c("fast", "reestimated")) {
+    expect_error(gof_test(x, "mvnormal", null = null, B = 2L, bootstrap = bootstrap),
+                 "must be positive definite in a composite null")
+  }
+})

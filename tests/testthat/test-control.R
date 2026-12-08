@@ -100,7 +100,7 @@ test_that("time quadrature and the HvMF distance report their actual limits", {
     mu = c(1, 0, 0),
     kappa = 3
   ),
-                        B = 2L, seed = 41L, control = list(hvmf_tol = 1e-7)),
+                        B = 2L, seed = 41L),
                "common hyperboloid")
 })
 
@@ -140,7 +140,6 @@ test_that("Gauss-Jacobi integrates beta moments at a removable singularity", {
 test_that("public controls reject incompatible phases, families and modes", {
   x <- c(-2, -1, 0, 1, 2)
   run <- function(...) gof_test(x, "normal", B = 2L, seed = 41L, ...)
-  expect_error(run(control = list(hvmf_tol = 1e-10)), "only to HvMF")
   expect_error(
     run(bootstrap = "reestimated", control = list(derivative_mc_seed = 12L)),
     "requires a fast 'score_mc'")

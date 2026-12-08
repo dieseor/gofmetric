@@ -11,6 +11,10 @@ default_unit_vector <- function(dim) {
   output
 }
 normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
+  if (is.list(theta) && !is.null(theta$xi)) {
+    theta <- theta$xi
+  }
+
   if (is.numeric(theta) && !is.list(theta)) {
     xi <- as.numeric(theta)
     if (length(xi) < 2L) {
@@ -26,41 +30,31 @@ normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
     } else {
       default_unit_vector(length(xi))
     }
+  } else {
+    if (!is.list(theta)) {
+      stop("vMF theta must be either a xi vector or a list containing mu and ",
+           "kappa.")
+    }
 
-    return(list(
-      xi = xi,
-      mu = mu,
-      kappa = kappa,
-      q = length(xi) - 1L
-    ))
+    mu <- as.numeric(theta$mu)
+    kappa <- as.numeric(theta$kappa)
+
+    if (length(mu) < 2L || any(!is.finite(mu))) {
+      stop("vMF theta requires a finite vector mu of length at least 2.")
+    }
+    if (length(kappa) != 1L || !is.finite(kappa) || kappa < 0) {
+      stop("vMF theta requires a nonnegative finite scalar kappa.")
+    }
+
+    mu_norm <- sqrt(sum(mu^2))
+    if (mu_norm <= 0) {
+      stop("vMF theta requires mu with strictly positive norm.")
+    }
+
+    mu <- mu / mu_norm
+    xi <- if (kappa > 0) kappa * mu else rep(0, length(mu))
   }
 
-  if (!is.list(theta)) {
-    stop("vMF theta must be either a xi vector or a list containing mu and ",
-         "kappa.")
-  }
-
-  if (!is.null(theta$xi)) {
-    return(normalize_vmf_theta(theta$xi, ambient_dim = ambient_dim))
-  }
-
-  mu <- as.numeric(theta$mu)
-  kappa <- as.numeric(theta$kappa)
-
-  if (length(mu) < 2L || any(!is.finite(mu))) {
-    stop("vMF theta requires a finite vector mu of length at least 2.")
-  }
-  if (length(kappa) != 1L || !is.finite(kappa) || kappa < 0) {
-    stop("vMF theta requires a nonnegative finite scalar kappa.")
-  }
-
-  mu_norm <- sqrt(sum(mu^2))
-  if (mu_norm <= 0) {
-    stop("vMF theta requires mu with strictly positive norm.")
-  }
-
-  mu <- mu / mu_norm
-  xi <- if (kappa > 0) kappa * mu else rep(0, length(mu))
   if (!is.null(ambient_dim) && length(mu) != ambient_dim) {
     stop("vMF theta has incompatible dimension.")
   }

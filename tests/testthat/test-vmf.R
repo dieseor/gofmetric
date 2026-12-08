@@ -197,3 +197,11 @@ test_that("S1 uniform angular CDF and sphere distances match exact values", {
                pi / 2)
   expect_error(make_vmf_spec("invalid"), "chordal")
 })
+
+test_that("a vMF xi vector of the wrong length is rejected", {
+  x <- rbind(c(1, 0, 0), c(0, 1, 0), c(0, 0, 1), c(.6, .8, 0))
+  expect_error(gof_test(x, "vmf", theta = c(0, 0, 0, 3), B = 2L),
+               "incompatible dimension")
+  expect_error(gof_test(x, "vmf", theta = list(xi = c(0, 3)), B = 2L),
+               "incompatible dimension")
+})

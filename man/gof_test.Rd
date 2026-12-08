@@ -174,14 +174,12 @@ on the canonical space.
   AR(1) covariance and unit marginal variances, in the same ilr basis as
   \code{"logistic_gaussian"}. Specify \code{list(mu_ilr = ..., rho = ...)}
   with \eqn{-1 < \rho < 1}. A composite null requires \code{D >= 3}.}
-  \item{\code{"cardioid"}}{Spherical cardioid. Data are a matrix of
-  dimension \code{c(n, p)} with \code{p >= 2}. Pass the positive integer
-  order \code{k} through \code{...}. Use \code{list(mu = ..., rho = ...)}
-  with a nonzero direction and \code{rho} in \eqn{[-1,1]} for even orders or
-  \eqn{[0,1]} for odd orders. If \code{theta} also contains \code{k}, it must
-  agree with the argument. The fast linear correction is available for three
-  coordinates and orders 1 through 4. Use \code{"reestimated"} outside this
-  range.}
+  \item{\code{"cardioid"}}{Spherical cardioid on the two-dimensional
+  sphere. Data are a matrix of dimension \code{c(n, 3)}. Pass the positive
+  integer order \code{k} through \code{...}. Use
+  \code{list(mu = ..., rho = ...)} with a nonzero direction and \code{rho}
+  in \eqn{[-1,1]} for even orders or \eqn{[0,1]} for odd orders. If
+  \code{theta} also contains \code{k}, it must agree with the argument.}
   \item{\code{"small_circle"}}{Small-circle distribution on the
   two-dimensional sphere. Data are a matrix of dimension \code{c(n, 3)}.
   Parameters are \code{list(mu = ..., kappa = ..., nu = ...)} with a nonzero
@@ -297,13 +295,6 @@ Legendre expansions for Small Circle and uniform--beta profiles.
   and the order is positive, both integers.
   The spherical time mixture uses \code{time_quad_n = 64L} temporal nodes
   by default, with a minimum of two.}
-  \item{\code{covariance_tol}, \code{hvmf_tol}}{
-  Positive finite tolerances. \code{covariance_tol} defaults to
-  \code{1e-10} for admissibility and rank in eligible Gaussian profiles.
-  Gaussian quadrature uses the full spectrum subject to a relative
-  eigenvalue floor. \code{hvmf_tol} defaults to
-  \code{1e-10} for HvMF validation and fitting. Distance evaluation
-  also requires the canonical hyperboloid check.}
   \item{\code{theta_start}, \code{optim_control}}{
   Optional starting parameters and optimizer settings for a composite
   cardioid, Small Circle, uniform--beta or spherical time mixture (spatial

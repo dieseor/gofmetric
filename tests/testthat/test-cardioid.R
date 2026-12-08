@@ -430,3 +430,55 @@ test_that("cardioid even-order negative rho uses the fast branch", {
   )
   expect_false(isTRUE(result$diagnostics$fallback_to_reestimated))
 })
+
+test_that("cardioid fast score matches finite differences of the log density", {
+  set.seed(3)
+  x <- rotasym::r_unif_sphere(25L, p = 3L)
+  mu <- c(0.3, -0.5, 0.8) / sqrt(0.98)
+  local_mocked_bindings(prep_fast_score_model = function(par0, score_matrix_fn, ...) {
+    list(par0 = par0, score = score_matrix_fn)
+  })
+  for (k in 1:6) {
+    for (rho in if (k %% 2L == 0L) c(-0.45, 0.45) else 0.45) {
+      prep <- prep_cardioid_fast(NULL, x, list(mu = mu, rho = rho), k = k)
+      chart <- sphere_chart(mu)
+      loglik <- function(par) {
+        d_sph_car(x, sphere_chart_map(chart, par[1:2])$mu, par[[3L]], k,
+                  log = TRUE)
+      }
+      h <- 1e-6
+      numeric_score <- sapply(1:3, function(j) {
+        e <- replace(numeric(3L), j, h)
+        (loglik(prep$par0 + e) - loglik(prep$par0 - e)) / (2 * h)
+      })
+      expect_equal(unname(prep$score(x, prep$par0)), numeric_score,
+                   tolerance = 1e-7)
+    }
+  }
+})
+
+test_that("the cardioid fast bootstrap supports orders above four", {
+  for (k in 5:6) {
+    set.seed(k)
+    x <- r_sph_car(40L, mu = c(0, 0, 1), rho = 0.6, k = k)
+    result <- gof_test(x, "cardioid", k = k, B = 3L, seed = 1L,
+                       control = list(derivative_mc_size = 500L))
+    expect_identical(result$bootstrap$used, "fast")
+    expect_true(all(is.finite(unlist(result$bootstrap$statistics))))
+  }
+})
+
+test_that("cardioid data must lie on S^2", {
+  set.seed(4)
+  for (p in c(2L, 4L)) {
+    x <- rotasym::r_unif_sphere(10L, p = p)
+    mu <- c(1, rep(0, p - 1L))
+    for (bootstrap in c("fast", "reestimated")) {
+      expect_error(gof_test(x, "cardioid", k = 2L, B = 2L, bootstrap = bootstrap),
+                   "S^2 sample with three columns", fixed = TRUE)
+    }
+    expect_error(gof_test(x, "cardioid", k = 2L, B = 2L,
+                          theta = list(mu = mu, rho = 0.3)),
+                 "S^2 sample with three columns", fixed = TRUE)
+  }
+})

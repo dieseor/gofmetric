@@ -33,10 +33,10 @@ sphere_direction_score <- function(sample, jacobian, coefficient) {
 
 # Mathematical and numerical helpers: directional.
 
-normalize_hvmf_h2_data <- function(data, tol = 1e-10) {
-  normalize_hvmf_hq_data(data, q = 2L, tol = tol)
+normalize_hvmf_h2_data <- function(data) {
+  normalize_hvmf_hq_data(data, q = 2L)
 }
-normalize_hvmf_hq_data <- function(data, q = NULL, tol = 1e-10,
+normalize_hvmf_hq_data <- function(data, q = NULL,
                                    for_distance = FALSE, common_scale = FALSE,
                                    reference_scale = NULL, keep_scale = FALSE) {
   if (is.vector(data)) {
@@ -76,6 +76,10 @@ normalize_hvmf_hq_data <- function(data, q = NULL, tol = 1e-10,
     stop("HvMF data must have a finite, negative squared Minkowski norm.",
          call. = FALSE)
   }
+  # Rounding of x0^2 - |x|^2 is O(eps x0^2), so the relative tolerance grows
+  # with x0^2 / (x0^2 - |x|^2) for points far from the vertex
+  rounding <- data[, 1L]^2 / squared_radii
+  tol <- 1e-12 + 64 * .Machine$double.eps * max(rounding)
   unit <- all(abs(squared_radii - 1) <= tol)
   if (!is.null(reference_scale)) {
     check_fixed_center_scale(squared_radii, reference_scale, tol)
@@ -91,17 +95,19 @@ normalize_hvmf_hq_data <- function(data, q = NULL, tol = 1e-10,
   }
 
   if (!unit) data <- data / sqrt(squared_radii)
-  if (keep_scale) attr(data, "input_scale") <- max(squared_radii)
+  # Reference for fixed centers: the squared radius with the least rounding
+  if (keep_scale) {
+    attr(data, "input_scale") <- squared_radii[[which.min(rounding)]]
+  }
   data
 }
 hvmf_minkowski_inner_product <- function(x, y) {
   -x[[1L]] * y[[1L]] + sum(x[-1L] * y[-1L])
 }
-hvmf_distance_matrix_hq <- function(omega_grid, data, tol = 1e-12) {
-  omega_matrix <- normalize_hvmf_hq_data(omega_grid, tol = tol,
-                                         for_distance = TRUE)
+hvmf_distance_matrix_hq <- function(omega_grid, data) {
+  omega_matrix <- normalize_hvmf_hq_data(omega_grid, for_distance = TRUE)
   data_matrix <- normalize_hvmf_hq_data(data, q = ncol(omega_matrix) - 1L,
-                                       tol = tol, for_distance = TRUE)
+                                       for_distance = TRUE)
   hvmf_distance_matrix_normalized(omega_matrix, data_matrix)
 }
 hvmf_distance_matrix_normalized <- function(omega_matrix, data_matrix) {

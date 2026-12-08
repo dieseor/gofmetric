@@ -1,10 +1,7 @@
 normalize_hvmf_data <- function(data, control = list()) {
-  tol <- as.numeric(control$hvmf_tol %||% 1e-10)
-  normalize_hvmf_hq_data(data, tol = tol)
+  normalize_hvmf_hq_data(data)
 }
 normalize_hvmf_theta <- function(theta, control = list()) {
-  tol <- as.numeric(control$hvmf_tol %||% 1e-10)
-
   if (!is.list(theta)) {
     stop("HvMF theta must be a list containing mu and kappa.")
   }
@@ -12,7 +9,8 @@ normalize_hvmf_theta <- function(theta, control = list()) {
   mu <- theta$mu
   kappa <- as.numeric(theta$kappa)
 
-  mu_matrix <- normalize_hvmf_hq_data(mu, tol = tol)
+  # mu is scaled onto the unit hyperboloid, as the data are
+  mu_matrix <- normalize_hvmf_hq_data(mu, common_scale = TRUE)
   mu <- as.numeric(mu_matrix[1L, , drop = TRUE])
   q <- length(mu) - 1L
 
@@ -50,8 +48,7 @@ fit_hvmf_theta <- function(data, weights = NULL, null,
     return(normalize_hvmf_theta(null$theta, control = control))
   }
 
-  tol <- as.numeric(control$hvmf_tol %||% 1e-10)
-  fit <- hvmf_mle_hq(x, weights = weights, tol = tol)
+  fit <- hvmf_mle_hq(x, weights = weights)
 
   normalize_hvmf_theta(
     list(mu = fit$mu, kappa = fit$kappa),
@@ -236,17 +233,14 @@ make_hvmf_spec <- function() {
       )
     },
     normalize_data = function(data, control, keep_scale = FALSE) {
-      tol <- min(control$hvmf_tol %||% 1e-10, 1e-12)
-      normalize_hvmf_hq_data(data, tol = tol, common_scale = TRUE,
+      normalize_hvmf_hq_data(data, common_scale = TRUE,
                              keep_scale = keep_scale)
     },
     n_obs = function(data, control = list()) nrow(data),
     observation_at = function(data, idx, control = list()) data[idx, , drop = TRUE],
     extras = list(
       normalize_centers = function(omega, control, reference_scale) {
-        tol <- min(control$hvmf_tol %||% 1e-10, 1e-12)
-        normalize_hvmf_hq_data(omega, tol = tol,
-                               reference_scale = reference_scale)
+        normalize_hvmf_hq_data(omega, reference_scale = reference_scale)
       },
       fast_multiplier_prepare = function(
         data,
@@ -295,8 +289,8 @@ hvmf_log_normalizing_constant <- function(q, kappa) {
 
   kappa - log(2) - order * log(2 * pi / kappa) - log(scaled_bessel_k)
 }
-hvmf_mle_h2 <- function(data, weights = NULL, tol = 1e-10) {
-  data <- normalize_hvmf_h2_data(data, tol = tol)
+hvmf_mle_h2 <- function(data, weights = NULL) {
+  data <- normalize_hvmf_h2_data(data)
   n <- nrow(data)
 
   if (is.null(weights)) {
@@ -318,7 +312,7 @@ hvmf_mle_h2 <- function(data, weights = NULL, tol = 1e-10) {
   if (!is.finite(R)) {
     stop("The weighted resultant has non-finite hyperbolic length.")
   }
-  if (R <= W + tol) {
+  if (R / W <= 1 + 1e-10) {
     stop("Degenerate or near-degenerate HvMF MLE: R/W must be greater than 1.")
   }
 
@@ -377,10 +371,10 @@ hvmf_kappa_from_mean_resultant_ratio <- function(q, ratio) {
   }
   stats::uniroot(objective, lower = lower, upper = upper, tol = 1e-10)$root
 }
-hvmf_mle_hq <- function(data, weights = NULL, tol = 1e-10) {
-  x <- normalize_hvmf_hq_data(data, tol = tol)
+hvmf_mle_hq <- function(data, weights = NULL) {
+  x <- normalize_hvmf_hq_data(data)
   q <- ncol(x) - 1L
-  if (q == 2L) return(hvmf_mle_h2(x, weights = weights, tol = tol))
+  if (q == 2L) return(hvmf_mle_h2(x, weights = weights))
 
   n <- nrow(x)
   if (is.null(weights)) weights <- rep.int(1, n)
@@ -395,7 +389,7 @@ hvmf_mle_hq <- function(data, weights = NULL, tol = 1e-10) {
   }
   R <- sqrt(resultant_norm_sq)
   ratio <- R / W
-  if (!is.finite(ratio) || ratio <= 1 + tol) {
+  if (!is.finite(ratio) || ratio <= 1 + 1e-10) {
     stop("Degenerate or near-degenerate HvMF MLE: R/W must be greater than ",
          "one.")
   }
@@ -561,7 +555,7 @@ rhvmf_polar <- local({
     mu <- as.numeric(mu)
     q <- length(mu) - 1L
     mu <-
-      as.numeric(normalize_hvmf_hq_data(mu, q = q, tol = 1e-10)[1L, , drop = TRUE])
+      as.numeric(normalize_hvmf_hq_data(mu, q = q)[1L, , drop = TRUE])
     kappa <- hvmf_validate_kappa(kappa)
     p_max <- 0.999
 

@@ -595,7 +595,7 @@ mvnormal_quadform_cdf <- function(q, lambda, h = rep(1, length(lambda)),
 }
 evaluate_mvnorm_profile <- function(shift, t_values, eigenvalues_full,
                                     eigenvectors_full, positive_idx,
-                                    tol = 1e-12, control = list()) {
+                                    control = list()) {
   shift <- as.numeric(shift)
   t_values <- as.numeric(t_values)
   if (any(!is.finite(shift)) || any(!is.finite(t_values))) {
@@ -605,7 +605,8 @@ evaluate_mvnorm_profile <- function(shift, t_values, eigenvalues_full,
   null_const <- sum(nu[!positive_idx]^2)
   threshold_sq <- t_values^2 - null_const
   output <- numeric(length(t_values))
-  positive <- threshold_sq >= -tol
+  # Rounding tolerance relative to the scale of t^2 (point mass when rank 0)
+  positive <- threshold_sq >= -sqrt(.Machine$double.eps) * t_values^2
   if (!any(positive_idx)) {
     output[positive] <- 1
     return(output)
@@ -622,8 +623,7 @@ evaluate_mvnorm_profile <- function(shift, t_values, eigenvalues_full,
 }
 evaluate_mvnorm_profile_matrix <- function(shift_matrix, t_matrix,
                                            eigenvalues_full, eigenvectors_full,
-                                           positive_idx, tol = 1e-12,
-                                           control = list()) {
+                                           positive_idx, control = list()) {
   shift_matrix <- as.matrix(shift_matrix)
   t_matrix <- as.matrix(t_matrix)
   if (nrow(shift_matrix) == 0L || ncol(shift_matrix) == 0L ||
@@ -638,7 +638,7 @@ evaluate_mvnorm_profile_matrix <- function(shift_matrix, t_matrix,
       rep.int(0, nrow(nu))
   threshold_sq <- t_matrix^2 - matrix(
     null_const, nrow(t_matrix), ncol(t_matrix))
-  positive <- threshold_sq >= -tol
+  positive <- threshold_sq >= -sqrt(.Machine$double.eps) * t_matrix^2
   output <- matrix(0, nrow(t_matrix), ncol(t_matrix))
   if (!any(positive_idx)) {
     output[positive] <- 1

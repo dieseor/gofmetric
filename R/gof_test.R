@@ -202,14 +202,12 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   AR(1) covariance and unit marginal variances, in the same ilr basis as
 #'   \code{"logistic_gaussian"}. Specify \code{list(mu_ilr = ..., rho = ...)}
 #'   with \eqn{-1 < \rho < 1}. A composite null requires \code{D >= 3}.}
-#'   \item{\code{"cardioid"}}{Spherical cardioid. Data are a matrix of
-#'   dimension \code{c(n, p)} with \code{p >= 2}. Pass the positive integer
-#'   order \code{k} through \code{...}. Use \code{list(mu = ..., rho = ...)}
-#'   with a nonzero direction and \code{rho} in \eqn{[-1,1]} for even orders or
-#'   \eqn{[0,1]} for odd orders. If \code{theta} also contains \code{k}, it must
-#'   agree with the argument. The fast linear correction is available for three
-#'   coordinates and orders 1 through 4. Use \code{"reestimated"} outside this
-#'   range.}
+#'   \item{\code{"cardioid"}}{Spherical cardioid on the two-dimensional
+#'   sphere. Data are a matrix of dimension \code{c(n, 3)}. Pass the positive
+#'   integer order \code{k} through \code{...}. Use
+#'   \code{list(mu = ..., rho = ...)} with a nonzero direction and \code{rho}
+#'   in \eqn{[-1,1]} for even orders or \eqn{[0,1]} for odd orders. If
+#'   \code{theta} also contains \code{k}, it must agree with the argument.}
 #'   \item{\code{"small_circle"}}{Small-circle distribution on the
 #'   two-dimensional sphere. Data are a matrix of dimension \code{c(n, 3)}.
 #'   Parameters are \code{list(mu = ..., kappa = ..., nu = ...)} with a nonzero
@@ -319,13 +317,6 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   and the order is positive, both integers.
 #'   The spherical time mixture uses \code{time_quad_n = 64L} temporal nodes
 #'   by default, with a minimum of two.}
-#'   \item{\code{covariance_tol}, \code{hvmf_tol}}{
-#'   Positive finite tolerances. \code{covariance_tol} defaults to
-#'   \code{1e-10} for admissibility and rank in eligible Gaussian profiles.
-#'   Gaussian quadrature uses the full spectrum subject to a relative
-#'   eigenvalue floor. \code{hvmf_tol} defaults to
-#'   \code{1e-10} for HvMF validation and fitting. Distance evaluation
-#'   also requires the canonical hyperboloid check.}
 #'   \item{\code{theta_start}, \code{optim_control}}{
 #'   Optional starting parameters and optimizer settings for a composite
 #'   cardioid, Small Circle, uniform--beta or spherical time mixture (spatial
@@ -613,14 +604,12 @@ print.gofmetric_test <- function(x, ...) {
 gof_test_control_names <- function() {
   c(
     "bootstrap_chunk_size",
-    "covariance_tol",
     "derivative_grid_size",
     "derivative_mc_seed",
     "derivative_mc_size",
     "derivative_method",
     "fast_multiplier_cache_corrections",
     "gaussian_quadrature_abs_tol",
-    "hvmf_tol",
     "optim_control",
     "profile_l_max",
     "profile_quad_n",
@@ -766,12 +755,7 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics,
              "requires a Legendre profile in this family.")
   applicable("time_quad_n", spherical_time,
              "applies only to spherical time mixture profiles.")
-  applicable("hvmf_tol", h0 == "hvmf", "applies only to HvMF.")
   compositional <- h0 %in% c("logistic_gaussian", "logistic_gaussian_ar1")
-  applicable(
-    "covariance_tol",
-    gaussian || h0 %in% c("logistic_gaussian_ar1", "normal_sigma_Id"),
-    "requires a Gaussian profile that thresholds covariance eigenvalues.")
   applicable("fast_multiplier_cache_corrections",
              fast, "requires the fast bootstrap.")
   if (!is.null(control$bootstrap_chunk_size) && !fast && spherical_time) {
@@ -800,13 +784,9 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics,
       gof_control_error(name, "must be odd for vMF.")
     }
   }
-  for (name in intersect(
-    names(control),
-    c("covariance_tol", "gaussian_quadrature_abs_tol", "hvmf_tol"))) {
-    value <- control[[name]]
-    if (!is_finite_numeric_scalar(value) || value <= 0) {
-      gof_control_error(name, "must be positive and finite.")
-    }
+  value <- control$gaussian_quadrature_abs_tol
+  if (!is.null(value) && (!is_finite_numeric_scalar(value) || value <= 0)) {
+    gof_control_error("gaussian_quadrature_abs_tol", "must be positive and finite.")
   }
 
   quadform_keys <- "quadform_control"
@@ -838,11 +818,11 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics,
     "does not apply to an isotropic normal profile, which is analytic.")
   out <- c(resolve_gof_fit_control(control, h0, null, fast),
            resolve_gof_quadform_control(control, quadform))
-  same <- intersect(names(control), c("covariance_tol", "derivative_grid_size",
+  same <- intersect(names(control), c("derivative_grid_size",
                                       "profile_l_max", "profile_quad_n",
                                       "derivative_mc_seed",
                                       "derivative_mc_size",
-                                      "gaussian_quadrature_abs_tol", "hvmf_tol",
+                                      "gaussian_quadrature_abs_tol",
                                       "progress_bar", "time_quad_n"))
   out[same] <- control[same]
   if (!is.null(control$derivative_method)) {

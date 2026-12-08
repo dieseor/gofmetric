@@ -57,15 +57,17 @@ normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
   }
 
   Sigma <- 0.5 * (Sigma + t(Sigma))
-  tol <- control$covariance_tol %||% 1e-10
 
+  # Relative tolerances, as in mvtnorm (semidefiniteness) and
+  # Matrix::rankMatrix (rank), so the test is invariant to x -> c x
   eigen_sigma <- eigen(Sigma, symmetric = TRUE)
-  if (any(eigen_sigma$values < -tol)) {
+  lambda_max <- max(eigen_sigma$values[1L], 0)
+  if (any(eigen_sigma$values < -sqrt(.Machine$double.eps) * lambda_max)) {
     stop(label, " covariance must be positive semidefinite.")
   }
 
   eigenvalues_full <- pmax(eigen_sigma$values, 0)
-  positive_idx <- eigenvalues_full > tol
+  positive_idx <- eigenvalues_full > ambient_dim * .Machine$double.eps * lambda_max
 
   list(
     mu = mu,
@@ -121,14 +123,17 @@ fit_mvnormal_theta <- function(
   weighted_mean <- colSums(x * prob_weights)
 
   if (unknown_param == "mu") {
-    theta_out <- list(
-      mu = weighted_mean,
-      Sigma = normalize_mvnormal_theta(
-        list(mu = rep.int(0, ncol(x)), Sigma = fixed_sigma_raw),
-        ambient_dim = ncol(x),
-        control = control, label = label
-      )$Sigma
+    fixed_sigma <- normalize_mvnormal_theta(
+      list(mu = rep.int(0, ncol(x)), Sigma = fixed_sigma_raw),
+      ambient_dim = ncol(x),
+      control = control, label = label
     )
+    # The composite null needs a nonsingular Sigma (score and information)
+    if (fixed_sigma$rank < ncol(x)) {
+      stop(label, " fixed covariance Sigma must be positive definite in a ",
+           "composite null.", call. = FALSE)
+    }
+    theta_out <- list(mu = weighted_mean, Sigma = fixed_sigma$Sigma)
     return(normalize_mvnormal_theta(theta_out, ambient_dim = ncol(x),
                                     control = control, label = label))
   }

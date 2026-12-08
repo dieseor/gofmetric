@@ -7,38 +7,20 @@ cardioid_rho_bounds <- function(k) {
 
   c(lower = if (as.integer(k_numeric) %% 2L == 0L) -1 else 0, upper = 1)
 }
-cardioid_legendre <- function(z, k) {
-  z <- as.numeric(z)
-  switch(
-    as.character(as.integer(k)),
-    `1` = z,
-    `2` = (3 * z^2 - 1) / 2,
-    `3` = (5 * z^3 - 3 * z) / 2,
-    `4` = (35 * z^4 - 30 * z^2 + 3) / 8,
-    stop("Fast cardioid support currently covers only k = 1, 2, 3, 4.")
-  )
-}
-cardioid_legendre_prime <- function(z, k) {
-  z <- as.numeric(z)
-  switch(
-    as.character(as.integer(k)),
-    `1` = rep.int(1, length(z)),
-    `2` = 3 * z,
-    `3` = (15 * z^2 - 3) / 2,
-    `4` = (35 * z^3 - 15 * z) / 2,
-    stop("Fast cardioid support currently covers only k = 1, 2, 3, 4.")
-  )
-}
 clip_cardioid_dot_products <- function(dot_products) {
   pmax(pmin(dot_products, 1), -1)
 }
 normalize_cardioid_data <- function(
   data, control = list(), common_radius = FALSE, reference_scale = NULL,
   keep_scale = FALSE) {
-  jp_normalize_unit_matrix(data, "Cardioid data", min_ncol = 2L,
-                           common_radius = common_radius,
-                           reference_scale = reference_scale,
-                           keep_scale = keep_scale)
+  x <- jp_normalize_unit_matrix(data, "Cardioid data", min_ncol = 2L,
+                                common_radius = common_radius,
+                                reference_scale = reference_scale,
+                                keep_scale = keep_scale)
+  if (ncol(x) != 3L) {
+    stop("Cardioid data must be a non-empty S^2 sample with three columns.")
+  }
+  x
 }
 normalize_cardioid_theta <- function(
   theta,
@@ -302,9 +284,10 @@ prep_cardioid_fast <- function(
   score_matrix_fn <- function(sample, par) {
     theta_state <- state_from_par(par)
     jac_mu <- sphere_chart_jacobian(chart, par[1:2])
-    z <- clip_cardioid_dot_products(as.numeric(sample %*% theta_state$mu))
-    qk <- cardioid_legendre(z, k = k)
-    qk_prime <- cardioid_legendre_prime(z, k = k)
+    angle <- acos(clip_cardioid_dot_products(as.numeric(sample %*% theta_state$mu)))
+    # On S^2, q_k = P_k = C_k^{1/2} and P_k' = C_{k-1}^{3/2}
+    qk <- drop(Gegen_polyn(theta = angle, k = k, p = 3))
+    qk_prime <- drop(Gegen_polyn(theta = angle, k = k - 1L, p = 5))
     denom <- 1 + theta_state$rho * qk
     coeff_mu <- theta_state$rho * qk_prime / denom
     score_mu <- sphere_direction_score(sample, jac_mu, coeff_mu)

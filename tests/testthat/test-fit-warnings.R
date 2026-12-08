@@ -55,7 +55,7 @@ test_that("the spherical time mixture warns only for the selected spatial optimi
   warnings <- character()
   fit <- withCallingHandlers(
     fit_spherical_time_spatial_mixture(
-      x, s, control = list(start_theta = start)),
+      x, s, control = list(theta_start = start)),
     warning = function(w) {
       warnings <<- c(warnings, conditionMessage(w))
       invokeRestart("muffleWarning")
@@ -68,7 +68,7 @@ test_that("the spherical time mixture warns only for the selected spatial optimi
   i <- 0L
   winner_code <- 0L
   expect_no_warning(fit <- fit_spherical_time_spatial_mixture(
-    x, s, control = list(start_theta = start)
+    x, s, control = list(theta_start = start)
   ))
   expect_identical(fit$opt$value, 1)
   expect_identical(i, 4L)
