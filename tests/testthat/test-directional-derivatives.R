@@ -178,11 +178,8 @@ test_that("HvMF canonical score satisfies both information identities", {
     0.08
   )
 
-  score_jacobian <- fast_multiplier_numeric_jacobian(
-    function(value) colMeans(hvmf_canonical_score_matrix(sample, value)),
-    xi,
-    step = pmax(1e-5, abs(xi) * 1e-6)
-  )
+  score_jacobian <- numDeriv::jacobian(
+    function(value) colMeans(hvmf_canonical_score_matrix(sample, value)), xi)
   expect_equal(-score_jacobian, information, tolerance = 2e-8)
 
   mean_log_likelihood <- function(value) {
@@ -504,58 +501,14 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
     distance_type = "geodesic"
   )
   expect_identical(default_prep$derivative_method, "quadrature")
-
-  common <- list(
-    data = x,
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = make_sample_unique_distance_ks_grid(),
-    B = 3L,
-    seed = 732L,
-    bootstrap_method = "fast_multiplier",
-    distance_type = "geodesic",
-    keep = list(
-      observed_process = FALSE,
-      bootstrap_statistics = TRUE,
-      bootstrap_thetas = FALSE
-    )
-  )
-  deterministic <- do.call(multiplier_bootstrap_vmf, c(
-    common,
-    list(control = list(
-      derivative_method = "quadrature",
-      vmf_derivative_n_u = 513L
-    ))
-  ))
-  monte_carlo <- do.call(multiplier_bootstrap_vmf, c(
-    common,
-    list(control = list(
-      derivative_method = "score_mc",
-      derivative_mc_size = 200L,
-      derivative_mc_seed = 733L
-    ))
-  ))
-  expect_identical(deterministic$diagnostics$derivative_method, "quadrature")
-  expect_identical(monte_carlo$diagnostics$derivative_method, "score_mc")
-  expect_warning(
-    legacy <- do.call(multiplier_bootstrap_vmf, c(
-      common,
-      list(control = list(
-        derivative_mc_size = 200L,
-        derivative_mc_seed = 733L
-      ))
-    )),
-    "legacy.*selecting `quadrature`"
-  )
-  expect_identical(legacy$diagnostics$derivative_method_effective, "quadrature")
-  expect_identical(
-    legacy$diagnostics$derivative_method_selection_source,
-    "model_default_legacy_mc_controls_ignored"
-  )
-  expect_identical(
-    deterministic$diagnostics$fast_ks_mode,
-    "sample_points_unique_distances_streamed"
-  )
+  run <- function(control) {
+    gof_test(x, "vmf", B = 3L, seed = 732L, distance_type = "geodesic", control = control)
+  }
+  deterministic <- run(list(derivative_method = "quadrature"))
+  monte_carlo <- run(list(derivative_method = "score_mc", derivative_mc_size = 200L,
+                          derivative_mc_seed = 733L))
+  expect_identical(deterministic$diagnostics$derivative_method_effective, "quadrature")
+  expect_identical(monte_carlo$diagnostics$derivative_method_effective, "score_mc")
   expect_true(all(is.finite(c(
     deterministic$inference$ks$p_value,
     deterministic$inference$cvm$p_value,
@@ -564,7 +517,7 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
   ))))
 
   h_mu <- det_hpoint(0.5, 0.1)
-  h_data <- rhvmf_h2_polar(14, h_mu, 8)
+  h_data <- rhvmf_polar(14, h_mu, 8)
   h_default_prep <- prepare_hvmf_fast_multiplier(
     spec = make_hvmf_spec(),
     data = h_data,
@@ -572,59 +525,9 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
     control = list()
   )
   expect_identical(h_default_prep$derivative_method, "quadrature")
-  h_result <- multiplier_bootstrap_hvmf(
-    data = h_data,
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = make_sample_unique_distance_ks_grid(),
-    B = 3L,
-    seed = 734L,
-    bootstrap_method = "fast_multiplier",
-    fast_multiplier_backend = "r",
-    keep = list(
-      observed_process = FALSE,
-      bootstrap_statistics = TRUE,
-      bootstrap_thetas = FALSE
-    ),
-    control = list(
-      derivative_method = "quadrature",
-      hvmf_derivative_n_y = 513L
-    )
-  )
-  expect_identical(h_result$diagnostics$derivative_method, "quadrature")
-  expect_warning(
-    h_legacy <- multiplier_bootstrap_hvmf(
-      data = h_data,
-      null = list(type = "composite"),
-      statistics = "ks",
-      ks_grid = make_sample_unique_distance_ks_grid(),
-      B = 3L,
-      seed = 735L,
-      bootstrap_method = "fast_multiplier",
-      fast_multiplier_backend = "r",
-      keep = list(
-        observed_process = FALSE,
-        bootstrap_statistics = TRUE,
-        bootstrap_thetas = FALSE
-      ),
-      control = list(
-        derivative_mc_size = 200L,
-        derivative_mc_seed = 736L
-      )
-    ),
-    "legacy.*selecting `quadrature`"
-  )
-  expect_identical(h_legacy$diagnostics$derivative_method_effective, "quadrature")
-  expect_identical(
-    h_legacy$diagnostics$derivative_method_selection_source,
-    "model_default_legacy_mc_controls_ignored"
-  )
-  expect_identical(
-    h_result$diagnostics$fast_cvm_mode,
-    "sample_points_unique_distances_sorted_rows"
-  )
+  h_result <- gof_test(h_data, "hvmf", B = 3L, seed = 734L)
+  expect_identical(h_result$diagnostics$derivative_method_effective, "quadrature")
 })
-
 test_that("HvMF score_mc uses the same Cartesian scores in H² and higher dimensions", {
   check_case <- function(q, data_seed, derivative_seed) {
     mu <- if (q == 2L) {

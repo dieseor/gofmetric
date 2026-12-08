@@ -77,30 +77,10 @@ test_that("AR(1) fast bootstrap runs in smoke size", {
     rho = 0.4
   )
 
-  result <- multiplier_bootstrap_logistic_gaussian_ar1(
-    data = x,
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = make_sample_unique_distance_ks_grid(),
-    B = 5,
-    seed = 123,
-    n_cores = 1,
-    bootstrap_method = "fast_multiplier",
-    keep = list(
-      observed_process = FALSE,
-      bootstrap_statistics = FALSE,
-      bootstrap_thetas = FALSE
-    ),
-    control = list(
-      derivative_method = "score_mc",
-      derivative_mc_size = 100,
-      derivative_mc_seed = 321,
-      fast_multiplier_backend = "r"
-    ),
-    fast_multiplier_backend = "r",
-    fuse_ks_cvm = TRUE
-  )
+  result <- gof_test(x, "logistic_gaussian_ar1", B = 5, seed = 123,
+                     control = list(derivative_mc_size = 100, derivative_mc_seed = 321))
 
+  expect_identical(result$bootstrap$used, "fast")
   expect_true(result$inference$ks$p_value >= 0 &&
               result$inference$ks$p_value <= 1)
   expect_true(result$inference$cvm$p_value >= 0 &&
@@ -109,7 +89,6 @@ test_that("AR(1) fast bootstrap runs in smoke size", {
   expect_true(is.finite(result$observed$theta_hat$rho))
   expect_lt(abs(result$observed$theta_hat$rho), 1)
 })
-
 test_that("AR(1) scalar profile likelihood equals the matrix likelihood", {
   set.seed(701)
 
@@ -157,6 +136,18 @@ test_that("AR(1) scalar profile likelihood equals the matrix likelihood", {
   }
 })
 
+# Reference: maximize the matrix profile likelihood in rho with optimize().
+ar1_rho_by_optimize <- function(centered, weights, rho_bound = 0.995) {
+  d <- ncol(centered)
+  profile_loglik <- function(rho) {
+    Sigma <- logistic_gaussian_ar1_covariance(d, rho)
+    logdet <- as.numeric(determinant(Sigma, logarithm = TRUE)$modulus)
+    sum(weights * (-0.5 * logdet - 0.5 * rowSums((centered %*% solve(Sigma)) * centered)))
+  }
+  list(rho = stats::optimize(profile_loglik, c(-rho_bound, rho_bound),
+                             maximum = TRUE, tol = 1e-9)$maximum)
+}
+
 test_that("AR(1) cubic roots contain the profile-likelihood maximizer", {
   set.seed(702)
 
@@ -177,10 +168,7 @@ test_that("AR(1) cubic roots contain the profile-likelihood maximizer", {
         weights
       )
 
-      legacy <- fit_logistic_gaussian_ar1_rho_optimize(
-        centered,
-        weights
-      )
+      legacy <- ar1_rho_by_optimize(centered, weights)
 
       # Global candidate evaluation cannot be worse than the legacy
       # one-dimensional optimizer on the same interval.

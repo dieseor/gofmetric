@@ -40,22 +40,11 @@ run_bootstrap_chunk <- function(weight_chunk,
                                 theta_start = NULL,
                                 replicate_indices = NULL,
                                 zero_multiplier_rows = integer()) {
-  scoped_backend <- distance_profile_backend_from_control(control)
-  previous_backend <- distance_profile_backend_current()
-  if (!identical(scoped_backend, previous_backend)) {
-    if (identical(scoped_backend, "cpp")) ensure_distance_profile_cpp_loaded()
-    .distance_profile_cpp_state$active_backend <- scoped_backend
-    on.exit({
-      .distance_profile_cpp_state$active_backend <- previous_backend
-    }, add = TRUE)
-  }
   n_reps <- nrow(weight_chunk)
   zero_multiplier <- (replicate_indices %||% seq_len(n_reps)) %in% zero_multiplier_rows
   composite_null <- identical(null$type, "composite")
   ks_values <- if (want_ks) numeric(n_reps) else NULL
   cvm_values <- if (want_cvm) numeric(n_reps) else NULL
-  prep_seconds_total <- 0
-  loop_seconds_total <- 0
   theta_values <- if (keep_bootstrap_thetas && composite_null) {
     vector("list", n_reps)
   } else {
@@ -68,16 +57,7 @@ run_bootstrap_chunk <- function(weight_chunk,
     stage <- "replicate preparation"
     replicate_index <- NA_integer_
     replicate_index <- if (is.null(replicate_indices)) b else as.integer(replicate_indices[[b]])
-    replicate_start <- proc.time()[["elapsed"]]
     normalized_weights <- weight_chunk[b, ]
-    debug_memory_log(
-      control,
-      sprintf("run_bootstrap_chunk: start replicate %d/%d", replicate_index, n_reps),
-      list(
-        weight_chunk = weight_chunk,
-        normalized_weights = normalized_weights
-      )
-    )
 
     theta_star <- NULL
     bootstrap_fit_warnings <- character()
@@ -97,7 +77,7 @@ run_bootstrap_chunk <- function(weight_chunk,
       if (!is.null(theta_start) && grepl("^uniform_beta_mixture_", spec$name)) {
         bootstrap_control$uniform_beta_mixture_start_theta <- theta_start
         bootstrap_control$uniform_beta_mixture_warm_start_only <- TRUE
-        bootstrap_control$uniform_beta_mixture_n_starts <- bootstrap_control$uniform_beta_mixture_bootstrap_n_starts %||% 1L
+        bootstrap_control$uniform_beta_mixture_n_starts <- 1L
         bootstrap_control$uniform_beta_mixture_optim_control <- bootstrap_control$uniform_beta_mixture_bootstrap_optim_control %||%
           list(maxit = 80L, reltol = 1e-6)
       }
@@ -212,7 +192,6 @@ run_bootstrap_chunk <- function(weight_chunk,
           rank_linear_index = cvm_prep$rank_linear_index,
           normalized_weights = normalized_weights
         )
-        debug_memory_log(control, sprintf("run_bootstrap_chunk: replicate %d after f_star_sample", b), list(f_star_sample = f_star_sample))
 
         if (identical(null$type, "simple")) {
           process_star_sample <- scale_factor * sqrt(n) * (f_star_sample - cvm_prep$empirical_profile)
@@ -224,26 +203,15 @@ run_bootstrap_chunk <- function(weight_chunk,
             theta = theta_star,
             control = control
           )
-          debug_memory_log(
-            control,
-            sprintf("run_bootstrap_chunk: replicate %d after f_theta_star_sample", b),
-            list(f_theta_star_sample = f_theta_star_sample)
-          )
           process_star_sample <- scale_factor * sqrt(n) * (
             (f_star_sample - f_theta_star_sample) -
               (cvm_prep$empirical_profile - cvm_prep$theoretical_profile)
           )
         }
-        debug_memory_log(
-          control,
-          sprintf("run_bootstrap_chunk: replicate %d after process_star_sample", b),
-          list(process_star_sample = process_star_sample)
-        )
 
         cvm_values[b] <- mean(process_star_sample^2)
       }
     }
-    loop_seconds_total <- loop_seconds_total + (proc.time()[["elapsed"]] - replicate_start)
   }, error = function(e) {
     stop(sprintf("%s bootstrap replicate %d (%s): %s", spec$name, replicate_index,
                  stage, conditionMessage(e)), call. = FALSE)
@@ -253,9 +221,7 @@ run_bootstrap_chunk <- function(weight_chunk,
     fit_warnings = do.call(rbind, fit_warnings),
     ks = ks_values,
     cvm = cvm_values,
-    theta = theta_values,
-    prep_seconds = prep_seconds_total,
-    loop_seconds = loop_seconds_total
+    theta = theta_values
   )
 }
 compute_inference_summary <- function(observed_statistics, bootstrap_statistics, alpha) {
@@ -312,54 +278,4 @@ build_observed_output <- function(theta_hat, ks_prep, cvm_prep, keep_options) {
   }
 
   output
-}
-
-debug_memory_log <- function(control = list(),
-                             label,
-                             objects = list(),
-                             force = FALSE) {
-  enabled <- isTRUE(force) || isTRUE(control$cvm_memory_debug %||% FALSE)
-  if (!enabled) {
-    return(invisible(NULL))
-  }
-
-  gc_info <- tryCatch(gc(), error = function(e) NULL)
-  gc_summary <- if (is.null(gc_info)) {
-    "gc=unavailable"
-  } else {
-    used_col <- grep("^used", colnames(gc_info), value = TRUE)[1L]
-    trigger_col <- grep("^gc trigger", colnames(gc_info), value = TRUE)[1L]
-    paste(
-      sprintf(
-        "%s used=%sMb gc_trigger=%sMb",
-        rownames(gc_info),
-        format(round(gc_info[, used_col], 1), trim = TRUE),
-        format(round(gc_info[, trigger_col], 1), trim = TRUE)
-      ),
-      collapse = " | "
-    )
-  }
-
-  message(sprintf("[CvM debug] %s | %s", label, gc_summary))
-  if (length(objects) > 0L) {
-    for (object_name in names(objects)) {
-      obj <- objects[[object_name]]
-      dims <- dim(obj)
-      dim_text <- if (is.null(dims)) {
-        sprintf("length=%d", length(obj))
-      } else {
-        sprintf("dim=%s", paste(dims, collapse = "x"))
-      }
-      size_mb <- as.numeric(utils::object.size(obj)) / 1024^2
-      message(sprintf(
-        "[CvM debug]   %s: %s, size=%.2f Mb, class=%s",
-        object_name,
-        dim_text,
-        size_mb,
-        paste(class(obj), collapse = "/")
-      ))
-    }
-  }
-
-  invisible(NULL)
 }

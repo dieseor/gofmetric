@@ -96,7 +96,7 @@ prepare_vmf_fixed_kappa_fast_multiplier <- function(data, theta_hat, spec,
                                                       distance_type = "geodesic") {
   x <- data
   theta_hat <- normalize_vmf_fixed_kappa_theta(theta_hat, theta_hat$kappa, ncol(x))
-  grid_size <- as.integer(control$vmf_derivative_n_u %||% 4097L)
+  grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
   if (!is.finite(grid_size) || grid_size < 33L) {
     stop("`vmf_derivative_n_u` must be an integer of at least 33.", call. = FALSE)
   }

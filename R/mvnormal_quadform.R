@@ -413,20 +413,7 @@ mvnormal_quadform_cdf_diagnostics <- function(q, lambda, h = rep(1, length(lambd
 mvnormal_quadform_cdf <- function(q, lambda, h = rep(1, length(lambda)), delta = rep(0, length(lambda)), control = list()) {
   mvnormal_quadform_cdf_diagnostics(q, lambda, h, delta, control)$probability
 }
-logistic_gaussian_quadform_tail_probability <- function(q, lambda, h, delta, control = list()) {
-  probabilities <- mvnormal_quadform_cdf(q, lambda, h, delta, control)
-  if (length(probabilities) == 1L) probabilities[[1L]] else probabilities
-}
-evaluate_mvnorm_distance_profile <- function(shift, t_values, eigenvalues_full, eigenvectors_full,
-                                             positive_idx, tol = 1e-12, control = list(),
-                                             backend = c("r", "cpp")) {
-  call_profile_backend(
-    .evaluate_mvnorm_distance_profile_impl, match.call(), parent.frame(),
-    backend, missing(backend),
-    r_only = "evaluate_mvnorm_distance_profile"
-  )
-}
-.evaluate_mvnorm_distance_profile_impl <- function(shift, t_values, eigenvalues_full,
+evaluate_mvnorm_distance_profile <- function(shift, t_values, eigenvalues_full,
                                                    eigenvectors_full, positive_idx,
                                                    tol = 1e-12, control = list()) {
   shift <- as.numeric(shift)
@@ -449,16 +436,7 @@ evaluate_mvnorm_distance_profile <- function(shift, t_values, eigenvalues_full, 
   }
   pmin(pmax(output, 0), 1)
 }
-evaluate_mvnorm_distance_profile_matrix <- function(shift_matrix, t_matrix, eigenvalues_full,
-                                                    eigenvectors_full, positive_idx, tol = 1e-12,
-                                                    control = list(), backend = c("r", "cpp")) {
-  call_profile_backend(
-    .evaluate_mvnorm_distance_profile_matrix_impl, match.call(), parent.frame(),
-    backend, missing(backend),
-    r_only = "evaluate_mvnorm_distance_profile_matrix"
-  )
-}
-.evaluate_mvnorm_distance_profile_matrix_impl <- function(shift_matrix, t_matrix,
+evaluate_mvnorm_distance_profile_matrix <- function(shift_matrix, t_matrix,
                                                           eigenvalues_full, eigenvectors_full,
                                                           positive_idx, tol = 1e-12,
                                                           control = list()) {

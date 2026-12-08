@@ -39,19 +39,11 @@ test_that("normal-sigma-Id Fisher equals score covariance and reuses the Gaussia
 test_that("normal-sigma-Id fast multiplier uses score MC and the analytic Fisher", {
   set.seed(914)
   x <- rnormal_sigma_Id(25L, c(0.1, -0.2), 1.1)
-  fit <- multiplier_bootstrap_normal_sigma_Id(
-    x, null = list(type = "composite"), statistics = c("ks", "cvm"),
-    ks_grid = make_sample_unique_distance_ks_grid(), B = 19L,
-    bootstrap_method = "fast_multiplier",
-    keep = list(observed_process = FALSE, bootstrap_statistics = FALSE),
-    control = list(derivative_mc_size = 1000L, derivative_mc_seed = 22L,
-      fast_multiplier_cvm_block_size = 20L),
-    fast_multiplier_backend = "cpp", fast_multiplier_cpp_kernel = "contiguous_double",
-    fuse_ks_cvm = TRUE
-  )
+  fit <- gof_test(h0 = "normal_sigma_Id", data = x, null = list(type = "composite"), statistics = c("ks",
+    "cvm"), ks_grid = make_sample_unique_distance_ks_grid(), B = 19L, keep = list(bootstrap_statistics = FALSE),
+    control = list(derivative_mc_size = 1000L, derivative_mc_seed = 22L),
+    bootstrap = "fast")
   expect_identical(fit$diagnostics$derivative_method_effective, "score_mc")
   expect_identical(fit$diagnostics$vhat_method, "normal_sigma_Id_analytic_fisher")
   expect_identical(fit$diagnostics$fast_multiplier_backend_effective, "cpp")
-  expect_identical(fit$diagnostics$fast_multiplier_cpp_kernel_effective, "contiguous_double")
-  expect_true(fit$diagnostics$fast_multiplier_fuse_ks_cvm_effective)
 })

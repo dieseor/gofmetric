@@ -2,7 +2,7 @@ hvmf_polar_test_mu <- c(sqrt(2), 1 / sqrt(2), 1 / sqrt(2))
 
 test_that("polar HvMF sampler returns the requested H2 sample", {
   set.seed(1001)
-  x <- rhvmf_h2_polar(25, mu = hvmf_polar_test_mu, kappa = 5)
+  x <- rhvmf_polar(25, mu = hvmf_polar_test_mu, kappa = 5)
 
   expect_equal(dim(x), c(25, 3))
   expect_true(all(x[, 1] > 0))
@@ -11,18 +11,18 @@ test_that("polar HvMF sampler returns the requested H2 sample", {
 
 test_that("delta zero reproduces the polar null sampler", {
   set.seed(1002)
-  x0 <- rhvmf_h2_polar(12, mu = hvmf_polar_test_mu, kappa = 25)
+  x0 <- rhvmf_polar(12, mu = hvmf_polar_test_mu, kappa = 25)
   set.seed(1002)
-  x_delta0 <- rhvmf_h2_angular_mixture(12, mu = hvmf_polar_test_mu, kappa = 25, delta = 0)
+  x_delta0 <- hvmf_polar_sample_core(12, mu = hvmf_polar_test_mu, kappa = 25, delta = 0)
 
   expect_equal(x_delta0, x0, tolerance = 0)
 })
 
 test_that("angular mixture preserves the polar radial regularisation", {
   set.seed(1003)
-  x0 <- rhvmf_h2_polar(300, mu = hvmf_polar_test_mu, kappa = 25)
+  x0 <- rhvmf_polar(300, mu = hvmf_polar_test_mu, kappa = 25)
   set.seed(1004)
-  x1 <- rhvmf_h2_angular_mixture(300, mu = hvmf_polar_test_mu, kappa = 25, delta = 0.1)
+  x1 <- hvmf_polar_sample_core(300, mu = hvmf_polar_test_mu, kappa = 25, delta = 0.1)
 
   u0 <- acosh(x0[, 1])
   u1 <- acosh(x1[, 1])
@@ -33,7 +33,7 @@ test_that("angular mixture has the prescribed first conditional moment", {
   set.seed(1005)
   kappa <- 25
   delta <- 0.1
-  x <- rhvmf_h2_angular_mixture(1000, mu = hvmf_polar_test_mu, kappa = kappa, delta = delta)
+  x <- hvmf_polar_sample_core(1000, mu = hvmf_polar_test_mu, kappa = kappa, delta = delta)
   u <- acosh(x[, 1])
   phi <- atan2(x[, 3], x[, 2])
   theta <- pi / 4
@@ -48,7 +48,7 @@ test_that("angular mixture has the prescribed first conditional moment", {
 
 test_that("polar HvMF samples yield finite MLEs", {
   set.seed(1006)
-  x <- rhvmf_h2_polar(100, mu = hvmf_polar_test_mu, kappa = 5)
+  x <- rhvmf_polar(100, mu = hvmf_polar_test_mu, kappa = 5)
   fit <- hvmf_mle_h2(x)
 
   expect_true(all(is.finite(fit$mu)))
@@ -105,7 +105,7 @@ hvmf_regularised_population_distance <- function(q,
 test_that("the default HvMF polar cutoff is 0.999", {
   expect_equal(formals(hvmf_build_radial_quantile_table)$p_max, 0.999)
   expect_equal(formals(rhvmf_polar)$p_max, 0.999)
-  expect_equal(formals(rhvmf_angular_mixture)$p_max, 0.999)
+  expect_equal(formals(hvmf_polar_sample_core)$p_max, 0.999)
 })
 
 test_that("general polar sampler returns samples on H^2 and H^10", {
@@ -130,18 +130,18 @@ test_that("H2 wrappers are exactly compatible with the general sampler", {
   set.seed(2201)
   general_null <- rhvmf_polar(30, mu = mu, kappa = 5)
   set.seed(2201)
-  legacy_null <- rhvmf_h2_polar(30, mu = mu, kappa = 5)
+  legacy_null <- rhvmf_polar(30, mu = mu, kappa = 5)
   expect_equal(legacy_null, general_null, tolerance = 0)
 
   set.seed(2202)
-  general_alternative <- rhvmf_angular_mixture(
+  general_alternative <- hvmf_polar_sample_core(
     30,
     mu = mu,
     kappa = 5,
     delta = 0.2
   )
   set.seed(2202)
-  legacy_alternative <- rhvmf_h2_angular_mixture(
+  legacy_alternative <- hvmf_polar_sample_core(
     30,
     mu = mu,
     kappa = 5,
@@ -156,7 +156,7 @@ test_that("zero angular displacement reproduces the general null sampler", {
   set.seed(2301)
   null_sample <- rhvmf_polar(25, mu = mu, kappa = 10)
   set.seed(2301)
-  zero_displacement <- rhvmf_angular_mixture(
+  zero_displacement <- hvmf_polar_sample_core(
     25,
     mu = mu,
     kappa = 10,
@@ -176,11 +176,11 @@ test_that("general sampler validates dimension, concentration, and tangent", {
     "<x, x>_M = -1"
   )
   expect_error(
-    rhvmf_angular_mixture(5, mu = mu10, kappa = 10, delta = 0.2),
+    hvmf_polar_sample_core(5, mu = mu10, kappa = 10, delta = 0.2),
     "tangent.*required"
   )
   expect_error(
-    rhvmf_angular_mixture(
+    hvmf_polar_sample_core(
       5,
       mu = mu10,
       kappa = 10,
@@ -220,7 +220,7 @@ test_that("general q=2 radial density equals the legacy closed form", {
   )
 })
 
-test_that("radial and mean-projection densities integrate to one", {
+test_that("radial densities integrate to one", {
   for (configuration in list(
     list(q = 2L, kappa = 2),
     list(q = 2L, kappa = 3),
@@ -236,29 +236,8 @@ test_that("radial and mean-projection densities integrate to one", {
       chi = asinh(1),
       rel.tol = 1e-8
     )$value
-    projection_mass <- stats::integrate(
-      hvmf_mean_projection_density,
-      lower = 1,
-      upper = Inf,
-      q = configuration$q,
-      kappa = configuration$kappa,
-      rel.tol = 1e-8
-    )$value
-
     expect_equal(radial_mass, 1, tolerance = 1e-7)
-    expect_equal(projection_mass, 1, tolerance = 1e-7)
   }
-})
-
-test_that("H2 mean projection density is the shifted exponential density", {
-  y <- seq(1, 5, length.out = 100L)
-  kappa <- 2.5
-
-  expect_equal(
-    hvmf_mean_projection_density(y, q = 2, kappa = kappa),
-    kappa * exp(-kappa * (y - 1)),
-    tolerance = 1e-12
-  )
 })
 
 test_that("regularisation and interpolation stay within 0.015 of the true radial CDF", {
@@ -321,7 +300,7 @@ test_that("H10 angular mixture has the prescribed symmetric first moment", {
   tangent <- c(0, 1, rep.int(0, q - 2L))
 
   set.seed(2501)
-  x <- rhvmf_angular_mixture(
+  x <- hvmf_polar_sample_core(
     2400,
     mu = mu,
     kappa = kappa,

@@ -61,25 +61,11 @@ test_that("KS defaults to the sample-based candidate set when no grid is supplie
   x <- c(-1.2, -0.5, 0.2, 0.9, 1.4, 2.1)
   null <- list(type = "simple", theta = list(mu = 0, sigma = 1))
 
-  result_default <- multiplier_bootstrap_normal(
-    data = x,
-    null = null,
-    statistics = "ks",
-    ks_grid = NULL,
-    B = 8,
-    seed = 42,
-    n_cores = 1
-  )
+  result_default <- gof_test(h0 = "normal", data = x, null = null, statistics = "ks", ks_grid = NULL, B = 8, seed = 42,
+    n_cores = 1, bootstrap = "reestimated")
 
-  result_explicit <- multiplier_bootstrap_normal(
-    data = x,
-    null = null,
-    statistics = "ks",
-    ks_grid = make_sample_unique_distance_ks_grid(),
-    B = 8,
-    seed = 42,
-    n_cores = 1
-  )
+  result_explicit <- gof_test(h0 = "normal", data = x, null = null, statistics = "ks", ks_grid = make_sample_unique_distance_ks_grid(),
+    B = 8, seed = 42, n_cores = 1, bootstrap = "reestimated")
 
   expect_identical(result_default$grid$mode, "sample_points_unique_distances")
   expect_equal(
@@ -384,27 +370,12 @@ test_that("generic CvM lightweight prep reduces retained memory", {
 })
 
 test_that("weighted sample profiles respect each center's distance order", {
-  order <- rbind(1:3, 3:1)
-  ranks <- rbind(1:3, 3:1)
-  weights <- normalize_multiplier_weights(c(1, 2, 3))
-  expect_equal(weights, c(0.5, 1, 1.5))
-  for (backend in c("r", "cpp")) {
-    result <- with_distance_profile_backend(backend,
-      compute_weighted_sample_profile_rows(order, ranks, weights, 1:2))
-    expect_equal(result, rbind(c(1, 3, 6), c(6, 5, 3)) / 6)
-  }
-  expect_error(normalize_multiplier_weights(c(1, -2, 3)), "nonnegative")
-  expect_error(normalize_multiplier_weights(c(0, 0)), "positive")
-  expect_error(normalize_multiplier_weights(c(1, NA)), "finite")
+  result <- compute_weighted_sample_profile_rows(rbind(1:3, 3:1), rbind(1:3, 3:1), c(0.5, 1, 1.5), 1:2)
+  expect_equal(result, rbind(c(1, 3, 6), c(6, 5, 3)) / 6)
 })
 
 test_that("sorted weighted profiles assign one value to each tied distance", {
-  order <- rbind(1:3, 3:1)
   tied <- build_sorted_tie_end_matrix(rbind(c(0, 1, 1), c(0, 0, 2)))
-  signed <- c(-2, 0.5, 1.5)
-  for (backend in c("r", "cpp")) {
-    result <- with_distance_profile_backend(backend,
-      3 * compute_weighted_sample_profile_rows(order, tied, signed, 1:2))
-    expect_equal(result, rbind(c(-2, 0, 0), c(2, 2, 0)))
-  }
+  result <- 3 * compute_weighted_sample_profile_rows(rbind(1:3, 3:1), tied, c(-2, 0.5, 1.5), 1:2)
+  expect_equal(result, rbind(c(-2, 0, 0), c(2, 2, 0)))
 })

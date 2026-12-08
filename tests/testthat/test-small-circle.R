@@ -37,7 +37,13 @@ test_that("Small Circle special cases omega = +/- mu match the axis CDF", {
   mu <- c(0, 0, 1)
   t_grid <- seq(0.15, pi - 0.15, length.out = 11)
   z_threshold <- cos(t_grid)
-  g_values <- small_circle_axis_cdf(z_threshold, kappa = 5, nu = 0.3)
+  # Closed-form CDF of the projection on the axis, independent of the Legendre profile.
+  axis_cdf <- function(z, kappa, nu) {
+    r <- sqrt(kappa)
+    (small_circle_erf(r * (z - nu)) + small_circle_erf(r * (1 + nu))) /
+      (small_circle_erf(r * (1 - nu)) + small_circle_erf(r * (1 + nu)))
+  }
+  g_values <- axis_cdf(z_threshold, kappa = 5, nu = 0.3)
 
   profile_mu <- distance_profile_small_circle(
     omega = mu,
@@ -57,7 +63,7 @@ test_that("Small Circle special cases omega = +/- mu match the axis CDF", {
   )
 
   expect_equal(profile_mu, 1 - g_values, tolerance = 5e-8)
-  expect_equal(profile_minus_mu, small_circle_axis_cdf(-z_threshold, kappa = 5, nu = 0.3), tolerance = 5e-8)
+  expect_equal(profile_minus_mu, axis_cdf(-z_threshold, kappa = 5, nu = 0.3), tolerance = 5e-8)
 })
 
 test_that("Small Circle profile is invariant to the order of t_values", {
@@ -152,42 +158,19 @@ test_that("Small Circle bootstrap supports simple and composite nulls", {
   mu <- c(0, 0, 1)
   x <- r_sph_small_circle(30, mu = mu, kappa = 8, nu = 0.4)
   ks_grid <- list(
-    omega_grid = generate_canonical_lattice(5, dim = 3),
+    omega_grid = sphere_lattice(5),
     t_grid = seq(1e-8, pi - 1e-8, length.out = 5)
   )
 
-  result_simple <- multiplier_bootstrap_small_circle(
-    data = x,
-    null = list(type = "simple", theta = list(mu = mu, kappa = 8, nu = 0.4)),
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 6,
-    seed = 42,
-    n_cores = 1,
-    distance_type = "geodesic",
-    control = list(small_circle_L_max = 200L, small_circle_quad_n = 500L)
-  )
+  result_simple <- gof_test(h0 = "small_circle", data = x, null = list(type = "simple", theta = list(mu = mu,
+    kappa = 8, nu = 0.4)), statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 6, seed = 42,
+    n_cores = 1, distance_type = "geodesic", control = list(profile_l_max = 200L, profile_quad_n = 500L),
+    bootstrap = "reestimated")
 
-  result_composite <- multiplier_bootstrap_small_circle(
-    data = x,
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 6,
-    seed = 24,
-    n_cores = 1,
-    distance_type = "geodesic",
-    keep = list(
-      observed_process = FALSE,
-      bootstrap_statistics = TRUE,
-      bootstrap_thetas = TRUE
-    ),
-    control = list(
-      small_circle_L_max = 200L,
-      small_circle_quad_n = 500L,
-      small_circle_optim_control = list(maxit = 200L, reltol = 1e-9)
-    )
-  )
+  result_composite <- gof_test(h0 = "small_circle", data = x, null = list(type = "composite"), statistics = c("ks",
+    "cvm"), ks_grid = ks_grid, B = 6, seed = 24, n_cores = 1, distance_type = "geodesic", keep = list(bootstrap_statistics = TRUE,
+    bootstrap_thetas = TRUE), control = list(profile_l_max = 200L, profile_quad_n = 500L,
+    optim_control = list(observed = list(maxit = 200L, reltol = 1e-09))), bootstrap = "reestimated")
 
   expect_equal(length(result_simple$bootstrap$statistics$ks), 6)
   expect_equal(length(result_simple$bootstrap$statistics$cvm), 6)

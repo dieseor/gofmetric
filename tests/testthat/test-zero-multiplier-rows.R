@@ -22,44 +22,25 @@ expect_zero_row_statistics <- function(result, n) {
 }
 
 test_that("a zero multiplier row gives a centered process under a simple null", {
-  for (backend in c("r", "cpp")) {
-    fit <- multiplier_bootstrap_normal(
-      zero_row_sample, null = list(type = "simple", theta = list(mu = 0, sigma = 1)), B = 3L,
-      multipliers = scripted_zero_row_multipliers(zero_row_draws),
-      distance_profile_backend = backend
-    )
-    expect_zero_row_statistics(fit, length(zero_row_sample))
-    expect_null(fit$bootstrap$theta_star)
-  }
+  fit <- gof_test(zero_row_sample, "normal", theta = list(mu = 0, sigma = 1), B = 3L,
+                  multipliers = scripted_zero_row_multipliers(zero_row_draws))
+  expect_zero_row_statistics(fit, length(zero_row_sample))
+  expect_null(fit$bootstrap$theta_star)
 })
 
-test_that("fast R and C++ kernels center zero multiplier rows", {
-  for (kernel in c("r", "legacy", "contiguous_double")) {
-    backend <- if (kernel == "r") "r" else "cpp"
-    run <- function(statistics) {
-      multiplier_bootstrap_normal(
-        zero_row_sample, unknown_param = "mu", null = zero_row_null,
-        bootstrap_method = "fast_multiplier",
-        statistics = statistics, B = 3L, keep = list(observed_process = FALSE, bootstrap_thetas = TRUE),
-        multipliers = scripted_zero_row_multipliers(zero_row_draws),
-        control = list(
-          fast_multiplier_backend = backend,
-          fast_multiplier_cpp_kernel = if (backend == "r") "contiguous_double" else kernel,
-          derivative_mc_size = 30L, derivative_mc_seed = 11L
-        )
-      )
-    }
-    # The normal location score at the observed fit has empirical mean zero.
-    fit <- run(c("ks", "cvm"))
-    expect_zero_row_statistics(fit, length(zero_row_sample))
-    expect_identical(fit$diagnostics$effective_bootstrap_method, "fast_multiplier")
-    expect_null(fit$bootstrap$theta_star)
-    expect_identical(fit$diagnostics$fast_multiplier_backend_effective, backend)
-    if (backend == "cpp") {
-      expect_identical(fit$diagnostics$fast_multiplier_cpp_kernel_effective, kernel)
-      expect_equal(run("ks")$bootstrap$statistics$ks[2], (5 / 4) * sqrt(length(zero_row_sample)))
-    }
+test_that("the fast kernel centers zero multiplier rows", {
+  run <- function(statistics) {
+    gof_test(zero_row_sample, "normal", null = zero_row_null, bootstrap = "fast",
+             statistics = statistics, B = 3L, keep = list(bootstrap_thetas = TRUE),
+             multipliers = scripted_zero_row_multipliers(zero_row_draws),
+             control = list(derivative_mc_size = 30L, derivative_mc_seed = 11L))
   }
+  # The normal location score at the observed fit has empirical mean zero.
+  fit <- run(c("ks", "cvm"))
+  expect_zero_row_statistics(fit, length(zero_row_sample))
+  expect_identical(fit$bootstrap$used, "fast")
+  expect_null(fit$bootstrap$theta_star)
+  expect_equal(run("ks")$bootstrap$statistics$ks[2], (5 / 4) * sqrt(length(zero_row_sample)))
 })
 
 test_that("reestimation reuses theta_hat in the zero row and keeps replicate order", {

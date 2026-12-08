@@ -1,15 +1,4 @@
-distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_uniform, alpha,
-                                                  beta, distance_type = c("geodesic", "chordal"),
-                                                  l_max = 150L, quad_n = 1000L, tol = 1e-10,
-                                                  backend = c("r", "cpp"),
-                                                  get_coefficients = NULL) {
-  call_profile_backend(
-    .distance_profile_uniform_beta_mixture_impl, match.call(), parent.frame(),
-    backend, missing(backend),
-    r_only = "distance_profile_uniform_beta_mixture"
-  )
-}
-.distance_profile_uniform_beta_mixture_impl <- function(omega,
+distance_profile_uniform_beta_mixture <- function(omega,
                                                         t_values,
                                                         mu,
                                                         weight_uniform,
@@ -102,18 +91,7 @@ distance_profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_un
 
   out
 }
-distance_profile_uniform_beta_mixture_cvm_grid <- function(X, mu, weight_uniform, alpha, beta,
-                                                           distance_matrix = NULL,
-                                                           l_max = 150L, quad_n = 1000L,
-                                                           tol = 1e-10,
-                                                           backend = c("r", "cpp")) {
-  call_profile_backend(
-    .distance_profile_uniform_beta_mixture_cvm_grid_impl, match.call(), parent.frame(),
-    backend, missing(backend),
-    r_only = "distance_profile_uniform_beta_mixture_cvm_grid"
-  )
-}
-.distance_profile_uniform_beta_mixture_cvm_grid_impl <- function(X,
+distance_profile_uniform_beta_mixture_cvm_grid <- function(X,
                                                                  mu,
                                                                  weight_uniform,
                                                                  alpha,
@@ -308,70 +286,6 @@ uniform_beta_mixture_cdf_y <- function(y,
     (1 - weight_uniform) * stats::pbeta(y[active], shape1 = alpha, shape2 = beta)
   pmin(pmax(out, 0), 1)
 }
-uniform_beta_mixture_density_h <- function(z,
-                                           weight_uniform,
-                                           alpha,
-                                           beta,
-                                           eps = 1e-12) {
-  z <- as.numeric(z)
-  y <- rotational_clamp_unit_interval((z + 1) / 2, eps = eps)
-  out <- numeric(length(z))
-  valid <- z >= -1 & z <= 1
-  if (!any(valid)) {
-    return(out)
-  }
-
-  out[valid] <- uniform_beta_mixture_density_y(
-    y = y[valid],
-    weight_uniform = weight_uniform,
-    alpha = alpha,
-    beta = beta,
-    log = FALSE,
-    eps = eps
-  )
-  out
-}
-uniform_beta_mixture_density_gz <- function(z,
-                                            weight_uniform,
-                                            alpha,
-                                            beta,
-                                            eps = 1e-12) {
-  0.5 * uniform_beta_mixture_density_h(
-    z = z,
-    weight_uniform = weight_uniform,
-    alpha = alpha,
-    beta = beta,
-    eps = eps
-  )
-}
-d_sph_uniform_beta_mixture_s2 <- function(x,
-                                          mu,
-                                          weight_uniform,
-                                          alpha,
-                                          beta,
-                                          log = FALSE,
-                                          eps = 1e-12) {
-  x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
-  params <- uniform_beta_mixture_validate_parameters(
-    mu = mu,
-    weight_uniform = weight_uniform,
-    alpha = alpha,
-    beta = beta
-  )
-  y <- rotational_clamp_unit_interval(
-    (pmin(pmax(as.numeric(x %*% params$mu), -1), 1) + 1) / 2,
-    eps = eps
-  )
-  log_density <- -log(4 * pi) + uniform_beta_mixture_density_y(
-    y = y,
-    weight_uniform = params$weight_uniform,
-    alpha = params$alpha,
-    beta = params$beta,
-    log = TRUE,
-    eps = eps
-  )
-  if (log) log_density else exp(log_density)
-}
 uniform_beta_mixture_weighted_loglik_s2 <- function(mu,
                                                     weight_uniform,
                                                     alpha,
@@ -423,7 +337,6 @@ uniform_beta_mixture_start_thetas_s2 <- function(x,
 
   warm_start <- control$uniform_beta_mixture_start_theta %||%
     control$theta_start %||%
-    control$jp_mle_start_theta %||%
     NULL
   out <- list()
   if (!is.null(warm_start)) {
@@ -500,9 +413,9 @@ uniform_beta_mixture_pack_par <- function(theta,
 }
 uniform_beta_mixture_unpack_par <- function(par,
                                             control = list()) {
-  shape_lower <- as.numeric(control$uniform_beta_mixture_shape_lower %||% 0.05)
-  shape_upper <- as.numeric(control$uniform_beta_mixture_shape_upper %||% 1e3)
-  weight_eps <- as.numeric(control$uniform_beta_mixture_weight_eps %||% 0.01)
+  shape_lower <- 0.05
+  shape_upper <- 1e3
+  weight_eps <- 0.01
 
   mu_raw <- par[4:6]
   mu_hat <- rotational_unit_vector_fallback(mu_raw)
@@ -543,7 +456,7 @@ uniform_beta_mixture_mle_s2_weighted <- function(x,
       beta = theta$beta,
       x = x,
       prob_weights = prob_weights,
-      eps = as.numeric(control$uniform_beta_mixture_eps %||% 1e-12),
+      eps = 1e-12,
       data_normalized = data_normalized
     )
     if (!is.finite(value)) {
@@ -553,7 +466,7 @@ uniform_beta_mixture_mle_s2_weighted <- function(x,
     }
   }
 
-  optim_method <- control$uniform_beta_mixture_optim_method %||% "BFGS"
+  optim_method <- "BFGS"
   optim_control <- control$uniform_beta_mixture_optim_control %||% list(maxit = 400L, reltol = 1e-9)
 
   fits <- lapply(candidate_thetas, function(theta0) {

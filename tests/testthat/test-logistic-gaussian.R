@@ -67,41 +67,18 @@ test_that("logistic Gaussian bootstrap supports simple and composite nulls", {
   ks_grid <- NULL
 
   simple_null <- list(type = "simple", theta = list(mu_ilr = mu_ilr, Sigma_ilr = Sigma_ilr))
-  result_1 <- multiplier_bootstrap_logistic_gaussian(
-    data = x,
-    null = simple_null,
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 8,
-    seed = 42,
-    n_cores = 1
-  )
-  result_2 <- multiplier_bootstrap_logistic_gaussian(
-    data = x,
-    null = simple_null,
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 8,
-    seed = 42,
-    n_cores = 1
-  )
+  result_1 <- gof_test(h0 = "logistic_gaussian", data = x, null = simple_null, statistics = c("ks", "cvm"),
+    ks_grid = ks_grid, B = 8, seed = 42, n_cores = 1, bootstrap = "reestimated")
+  result_2 <- gof_test(h0 = "logistic_gaussian", data = x, null = simple_null, statistics = c("ks", "cvm"),
+    ks_grid = ks_grid, B = 8, seed = 42, n_cores = 1, bootstrap = "reestimated")
 
   expect_equal(result_1$bootstrap$statistics$ks, result_2$bootstrap$statistics$ks, tolerance = 1e-12)
   expect_equal(result_1$bootstrap$statistics$cvm, result_2$bootstrap$statistics$cvm, tolerance = 1e-12)
   expect_true(result_1$inference$ks$p_value >= 0 && result_1$inference$ks$p_value <= 1)
   expect_true(result_1$inference$cvm$p_value >= 0 && result_1$inference$cvm$p_value <= 1)
-  expect_true(isTRUE(result_1$diagnostics$weighted_mle))
 
-  composite_result <- multiplier_bootstrap_logistic_gaussian(
-    data = x,
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 6,
-    seed = 84,
-    n_cores = 1,
-    unknown_param = "both"
-  )
+  composite_result <- gof_test(x, "logistic_gaussian", B = 6, seed = 84,
+                               bootstrap = "reestimated")
 
   expect_true(composite_result$inference$ks$p_value >= 0 && composite_result$inference$ks$p_value <= 1)
   expect_true(composite_result$inference$cvm$p_value >= 0 && composite_result$inference$cvm$p_value <= 1)
@@ -110,7 +87,7 @@ test_that("logistic Gaussian bootstrap supports simple and composite nulls", {
 })
 
 test_that("logistic Gaussian quadratic-form dispatcher returns finite probabilities", {
-  normal_prob <- logistic_gaussian_quadform_tail_probability(
+  normal_prob <- mvnormal_quadform_cdf(
     q = 1,
     lambda = c(0.35, 0.25),
     h = c(1, 1),
@@ -120,7 +97,7 @@ test_that("logistic Gaussian quadratic-form dispatcher returns finite probabilit
   expect_true(is.finite(normal_prob))
   expect_true(normal_prob >= 0 && normal_prob <= 1)
 
-  ill_prob <- logistic_gaussian_quadform_tail_probability(
+  ill_prob <- mvnormal_quadform_cdf(
     q = 247,
     lambda = c(
       8.88904185274295,
@@ -173,8 +150,7 @@ test_that("logistic Gaussian fast preparation uses Gaussian MLE influence correc
     cvm_prep = cvm_prep,
     control = list(
       derivative_mc_size = 700L,
-      derivative_mc_seed = 1102L,
-      fast_multiplier_store_paper_quantities = TRUE
+      derivative_mc_seed = 1102L
     )
   )
 
@@ -190,7 +166,6 @@ test_that("logistic Gaussian fast preparation uses Gaussian MLE influence correc
   )
 
   expect_identical(prep$vhat_method, "fitted_gaussian_influence_reparameterization")
-  expect_identical(prep$paper_Vhat_method, "analytic_expected_score_jacobian")
   expect_equal(dim(prep$S_obs), c(nrow(x), d + p_sigma))
   expect_equal(dim(prep$Psi_aux), c(700, d + p_sigma))
   expect_equal(dim(prep$Vhat), c(d + p_sigma, d + p_sigma))
@@ -198,11 +173,6 @@ test_that("logistic Gaussian fast preparation uses Gaussian MLE influence correc
   expect_equal(dim(prep$D_cvm), c(nrow(x) * nrow(x), d + p_sigma))
   expect_equal(prep$S_obs, expected_if, tolerance = 1e-12)
   expect_equal(prep$Vhat, diag(d + p_sigma), tolerance = 1e-12)
-  expect_equal(
-    prep$paper_influence_obs,
-    -prep$paper_score_obs %*% t(solve(prep$paper_Vhat)),
-    tolerance = 1e-10
-  )
   expect_lt(prep$vhat_diagnostics$score_mean_aux_norm, 0.35)
 })
 
@@ -213,27 +183,11 @@ test_that("logistic Gaussian fast multiplier runs without Monte Carlo Vhat inver
     mu_ilr = c(0.2, -0.25),
     Sigma_ilr = matrix(c(0.35, 0.05, 0.05, 0.28), nrow = 2L)
   )
-  ks_grid <- make_sample_unique_distance_ks_grid()
-  result <- multiplier_bootstrap_logistic_gaussian(
-    data = x,
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 4,
-    seed = 1104,
-    n_cores = 1,
-    unknown_param = "both",
-    bootstrap_method = "fast_multiplier",
-    keep = list(observed_process = FALSE),
-    control = list(
-      derivative_mc_size = 800L,
-      derivative_mc_seed = 1105L,
-      fast_multiplier_cvm_block_size = 16L
-    )
-  )
+  result <- gof_test(x, "logistic_gaussian", B = 4, seed = 1104,
+                     keep = list(bootstrap_statistics = TRUE),
+                     control = list(derivative_mc_size = 800L, derivative_mc_seed = 1105L))
 
-  expect_identical(result$diagnostics$bootstrap_method, "fast_multiplier")
-  expect_identical(result$diagnostics$effective_bootstrap_method, "fast_multiplier")
+  expect_identical(result$bootstrap$used, "fast")
   expect_identical(result$diagnostics$vhat_method, "fitted_gaussian_influence_reparameterization")
   expect_true(all(is.finite(result$bootstrap$statistics$ks)))
   expect_true(all(is.finite(result$bootstrap$statistics$cvm)))

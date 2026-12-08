@@ -3,27 +3,11 @@ library(gofmetric)
 set.seed(41)
 x <- rnorm(30)
 
-test_that("gof_test gives the same result as the model wrapper", {
-  fast <- gof_test(x, h0 = "normal", B = 49, seed = 7)
-  direct <- multiplier_bootstrap_normal(
-    x, null = list(type = "composite"), unknown_param = "both", B = 49, seed = 7,
-    bootstrap_method = "fast_multiplier",
-    keep = list(observed_process = FALSE, bootstrap_statistics = TRUE, bootstrap_thetas = FALSE)
-  )
-  expect_identical(fast$inference, direct$inference)
-  expect_identical(fast$bootstrap[names(direct$bootstrap)], direct$bootstrap)
-
-  keep <- list(bootstrap_thetas = TRUE)
+test_that("gof_test keeps bootstrap refits and custom multipliers", {
   multipliers <- list(generator = function(n) rgamma(n, shape = 2),
                       mean = 2, sd = sqrt(2), name = "Gamma(2, 1)")
   slow <- gof_test(x, h0 = "normal", bootstrap = "reestimated", B = 19, seed = 7,
-                   keep = keep, multipliers = multipliers)
-  direct <- multiplier_bootstrap_normal(
-    x, null = list(type = "composite"), unknown_param = "both", B = 19, seed = 7,
-    bootstrap_method = "reestimated", keep = keep, multipliers = multipliers
-  )
-  expect_identical(slow$inference, direct$inference)
-  expect_identical(slow$bootstrap[names(direct$bootstrap)], direct$bootstrap)
+                   keep = list(bootstrap_thetas = TRUE), multipliers = multipliers)
   expect_length(slow$bootstrap$theta_star, 19)
   expect_identical(slow$bootstrap$multiplier$name, "Gamma(2, 1)")
 })
@@ -32,19 +16,10 @@ test_that("gof_test uses theta for a simple null and passes model arguments on",
   theta <- list(mu = 0, sigma = 1)
   simple <- gof_test(x, h0 = "normal", theta = theta, B = 19, seed = 3,
                      keep = list(observed_profiles = TRUE))
-  direct <- multiplier_bootstrap_normal(
-    x, null = list(type = "simple", theta = theta), B = 19, seed = 3, bootstrap_method = "reestimated"
-  )
-  expected_observed <- direct$observed
-  expect_true(is.matrix(expected_observed$cvm$distance_matrix))
-  expect_true(is.matrix(expected_observed$cvm$process_matrix))
-  for (stat in c("ks", "cvm")) {
-    expect_identical(expected_observed[[stat]]$statistic, simple$inference[[stat]]$observed)
-    expected_observed[[stat]][c("statistic", "process_matrix", "distance_matrix")] <- NULL
-  }
-  expect_identical(simple$observed, expected_observed)
+  direct <- gof_test(x, h0 = "normal", null = list(type = "simple", theta = theta), B = 19, seed = 3)
+  expect_true(is.matrix(simple$observed$cvm$empirical_profile))
   expect_identical(simple$inference, direct$inference)
-  expect_identical(simple$bootstrap[names(direct$bootstrap)], direct$bootstrap)
+  expect_identical(simple$bootstrap, direct$bootstrap)
   expect_identical(simple$bootstrap$requested, "reestimated")
   expect_identical(simple$bootstrap$used, "reestimated")
   expect_false(simple$bootstrap$fallback)
@@ -120,18 +95,10 @@ test_that("public control preserves empty lists", {
   expect_identical(run(control = list())$bootstrap, run()$bootstrap)
 })
 
-test_that("the public auxiliary seed matches the internal alias", {
-  legacy <- multiplier_bootstrap_normal(
-    x, null = list(type = "composite"), unknown_param = "both",
-    statistics = "ks", B = 2L, seed = 7L, bootstrap_method = "fast_multiplier",
-    keep = list(observed_process = FALSE),
-    control = list(seed = 13L, derivative_mc_size = 42L)
-  )
-  canonical <- gof_test(x, "normal", B = 2L, seed = 7L, statistics = "ks",
-                        control = list(derivative_mc_seed = 13L, derivative_mc_size = 42L))
-  expect_identical(legacy$inference, canonical$inference)
-  expect_identical(legacy$bootstrap, canonical$bootstrap[names(legacy$bootstrap)])
-  expect_identical(canonical$diagnostics$derivative_mc_seed, 13L)
+test_that("the public auxiliary seed is recorded", {
+  fit <- gof_test(x, "normal", B = 2L, seed = 7L, statistics = "ks",
+                  control = list(derivative_mc_seed = 13L, derivative_mc_size = 42L))
+  expect_identical(fit$diagnostics$derivative_mc_seed, 13L)
 })
 
 test_that("keep accepts only named logical flags", {

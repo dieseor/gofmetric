@@ -101,10 +101,6 @@ spec_observation_at_normalized <- function(spec, normalized_data, idx, control =
 
   normalized_data[[idx]]
 }
-spec_observation_at <- function(spec, data, idx, control = list()) {
-  normalized_data <- spec_admitted_data(spec, data, control)
-  spec_observation_at_normalized(spec, normalized_data, idx, control)
-}
 spec_profile_matrix_eval <- function(spec,
                                      omega_grid,
                                      t_grid,

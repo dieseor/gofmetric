@@ -34,92 +34,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// cpp_dp_projection_cdf_legendre_matrix
-Rcpp::NumericMatrix cpp_dp_projection_cdf_legendre_matrix(Rcpp::NumericMatrix x_matrix, Rcpp::NumericVector r, Rcpp::NumericVector coefficients, const bool enforce_bounds);
-RcppExport SEXP _gofmetric_cpp_dp_projection_cdf_legendre_matrix(SEXP x_matrixSEXP, SEXP rSEXP, SEXP coefficientsSEXP, SEXP enforce_boundsSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type x_matrix(x_matrixSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type r(rSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type coefficients(coefficientsSEXP);
-    Rcpp::traits::input_parameter< const bool >::type enforce_bounds(enforce_boundsSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_dp_projection_cdf_legendre_matrix(x_matrix, r, coefficients, enforce_bounds));
-    return rcpp_result_gen;
-END_RCPP
-}
-// cpp_dp_normal_profile
-Rcpp::NumericVector cpp_dp_normal_profile(Rcpp::NumericVector omega, Rcpp::NumericVector t_values, const double mu, const double sigma);
-RcppExport SEXP _gofmetric_cpp_dp_normal_profile(SEXP omegaSEXP, SEXP t_valuesSEXP, SEXP muSEXP, SEXP sigmaSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type omega(omegaSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type t_values(t_valuesSEXP);
-    Rcpp::traits::input_parameter< const double >::type mu(muSEXP);
-    Rcpp::traits::input_parameter< const double >::type sigma(sigmaSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_dp_normal_profile(omega, t_values, mu, sigma));
-    return rcpp_result_gen;
-END_RCPP
-}
-// cpp_dp_normal_profile_matrix
-Rcpp::NumericMatrix cpp_dp_normal_profile_matrix(Rcpp::NumericVector omega, Rcpp::NumericMatrix t_matrix, const double mu, const double sigma);
-RcppExport SEXP _gofmetric_cpp_dp_normal_profile_matrix(SEXP omegaSEXP, SEXP t_matrixSEXP, SEXP muSEXP, SEXP sigmaSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type omega(omegaSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type t_matrix(t_matrixSEXP);
-    Rcpp::traits::input_parameter< const double >::type mu(muSEXP);
-    Rcpp::traits::input_parameter< const double >::type sigma(sigmaSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_dp_normal_profile_matrix(omega, t_matrix, mu, sigma));
-    return rcpp_result_gen;
-END_RCPP
-}
-// cpp_dp_weighted_sample_profile_rows
-Rcpp::NumericMatrix cpp_dp_weighted_sample_profile_rows(Rcpp::IntegerMatrix order_matrix, Rcpp::IntegerMatrix rank_matrix, Rcpp::NumericVector normalized_weights);
-RcppExport SEXP _gofmetric_cpp_dp_weighted_sample_profile_rows(SEXP order_matrixSEXP, SEXP rank_matrixSEXP, SEXP normalized_weightsSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Rcpp::IntegerMatrix >::type order_matrix(order_matrixSEXP);
-    Rcpp::traits::input_parameter< Rcpp::IntegerMatrix >::type rank_matrix(rank_matrixSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type normalized_weights(normalized_weightsSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_dp_weighted_sample_profile_rows(order_matrix, rank_matrix, normalized_weights));
-    return rcpp_result_gen;
-END_RCPP
-}
-// cpp_dp_weighted_sample_profile_linear
-Rcpp::NumericMatrix cpp_dp_weighted_sample_profile_linear(Rcpp::IntegerMatrix order_matrix, Rcpp::IntegerVector rank_linear_index, Rcpp::NumericVector normalized_weights);
-RcppExport SEXP _gofmetric_cpp_dp_weighted_sample_profile_linear(SEXP order_matrixSEXP, SEXP rank_linear_indexSEXP, SEXP normalized_weightsSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Rcpp::IntegerMatrix >::type order_matrix(order_matrixSEXP);
-    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type rank_linear_index(rank_linear_indexSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type normalized_weights(normalized_weightsSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_dp_weighted_sample_profile_linear(order_matrix, rank_linear_index, normalized_weights));
-    return rcpp_result_gen;
-END_RCPP
-}
-// cpp_fast_sample_ks_cvm_stats
-Rcpp::List cpp_fast_sample_ks_cvm_stats(Rcpp::NumericMatrix centered_weights, Rcpp::NumericMatrix score_block, Rcpp::IntegerMatrix obs_order_matrix, Rcpp::IntegerMatrix tie_end_matrix, Rcpp::NumericMatrix correction_matrix, const double scale_factor, const bool compute_ks, const bool compute_cvm);
-RcppExport SEXP _gofmetric_cpp_fast_sample_ks_cvm_stats(SEXP centered_weightsSEXP, SEXP score_blockSEXP, SEXP obs_order_matrixSEXP, SEXP tie_end_matrixSEXP, SEXP correction_matrixSEXP, SEXP scale_factorSEXP, SEXP compute_ksSEXP, SEXP compute_cvmSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type centered_weights(centered_weightsSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type score_block(score_blockSEXP);
-    Rcpp::traits::input_parameter< Rcpp::IntegerMatrix >::type obs_order_matrix(obs_order_matrixSEXP);
-    Rcpp::traits::input_parameter< Rcpp::IntegerMatrix >::type tie_end_matrix(tie_end_matrixSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type correction_matrix(correction_matrixSEXP);
-    Rcpp::traits::input_parameter< const double >::type scale_factor(scale_factorSEXP);
-    Rcpp::traits::input_parameter< const bool >::type compute_ks(compute_ksSEXP);
-    Rcpp::traits::input_parameter< const bool >::type compute_cvm(compute_cvmSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_fast_sample_ks_cvm_stats(centered_weights, score_block, obs_order_matrix, tie_end_matrix, correction_matrix, scale_factor, compute_ks, compute_cvm));
-    return rcpp_result_gen;
-END_RCPP
-}
 // cpp_fast_sample_ks_cvm_stats_contiguous_double
 Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(Rcpp::NumericMatrix centered_weights, Rcpp::NumericMatrix score_block, Rcpp::IntegerMatrix obs_order_matrix, Rcpp::IntegerMatrix tie_end_matrix, Rcpp::NumericMatrix correction_matrix, const double scale_factor, const bool compute_ks, const bool compute_cvm);
 RcppExport SEXP _gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double(SEXP centered_weightsSEXP, SEXP score_blockSEXP, SEXP obs_order_matrixSEXP, SEXP tie_end_matrixSEXP, SEXP correction_matrixSEXP, SEXP scale_factorSEXP, SEXP compute_ksSEXP, SEXP compute_cvmSEXP) {
@@ -187,12 +101,6 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_gofmetric_cpp_euclidean_distance_matrix", (DL_FUNC) &_gofmetric_cpp_euclidean_distance_matrix, 2},
     {"_gofmetric_cpp_dp_legendre_matrix", (DL_FUNC) &_gofmetric_cpp_dp_legendre_matrix, 2},
-    {"_gofmetric_cpp_dp_projection_cdf_legendre_matrix", (DL_FUNC) &_gofmetric_cpp_dp_projection_cdf_legendre_matrix, 4},
-    {"_gofmetric_cpp_dp_normal_profile", (DL_FUNC) &_gofmetric_cpp_dp_normal_profile, 4},
-    {"_gofmetric_cpp_dp_normal_profile_matrix", (DL_FUNC) &_gofmetric_cpp_dp_normal_profile_matrix, 4},
-    {"_gofmetric_cpp_dp_weighted_sample_profile_rows", (DL_FUNC) &_gofmetric_cpp_dp_weighted_sample_profile_rows, 3},
-    {"_gofmetric_cpp_dp_weighted_sample_profile_linear", (DL_FUNC) &_gofmetric_cpp_dp_weighted_sample_profile_linear, 3},
-    {"_gofmetric_cpp_fast_sample_ks_cvm_stats", (DL_FUNC) &_gofmetric_cpp_fast_sample_ks_cvm_stats, 8},
     {"_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double", (DL_FUNC) &_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double, 8},
     {"_gofmetric_cpp_spherical_time_profile_block", (DL_FUNC) &_gofmetric_cpp_spherical_time_profile_block, 6},
     {"_gofmetric_cpp_spherical_time_profile_block_sorted", (DL_FUNC) &_gofmetric_cpp_spherical_time_profile_block_sorted, 6},

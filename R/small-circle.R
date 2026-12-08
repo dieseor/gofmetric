@@ -58,30 +58,6 @@ small_circle_log_norm_constant <- function(kappa, nu) {
     small_circle_erf(root_kappa * (1 + nu))
   log(sqrt(pi) / (4 * root_kappa)) + log(erf_sum)
 }
-small_circle_axis_cdf <- function(z, kappa, nu) {
-  params <- small_circle_validate_parameters(mu = c(0, 0, 1), kappa = kappa, nu = nu)
-  z <- as.numeric(z)
-  out <- numeric(length(z))
-  out[z <= -1] <- 0
-  out[z >= 1] <- 1
-  active <- which(is.finite(z) & z > -1 & z < 1)
-  if (length(active) == 0L) {
-    return(out)
-  }
-
-  if (params$kappa <= 0) {
-    out[active] <- (z[active] + 1) / 2
-    return(out)
-  }
-
-  root_kappa <- sqrt(params$kappa)
-  denominator <- small_circle_erf(root_kappa * (1 - params$nu)) +
-    small_circle_erf(root_kappa * (1 + params$nu))
-  numerator <- small_circle_erf(root_kappa * (z[active] - params$nu)) +
-    small_circle_erf(root_kappa * (1 + params$nu))
-  out[active] <- numerator / denominator
-  pmin(pmax(out, 0), 1)
-}
 small_circle_legendre_coefficients <- function(kappa,
                                                nu,
                                                l_max = 150L,
@@ -161,16 +137,6 @@ small_circle_projection_cdf_legendre_matrix <- function(x_matrix,
     stop("`r` must be a finite vector of length nrow(`x_matrix`).")
   }
 
-  if (exists("distance_profile_backend_current", mode = "function") &&
-      identical(distance_profile_backend_current(), "cpp")) {
-    return(distance_profile_cpp_call(
-      "cpp_dp_projection_cdf_legendre_matrix",
-      x_matrix,
-      r,
-      coefficients,
-      isTRUE(enforce_bounds)
-    ))
-  }
 
   x_matrix <- pmin(pmax(x_matrix, -1), 1)
   out <- (x_matrix + 1) / 2
@@ -228,19 +194,7 @@ small_circle_sample_profile_matrix_legendre <- function(X,
   }
   out
 }
-distance_profile_small_circle <- function(omega, t_values, mu, kappa, nu,
-                                          distance_type = c("geodesic", "chordal"),
-                                          l_max = 150L,
-                                          quad_n = 1000L, tol = 1e-10,
-                                          backend = c("r", "cpp"),
-                                          get_coefficients = NULL) {
-  call_profile_backend(
-    .distance_profile_small_circle_impl, match.call(), parent.frame(),
-    backend, missing(backend),
-    r_only = "distance_profile_small_circle"
-  )
-}
-.distance_profile_small_circle_impl <- function(omega,
+distance_profile_small_circle <- function(omega,
                                                 t_values,
                                                 mu,
                                                 kappa,
@@ -322,16 +276,7 @@ distance_profile_small_circle <- function(omega, t_values, mu, kappa, nu,
 
   out
 }
-distance_profile_small_circle_cvm_grid <- function(X, mu, kappa, nu,
-                                                   l_max = 150L, quad_n = 1000L, tol = 1e-10,
-                                                   backend = c("r", "cpp")) {
-  call_profile_backend(
-    .distance_profile_small_circle_cvm_grid_impl, match.call(), parent.frame(),
-    backend, missing(backend),
-    r_only = "distance_profile_small_circle_cvm_grid"
-  )
-}
-.distance_profile_small_circle_cvm_grid_impl <- function(X,
+distance_profile_small_circle_cvm_grid <- function(X,
                                                          mu,
                                                          kappa,
                                                          nu,
@@ -453,14 +398,14 @@ small_circle_mle_s2_weighted <- function(x,
     normalize_probability_weights(weights, nrow(x))
   }
 
-  nu_eps <- as.numeric(control$small_circle_nu_eps %||% 1e-6)
-  kappa_min <- as.numeric(control$small_circle_kappa_min %||% 1e-8)
-  kappa_max <- as.numeric(control$small_circle_kappa_max %||% 1e6)
+  nu_eps <- 1e-6
+  kappa_min <- 1e-8
+  kappa_max <- 1e6
   nu_optim <- match.arg(
-    as.character(control$small_circle_nu_optim %||% "logistic"),
+    "logistic",
     choices = c("logistic", "box")
   )
-  theta_start <- control$small_circle_mle_start_theta %||% control$theta_start %||% control$jp_mle_start_theta %||% NULL
+  theta_start <- control$small_circle_mle_start_theta %||% control$theta_start %||% NULL
 
   if (is.null(theta_start)) {
     theta_start <- small_circle_start_theta_s2(
@@ -522,13 +467,13 @@ small_circle_mle_s2_weighted <- function(x,
         theta_start$mu
       ),
       fn = objective,
-      method = control$small_circle_optim_method %||% "BFGS",
+      method = "BFGS",
       control = optim_control
     )
     kappa_hat <- min(max(log1p(exp(opt$par[[1L]])), kappa_min), kappa_max)
     nu_hat <- small_circle_logistic_bounded(opt$par[[2L]], upper = 1 - nu_eps)
   } else {
-    optim_method_box <- control$small_circle_optim_method %||% "L-BFGS-B"
+    optim_method_box <- "L-BFGS-B"
     if (identical(optim_method_box, "L-BFGS-B") && !is.null(optim_control$reltol)) {
       reltol_value <- as.numeric(optim_control$reltol)
       if (length(reltol_value) == 1L && is.finite(reltol_value) && reltol_value > 0) {

@@ -229,42 +229,6 @@ logistic_gaussian_ar1_profile_loglik_from_moments <- function(rho, moments) {
       (A + rho^2 * C - 2 * rho * B) / one_minus_rho2
   )
 }
-fit_logistic_gaussian_ar1_rho_optimize <- function(
-    centered,
-    probability_weights,
-    rho_bound = 0.995,
-    rho_tol = 1e-9) {
-
-  centered <- as.matrix(centered)
-  d <- ncol(centered)
-
-  profile_loglik <- function(rho) {
-    Sigma <- logistic_gaussian_ar1_covariance(d, rho)
-    Sigma_inv <- solve(Sigma)
-    logdet <- as.numeric(
-      determinant(Sigma, logarithm = TRUE)$modulus
-    )
-    quadratic <- rowSums((centered %*% Sigma_inv) * centered)
-
-    sum(
-      probability_weights *
-        (-0.5 * logdet - 0.5 * quadratic)
-    )
-  }
-
-  opt <- stats::optimize(
-    f = profile_loglik,
-    interval = c(-rho_bound, rho_bound),
-    maximum = TRUE,
-    tol = rho_tol
-  )
-
-  list(
-    rho = opt$maximum,
-    objective = opt$objective,
-    method = "profile_optimize_1d"
-  )
-}
 fit_logistic_gaussian_ar1_rho_global <- function(
     centered,
     probability_weights,

@@ -64,16 +64,6 @@ test_that("cardioid density and fitting accommodate rounded unit products", {
   expect_true(is.finite(fit$ll))
 })
 
-test_that("C++ probability clipping preserves NaN like the R backend", {
-  x <- matrix(c(-1, 0, 1), nrow = 1L)
-  for (coefficients in list(c(1, NaN), c(1, 10))) {
-    r <- with_distance_profile_backend("r",
-      small_circle_projection_cdf_legendre_matrix(x, 1, coefficients))
-    cpp <- cpp_dp_projection_cdf_legendre_matrix(x, 1, coefficients, TRUE)
-    expect_identical(cpp, r)
-  }
-})
-
 test_that("logsumexp preserves its finite arithmetic and handles extended real inputs", {
   x <- matrix(c(-1000, -10, 0, 10, 700, 1000), nrow = 2L)
   y <- c(1, -5)

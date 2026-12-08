@@ -192,9 +192,6 @@ test_that("cardioid composite bootstrap stores varying theta stars", {
   expect_length(theta_star, 8)
   expect_true(diff(range(rho_star)) > 0)
   expect_true(diff(range(mu_star_1)) > 0)
-  expect_identical(result$diagnostics$engine, "multiplier_bootstrap_gof")
-  expect_identical(result$diagnostics$method, "distance_profiles")
-  expect_true(isTRUE(result$diagnostics$weighted_mle))
 })
 
 test_that("joint fast KS and CvM refuse an unshared dense evaluation", {
@@ -244,15 +241,10 @@ test_that("joint fast KS and CvM use the shared fused C++ path", {
       bootstrap_thetas = FALSE
     ),
     control = list(
-      derivative_mc_size = 50L,
-      fast_multiplier_backend = "cpp",
-      fast_multiplier_fuse_ks_cvm = TRUE
+      derivative_mc_size = 50L
     )
   )
 
-  expect_true(isTRUE(result$diagnostics$shared_sample_ks_cvm_cache))
-  expect_true(isTRUE(result$diagnostics$fast_multiplier_fuse_ks_cvm_effective))
-  expect_identical(result$diagnostics$fast_multiplier_backend_effective, "cpp")
   expect_identical(
     result$diagnostics$fast_cvm_mode,
     "sample_points_unique_distances_sorted_rows"
@@ -263,10 +255,8 @@ test_that("joint fast KS and CvM use the shared fused C++ path", {
 test_that("simple cardioid nulls use the external order", {
   set.seed(814)
   x <- r_sph_car(12L, mu = c(0, 0, 1), rho = 0.35, k = 2L)
-  run <- function(theta) multiplier_bootstrap_cardioid(
-    x, k = 2L, null = list(type = "simple", theta = theta), B = 5L, seed = 93L,
-    keep = list(observed_process = FALSE, bootstrap_statistics = TRUE, bootstrap_thetas = FALSE)
-  )
+  run <- function(theta) gof_test(h0 = "cardioid", data = x, k = 2L, null = list(type = "simple", theta = theta), B = 5L,
+    seed = 93L, keep = list(bootstrap_statistics = TRUE, bootstrap_thetas = FALSE), bootstrap = "reestimated")
   theta <- list(mu = c(0, 0, 1), rho = 0.35)
   simple <- run(theta)
   redundant <- run(c(theta, list(k = 2)))
@@ -296,14 +286,8 @@ test_that("cardioid starting values respect the external order", {
 test_that("cardioid wrapper validates k without truncating it", {
   set.seed(1)
   x <- r_sph_car(6L, mu = c(0, 0, 1), rho = 0.25, k = 2L)
-  run <- function(k) multiplier_bootstrap_cardioid(
-    x,
-    k = k,
-    null = list(type = "simple", theta = list(mu = c(0, 0, 1), rho = 0.25)),
-    statistics = "ks",
-    B = 1L,
-    seed = 1L
-  )
+  run <- function(k) gof_test(h0 = "cardioid", data = x, k = k, null = list(type = "simple", theta = list(mu = c(0,
+    0, 1), rho = 0.25)), statistics = "ks", B = 1L, seed = 1L, bootstrap = "reestimated")
 
   expect_no_error(run(2))
   expect_no_error(run(2L))
@@ -319,7 +303,7 @@ test_that("cardioid rho one uses the fast branch", {
     spec = spec_card,
     null = list(type = "composite"),
     statistics = "ks",
-    ks_grid = list(omega_grid = generate_canonical_lattice(3, dim = 3), t_grid = c(0.4, 0.8)),
+    ks_grid = list(omega_grid = sphere_lattice(3), t_grid = c(0.4, 0.8)),
     B = 3,
     seed = 50,
     n_cores = 1,
@@ -328,7 +312,6 @@ test_that("cardioid rho one uses the fast branch", {
     keep = list(observed_process = FALSE, bootstrap_statistics = TRUE),
     control = list(derivative_mc_size = 500L, derivative_mc_seed = 51L)
   )
-  expect_identical(result$diagnostics$bootstrap_method, "fast_multiplier")
   expect_identical(result$diagnostics$effective_bootstrap_method, "fast_multiplier")
   expect_false(isTRUE(result$diagnostics$fallback_to_reestimated))
   expect_true(is.na(result$diagnostics$fallback_reason))
@@ -344,8 +327,6 @@ test_that("the cardioid FAST guard keeps its inclusive absolute boundary", {
   expect_identical(spec$fast_multiplier_fallback(x, theta, list()), reason)
   theta$rho <- 2e-8
   expect_null(spec$fast_multiplier_fallback(x, theta, list()))
-  control <- list(cardioid_fast_boundary_eps = 2e-8)
-  expect_identical(spec$fast_multiplier_fallback(x, theta, control), reason)
 })
 
 test_that("cardioid rho near zero uses the recorded slow fallback", {
@@ -356,7 +337,7 @@ test_that("cardioid rho near zero uses the recorded slow fallback", {
     spec = spec_card,
     null = list(type = "composite"),
     statistics = "ks",
-    ks_grid = list(omega_grid = generate_canonical_lattice(3, dim = 3), t_grid = c(0.4, 0.8)),
+    ks_grid = list(omega_grid = sphere_lattice(3), t_grid = c(0.4, 0.8)),
     B = 3,
     seed = 60,
     n_cores = 1,
@@ -365,7 +346,6 @@ test_that("cardioid rho near zero uses the recorded slow fallback", {
     keep = list(observed_process = FALSE, bootstrap_statistics = TRUE),
     control = list(derivative_mc_size = 500L, derivative_mc_seed = 61L)
   )
-  expect_identical(result$diagnostics$bootstrap_method, "fast_multiplier")
   expect_identical(result$diagnostics$effective_bootstrap_method, "reestimated")
   expect_true(isTRUE(result$diagnostics$fallback_to_reestimated))
   expect_identical(result$diagnostics$fallback_reason, "cardioid_rho_zero_nonidentification")
@@ -379,7 +359,7 @@ test_that("cardioid even-order negative rho uses the fast branch", {
     spec = spec_card,
     null = list(type = "composite"),
     statistics = "ks",
-    ks_grid = list(omega_grid = generate_canonical_lattice(3, dim = 3), t_grid = c(0.4, 0.8)),
+    ks_grid = list(omega_grid = sphere_lattice(3), t_grid = c(0.4, 0.8)),
     B = 3,
     seed = 62,
     n_cores = 1,

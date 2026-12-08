@@ -58,16 +58,7 @@ vmf_s1_segments_probability <- function(segments, cdf_object) {
       evaluate_vmf_s1_cdf(segments[i, 1], cdf_object)
   }, numeric(1)))
 }
-theoretical_distance_profile_vmf_s1_chordal <- function(omega, mu, kappa, t_values,
-                                                        cdf_object = NULL, cdf_grid_size = 16385,
-                                                        backend = c("r", "cpp")) {
-  call_profile_backend(
-    .theoretical_distance_profile_vmf_s1_chordal_impl, match.call(), parent.frame(),
-    backend, missing(backend),
-    r_only = "theoretical_distance_profile_vmf_s1_chordal"
-  )
-}
-.theoretical_distance_profile_vmf_s1_chordal_impl <- function(omega,
+theoretical_distance_profile_vmf_s1_chordal <- function(omega,
                                                               mu,
                                                               kappa,
                                                               t_values,
@@ -230,16 +221,7 @@ vmf_projected_density_canonical <- function(s,
     q = q
   )
 }
-theoretical_distance_profile_vmf <- function(omega, mu, kappa, t_values,
-                                             distance_type = "chordal",
-                                             backend = c("r", "cpp")) {
-  call_profile_backend(
-    .theoretical_distance_profile_vmf_impl, match.call(), parent.frame(),
-    backend, missing(backend),
-    r_only = "theoretical_distance_profile_vmf"
-  )
-}
-.theoretical_distance_profile_vmf_impl <- function(omega, mu, kappa, t_values, distance_type = "chordal") {
+theoretical_distance_profile_vmf <- function(omega, mu, kappa, t_values, distance_type = "chordal") {
   # If omega is a matrix, vectorize over rows
   if (is.matrix(omega)) {
     n <- nrow(omega)

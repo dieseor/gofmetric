@@ -152,34 +152,6 @@ hvmf_build_radial_quantile_table <- function(q,
   attr(output, "upper") <- effective_upper
   output
 }
-hvmf_mean_projection_density <- function(y, q, kappa, log = FALSE) {
-  q <- hvmf_validate_dimension(q)
-  kappa <- hvmf_validate_kappa(kappa)
-  y <- as.numeric(y)
-
-  log_density <- rep.int(-Inf, length(y))
-  valid <- is.finite(y) & y >= 1
-  if (any(valid)) {
-    y_valid <- y[valid]
-    power <- (q - 2) / 2
-    log_polynomial <- if (power == 0) {
-      numeric(length(y_valid))
-    } else {
-      polynomial_log_base <- rep.int(-Inf, length(y_valid))
-      above_boundary <- y_valid > 1
-      polynomial_log_base[above_boundary] <-
-        2 * log(y_valid[above_boundary]) +
-        log1p(-1 / y_valid[above_boundary]^2)
-      power * polynomial_log_base
-    }
-    log_sphere_area <- log(2) + (q / 2) * log(pi) - lgamma(q / 2)
-    log_density[valid] <-
-      hvmf_log_normalizing_constant(q = q, kappa = kappa) +
-      log_sphere_area + log_polynomial - kappa * y_valid
-  }
-
-  if (isTRUE(log)) log_density else exp(log_density)
-}
 hvmf_polar_sample_core <- local({
   quantile_cache <- new.env(parent = emptyenv())
 
@@ -357,40 +329,6 @@ rhvmf_polar <- function(n,
     upper = upper
   )
 }
-rhvmf_angular_mixture <- function(n,
-                                  mu,
-                                  kappa,
-                                  delta,
-                                  tangent = NULL,
-                                  check = TRUE,
-                                  p_max = 0.999,
-                                  probability_step = 0.01,
-                                  upper = 3) {
-  hvmf_polar_sample_core(
-    n = n,
-    mu = mu,
-    kappa = kappa,
-    delta = delta,
-    tangent = tangent,
-    check = check,
-    p_max = p_max,
-    probability_step = probability_step,
-    upper = upper
-  )
-}
-rhvmf_h2_polar <- function(n, mu, kappa, check = TRUE) {
-  rhvmf_polar(n = n, mu = mu, kappa = kappa, check = check)
-}
-rhvmf_h2_angular_mixture <- function(n, mu, kappa, delta, check = TRUE) {
-  rhvmf_angular_mixture(
-    n = n,
-    mu = mu,
-    kappa = kappa,
-    delta = delta,
-    tangent = NULL,
-    check = check
-  )
-}
 hvmf_distance_profile_hq_integral <- function(omega, mu, kappa, t_values,
                                               rel.tol = 1e-8,
                                               abs.tol = 1e-10) {
@@ -405,15 +343,7 @@ hvmf_distance_profile_hq_integral <- function(omega, mu, kappa, t_values,
     rel.tol = rel.tol, abs.tol = abs.tol
   )
 }
-theoretical_distance_profile_hvmf <- function(omega, mu, kappa, t_values,
-                                              backend = c("r", "cpp")) {
-  call_profile_backend(
-    .theoretical_distance_profile_hvmf_impl, match.call(), parent.frame(),
-    backend, missing(backend),
-    r_only = "theoretical_distance_profile_hvmf"
-  )
-}
-.theoretical_distance_profile_hvmf_impl <- function(omega, mu, kappa, t_values) {
+theoretical_distance_profile_hvmf <- function(omega, mu, kappa, t_values) {
   omega <- as.numeric(omega)
   mu <- as.numeric(mu)
 

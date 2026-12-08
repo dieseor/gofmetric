@@ -155,7 +155,7 @@ prepare_hvmf_quadrature_fast_multiplier <- function(spec,
   S_obs <- hvmf_canonical_score_matrix(x, xi = xi_hat)
 
   grid_size <- as.integer(
-    control$hvmf_derivative_n_y %||%
+    control$derivative_grid_size %||%
       4097L
   )
   evaluate_derivative <- function(omega, thresholds) {
@@ -184,7 +184,7 @@ prepare_hvmf_quadrature_fast_multiplier <- function(spec,
     Vhat = Vhat,
     diagnostics = vhat_diagnostics,
     label = "HvMF quadrature fast multiplier preparation",
-    rcond_tol = as.numeric(control$fast_multiplier_vhat_rcond_tol %||% 1e-12)
+    rcond_tol = 1e-12
   )
   list(
     S_obs = S_obs,

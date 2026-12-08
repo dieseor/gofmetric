@@ -31,10 +31,6 @@ small_circle_legendre_matrix <- function(x, l_max) {
     stop("`l_max` must be a nonnegative integer.")
   }
 
-  if (exists("distance_profile_backend_current", mode = "function") &&
-      identical(distance_profile_backend_current(), "cpp")) {
-    return(distance_profile_cpp_call("cpp_dp_legendre_matrix", x, l_max))
-  }
 
   out <- matrix(0, nrow = length(x), ncol = l_max + 1L)
   out[, 1L] <- 1

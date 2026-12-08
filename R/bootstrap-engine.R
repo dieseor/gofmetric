@@ -1,4 +1,4 @@
-.multiplier_bootstrap_gof_backend_implementation <- function(data,
+multiplier_bootstrap_gof <- function(data,
                                      spec,
                                      null,
                                      statistics = c("ks", "cvm"),
@@ -51,8 +51,6 @@
   multiplier_spec <- resolve_multiplier_spec(multipliers)
   scale_factor <- multiplier_spec$mean / multiplier_spec$sd
 
-  start_time <- Sys.time()
-  common_observed_start <- proc.time()[["elapsed"]]
 
   # Fixed centers are admitted once; the result keeps the grid as supplied.
   ks_grid_admitted <- ks_grid
@@ -129,8 +127,7 @@
                isTRUE(want_ks) && !isTRUE(ks_prep$light) &&
                identical(ks_prep$ks_grid_mode %||% "", "sample_points_unique_distances") &&
                !is.function(spec$cvm_prepare) &&
-               !is.function(spec$cvm_bootstrap_stat) &&
-               isTRUE(control$reestimated_fuse_ks_cvm %||% TRUE)) {
+               !is.function(spec$cvm_bootstrap_stat)) {
       prepare_cvm_observed_data_from_full_sample_ks(ks_prep)
     } else {
       prepare_cvm_observed_data(
@@ -174,7 +171,6 @@
   # An all-zero draw represents the zero measure.
   multiplier_means[zero_multiplier_rows] <- 1
   normalized_multiplier_matrix <- raw_multiplier_matrix / multiplier_means
-  common_observed_seconds <- proc.time()[["elapsed"]] - common_observed_start
 
   n_cores_effective <- min(n_cores, B)
 
@@ -183,11 +179,6 @@
       stop("The fast multiplier branch is only implemented for composite nulls.")
     }
     list(
-      backend = normalize_fast_multiplier_backend(control$fast_multiplier_backend %||% "cpp"),
-      cpp_kernel = normalize_fast_multiplier_cpp_kernel(
-        control$fast_multiplier_cpp_kernel %||% "contiguous_double"
-      ),
-      fuse_ks_cvm = normalize_fast_multiplier_fusion(control$fast_multiplier_fuse_ks_cvm %||% TRUE),
       cache_corrections = normalize_fast_multiplier_cache(
         control$fast_multiplier_cache_corrections %||% "auto"
       )
@@ -272,10 +263,6 @@
     alpha = alpha
   )
 
-  end_time <- Sys.time()
-  elapsed_seconds <- as.numeric(difftime(end_time, start_time, units = "secs"))
-  branch_prep_seconds <- sum(vapply(chunk_results, function(x) as.numeric(x$prep_seconds %||% 0), numeric(1)))
-  branch_loop_seconds <- sum(vapply(chunk_results, function(x) as.numeric(x$loop_seconds %||% 0), numeric(1)))
 
   result <- list(
     observed = build_observed_output(
@@ -298,116 +285,27 @@
     grid = if (want_ks) ks_grid else NULL,
     diagnostics = list(
       n = n,
-      B = B,
       alpha = alpha,
-      seed = seed,
-      n_cores = n_cores_effective,
       null_type = null$type,
       spec_name = spec$name,
-      bootstrap_method = bootstrap_method,
       effective_bootstrap_method = effective_bootstrap_method,
       fallback_to_reestimated = fallback_to_reestimated,
       fallback_reason = fallback_reason,
-      engine = "multiplier_bootstrap_gof",
-      method = "distance_profiles",
-      weighted_mle = isTRUE(spec$weighted_mle),
-      lightweight_ks_prep = isTRUE(ks_prep$light),
-      lightweight_cvm_prep = isTRUE(cvm_prep$light),
-      shared_sample_ks_cvm_cache = isTRUE(cvm_prep$shared_with_ks),
-      reestimated_fuse_ks_cvm_requested =
-        if (!use_fast) {
-          isTRUE(control$reestimated_fuse_ks_cvm %||% TRUE)
-        } else NA,
-      reestimated_fuse_ks_cvm_effective =
-        if (!use_fast) {
-          reestimated_fuse_sample_ks_cvm
-        } else NA,
-      ks_prep_bytes = if (!is.null(ks_prep)) as.numeric(object.size(ks_prep)) else NA_real_,
-      cvm_prep_bytes = if (!is.null(cvm_prep)) as.numeric(object.size(cvm_prep)) else NA_real_,
-      derivative_method = chunk_results[[1L]]$derivative_method %||% NA_character_,
-      derivative_method_requested =
-        chunk_results[[1L]]$derivative_method_requested %||% NA_character_,
       derivative_method_effective =
         chunk_results[[1L]]$derivative_method_effective %||%
           chunk_results[[1L]]$derivative_method %||% NA_character_,
-      derivative_method_selection_source =
-        chunk_results[[1L]]$derivative_method_selection_source %||% NA_character_,
       derivative_mc_size = chunk_results[[1L]]$derivative_mc_size %||% NA_integer_,
       derivative_mc_seed = chunk_results[[1L]]$derivative_mc_seed %||% NA_integer_,
-      quadrature_algorithm =
-        chunk_results[[1L]]$quadrature_algorithm %||% NA_character_,
-      quadrature_abs_tol =
-        chunk_results[[1L]]$quadrature_abs_tol %||% NA_real_,
-      quadrature_max_terms =
-        chunk_results[[1L]]$quadrature_max_terms %||% NA_integer_,
-      quadrature_initial_upper =
-        chunk_results[[1L]]$quadrature_initial_upper %||% NA_real_,
-      quadrature_max_upper =
-        chunk_results[[1L]]$quadrature_max_upper %||% NA_real_,
-      quadrature_tail_consecutive =
-        chunk_results[[1L]]$quadrature_tail_consecutive %||% NA_integer_,
-      quadrature_eigen_rel_tol =
-        chunk_results[[1L]]$quadrature_eigen_rel_tol %||% NA_real_,
-      quadrature_clip_tol =
-        chunk_results[[1L]]$quadrature_clip_tol %||% NA_real_,
-      quadrature_center_evaluations =
-        chunk_results[[1L]]$quadrature_center_evaluations %||% NA_integer_,
-      quadrature_max_terms_used =
-        chunk_results[[1L]]$quadrature_max_terms_used %||% NA_integer_,
-      quadrature_max_residual_error_estimate =
-        chunk_results[[1L]]$quadrature_max_residual_error_estimate %||% NA_real_,
-      quadrature_max_condition_number =
-        chunk_results[[1L]]$quadrature_max_condition_number %||% NA_real_,
-      quadrature_max_propagated_error_estimate =
-        chunk_results[[1L]]$quadrature_max_propagated_error_estimate %||% NA_real_,
-      quadrature_max_upper_used =
-        chunk_results[[1L]]$quadrature_max_upper_used %||% NA_real_,
-      quadrature_max_evaluations =
-        chunk_results[[1L]]$quadrature_max_evaluations %||% NA_integer_,
       vhat_method = chunk_results[[1L]]$vhat_method %||% NA_character_,
-      S_obs_dim = chunk_results[[1L]]$S_obs_dim %||% NA_integer_,
-      Psi_aux_dim = chunk_results[[1L]]$Psi_aux_dim %||% NA_integer_,
-      D_ks_dim = chunk_results[[1L]]$D_ks_dim %||% NA_integer_,
-      D_cvm_dim = chunk_results[[1L]]$D_cvm_dim %||% NA_integer_,
+      Vhat_rcond = chunk_results[[1L]]$Vhat_rcond %||% NA_real_,
       fast_ks_mode = chunk_results[[1L]]$fast_ks_mode %||% NA_character_,
       fast_cvm_mode = chunk_results[[1L]]$fast_cvm_mode %||% NA_character_,
-      sample_correction_cache_bytes = chunk_results[[1L]]$sample_correction_cache_bytes %||% NA_real_,
-      shared_sample_correction_cache = chunk_results[[1L]]$shared_sample_correction_cache %||% NA,
-      fast_multiplier_backend_requested =
-        fast_options$backend %||% NA_character_,
       fast_multiplier_backend_effective =
         if (fallback_to_reestimated) "r" else
           chunk_results[[1L]]$fast_multiplier_backend_effective %||% NA_character_,
-      fast_multiplier_cpp_kernel_requested =
-        fast_options$cpp_kernel %||% NA_character_,
-      fast_multiplier_cpp_kernel_effective =
-        if (fallback_to_reestimated) "not_used" else
-          chunk_results[[1L]]$fast_multiplier_cpp_kernel_effective %||% NA_character_,
-      fast_multiplier_fuse_ks_cvm_requested =
-        fast_options$fuse_ks_cvm %||% NA,
-      fast_multiplier_fuse_ks_cvm_effective =
-        if (fallback_to_reestimated) FALSE else
-          chunk_results[[1L]]$fast_multiplier_fuse_ks_cvm_effective %||% NA,
-      fast_multiplier_cache_corrections_requested =
-        fast_options$cache_corrections %||% NA_character_,
       fast_multiplier_cache_corrections_effective =
         if (fallback_to_reestimated) FALSE else
-          chunk_results[[1L]]$fast_multiplier_cache_corrections_effective %||% NA,
-      Vhat_dim = chunk_results[[1L]]$Vhat_dim %||% NA_integer_,
-      score_mean_aux = chunk_results[[1L]]$score_mean_aux %||% NA_real_,
-      score_mean_aux_norm = chunk_results[[1L]]$score_mean_aux_norm %||% NA_real_,
-      Vhat_eigenvalues = chunk_results[[1L]]$Vhat_eigenvalues %||% NA_real_,
-      Vhat_rcond = chunk_results[[1L]]$Vhat_rcond %||% NA_real_,
-      Vhat_condition_number = chunk_results[[1L]]$Vhat_condition_number %||% NA_real_,
-      fast_parameter_summary = chunk_results[[1L]]$fast_parameter_summary %||% NA_real_,
-      common_observed_seconds = common_observed_seconds,
-      old_prep_seconds = if (!use_fast) branch_prep_seconds else NA_real_,
-      old_loop_seconds = if (!use_fast) branch_loop_seconds else NA_real_,
-      old_total_seconds = if (!use_fast) common_observed_seconds + branch_prep_seconds + branch_loop_seconds else NA_real_,
-      fast_prep_seconds = if (use_fast) branch_prep_seconds else NA_real_,
-      fast_loop_seconds = if (use_fast) branch_loop_seconds else NA_real_,
-      fast_total_seconds = if (use_fast) common_observed_seconds + branch_prep_seconds + branch_loop_seconds else NA_real_,
-      elapsed_seconds = elapsed_seconds
+          chunk_results[[1L]]$fast_multiplier_cache_corrections_effective %||% NA
     )
   )
 
@@ -434,52 +332,5 @@
                     nrow(issues), paste(details, collapse = " | ")), call. = FALSE)
   }
   class(result) <- c("multiplier_bootstrap_gof_result", "list")
-  result
-}
-multiplier_bootstrap_gof <- function(data,
-                                     spec,
-                                     null,
-                                     statistics = c("ks", "cvm"),
-                                     ks_grid = NULL,
-                                     B = 5000,
-                                     alpha = 0.05,
-                                     multipliers = NULL,
-                                     n_cores = 1,
-                                     seed = NULL,
-                                     observed_theta_hat = NULL,
-                                     bootstrap_method = c("reestimated", "fast_multiplier"),
-                                     keep = list(
-                                       observed_process = TRUE,
-                                       bootstrap_statistics = TRUE,
-                                       bootstrap_thetas = FALSE
-                                     ),
-                                     control = list(),
-                                     distance_profile_backend = c("r", "cpp")) {
-  backend <- normalize_distance_profile_backend(distance_profile_backend)
-  if (identical(backend, "cpp")) {
-    assert_distance_profile_cpp_spec_available(spec$name)
-  }
-  control$distance_profile_backend <- backend
-  result <- with_distance_profile_backend(
-    backend,
-    .multiplier_bootstrap_gof_backend_implementation(
-      data = data,
-      spec = spec,
-      null = null,
-      statistics = statistics,
-      ks_grid = ks_grid,
-      B = B,
-      alpha = alpha,
-      multipliers = multipliers,
-      n_cores = n_cores,
-      seed = seed,
-      observed_theta_hat = observed_theta_hat,
-      bootstrap_method = bootstrap_method,
-      keep = keep,
-      control = control
-    )
-  )
-  result$diagnostics$distance_profile_backend_requested <- backend
-  result$diagnostics$distance_profile_backend_effective <- backend
   result
 }

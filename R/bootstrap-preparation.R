@@ -35,39 +35,6 @@ check_derivative_selector <- function(value, replacement = NULL) {
   }
 }
 
-normalize_fast_multiplier_backend <- function(backend = c("cpp", "r")) {
-  backend <- tolower(as.character(backend))
-  if (length(backend) > 1L) {
-    backend <- backend[[1L]]
-  }
-  if (length(backend) != 1L || is.na(backend) ||
-      !backend %in% c("cpp", "r")) {
-    stop("`fast_multiplier_backend` must be either 'cpp' or 'r'.")
-  }
-  backend
-}
-normalize_fast_multiplier_cpp_kernel <- function(kernel = c(
-                                                "contiguous_double",
-                                                "legacy")) {
-  kernel <- tolower(as.character(kernel))
-  if (length(kernel) > 1L) {
-    kernel <- kernel[[1L]]
-  }
-  if (length(kernel) != 1L || is.na(kernel) ||
-      !kernel %in% c("legacy", "contiguous_double")) {
-    stop(
-      "`fast_multiplier_cpp_kernel` must be either 'legacy' or 'contiguous_double'."
-    )
-  }
-  kernel
-}
-normalize_fast_multiplier_fusion <- function(fuse_ks_cvm = TRUE) {
-  if (length(fuse_ks_cvm) != 1L || is.na(fuse_ks_cvm) ||
-      !is.logical(fuse_ks_cvm)) {
-    stop("`fuse_ks_cvm` must be TRUE or FALSE.")
-  }
-  isTRUE(fuse_ks_cvm)
-}
 normalize_fast_multiplier_cache <- function(cache_block_corrections = c(
                                                "auto", "true", "false")) {
   cache_block_corrections <- tolower(as.character(cache_block_corrections))
@@ -213,25 +180,6 @@ generate_multiplier_matrix <- function(B, n, multiplier_spec, seed = NULL) {
 
   output
 }
-normalize_multiplier_weights <- function(raw_multipliers) {
-  raw_multipliers <- as.numeric(raw_multipliers)
-  if (length(raw_multipliers) == 0) {
-    stop("`raw_multipliers` cannot be empty.")
-  }
-  if (any(!is.finite(raw_multipliers))) {
-    stop("`raw_multipliers` must be finite.")
-  }
-  if (any(raw_multipliers < 0)) {
-    stop("`raw_multipliers` must be nonnegative.")
-  }
-
-  multiplier_mean <- mean(raw_multipliers)
-  if (multiplier_mean <= 0) {
-    stop("The sampled multiplier mean must be strictly positive.")
-  }
-
-  raw_multipliers / multiplier_mean
-}
 ensure_profile_matrix <- function(values, n_rows, n_cols) {
   matrix(as.numeric(values), nrow = n_rows, ncol = n_cols)
 }
@@ -321,12 +269,6 @@ derive_sample_ks_grid_components <- function(data, spec, control = list()) {
     distance_matrix = distance_matrix,
     normalized_data = normalized_data
   )
-}
-row_cumsums_base <- function(mat) {
-  if (!is.matrix(mat)) {
-    mat <- as.matrix(mat)
-  }
-  t(apply(mat, 1L, cumsum))
 }
 col_cumsums_base <- function(mat) {
   if (!is.matrix(mat)) {
@@ -637,11 +579,6 @@ compute_theoretical_sample_profile_matrix <- function(spec,
                                                      distance_matrix,
                                                      theta,
                                                      control = list()) {
-  debug_memory_log(
-    control,
-    sprintf("compute_theoretical_sample_profile_matrix: enter spec=%s", spec$name),
-    list(distance_matrix = distance_matrix)
-  )
   fast_output <- spec_sample_profile_matrix_eval(
     spec = spec,
     data = data,
@@ -651,7 +588,6 @@ compute_theoretical_sample_profile_matrix <- function(spec,
   )
   if (!is.null(fast_output)) {
     n <- nrow(distance_matrix)
-    debug_memory_log(control, "compute_theoretical_sample_profile_matrix: fast_output", list(fast_output = fast_output))
     return(ensure_profile_matrix(fast_output, n_rows = n, n_cols = n))
   }
 
@@ -910,10 +846,9 @@ observed_profile_block <- function(state, row_indices) {
   if (!state$keep_profiles) return(summary)
   list(summary = summary, empirical = empirical, theoretical = theoretical)
 }
-# PSOCK only: set the caller's profile backend, which forked workers inherit.
 observed_profile_psock_block <- function(state, row_indices) {
-  with_distance_profile_backend(state$backend, check_observed_profile_block(
-    observed_profile_block(state, row_indices), state$joint, state$keep_profiles))
+  check_observed_profile_block(
+    observed_profile_block(state, row_indices), state$joint, state$keep_profiles)
 }
 # Named summaries are serialized by reference.
 observed_profile_summary_ks <- function(process) max(abs(process))
@@ -944,7 +879,7 @@ compute_sample_observed_profile_blocks <- function(
     worker = function(row_indices) observed_profile_block(obs_state, row_indices),
     # Only forced in the PSOCK branch.
     psock = list(fun = observed_profile_psock_block,
-                 state = c(obs_state, list(backend = distance_profile_backend_current())),
+                 state = obs_state,
                  payload = function(i) row_blocks[[i]])
   )
   if (!keep_profiles) return(list(summaries = blocks))
@@ -977,10 +912,7 @@ compute_sample_ks_observed_stat_light <- function(spec,
                                                   control = list(),
                                                   order_matrix = NULL) {
   n <- nrow(sorted_distance_matrix)
-  block_size <- normalize_ks_block_size(
-    block_size = control$ks_block_size %||% NULL,
-    n_rows = n
-  )
+  block_size <- min(as.integer(n), 64L)
   blocks <- compute_sample_observed_profile_blocks(
     spec, normalized_data, sorted_distance_matrix, theta, control, block_size,
     summarize = observed_profile_summary_ks,
@@ -997,16 +929,7 @@ compute_sample_ks_cvm_observed_stats_light <- function(
     control = list(),
     order_matrix = NULL) {
   n <- nrow(sorted_distance_matrix)
-  ks_block_size <- normalize_ks_block_size(
-    block_size = control$ks_block_size %||% NULL,
-    n_rows = n
-  )
-  cvm_block_size <- normalize_ks_block_size(
-    block_size = control$cvm_block_size %||% control$ks_block_size %||% NULL,
-    n_rows = n,
-    arg_name = "`control$cvm_block_size`"
-  )
-  block_size <- min(ks_block_size, cvm_block_size)
+  block_size <- min(as.integer(n), 64L)
   blocks <- compute_sample_observed_profile_blocks(
     spec, normalized_data, sorted_distance_matrix, theta, control, block_size,
     summarize = observed_profile_summary_ks_cvm,
@@ -1025,11 +948,7 @@ compute_cvm_observed_stat_light <- function(spec,
                                             control = list(),
                                             order_matrix = NULL) {
   n <- nrow(sorted_distance_matrix)
-  block_size <- normalize_ks_block_size(
-    block_size = control$cvm_block_size %||% control$ks_block_size %||% NULL,
-    n_rows = n,
-    arg_name = "`control$cvm_block_size`"
-  )
+  block_size <- min(as.integer(n), 64L)
   blocks <- compute_sample_observed_profile_blocks(
     spec, normalized_data, sorted_distance_matrix, theta, control, block_size,
     summarize = observed_profile_summary_cvm,
@@ -1054,9 +973,7 @@ prepare_cvm_observed_data <- function(data,
     return(fast_prep)
   }
 
-  debug_memory_log(control, "prepare_cvm_observed_data: before distance_matrix")
   distance_matrix <- spec$distance_matrix(data, data, control)
-  debug_memory_log(control, "prepare_cvm_observed_data: after distance_matrix", list(distance_matrix = distance_matrix))
   sorted_rows <- sort_distance_matrix_rows(distance_matrix)
   order_matrix <- sorted_rows$order_matrix
   sorted_distance_matrix <- sorted_rows$sorted_distance_matrix
@@ -1082,24 +999,14 @@ prepare_cvm_observed_data <- function(data,
   rank_matrix <- t(vapply(seq_len(n), function(i) {
     as.integer(rank(distance_matrix[i, ], ties.method = "max"))
   }, integer(n)))
-  debug_memory_log(control, "prepare_cvm_observed_data: after rank_matrix", list(rank_matrix = rank_matrix))
 
   order_list <- lapply(seq_len(n), function(i) {
     order(distance_matrix[i, ])
   })
   row_index_matrix <- matrix(rep.int(seq_len(n), n), nrow = n, ncol = n)
   rank_linear_index <- row_index_matrix + (rank_matrix - 1L) * n
-  debug_memory_log(
-    control,
-    "prepare_cvm_observed_data: after ordering structures",
-    list(
-      order_matrix = order_matrix,
-      rank_linear_index = rank_linear_index
-    )
-  )
 
   empirical_profile <- rank_matrix / n
-  debug_memory_log(control, "prepare_cvm_observed_data: after empirical_profile", list(empirical_profile = empirical_profile))
   theoretical_profile <- compute_theoretical_sample_profile_matrix(
     spec = spec,
     data = data,
@@ -1107,10 +1014,8 @@ prepare_cvm_observed_data <- function(data,
     theta = theta_hat,
     control = control
   )
-  debug_memory_log(control, "prepare_cvm_observed_data: after theoretical_profile", list(theoretical_profile = theoretical_profile))
 
   process_matrix <- sqrt(n) * (empirical_profile - theoretical_profile)
-  debug_memory_log(control, "prepare_cvm_observed_data: after process_matrix", list(process_matrix = process_matrix))
 
   list(
     distance_matrix = distance_matrix,
@@ -1192,11 +1097,7 @@ reestimated_sample_ks_cvm_fusion_eligible <- function(spec,
                                                        want_ks,
                                                        want_cvm,
                                                        control = list()) {
-  requested <- control$reestimated_fuse_ks_cvm %||% TRUE
-  if (length(requested) != 1L || is.na(requested) || !is.logical(requested)) {
-    stop("`control$reestimated_fuse_ks_cvm` must be TRUE or FALSE when supplied.")
-  }
-  if (!isTRUE(requested) || !isTRUE(want_ks) || !isTRUE(want_cvm) ||
+  if (!isTRUE(want_ks) || !isTRUE(want_cvm) ||
       is.null(ks_prep) || is.null(cvm_prep) ||
       !identical(ks_prep$ks_grid_mode %||% "", "sample_points_unique_distances") ||
       !isTRUE(cvm_prep$shared_with_ks) || isTRUE(ks_prep$light) ||
@@ -1230,14 +1131,6 @@ compute_weighted_sample_profile_matrix <- function(order_matrix = NULL,
     stop("Weighted sample profile requires either `(order_matrix, rank_linear_index)` or `(order_list, rank_matrix)`.")
   }
 
-  if (identical(distance_profile_backend_current(), "cpp")) {
-    return(distance_profile_cpp_call(
-      "cpp_dp_weighted_sample_profile_linear",
-      order_matrix,
-      as.integer(rank_linear_index),
-      normalized_weights
-    ))
-  }
 
   n <- nrow(order_matrix)
   ordered_weights_matrix <- matrix(
@@ -1256,31 +1149,12 @@ compute_weighted_sample_profile_matrix <- function(order_matrix = NULL,
 
   matrix(cumulative_weights_matrix[rank_linear_index] / n, nrow = n, ncol = n)
 }
-normalize_ks_block_size <- function(block_size,
-                                    n_rows,
-                                    default = min(as.integer(n_rows), 64L),
-                                    arg_name = "`control$ks_block_size`") {
-  resolved <- block_size %||% default
-  resolved <- as.integer(resolved)
-  if (!is.finite(resolved) || resolved <= 0L) {
-    stop(sprintf("%s must be a strictly positive integer.", arg_name))
-  }
-  min(resolved, as.integer(n_rows))
-}
 compute_weighted_sample_profile_rows <- function(order_matrix,
                                                  rank_matrix,
                                                  normalized_weights,
                                                  row_indices) {
   order_block <- order_matrix[row_indices, , drop = FALSE]
   rank_block <- rank_matrix[row_indices, , drop = FALSE]
-  if (identical(distance_profile_backend_current(), "cpp")) {
-    return(distance_profile_cpp_call(
-      "cpp_dp_weighted_sample_profile_rows",
-      order_block,
-      rank_block,
-      normalized_weights
-    ))
-  }
   block_n <- nrow(order_block)
   n_total <- ncol(order_block)
 
@@ -1327,10 +1201,7 @@ compute_ks_sample_stat_blocked <- function(spec,
                                            control = list()) {
   null_type <- match.arg(null_type)
   n <- nrow(ks_prep$distance_matrix)
-  block_size <- normalize_ks_block_size(
-    block_size = control$ks_block_size %||% NULL,
-    n_rows = n
-  )
+  block_size <- min(as.integer(n), 64L)
   block_max <- 0
 
   for (block_start in seq.int(1L, n, by = block_size)) {

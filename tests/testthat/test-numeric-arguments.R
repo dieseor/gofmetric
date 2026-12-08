@@ -11,12 +11,10 @@ test_that("bootstrap scalars are checked before coercion and fitting", {
     }
   }
   for (family in gof_test_families()) {
-    wrapper <- get(paste0("multiplier_bootstrap_", family), envir = asNamespace("gofmetric"))
-    args <- list(data = NULL, null = list(type = "composite"),
-                 bootstrap_method = "fast_multiplier", B = 2.8)
+    args <- list(data = NULL, h0 = family, bootstrap = "fast", B = 2.8)
     if (family == "cardioid") args$k <- 2L
     if (family == "vmf_fixed_kappa") args$kappa <- 2
-    expect_error(do.call(wrapper, args), "`B`", fixed = TRUE)
+    expect_error(do.call(gof_test, args), "`B`", fixed = TRUE)
   }
 })
 

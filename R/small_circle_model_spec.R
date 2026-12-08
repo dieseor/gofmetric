@@ -162,9 +162,9 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
       kappa = theta$kappa,
       nu = theta$nu,
       distance_type = distance_type,
-      l_max = as.integer(control$small_circle_L_max %||% 200L),
-      quad_n = as.integer(control$small_circle_quad_n %||% 400L),
-      tol = as.numeric(control$small_circle_tol %||% 1e-10),
+      l_max = as.integer(control$profile_l_max %||% 200L),
+      quad_n = as.integer(control$profile_quad_n %||% 400L),
+      tol = 1e-10,
       get_coefficients = get_coefficients
     )
   }
@@ -225,9 +225,9 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
           mu = theta$mu,
           kappa = theta$kappa,
           nu = theta$nu,
-          l_max = as.integer(control$small_circle_L_max %||% 200L),
-          quad_n = as.integer(control$small_circle_quad_n %||% 400L),
-          tol = as.numeric(control$small_circle_tol %||% 1e-10)
+          l_max = as.integer(control$profile_l_max %||% 200L),
+          quad_n = as.integer(control$profile_quad_n %||% 400L),
+          tol = 1e-10
         )
       },
       distance_type = distance_type,

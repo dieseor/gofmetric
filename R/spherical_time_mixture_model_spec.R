@@ -105,10 +105,7 @@ spherical_time_spec_distance_matrix <- function(data, omega, control = list()) {
   left <- spherical_time_spec_parts(data)
   right <- spherical_time_spec_parts(omega)
 
-  block_size <- as.integer(control$center_block_size %||% 8L)
-  if (length(block_size) != 1L || !is.finite(block_size) || block_size <= 0L) {
-    stop("`control$center_block_size` must be a strictly positive integer.")
-  }
+  block_size <- 8L
 
   n_left <- nrow(left$x)
   n_right <- nrow(right$x)
@@ -160,8 +157,7 @@ spherical_time_spec_profile_eval <- function(omega, t, theta, control = list()) 
     center_s = center$s,
     time_nodes = quadrature$nodes,
     time_weights = quadrature$weights,
-    coefficients = coefficients,
-    backend = control$distance_profile_backend %||% "auto"
+    coefficients = coefficients
   ))
 }
 spherical_time_spec_sample_profile_matrix_eval <- function(data,
@@ -175,14 +171,7 @@ spherical_time_spec_sample_profile_matrix_eval <- function(data,
     control = control
   )
 
-  block_size <- as.integer(control$center_block_size %||% 8L)
-  if (length(block_size) != 1L ||
-      !is.finite(block_size) ||
-      block_size <= 0L) {
-    stop(
-      "`control$center_block_size` must be a strictly positive integer."
-    )
-  }
+  block_size <- 8L
 
   n <- prepared$n
   out <- matrix(0, nrow = n, ncol = n)
@@ -196,8 +185,7 @@ spherical_time_spec_sample_profile_matrix_eval <- function(data,
       center_s = prepared$center_s[row_indices],
       time_nodes = prepared$time_nodes,
       time_weights = prepared$time_weights,
-      coefficients = prepared$coefficients,
-      backend = prepared$backend
+      coefficients = prepared$coefficients
     )
   }
 
@@ -246,21 +234,13 @@ spherical_time_spec_sample_profile_sorted_prepare <- function(
     quad_n = as.integer(control$profile_quad_n %||% 400L)
   )
 
-  backend <- spherical_time_effective_backend(
-    control$distance_profile_backend %||% "r"
-  )
-  if (identical(backend, "cpp")) {
-    ensure_distance_profile_cpp_loaded()
-  }
-
   list(
     n = n,
     rho = as.numeric(normalized$x[, 3L]),
     center_s = as.numeric(normalized$s),
     time_nodes = quadrature$nodes,
     time_weights = quadrature$weights,
-    coefficients = coefficients,
-    backend = backend
+    coefficients = coefficients
   )
 }
 spherical_time_spec_sample_profile_sorted_block_eval <- function(
@@ -310,8 +290,7 @@ spherical_time_spec_sample_profile_sorted_block_eval <- function(
     center_s = prepared$center_s[row_indices],
     time_nodes = prepared$time_nodes,
     time_weights = prepared$time_weights,
-    coefficients = prepared$coefficients,
-    backend = prepared$backend
+    coefficients = prepared$coefficients
   )
 
   matrix(

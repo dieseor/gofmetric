@@ -88,8 +88,7 @@ are described below.
   not requested.}
   \item{\code{diagnostics}}{records the sample size (\code{n}), significance
   level (\code{alpha}), null type (\code{null_type}), model identifier
-  (\code{spec_name}) and profile backend
-  (\code{distance_profile_backend_effective}). Fast tests can also report
+  (\code{spec_name}). Fast tests can also report
   the replicate backend (\code{fast_multiplier_backend_effective}),
   derivative method (\code{derivative_method_effective}), information
   matrix method (\code{vhat_method}) and reciprocal condition number
@@ -374,4 +373,7 @@ fit_alt$inference$ks[c("p_value", "reject")]
 Serrano, D., García-Portugués, E., and Van Keilegom, I. (2026).
 Goodness-of-fit for distributions on metric spaces.
 \emph{arXiv:2609.38158}. \doi{10.48550/arXiv.2609.38158}
+}
+\author{
+Diego Serrano
 }

@@ -114,11 +114,6 @@ hvmf_distance_matrix_normalized <- function(omega_matrix, data_matrix) {
   minkowski_data[, 1L] <- -minkowski_data[, 1L]
   acosh(pmax(-(omega_matrix %*% t(minkowski_data)), 1))
 }
-hvmf_distance_matrix <- function(omega_grid, data, tol = 1e-12) {
-  omega_matrix <- normalize_hvmf_h2_data(omega_grid, tol = tol)
-  data_matrix <- normalize_hvmf_h2_data(data, tol = tol)
-  hvmf_distance_matrix_normalized(omega_matrix, data_matrix)
-}
 sphere_distance_matrix_normalized <- function(data, centers, distance_type) {
   dot_products <- pmax(pmin(data %*% t(centers), 1), -1)
   if (identical(distance_type, "chordal")) {
@@ -214,17 +209,6 @@ jp_orthonormal_complement <- function(mu) {
 
 # Mathematical and numerical helpers: geometry.
 
-hyperbolic_geodesic_distance_h2 <- function(x, y, tol = 1e-12) {
-  x <- as.numeric(x)
-  y <- as.numeric(y)
-
-  if (length(x) != 3L || length(y) != 3L) {
-    stop("`x` and `y` must both have length 3.")
-  }
-
-  inner_xy <- minkowski_inner_product(x, y)
-  acosh(pmax(-inner_xy, 1))
-}
 s1_chordal_half_width <- function(t) {
   t <- pmin(pmax(t, 0), 2)
   2 * asin(t / 2)
@@ -244,61 +228,10 @@ s1_event_segments_chordal <- function(omega, t, tol = 1e-12) {
 
 # Mathematical and numerical helpers: numerics.
 
-check_dot_products <- function(dot_products, tolerance = 1e-10) {
-  if (any(dot_products < -1 - tolerance) || any(dot_products > 1 + tolerance)) {
-    bad_values <- dot_products[dot_products < -1 - tolerance | dot_products > 1 + tolerance]
-    stop(paste0("Invalid dot products detected: range [", 
-                round(min(bad_values), 10), ", ", round(max(bad_values), 10), 
-                "]. Check that inputs are unit vectors."))
-  }
-  return(dot_products)
-}
-minkowski_inner_product <- function(x, y) {
-  x <- as.numeric(x)
-  y <- as.numeric(y)
-
-  if (length(x) != 3L || length(y) != 3L) {
-    stop("`x` and `y` must both have length 3.")
-  }
-  hvmf_minkowski_inner_product(x, y)
-}
-generate_canonical_lattice <- function(n, dim = 3) {
-  if (dim == 3) {
-    golden_ratio <- (1 + sqrt(5)) / 2
-    i <- seq(0, n - 1)
-    theta <- 2 * pi * i / golden_ratio
-    phi <- acos(1 - 2 * (i + 0.5) / n)
-    x <- cos(theta) * sin(phi)
-    y <- sin(theta) * sin(phi)
-    z <- cos(phi)
-    mat <- cbind(x, y, z)
-    return(mat)
-  } else if (dim > 1) {
-    mat <- matrix(rnorm(n * dim), nrow = n, ncol = dim)
-    mat <- t(apply(mat, 1, function(v) v / sqrt(sum(v^2))))
-    return(mat)
-  } else {
-    stop("Dimension must be >= 2")
-  }
-}
 wrap_angle_2pi <- function(theta) {
   wrapped <- theta %% (2 * pi)
   wrapped[wrapped < 0] <- wrapped[wrapped < 0] + 2 * pi
   wrapped
-}
-generate_circle_grid <- function(n_angles, theta0 = 0) {
-  if (!is.numeric(n_angles) || length(n_angles) != 1 || n_angles < 2) {
-    stop("`n_angles` must be a single integer >= 2.")
-  }
-  theta <- wrap_angle_2pi(theta0 + 2 * pi * (0:(n_angles - 1)) / n_angles)
-  theta <- sort(theta)
-  data.frame(
-    theta = theta,
-    x = cos(theta),
-    y = sin(theta),
-    label = sprintf("%.2f", theta),
-    stringsAsFactors = FALSE
-  )
 }
 circle_angle_from_point <- function(omega, tol = 1e-8) {
   omega <- as.numeric(omega)
@@ -310,13 +243,6 @@ circle_angle_from_point <- function(omega, tol = 1e-8) {
     stop("`omega` must have unit norm for S^1 computations.")
   }
   wrap_angle_2pi(atan2(omega[2], omega[1]))
-}
-circle_angles_from_matrix <- function(omega_grid) {
-  omega_grid <- as.matrix(omega_grid)
-  if (ncol(omega_grid) != 2) {
-    stop("`omega_grid` must have exactly 2 columns for S^1 computations.")
-  }
-  apply(omega_grid, 1, circle_angle_from_point)
 }
 s1_interval_to_segments <- function(start, end, tol = 1e-12) {
   width <- end - start

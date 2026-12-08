@@ -16,7 +16,7 @@ gaussian_test_reference_F <- function(omega, mu, Sigma, t) {
 gaussian_test_theta_to_state <- function(theta, q) {
   list(
     mu = theta[seq_len(q)],
-    Sigma = fast_multiplier_ivech(theta[q + seq_len(q * (q + 1L) / 2L)], q)
+    Sigma = ivech(theta[q + seq_len(q * (q + 1L) / 2L)], q)
   )
 }
 
@@ -315,50 +315,12 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
 test_that("mvnormal auto and default derivative selection use score_mc", {
   set.seed(8127)
   x <- mvtnorm::rmvnorm(10L, c(0, 0), diag(2L))
-  common <- list(
-    data = x,
-    null = list(type = "composite"),
-    B = 3L,
-    seed = 8128L,
-    bootstrap_method = "fast_multiplier",
-    keep = list(
-      observed_process = FALSE,
-      bootstrap_statistics = TRUE,
-      bootstrap_thetas = FALSE
-    ),
-    fast_multiplier_backend = "r"
-  )
-  automatic <- do.call(multiplier_bootstrap_mvnormal, c(
-    common, list(control = list(derivative_method = "auto"))
-  ))
-  expect_identical(automatic$diagnostics$derivative_method_requested, "auto")
-  expect_identical(automatic$diagnostics$derivative_method_effective, "score_mc")
-  expect_identical(
-    automatic$diagnostics$derivative_method_selection_source, "explicit_auto"
-  )
-  explicit_mc <- do.call(multiplier_bootstrap_mvnormal, c(
-    common,
-    list(control = list(
-      derivative_method = "score_mc",
-      derivative_mc_size = 100L,
-      derivative_mc_seed = 8129L
-    ))
-  ))
-  expect_identical(explicit_mc$diagnostics$derivative_method_effective, "score_mc")
-  legacy <- do.call(multiplier_bootstrap_mvnormal, c(
-    common,
-    list(control = list(
-      derivative_mc_size = 100L,
-      derivative_mc_seed = 8129L
-    ))
-  ))
-  expect_identical(legacy$diagnostics$derivative_method_effective, "score_mc")
-  expect_identical(
-    legacy$diagnostics$derivative_method_selection_source,
-    "model_default"
-  )
+  run <- function(control) gof_test(x, "mvnormal", B = 3L, seed = 8128L, control = control)
+  for (control in list(list(), list(derivative_method = "auto"),
+                       list(derivative_method = "score_mc", derivative_mc_size = 100L))) {
+    expect_identical(run(control)$diagnostics$derivative_method_effective, "score_mc")
+  }
 })
-
 test_that("Gaussian quadrature handles nearly repeated eigenvalues and limiting radii", {
   Sigma <- diag(c(1, 1 + 1e-11, 0.4))
   mu <- c(1, 2, 3) / 15

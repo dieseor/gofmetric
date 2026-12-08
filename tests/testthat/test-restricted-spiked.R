@@ -14,7 +14,7 @@ test_that("restricted-spiked simulation has the specified moments", {
   theta <- c(0.8, -0.4)
   lambda <- 1.75
   x <- rrestricted_spiked_normal(50000L, theta, lambda)
-  target <- restricted_spiked_normal_covariance(theta, lambda)
+  target <- normalize_restricted_spiked_normal_theta(list(theta = theta, lambda = lambda))$Sigma
   expect_equal(colMeans(x), theta, tolerance = 0.025)
   expect_equal(stats::cov(x) * (nrow(x) - 1) / nrow(x), target, tolerance = 0.04)
 })
@@ -94,7 +94,7 @@ test_that("restricted-spiked likelihood equals mvtnorm density", {
   x <- matrix(rnorm(30L), ncol = 3L)
   fitted <- list(theta = theta, lambda = lambda)
   expected <- mean(mvtnorm::dmvnorm(
-    x, mean = theta, sigma = restricted_spiked_normal_covariance(theta, lambda), log = TRUE
+    x, mean = theta, sigma = normalize_restricted_spiked_normal_theta(list(theta = theta, lambda = lambda))$Sigma, log = TRUE
   ))
   expect_equal(restricted_spiked_normal_loglik(x, fitted), expected, tolerance = 1e-12)
 })

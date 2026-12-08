@@ -207,35 +207,6 @@ make_normal_spec <- function(unknown_param = NULL) {
       normalize_normal_data(data, control)[[idx]]
     },
     extras = list(
-      profile_matrix_eval = function(omega_grid, t_grid, theta, control = list()) {
-        if (!identical(distance_profile_backend_current(), "cpp")) return(NULL)
-        theta <- normalize_normal_theta(theta)
-        omega_vec <- as.numeric(omega_grid)
-        t_matrix <- matrix(
-          rep(as.numeric(t_grid), each = length(omega_vec)),
-          nrow = length(omega_vec),
-          ncol = length(t_grid)
-        )
-        distance_profile_cpp_call(
-          "cpp_dp_normal_profile_matrix",
-          omega_vec,
-          t_matrix,
-          theta$mu,
-          theta$sigma
-        )
-      },
-      sample_profile_matrix_eval = function(data, distance_matrix, theta, control = list()) {
-        if (!identical(distance_profile_backend_current(), "cpp")) return(NULL)
-        theta <- normalize_normal_theta(theta)
-        x <- normalize_normal_data(data, control)
-        distance_profile_cpp_call(
-          "cpp_dp_normal_profile_matrix",
-          x,
-          as.matrix(distance_matrix),
-          theta$mu,
-          theta$sigma
-        )
-      },
       unknown_param = unknown_param,
       fast_multiplier_prepare = function(data,
                                          theta_hat,
@@ -261,31 +232,13 @@ make_normal_spec <- function(unknown_param = NULL) {
 
 # Mathematical and numerical helpers: normal.
 
-theoretical_distance_profile_normal <- function(omega, mu, sigma, t_values,
-                                                backend = c("r", "cpp")) {
-  call_profile_backend(
-    .theoretical_distance_profile_normal_impl, match.call(), parent.frame(),
-    backend, missing(backend)
-  )
-}
-.theoretical_distance_profile_normal_impl <- function(omega, mu, sigma, t_values) {
+theoretical_distance_profile_normal <- function(omega, mu, sigma, t_values) {
   n <- max(length(omega), length(t_values))
   omega <- rep(omega, length.out = n)
   t_values <- rep(t_values, length.out = n)
   result <- numeric(n)
   valid_t <- t_values > 0
   if (any(valid_t)) {
-    if (exists("distance_profile_backend_current", mode = "function") &&
-        identical(distance_profile_backend_current(), "cpp") &&
-        length(mu) == 1L && length(sigma) == 1L) {
-      return(distance_profile_cpp_call(
-        "cpp_dp_normal_profile",
-        as.numeric(omega),
-        as.numeric(t_values),
-        as.numeric(mu),
-        as.numeric(sigma)
-      ))
-    }
     upper_bound <- (omega[valid_t] + t_values[valid_t] - mu) / sigma
     lower_bound <- (omega[valid_t] - t_values[valid_t] - mu) / sigma
     result[valid_t] <- pnorm(upper_bound) - pnorm(lower_bound)

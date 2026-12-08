@@ -39,36 +39,20 @@ test_that("vMF simple and composite wrappers run with both statistics", {
   set.seed(123)
   x <- rotasym::r_vMF(10, mu = c(1, 0, 0), kappa = 3)
   ks_grid <- list(
-    omega_grid = generate_canonical_lattice(3, dim = 3),
+    omega_grid = sphere_lattice(3),
     t_grid = c(0.35, 0.8)
   )
 
-  result_simple <- multiplier_bootstrap_vmf(
-    data = x,
-    null = list(type = "simple", theta = list(mu = c(1, 0, 0), kappa = 3)),
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 4,
-    seed = 21,
-    n_cores = 1,
-    distance_type = "chordal"
-  )
+  result_simple <- gof_test(h0 = "vmf", data = x, null = list(type = "simple", theta = list(mu = c(1, 0, 0), kappa = 3)),
+    statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 4, seed = 21, n_cores = 1, distance_type = "chordal",
+    bootstrap = "reestimated")
 
   expect_true(is.finite(result_simple$observed$theta_hat$kappa))
   expect_equal(length(result_simple$bootstrap$statistics$ks), 4)
   expect_equal(length(result_simple$bootstrap$statistics$cvm), 4)
 
-  result_composite <- multiplier_bootstrap_vmf(
-    data = x,
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 4,
-    seed = 22,
-    n_cores = 1,
-    distance_type = "chordal",
-    unknown_param = "xi"
-  )
+  result_composite <- gof_test(h0 = "vmf", data = x, statistics = c("ks", "cvm"), ks_grid = ks_grid,
+                               B = 4, seed = 22, distance_type = "chordal", bootstrap = "reestimated")
 
   expect_true(is.finite(result_composite$observed$theta_hat$kappa))
   expect_equal(sum(result_composite$observed$theta_hat$mu^2), 1, tolerance = 1e-8)
@@ -81,47 +65,22 @@ test_that("vMF fast multiplier bootstrap runs and matches the observed statistic
   x <- rotasym::r_vMF(12, mu = c(1, 0, 0), kappa = 2)
   ks_grid <- make_sample_unique_distance_ks_grid()
 
-  result_old <- multiplier_bootstrap_vmf(
-    data = x,
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 4,
-    seed = 901,
-    n_cores = 1,
-    distance_type = "geodesic",
-    unknown_param = "xi",
-    bootstrap_method = "reestimated",
-    keep = list(observed_process = FALSE)
-  )
-  result_fast <- multiplier_bootstrap_vmf(
-    data = x,
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 4,
-    seed = 901,
-    n_cores = 1,
-    distance_type = "geodesic",
-    unknown_param = "xi",
-    bootstrap_method = "fast_multiplier",
-    keep = list(observed_process = FALSE),
-    control = list(
-      derivative_method = "score_mc",
-      derivative_mc_size = 4000L,
-      derivative_mc_seed = 902,
-      fast_multiplier_cvm_block_size = 12L
-    )
-  )
+  run <- function(bootstrap, control = list()) {
+    gof_test(h0 = "vmf", data = x, ks_grid = ks_grid, B = 4, seed = 901, distance_type = "geodesic",
+             bootstrap = bootstrap, control = control)
+  }
+  result_old <- run("reestimated")
+  result_fast <- run("fast", list(derivative_method = "score_mc", derivative_mc_size = 4000L,
+                                  derivative_mc_seed = 902))
 
-  expect_equal(result_fast$observed$ks$statistic, result_old$observed$ks$statistic, tolerance = 1e-7)
-  expect_equal(result_fast$observed$cvm$statistic, result_old$observed$cvm$statistic, tolerance = 1e-10)
+  expect_equal(result_fast$inference$ks$observed, result_old$inference$ks$observed, tolerance = 1e-7)
+  expect_equal(result_fast$inference$cvm$observed, result_old$inference$cvm$observed, tolerance = 1e-10)
   expect_equal(length(result_fast$bootstrap$statistics$ks), 4)
   expect_equal(length(result_fast$bootstrap$statistics$cvm), 4)
   expect_true(all(is.finite(result_fast$bootstrap$statistics$ks)))
   expect_true(all(is.finite(result_fast$bootstrap$statistics$cvm)))
-  expect_identical(result_fast$diagnostics$bootstrap_method, "fast_multiplier")
-  expect_identical(result_fast$diagnostics$derivative_method, "score_mc")
+  expect_identical(result_fast$bootstrap$used, "fast")
+  expect_identical(result_fast$diagnostics$derivative_method_effective, "score_mc")
   expect_equal(result_fast$diagnostics$derivative_mc_size, 4000L)
 })
 
@@ -130,7 +89,7 @@ test_that("vMF fast multiplier preparation has the expected dimensions and sign 
   x <- normalize_vmf_data(rotasym::r_vMF(9, mu = c(1, 0, 0), kappa = 2))
   theta_hat <- fit_vmf_theta(x, weights = NULL, null = list(type = "composite"))
   ks_grid <- list(
-    omega_grid = generate_canonical_lattice(3, dim = 3),
+    omega_grid = sphere_lattice(3),
     t_grid = c(0.4, 0.8)
   )
   ks_prep <- prepare_ks_observed_data(x, make_vmf_spec("geodesic", "xi"), theta_hat, ks_grid)
@@ -144,8 +103,7 @@ test_that("vMF fast multiplier preparation has the expected dimensions and sign 
     control = list(
       derivative_method = "quadrature",
       derivative_mc_size = 3000L,
-      derivative_mc_seed = 123L,
-      fast_multiplier_store_paper_quantities = TRUE
+      derivative_mc_seed = 123L
     )
   )
 
@@ -160,13 +118,6 @@ test_that("vMF fast multiplier preparation has the expected dimensions and sign 
   var_X <- (A_q_kappa / theta_hat$kappa) * diag(q + 1) + scalar_coef * outer(theta_hat$mu, theta_hat$mu)
   expect_equal(prep$Vhat, var_X, tolerance = 1e-8)
   expect_identical(prep$correction_representation, "score")
-  expect_identical(prep$paper_Vhat_method, "analytic_expected_score_jacobian")
-  expect_equal(prep$paper_Vhat, -prep$Vhat, tolerance = 1e-12)
-  expect_equal(
-    -prep$paper_score_obs %*% t(solve(prep$paper_Vhat)),
-    prep$S_obs %*% solve(prep$Vhat),
-    tolerance = 1e-12
-  )
 
   correction_v <- prep$S_obs %*% solve(prep$Vhat) %*% t(prep$D_ks)
   correction_a <- -prep$S_obs %*% solve(dot_psi_xi(theta_hat$xi, q)) %*% t(prep$D_ks)

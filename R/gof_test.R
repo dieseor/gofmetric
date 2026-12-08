@@ -53,7 +53,6 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
   if (fixed_mean) "sigma" else if (fixed_dispersion) "mu" else NULL
 }
 
-
 #' @title Goodness-of-fit tests on metric spaces
 #'
 #' @description Kolmogorov--Smirnov (KS) and Cramér--von Mises (CvM)
@@ -121,8 +120,7 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   not requested.}
 #'   \item{\code{diagnostics}}{records the sample size (\code{n}), significance
 #'   level (\code{alpha}), null type (\code{null_type}), model identifier
-#'   (\code{spec_name}) and profile backend
-#'   (\code{distance_profile_backend_effective}). Fast tests can also report
+#'   (\code{spec_name}). Fast tests can also report
 #'   the replicate backend (\code{fast_multiplier_backend_effective}),
 #'   derivative method (\code{derivative_method_effective}), information
 #'   matrix method (\code{vhat_method}) and reciprocal condition number
@@ -355,6 +353,7 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   \code{mc_batch_size} (default \code{1000000L}) is the positive integer
 #'   number of draws per batch.}
 #' }
+#' @author Diego Serrano
 #' @references
 #' Serrano, D., García-Portugués, E., and Van Keilegom, I. (2026).
 #' Goodness-of-fit for distributions on metric spaces.
@@ -404,18 +403,16 @@ gof_test <- function(data,
     stop("`h0` must be one of: ", paste(sort(families), collapse = ", "), ".", call. = FALSE)
   }
   h0 <- as.character(h0)
-  wrapper <- get(paste0("multiplier_bootstrap_", h0), mode = "function")
   extra <- list(...)
   if ("unknown_param" %in% names(extra)) {
     stop("Unknown name `unknown_param` in `...` arguments. ",
          "For a partially specified composite null, supply the known parameter in `null$fixed`.",
          call. = FALSE)
   }
-  advanced <- setdiff(names(formals(wrapper)), c(
-    names(formals(gof_test)), "bootstrap_method", "fast_multiplier_backend",
-    "fast_multiplier_cpp_kernel", "fuse_ks_cvm", "cache_block_corrections", "unknown_param",
-    "distance_profile_backend"
-  ))
+  spherical <- c("vmf", "vmf_fixed_kappa", "cardioid", "small_circle", "uniform_beta_mixture")
+  advanced <- c("null", "ks_grid", "alpha", "multipliers", "keep", "control",
+                if (h0 %in% spherical) "distance_type", if (h0 == "cardioid") "k",
+                if (h0 == "vmf_fixed_kappa") "kappa")
   check_gof_argument_names(extra, advanced, "`...` arguments")
   control <- extra[["control"]]
   if (!is.null(control)) {
@@ -460,7 +457,6 @@ gof_test <- function(data,
   }
   unknown_param <- infer_gof_unknown_param(null[["fixed"]], h0, simple_null)
   if (!simple_null && h0 == "normal") unknown_param <- unknown_param %||% "both"
-  extra$unknown_param <- unknown_param
 
   if (simple_null && (missing(bootstrap) || is.null(bootstrap))) {
     bootstrap <- "reestimated"
@@ -501,18 +497,58 @@ gof_test <- function(data,
   }
   # Public retention uses the profiles from the selected numerical path.
   keep_defaults$observed_process <- FALSE
-  extra$keep <- keep_defaults
-  args <- list(
-    data = data,
-    null = null,
-    statistics = statistics,
-    B = B,
-    seed = seed,
-    n_cores = n_cores,
-    bootstrap_method = if (bootstrap == "fast") "fast_multiplier" else "reestimated"
+  # Model-specific defaults of the derivative of the distance profile
+  control <- extra$control
+  method <- control$derivative_method
+  score_mc_only <- c("logistic_gaussian_ar1", "normal_sigma_Id", "restricted_spiked_normal")
+  if (h0 %in% score_mc_only && !is.null(method) && !method %in% c("auto", "score_mc")) {
+    stop("The fast bootstrap of this model supports only `derivative_method = 'score_mc'` (or 'auto').",
+         call. = FALSE)
+  }
+  if (h0 %in% score_mc_only ||
+      (h0 %in% c("mvnormal", "logistic_gaussian") && (is.null(method) || method == "auto"))) {
+    control$derivative_method <- "score_mc"
+  }
+  if (h0 %in% c("mvnormal", "logistic_gaussian", "logistic_gaussian_ar1", "normal_sigma_Id")) {
+    control$derivative_mc_size <- control$derivative_mc_size %||% 10000L
+  }
+  if (h0 == "vmf_fixed_kappa") {
+    kappa <- vmf_fixed_kappa_validate(extra$kappa)
+    if (!is.null(null$kappa) &&
+        abs(vmf_fixed_kappa_validate(null$kappa) - kappa) > 1e-12 * max(1, kappa)) {
+      stop("`null$kappa` is inconsistent with the fixed concentration argument `kappa`.", call. = FALSE)
+    }
+    null$kappa <- kappa
+    control$derivative_method <- "quadrature"
+  }
+  if (h0 == "spherical_time_mixture") control$hemisphere_regression <- "shared"
+
+  # Model specification
+  distance_type <- match.arg(extra$distance_type, c("chordal", "geodesic"))
+  spec <- switch(h0,
+    normal = make_normal_spec(unknown_param),
+    mvnormal = make_mvnormal_spec(unknown_param %||% "both"),
+    restricted_spiked_normal = make_restricted_spiked_normal_spec(),
+    normal_sigma_Id = make_normal_sigma_Id_spec(),
+    vmf = make_vmf_spec(distance_type, unknown_param %||% "xi"),
+    vmf_fixed_kappa = make_vmf_fixed_kappa_spec(kappa, distance_type),
+    hvmf = make_hvmf_spec(),
+    logistic_gaussian = make_logistic_gaussian_spec(unknown_param %||% "both"),
+    logistic_gaussian_ar1 = make_logistic_gaussian_ar1_spec(),
+    cardioid = make_cardioid_spec(extra$k, distance_type),
+    small_circle = make_small_circle_spec(distance_type),
+    uniform_beta_mixture = make_uniform_beta_mixture_spec(distance_type),
+    spherical_time_mixture = make_spherical_time_mixture_spec("shared")
   )
-  args[names(extra)] <- extra
-  result <- do.call(wrapper, args)
+
+  # Bootstrap test
+  result <- multiplier_bootstrap_gof(
+    data = data, spec = spec, null = null, statistics = statistics,
+    ks_grid = ks_grid, B = B, alpha = if ("alpha" %in% names(extra)) extra$alpha else 0.05,
+    multipliers = extra$multipliers, n_cores = n_cores, seed = seed,
+    bootstrap_method = if (bootstrap == "fast") "fast_multiplier" else "reestimated",
+    keep = keep_defaults, control = control
+  )
   for (stat in intersect(c("ks", "cvm"), names(result$observed))) {
     result$observed[[stat]][c("statistic", "process_matrix", "distance_matrix")] <- NULL
     if (!length(result$observed[[stat]])) result$observed[[stat]] <- NULL
@@ -536,8 +572,7 @@ gof_test <- function(data,
   }
 
   diagnostics <- result$diagnostics
-  fields <- c("n", "alpha", "null_type", "spec_name",
-              "distance_profile_backend_effective", "bootstrap_fit_warnings")
+  fields <- c("n", "alpha", "null_type", "spec_name", "bootstrap_fit_warnings")
   if (used == "fast") {
     fields <- c(fields, "fast_multiplier_backend_effective",
                 "derivative_method_effective", "vhat_method", "Vhat_rcond")
@@ -558,7 +593,6 @@ gof_test <- function(data,
   class(result) <- c("gofmetric_test", class(result))
   result
 }
-
 
 #' @title Print method for \code{gofmetric_test} objects
 #'

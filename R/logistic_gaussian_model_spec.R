@@ -67,10 +67,7 @@ normalize_logistic_gaussian_data <- function(data, control = list(), common_scal
   }
 
   row_sums <- rowSums(simplex)
-  tol <- as.numeric(control$logistic_gaussian_simplex_tol %||% 1e-8)
-  if (length(tol) != 1L || !is.finite(tol) || tol <= 0) {
-    stop("`control$logistic_gaussian_simplex_tol` must be a strictly positive finite scalar.")
-  }
+  tol <- 1e-8
   if (any(!is.finite(row_sums))) {
     stop("Logistic Gaussian data rows must have finite sums.", call. = FALSE)
   }
@@ -180,9 +177,9 @@ normalize_logistic_gaussian_theta <- function(theta,
   }
 
   Sigma_ilr <- 0.5 * (Sigma_ilr + t(Sigma_ilr))
-  tol <- as.numeric(control$logistic_gaussian_cov_tol %||% 1e-10)
+  tol <- as.numeric(control$covariance_tol %||% 1e-10)
   if (length(tol) != 1L || !is.finite(tol) || tol <= 0) {
-    stop("`control$logistic_gaussian_cov_tol` must be a strictly positive finite scalar.")
+    stop("`control$covariance_tol` must be a strictly positive finite scalar.")
   }
 
   eigen_sigma <- eigen(Sigma_ilr, symmetric = TRUE)
@@ -328,25 +325,6 @@ prepare_logistic_gaussian_fast_multiplier <- function(spec,
     default_mc_size = 10000L
   )
   z_obs <- normalized$ilr
-  store_paper_quantities <- isTRUE(control$fast_multiplier_store_paper_quantities)
-  paper_score_obs <- if (store_paper_quantities) {
-    gaussian_score_matrix_from_ilr(z_obs, theta_hat)
-  } else {
-    NULL
-  }
-  paper_Vhat <- if (store_paper_quantities) {
-    fast_multiplier_gaussian_paper_vhat(
-      theta_hat$Sigma_ilr,
-      unknown_param = unknown_param
-    )
-  } else {
-    NULL
-  }
-  paper_Vhat_diagnostics <- if (store_paper_quantities) {
-    fast_multiplier_matrix_condition_diagnostics(paper_Vhat)
-  } else {
-    NULL
-  }
   paper_influence_obs <- gaussian_influence_matrix_from_ilr(z_obs, theta_hat)
 
   observed_cvm_distance_matrix <- NULL
@@ -397,24 +375,12 @@ prepare_logistic_gaussian_fast_multiplier <- function(spec,
       Vhat = Vhat,
       par0 = par0
     )
-    information <- gaussian_fisher_information_vech(
-      theta_hat$Sigma_ilr, unknown_param
-    )
     quadrature_settings <- gaussian_quadrature_settings(control)
     return(list(
       S_obs = S_obs,
       Vhat = Vhat,
       Psi_aux = matrix(numeric(0), nrow = 0L, ncol = ncol(S_obs)),
       correction_representation = "fitted_mle_influence",
-      paper_score_obs = gaussian_score_matrix_vech(
-        z_obs, theta_hat$mu_ilr, theta_hat$Sigma_ilr, unknown_param
-      ),
-      paper_Vhat = -information,
-      paper_Vhat_inverse = -solve(information),
-      paper_Vhat_method = "analytic_expected_score_jacobian",
-      paper_Vhat_diagnostics = fast_multiplier_matrix_condition_diagnostics(
-        -information
-      ),
       paper_influence_obs = paper_influence_obs,
       vhat_method = "fitted_gaussian_influence_reparameterization",
       vhat_diagnostics = vhat_diagnostics,
@@ -482,11 +448,6 @@ prepare_logistic_gaussian_fast_multiplier <- function(spec,
     Vhat = Vhat,
     Psi_aux = Psi_aux,
     correction_representation = "fitted_mle_influence",
-    paper_score_obs = paper_score_obs,
-    paper_Vhat = paper_Vhat,
-    paper_Vhat_inverse = if (store_paper_quantities) solve(paper_Vhat) else NULL,
-    paper_Vhat_method = "analytic_expected_score_jacobian",
-    paper_Vhat_diagnostics = paper_Vhat_diagnostics,
     paper_influence_obs = paper_influence_obs,
     vhat_method = "fitted_gaussian_influence_reparameterization",
     vhat_diagnostics = vhat_diagnostics,

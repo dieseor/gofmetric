@@ -20,43 +20,27 @@ test_that("fixed-kappa vMF tangent score has the stated Fisher information", {
   expect_true(all(eigen(information, symmetric = TRUE, only.values = TRUE)$values > 0))
 })
 
-test_that("fixed-kappa vMF fast multiplier stays on the requested fused C++ path", {
+test_that("fixed-kappa vMF composite test takes the fast route with quadrature", {
   set.seed(1402)
   x <- rotasym::r_vMF(18L, mu = c(1, 0, 0), kappa = 1)
-  fit <- multiplier_bootstrap_vmf_fixed_kappa(
-    data = x, kappa = 1, null = list(type = "composite"),
-    statistics = c("ks", "cvm"), ks_grid = make_sample_unique_distance_ks_grid(),
-    B = 7L, seed = 1403L, n_cores = 1L, bootstrap_method = "fast_multiplier",
-    keep = list(observed_process = FALSE, bootstrap_statistics = FALSE, bootstrap_thetas = FALSE),
-    control = list(
-      fast_multiplier_cvm_block_size = 5L,
-      fast_multiplier_backend = "cpp", fast_multiplier_cpp_kernel = "contiguous_double",
-      fast_multiplier_fuse_ks_cvm = TRUE, vmf_derivative_n_u = 257L
-    ),
-    distance_type = "geodesic", distance_profile_backend = "r",
-    fast_multiplier_backend = "cpp", fast_multiplier_cpp_kernel = "contiguous_double",
-    fuse_ks_cvm = TRUE
-  )
-  expect_identical(fit$diagnostics$effective_bootstrap_method, "fast_multiplier")
-  expect_identical(fit$diagnostics$derivative_method, "quadrature")
-  expect_identical(fit$diagnostics$fast_multiplier_backend_effective, "cpp")
-  expect_identical(fit$diagnostics$fast_multiplier_cpp_kernel_effective, "contiguous_double")
-  expect_true(isTRUE(fit$diagnostics$fast_multiplier_fuse_ks_cvm_effective))
+  fit <- gof_test(h0 = "vmf_fixed_kappa", data = x, kappa = 1, B = 7L, seed = 1403L,
+                  distance_type = "geodesic", control = list(bootstrap_chunk_size = 5L))
+  expect_identical(fit$bootstrap$used, "fast")
+  expect_identical(fit$diagnostics$derivative_method_effective, "quadrature")
+  expect_true(all(is.finite(unlist(fit$bootstrap$statistics))))
 })
 
 
 test_that("simple fixed-kappa vMF uses the external concentration", {
   set.seed(1404)
   x <- rotasym::r_vMF(12L, mu = c(1, 0, 0), kappa = 2)
-  run <- function(theta) multiplier_bootstrap_vmf_fixed_kappa(
-    x, kappa = 2, null = list(type = "simple", theta = theta),
-    B = 5L, seed = 1405L,
-    keep = list(observed_process = FALSE, bootstrap_statistics = TRUE, bootstrap_thetas = FALSE)
-  )
+  run <- function(theta) gof_test(h0 = "vmf_fixed_kappa", data = x, kappa = 2, null = list(type = "simple", theta = theta),
+    B = 5L, seed = 1405L, keep = list(bootstrap_statistics = TRUE, bootstrap_thetas = FALSE),
+    bootstrap = "reestimated")
   simple <- run(list(mu = c(1, 0, 0)))
   redundant <- run(list(mu = c(1, 0, 0), kappa = 2))
-  expect_equal(simple$diagnostics$fixed_kappa, 2)
-  expect_identical(simple$diagnostics$effective_bootstrap_method, "reestimated")
+  expect_equal(simple$observed$theta_hat$kappa, 2)
+  expect_identical(simple$bootstrap$used, "reestimated")
   expect_true(is.finite(simple$inference$ks$p_value))
   expect_identical(simple$observed, redundant$observed)
   expect_identical(simple$bootstrap, redundant$bootstrap)

@@ -2,17 +2,6 @@ test_that("Euclidean distance gives the 3-4-5 triangle length", {
   expect_equal(as.numeric(make_mvnormal_spec()$distance_matrix(c(0, 0), c(3, 4))), 5)
 })
 
-test_that("hyperbolic distance rejects invalid vector dimensions", {
-  for (inputs in list(list(c(1, 0), c(1, 0, 0)),
-                      list(c(1, 0, 0), c(1, 0, 0, 0)),
-                      list(c(1, 0), c(1, 0, 0, 0)))) {
-    expect_error(
-      hyperbolic_geodesic_distance_h2(inputs[[1L]], inputs[[2L]]),
-      "`x` and `y` must both have length 3.", fixed = TRUE
-    )
-  }
-})
-
 test_that("chordal half-width covers boundaries and clamps to the diameter", {
   expect_equal(s1_chordal_half_width(0), 0)
   expect_equal(s1_chordal_half_width(1), pi / 3)

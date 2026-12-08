@@ -50,25 +50,11 @@ test_that("normal multiplier bootstrap is reproducible and returns valid structu
   )
   null <- list(type = "simple", theta = list(mu = 0, sigma = 1))
 
-  result_1 <- multiplier_bootstrap_normal(
-    data = x,
-    null = null,
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 8,
-    seed = 42,
-    n_cores = 1
-  )
+  result_1 <- gof_test(h0 = "normal", data = x, null = null, statistics = c("ks", "cvm"), ks_grid = ks_grid,
+    B = 8, seed = 42, n_cores = 1, bootstrap = "reestimated")
 
-  result_2 <- multiplier_bootstrap_normal(
-    data = x,
-    null = null,
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 8,
-    seed = 42,
-    n_cores = 1
-  )
+  result_2 <- gof_test(h0 = "normal", data = x, null = null, statistics = c("ks", "cvm"), ks_grid = ks_grid,
+    B = 8, seed = 42, n_cores = 1, bootstrap = "reestimated")
 
   expect_equal(result_1$bootstrap$statistics$ks, result_2$bootstrap$statistics$ks, tolerance = 1e-12)
   expect_equal(result_1$bootstrap$statistics$cvm, result_2$bootstrap$statistics$cvm, tolerance = 1e-12)
@@ -80,51 +66,30 @@ test_that("normal multiplier bootstrap is reproducible and returns valid structu
   expect_true(is.finite(result_1$inference$cvm$critical_value))
 })
 
-test_that("normal composite wrappers run for mu, sigma and both", {
+test_that("normal composite nulls run for mu, sigma and both", {
   x <- c(-0.8, -0.2, 0.1, 0.5, 1.4, 2.0)
   ks_grid <- list(
     omega_grid = seq(-1.5, 2.5, length.out = 3),
     t_grid = c(0.3, 0.8)
   )
 
-  result_mu <- multiplier_bootstrap_normal(
-    data = x,
-    null = list(type = "composite", fixed = list(sigma = 1)),
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 5,
-    seed = 11,
-    n_cores = 1,
-    unknown_param = "mu"
-  )
+  result_mu <- gof_test(x, "normal", null = list(type = "composite", fixed = list(sigma = 1)), ks_grid = ks_grid, B = 5,
+                        seed = 11, bootstrap = "reestimated",
+                        keep = list(bootstrap_statistics = TRUE))
   expect_equal(result_mu$observed$theta_hat$mu, mean(x))
   expect_equal(result_mu$observed$theta_hat$sigma, 1)
   expect_equal(length(result_mu$bootstrap$statistics$ks), 5)
   expect_equal(length(result_mu$bootstrap$statistics$cvm), 5)
 
-  result_sigma <- multiplier_bootstrap_normal(
-    data = x,
-    null = list(type = "composite", fixed = list(mu = 0)),
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 5,
-    seed = 12,
-    n_cores = 1,
-    unknown_param = "sigma"
-  )
+  result_sigma <- gof_test(x, "normal", null = list(type = "composite", fixed = list(mu = 0)), ks_grid = ks_grid, B = 5,
+                        seed = 12, bootstrap = "reestimated",
+                        keep = list(bootstrap_statistics = TRUE))
   expect_equal(result_sigma$observed$theta_hat$sigma, sqrt(mean(x^2)))
   expect_equal(result_sigma$observed$theta_hat$mu, 0)
 
-  result_both <- multiplier_bootstrap_normal(
-    data = x,
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 5,
-    seed = 13,
-    n_cores = 1,
-    unknown_param = "both"
-  )
+  result_both <- gof_test(x, "normal", null = list(type = "composite"), ks_grid = ks_grid, B = 5,
+                        seed = 13, bootstrap = "reestimated",
+                        keep = list(bootstrap_statistics = TRUE))
   expect_true(is.finite(result_both$observed$theta_hat$mu))
   expect_true(is.finite(result_both$observed$theta_hat$sigma))
 })

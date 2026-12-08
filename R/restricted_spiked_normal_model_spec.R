@@ -51,16 +51,6 @@ normalize_restricted_spiked_normal_theta <- function(theta,
     ambient_dim = ambient_dim
   )
 }
-restricted_spiked_normal_covariance <- function(theta, lambda = NULL,
-                                                 ambient_dim = NULL,
-                                                 control = list()) {
-  theta_input <- if (is.list(theta)) theta else list(theta = theta, lambda = lambda)
-  normalize_restricted_spiked_normal_theta(
-    theta_input,
-    ambient_dim = ambient_dim,
-    control = control
-  )$Sigma
-}
 rrestricted_spiked_normal <- function(n, theta, lambda, control = list()) {
   n <- as.integer(n)
   if (length(n) != 1L || !is.finite(n) || n <= 0L) {
@@ -316,8 +306,8 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null,
   profile <- restricted_spiked_normal_profile_maximize(
     xbar = xbar,
     S = S,
-    grid_size = control$restricted_spiked_profile_grid_size %||% 401L,
-    tol = control$restricted_spiked_profile_tol %||% sqrt(.Machine$double.eps)
+    grid_size = 401L,
+    tol = sqrt(.Machine$double.eps)
   )
   radius_tolerance <- restricted_spiked_normal_radius_tolerance(x)
   if (!is.finite(profile$best$r) || profile$best$r <= radius_tolerance) {

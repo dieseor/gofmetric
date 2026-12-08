@@ -9,20 +9,20 @@ test_that("rotational fixed KS uses the existing row-wise profile fallback", {
       data = r_sph_small_circle(10L, mu, 12, .4),
       theta = list(mu = mu, kappa = 12, nu = .4),
       spec = make_small_circle_spec("geodesic"),
-      control = list(small_circle_L_max = 80L)
+      control = list(profile_l_max = 80L)
     ),
     uniform_beta_mixture = list(
       data = r_sph_uniform_beta_mixture(10L, mu, .25, .10, .15),
       theta = list(mu = mu, weight_uniform = .25, alpha = .10, beta = .15),
       spec = make_uniform_beta_mixture_spec("geodesic"),
-      control = list(uniform_beta_mixture_quad_n = 100L)
+      control = list(profile_quad_n = 100L)
     )
   )
   for (model in names(cases)) {
     case <- cases[[model]]
     expect_null(case$spec$profile_matrix_eval)
     fit <- gof_test(case$data, model, theta = case$theta, statistics = "ks",
-                    ks_grid = grid, distance_type = "geodesic", control = if (model == "small_circle") list(profile_l_max = 80L) else list(profile_quad_n = 100L),
+                    ks_grid = grid, distance_type = "geodesic", control = case$control,
                     B = 3L, seed = 82L, keep = list(observed_profiles = TRUE))
     result <- fit$observed$ks$theoretical_profile
     manual <- t(vapply(seq_len(nrow(centers)), function(i) {

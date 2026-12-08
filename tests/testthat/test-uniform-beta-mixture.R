@@ -119,20 +119,7 @@ test_that("rotational uniform-beta-mixture density is numerically stable at y en
   )
 
   expect_true(all(is.finite(log_density)))
-
-  x <- rbind(c(0, 0, 1), c(0, 0, -1))
-  log_s2 <- d_sph_uniform_beta_mixture_s2(
-    x = x,
-    mu = c(0, 0, 1),
-    weight_uniform = 0.2,
-    alpha = 0.4,
-    beta = 2.5,
-    log = TRUE
-  )
-
-  expect_true(all(is.finite(log_s2)))
 })
-
 
 test_that("rotational uniform-beta-mixture bootstrap supports simple and composite nulls", {
   set.seed(202606031)
@@ -150,53 +137,24 @@ test_that("rotational uniform-beta-mixture bootstrap supports simple and composi
     beta = theta$beta
   )
   ks_grid <- list(
-    omega_grid = generate_canonical_lattice(3, dim = 3),
+    omega_grid = sphere_lattice(3),
     t_grid = seq(1e-8, pi - 1e-8, length.out = 3)
   )
 
-  result_1 <- multiplier_bootstrap_uniform_beta_mixture(
-    data = x,
-    null = list(type = "simple", theta = theta),
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 2,
-    seed = 142,
-    n_cores = 1
-  )
-  result_2 <- multiplier_bootstrap_uniform_beta_mixture(
-    data = x,
-    null = list(type = "simple", theta = theta),
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 2,
-    seed = 142,
-    n_cores = 1
-  )
+  result_1 <- gof_test(h0 = "uniform_beta_mixture", data = x, null = list(type = "simple", theta = theta),
+    statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 2, seed = 142, n_cores = 1, bootstrap = "reestimated")
+  result_2 <- gof_test(h0 = "uniform_beta_mixture", data = x, null = list(type = "simple", theta = theta),
+    statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 2, seed = 142, n_cores = 1, bootstrap = "reestimated")
 
   expect_equal(result_1$bootstrap$statistics$ks, result_2$bootstrap$statistics$ks, tolerance = 1e-12)
   expect_equal(result_1$bootstrap$statistics$cvm, result_2$bootstrap$statistics$cvm, tolerance = 1e-12)
   expect_true(result_1$inference$ks$p_value >= 0 && result_1$inference$ks$p_value <= 1)
   expect_true(result_1$inference$cvm$p_value >= 0 && result_1$inference$cvm$p_value <= 1)
-  expect_true(isTRUE(result_1$diagnostics$weighted_mle))
 
-  composite_result <- multiplier_bootstrap_uniform_beta_mixture(
-    data = x,
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = ks_grid,
-    B = 1,
-    seed = 184,
-    n_cores = 1,
-    keep = list(
-      observed_process = FALSE,
-      bootstrap_statistics = TRUE,
-      bootstrap_thetas = TRUE
-    ),
-    control = list(
-      uniform_beta_mixture_n_starts = 1L,
-      uniform_beta_mixture_optim_control = list(maxit = 50L, reltol = 1e-7)
-    )
-  )
+  composite_result <- gof_test(h0 = "uniform_beta_mixture", data = x, null = list(type = "composite"), statistics = c("ks",
+    "cvm"), ks_grid = ks_grid, B = 1, seed = 184, n_cores = 1, keep = list(bootstrap_statistics = TRUE,
+    bootstrap_thetas = TRUE), control = list(optim_control = list(refit = list(optim = list(maxit = 50L,
+    reltol = 1e-07)))), bootstrap = "reestimated")
 
   expect_true(composite_result$inference$ks$p_value >= 0 && composite_result$inference$ks$p_value <= 1)
   expect_true(composite_result$inference$cvm$p_value >= 0 && composite_result$inference$cvm$p_value <= 1)
@@ -211,8 +169,6 @@ test_that("the uniform-beta FAST guard keeps its inclusive shape threshold", {
   expect_identical(spec$fast_multiplier_fallback(x, theta, list()), reason)
   theta$alpha <- 1.125
   expect_null(spec$fast_multiplier_fallback(x, theta, list()))
-  control <- list(uniform_beta_mixture_fast_shape_regular_eps = 0.125)
-  expect_identical(spec$fast_multiplier_fallback(x, theta, control), reason)
 })
 
 test_that("uniform_beta_mixture fallback reestimated path is stable across n_cores", {
@@ -231,7 +187,7 @@ test_that("uniform_beta_mixture fallback reestimated path is stable across n_cor
     beta = 0.8
   )
   ks_grid <- list(
-    omega_grid = generate_canonical_lattice(4L, dim = 3),
+    omega_grid = sphere_lattice(4),
     t_grid = c(0.4, 0.8)
   )
 
@@ -300,11 +256,9 @@ test_that("uniform-beta fallback shares the direct reestimated preparation and r
   expect_identical(fallback$observed, direct$observed)
   expect_identical(fallback$bootstrap, direct$bootstrap)
   expect_identical(fallback$inference, direct$inference)
-  expect_identical(fallback$diagnostics$bootstrap_method, "fast_multiplier")
   expect_identical(fallback$diagnostics$effective_bootstrap_method, "reestimated")
   expect_true(fallback$diagnostics$fallback_to_reestimated)
   expect_identical(fallback$diagnostics$fallback_reason, "uniform_beta_mixture_shape_nonregular")
-  expect_true(fallback$diagnostics$reestimated_fuse_ks_cvm_effective)
 })
 
 test_that("uniform-beta keeps the best valid candidate, retries failed warm starts, warns and fails", {

@@ -13,7 +13,7 @@ test_that("HvMF H^2 MLE matches the closed-form unweighted formula", {
   fit <- hvmf_mle_h2(data)
 
   S <- colSums(data)
-  R <- sqrt(-minkowski_inner_product(S, S))
+  R <- sqrt(-hvmf_minkowski_inner_product(S, S))
   xi_hat <- S / R
   kappa_hat <- nrow(data) / (R - nrow(data))
 
@@ -39,7 +39,7 @@ test_that("HvMF H^2 weighted MLE matches the closed-form weighted formula", {
 
   W <- sum(weights)
   S_w <- colSums(data * weights)
-  R_w <- sqrt(-minkowski_inner_product(S_w, S_w))
+  R_w <- sqrt(-hvmf_minkowski_inner_product(S_w, S_w))
   xi_hat_w <- S_w / R_w
   kappa_hat_w <- W / (R_w - W)
 
@@ -97,7 +97,7 @@ test_that("HvMF normalization and closed-form weighted fit are consistent", {
   theta <- normalize_hvmf_theta(list(mu = data[1, ], kappa = 7))
   expect_equal(theta$mu, data[1, ], tolerance = 1e-12)
   expect_equal(theta$kappa, 7, tolerance = 1e-12)
-  expect_equal(minkowski_inner_product(theta$mu, theta$mu), -1, tolerance = 1e-10)
+  expect_equal(hvmf_minkowski_inner_product(theta$mu, theta$mu), -1, tolerance = 1e-10)
 
   fit <- fit_hvmf_theta(
     data = data,
@@ -108,7 +108,7 @@ test_that("HvMF normalization and closed-form weighted fit are consistent", {
 
   expect_equal(fit$mu, manual$mu, tolerance = 1e-12)
   expect_equal(fit$kappa, manual$kappa, tolerance = 1e-12)
-  expect_equal(minkowski_inner_product(fit$mu, fit$mu), -1, tolerance = 1e-10)
+  expect_equal(hvmf_minkowski_inner_product(fit$mu, fit$mu), -1, tolerance = 1e-10)
 })
 
 test_that("HvMF distance helper and model spec use the hyperbolic geodesic distance", {
@@ -122,11 +122,12 @@ test_that("HvMF distance helper and model spec use the hyperbolic geodesic dista
     hyperboloid_point(1.0, -0.2)
   )
 
-  helper_distances <- hvmf_distance_matrix(omega_grid, data)
+  helper_distances <- hvmf_distance_matrix_normalized(normalize_hvmf_h2_data(omega_grid),
+                                                      normalize_hvmf_h2_data(data))
   expect_equal(dim(helper_distances), c(2, 3))
   expect_equal(
     helper_distances[1, 1],
-    hyperbolic_geodesic_distance_h2(omega_grid[1, ], data[1, ]),
+    acosh(-hvmf_minkowski_inner_product(omega_grid[1, ], data[1, ])),
     tolerance = 1e-12
   )
 

@@ -209,14 +209,8 @@ resolve_gof_control <- function(control, h0, null, bootstrap, statistics, ks_gri
              "does not apply to an isotropic normal profile, which is analytic.")
   out <- c(resolve_gof_fit_control(control, h0, null, fast),
            resolve_gof_quadform_control(control, quadform))
-  names_map <- c(
-    covariance_tol = if (compositional) "logistic_gaussian_cov_tol" else "mvnormal_cov_tol",
-    derivative_grid_size = if (h0 == "hvmf") "hvmf_derivative_n_y" else "vmf_derivative_n_u",
-    profile_l_max = if (rotational) paste0(h0, "_L_max") else "profile_l_max",
-    profile_quad_n = if (rotational) paste0(h0, "_quad_n") else "profile_quad_n"
-  )
-  for (name in intersect(names(names_map), names(control))) out[names_map[[name]]] <- control[name]
-  same <- intersect(names(control), c("derivative_mc_seed", "derivative_mc_size",
+  same <- intersect(names(control), c("covariance_tol", "derivative_grid_size", "profile_l_max",
+    "profile_quad_n", "derivative_mc_seed", "derivative_mc_size",
     "gaussian_quadrature_abs_tol", "hvmf_tol",
     "observed_profile_n_cores", "progress_bar", "time_quad_n"))
   out[same] <- control[same]

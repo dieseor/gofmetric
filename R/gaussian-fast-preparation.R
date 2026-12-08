@@ -18,11 +18,11 @@ gaussian_quadrature_settings <- function(control = list()) {
     max_upper = positive_scalar("gaussian_quadrature_max_upper", 8192),
     max_intervals = positive_integer(
       "gaussian_quadrature_max_intervals",
-      control$gaussian_quadrature_max_terms %||% 1000000L
+      1000000L
     ),
     max_terms = positive_integer(
       "gaussian_quadrature_max_intervals",
-      control$gaussian_quadrature_max_terms %||% 1000000L
+      1000000L
     ),
     tail_consecutive = positive_integer(
       "gaussian_quadrature_tail_consecutive", 3L
@@ -467,19 +467,6 @@ fast_multiplier_vech <- function(mat) {
   mat <- as.matrix(mat)
   mat[lower.tri(mat, diag = TRUE)]
 }
-fast_multiplier_ivech <- function(values, dim_size) {
-  dim_size <- as.integer(dim_size)
-  values <- as.numeric(values)
-  expected <- dim_size * (dim_size + 1L) / 2L
-  if (length(values) != expected) {
-    stop("`values` has incompatible length for the requested symmetric dimension.")
-  }
-
-  out <- matrix(0, nrow = dim_size, ncol = dim_size)
-  out[lower.tri(out, diag = TRUE)] <- values
-  out[upper.tri(out)] <- t(out)[upper.tri(out)]
-  out
-}
 fast_multiplier_sym_score_to_vech <- function(mat) {
   mat <- as.matrix(mat)
   idx <- which(lower.tri(mat, diag = TRUE), arr.ind = TRUE)
@@ -584,47 +571,4 @@ gaussian_mle_influence_matrix_vech <- function(x,
   score <- gaussian_score_matrix_vech(x, mu, Sigma, unknown_param)
   information <- gaussian_fisher_information_vech(Sigma, unknown_param)
   score %*% solve(information)
-}
-fast_multiplier_gaussian_influence_covariance <- function(Sigma,
-                                                           unknown_param = "both") {
-  Sigma <- as.matrix(Sigma)
-  d <- nrow(Sigma)
-  if (!identical(dim(Sigma), c(d, d)) || any(!is.finite(Sigma))) {
-    stop("`Sigma` must be a finite square matrix.")
-  }
-  unknown_param <- tolower(as.character(unknown_param %||% "both"))
-  if (!unknown_param %in% c("mu", "sigma", "both")) {
-    stop("Unsupported Gaussian unknown-parameter specification.")
-  }
-  idx <- which(lower.tri(Sigma, diag = TRUE), arr.ind = TRUE)
-  p_sigma <- nrow(idx)
-  covariance_sigma <- matrix(0, p_sigma, p_sigma)
-  for (a in seq_len(p_sigma)) {
-    i <- idx[a, 1L]
-    j <- idx[a, 2L]
-    for (b in seq_len(p_sigma)) {
-      k <- idx[b, 1L]
-      ell <- idx[b, 2L]
-      covariance_sigma[a, b] <-
-        Sigma[i, k] * Sigma[j, ell] + Sigma[i, ell] * Sigma[j, k]
-    }
-  }
-  switch(
-    unknown_param,
-    mu = Sigma,
-    sigma = covariance_sigma,
-    both = {
-      out <- matrix(0, d + p_sigma, d + p_sigma)
-      out[seq_len(d), seq_len(d)] <- Sigma
-      out[d + seq_len(p_sigma), d + seq_len(p_sigma)] <- covariance_sigma
-      out
-    }
-  )
-}
-fast_multiplier_gaussian_paper_vhat <- function(Sigma,
-                                                 unknown_param = "both") {
-  -solve(fast_multiplier_gaussian_influence_covariance(
-    Sigma = Sigma,
-    unknown_param = unknown_param
-  ))
 }

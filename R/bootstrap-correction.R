@@ -447,39 +447,6 @@ fast_multiplier_deterministic_vhat_diagnostics <- function(S_obs,
   )
 }
 
-fast_multiplier_numeric_jacobian <- function(fun,
-                                             x0,
-                                             step = NULL) {
-  x0 <- as.numeric(x0)
-  p <- length(x0)
-  f0 <- as.numeric(fun(x0))
-  m <- length(f0)
-
-  if (is.null(step)) {
-    step <- pmax(1e-6, abs(x0) * 1e-4)
-  }
-  step <- as.numeric(step)
-  if (length(step) == 1L) {
-    step <- rep.int(step, p)
-  }
-  if (length(step) != p || any(!is.finite(step)) || any(step <= 0)) {
-    stop("`step` must be a strictly positive finite scalar or vector of length `length(x0)`.")
-  }
-
-  jacobian <- matrix(0, nrow = m, ncol = p)
-  for (j in seq_len(p)) {
-    delta <- rep.int(0, p)
-    delta[[j]] <- step[[j]]
-    f_plus <- as.numeric(fun(x0 + delta))
-    f_minus <- as.numeric(fun(x0 - delta))
-    if (length(f_plus) != m || length(f_minus) != m) {
-      stop("The Jacobian target returned values of inconsistent length.")
-    }
-    jacobian[, j] <- (f_plus - f_minus) / (2 * step[[j]])
-  }
-
-  jacobian
-}
 fast_multiplier_parse_derivative_control <- function(control = list(),
                                                      default_method = "score_mc",
                                                      default_mc_size = 1000L) {
@@ -527,26 +494,6 @@ fast_multiplier_parse_derivative_control <- function(control = list(),
     },
     derivative_mc_size = derivative_mc_size,
     derivative_mc_seed = if (is.null(derivative_mc_seed)) NULL else as.integer(derivative_mc_seed)
-  )
-}
-fast_multiplier_parse_vhat_control <- function(control = list()) {
-  vhat_method <- tolower(as.character(control$fast_multiplier_vhat_method %||% "score_outer_product"))
-  supported_methods <- c("score_outer_product", "numeric_jacobian")
-  if (!vhat_method %in% supported_methods) {
-    stop(sprintf(
-      "`control$fast_multiplier_vhat_method` must be one of %s.",
-      paste(sprintf("'%s'", supported_methods), collapse = ", ")
-    ))
-  }
-
-  rcond_tol <- as.numeric(control$fast_multiplier_vhat_rcond_tol %||% 1e-12)
-  if (!is.finite(rcond_tol) || rcond_tol <= 0) {
-    stop("`control$fast_multiplier_vhat_rcond_tol` must be a strictly positive finite number.")
-  }
-
-  list(
-    vhat_method = vhat_method,
-    rcond_tol = rcond_tol
   )
 }
 fast_multiplier_vhat_diagnostics <- function(S_obs,
@@ -746,10 +693,7 @@ fast_multiplier_compute_D_cvm <- function(spec,
   n <- nrow(observed_distance_matrix)
   p <- ncol(Psi_aux)
   default_block_size <- max(1L, floor(as.integer(n) / 20L))
-  block_size <- as.integer(control$fast_multiplier_cvm_block_size %||% default_block_size)
-  if (!is.finite(block_size) || block_size <= 0L) {
-    stop("`control$fast_multiplier_cvm_block_size` must be a strictly positive integer.")
-  }
+  block_size <- as.integer(default_block_size)
 
   D_cvm <- matrix(0, nrow = n * n, ncol = p)
   for (block_start in seq.int(1L, n, by = block_size)) {
@@ -813,8 +757,6 @@ prepare_fast_multiplier_score_model <- function(spec,
       spec$name
     ))
   }
-  vhat_control <- fast_multiplier_parse_vhat_control(control)
-  allow_invalid_vhat_diagnostics <- isTRUE(control$fast_multiplier_allow_singular_vhat_diagnostics %||% FALSE)
   data_normalized <- spec_admitted_data(spec, data, control)
   par0 <- as.numeric(par0)
 
@@ -842,13 +784,6 @@ prepare_fast_multiplier_score_model <- function(spec,
       aux_sample = aux_sample,
       Psi_aux = Psi_aux
     ))
-  } else if (identical(vhat_control$vhat_method, "numeric_jacobian")) {
-    -fast_multiplier_numeric_jacobian(
-      fun = function(par) {
-        colMeans(score_matrix_fn(data_normalized, par))
-      },
-      x0 = par0
-    )
   } else {
     crossprod(Psi_aux) / nrow(Psi_aux)
   }
@@ -862,14 +797,12 @@ prepare_fast_multiplier_score_model <- function(spec,
     Vhat = Vhat,
     par0 = par0
   )
-  if (!allow_invalid_vhat_diagnostics) {
-    fast_multiplier_validate_vhat(
-      Vhat = Vhat,
-      diagnostics = vhat_diagnostics,
-      label = sprintf("fast multiplier preparation for model '%s'", spec$name),
-      rcond_tol = vhat_control$rcond_tol
-    )
-  }
+  fast_multiplier_validate_vhat(
+    Vhat = Vhat,
+    diagnostics = vhat_diagnostics,
+    label = sprintf("fast multiplier preparation for model '%s'", spec$name),
+    rcond_tol = 1e-12
+  )
   observed_cvm_distance_matrix <- NULL
   if (!is.null(cvm_prep) && !isTRUE(cvm_prep$light)) {
     observed_cvm_distance_matrix <- cvm_prep$distance_matrix
@@ -902,7 +835,7 @@ prepare_fast_multiplier_score_model <- function(spec,
     S_obs = S_obs,
     Vhat = Vhat,
     Psi_aux = Psi_aux,
-    vhat_method = if (is.function(vhat_fn)) "custom" else vhat_control$vhat_method,
+    vhat_method = if (is.function(vhat_fn)) "custom" else "score_outer_product",
     vhat_diagnostics = vhat_diagnostics,
     observed_cvm_distance_matrix = observed_cvm_distance_matrix,
     derivative_method = derivative_control$derivative_method,

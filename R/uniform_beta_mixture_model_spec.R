@@ -15,10 +15,10 @@ prepare_uniform_beta_mixture_fast_multiplier <- function(spec,
     log(theta_hat$alpha),
     log(theta_hat$beta)
   )
-  weight_eps <- as.numeric(control$uniform_beta_mixture_weight_eps %||% 0.01)
-  shape_lower <- as.numeric(control$uniform_beta_mixture_shape_lower %||% 0.05)
-  shape_upper <- as.numeric(control$uniform_beta_mixture_shape_upper %||% 1e3)
-  y_eps <- as.numeric(control$uniform_beta_mixture_eps %||% 1e-12)
+  weight_eps <- 0.01
+  shape_lower <- 0.05
+  shape_upper <- 1e3
+  y_eps <- 1e-12
 
   state_from_par <- function(par) {
     mapped <- fast_multiplier_sphere_chart_map(chart, par[1:2])
@@ -144,9 +144,9 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
       alpha = theta$alpha,
       beta = theta$beta,
       distance_type = distance_type,
-      l_max = as.integer(control$uniform_beta_mixture_L_max %||% 150L),
-      quad_n = as.integer(control$uniform_beta_mixture_quad_n %||% 1000L),
-      tol = as.numeric(control$uniform_beta_mixture_tol %||% 1e-6),
+      l_max = as.integer(control$profile_l_max %||% 150L),
+      quad_n = as.integer(control$profile_quad_n %||% 1000L),
+      tol = 1e-6,
       get_coefficients = get_coefficients
     )
   }
@@ -216,9 +216,9 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
           alpha = theta$alpha,
           beta = theta$beta,
           distance_matrix = distance_matrix,
-          l_max = as.integer(control$uniform_beta_mixture_L_max %||% 150L),
-          quad_n = as.integer(control$uniform_beta_mixture_quad_n %||% 1000L),
-          tol = as.numeric(control$uniform_beta_mixture_tol %||% 1e-6)
+          l_max = as.integer(control$profile_l_max %||% 150L),
+          quad_n = as.integer(control$profile_quad_n %||% 1000L),
+          tol = 1e-6
         )
       },
       distance_type = distance_type,
@@ -226,7 +226,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal", "geodesi
       weighted_mle = TRUE,
       fast_multiplier_fallback = function(data, theta_hat, control) {
         theta_hat <- normalize_uniform_beta_mixture_theta(theta_hat, ambient_dim = ncol(data))
-        fast_shape_regular_eps <- as.numeric(control$uniform_beta_mixture_fast_shape_regular_eps %||% 0)
+        fast_shape_regular_eps <- 0
         if (min(theta_hat$alpha, theta_hat$beta) <= 1 + fast_shape_regular_eps) {
           return("uniform_beta_mixture_shape_nonregular")
         }

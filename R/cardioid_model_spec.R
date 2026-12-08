@@ -141,16 +141,7 @@ cardioid_distance_threshold <- function(t_values, distance_type = c("geodesic", 
 
   1 - (t_values^2) / 2
 }
-theoretical_distance_profile_cardioid <- function(omega, mu, rho, k, t_values,
-                                                  distance_type = c("geodesic", "chordal"),
-                                                  backend = c("r", "cpp")) {
-  call_profile_backend(
-    .theoretical_distance_profile_cardioid_impl, match.call(), parent.frame(),
-    backend, missing(backend),
-    r_only = "theoretical_distance_profile_cardioid"
-  )
-}
-.theoretical_distance_profile_cardioid_impl <- function(omega,
+theoretical_distance_profile_cardioid <- function(omega,
                                                         mu,
                                                         rho,
                                                         k,
@@ -453,7 +444,7 @@ make_cardioid_spec <- function(k,
       weighted_mle = TRUE,
       fast_multiplier_fallback = function(data, theta_hat, control) {
         theta_hat <- normalize_cardioid_theta(theta_hat, k = k, ambient_dim = ncol(data))
-        rho_boundary_eps <- as.numeric(control$cardioid_fast_boundary_eps %||% 1e-8)
+        rho_boundary_eps <- 1e-8
         if (abs(theta_hat$rho) <= rho_boundary_eps) {
           return("cardioid_rho_zero_nonidentification")
         }

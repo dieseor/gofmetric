@@ -168,40 +168,12 @@ test_that("H5 integral profiles support the quadrature fast-multiplier path", {
   q <- 5L
   set.seed(31045)
   x <- rhvmf_polar(8, mu = hvmf_hq_test_mu(q), kappa = 5)
-  result <- multiplier_bootstrap_hvmf(
-    data = x,
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = make_sample_unique_distance_ks_grid(),
-    B = 9L,
-    n_cores = 1L,
-    seed = 31046L,
-    bootstrap_method = "fast_multiplier",
-    keep = list(
-      observed_process = FALSE,
-      bootstrap_statistics = FALSE,
-      bootstrap_thetas = FALSE
-    ),
-    control = list(
-      derivative_method = "quadrature",
-      hvmf_derivative_n_y = 1025L,
-      fast_multiplier_cvm_block_size = 8L,
-      fast_multiplier_backend = "cpp",
-      fast_multiplier_cpp_kernel = "contiguous_double",
-      fast_multiplier_fuse_ks_cvm = TRUE
-    )
-  )
-
+  result <- gof_test(x, "hvmf", B = 9L, seed = 31046L,
+                     control = list(derivative_method = "quadrature"))
+  expect_identical(result$bootstrap$used, "fast")
   expect_identical(result$diagnostics$derivative_method_effective, "quadrature")
-  expect_identical(result$diagnostics$fast_multiplier_backend_effective, "cpp")
-  expect_true(result$diagnostics$fast_multiplier_fuse_ks_cvm_effective)
-  expect_true(all(c(
-    result$inference$ks$p_value,
-    result$inference$cvm$p_value
-  ) >= 0 & c(
-    result$inference$ks$p_value,
-    result$inference$cvm$p_value
-  ) <= 1))
+  p_values <- c(result$inference$ks$p_value, result$inference$cvm$p_value)
+  expect_true(all(p_values >= 0 & p_values <= 1))
 })
 
 test_that("generic H2 profile agrees with the established exact H2 profile", {
@@ -222,47 +194,14 @@ test_that("H10 fast multiplier agrees with the reestimated observed statistics",
   q <- 10L
   set.seed(3105)
   x <- rhvmf_polar(30, mu = hvmf_hq_test_mu(q), kappa = 10)
-  common <- list(
-    data = x,
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = make_sample_unique_distance_ks_grid(),
-    B = 3L,
-    alpha = 0.05,
-    n_cores = 1L,
-    seed = 3106L,
-    keep = list(
-      observed_process = FALSE,
-      bootstrap_statistics = FALSE,
-      bootstrap_thetas = FALSE
-    ),
-    control = list(
-      derivative_method = "score_mc", derivative_mc_size = 100L,
-      derivative_mc_seed = 3107L, fast_multiplier_cvm_block_size = 25L
-    ),
-    unknown_param = "both"
-  )
-  fast <- do.call(multiplier_bootstrap_hvmf, c(
-    common,
-    list(
-      bootstrap_method = "fast_multiplier", fast_multiplier_backend = "cpp",
-      fuse_ks_cvm = TRUE, cache_block_corrections = "auto"
-    )
-  ))
-  reestimated <- do.call(multiplier_bootstrap_hvmf, c(
-    common, list(bootstrap_method = "reestimated")
-  ))
-
-  expect_identical(fast$diagnostics$effective_bootstrap_method, "fast_multiplier")
-  expect_identical(fast$diagnostics$fast_multiplier_backend_effective, "cpp")
-  expect_true(fast$diagnostics$fast_multiplier_fuse_ks_cvm_effective)
+  fast <- gof_test(x, "hvmf", B = 3L, seed = 3106L,
+                   control = list(derivative_method = "score_mc", derivative_mc_size = 100L,
+                                  derivative_mc_seed = 3107L))
+  reestimated <- gof_test(x, "hvmf", B = 3L, seed = 3106L, bootstrap = "reestimated")
+  expect_identical(fast$bootstrap$used, "fast")
   expect_equal(fast$inference$ks$observed, reestimated$inference$ks$observed, tolerance = 1e-10)
   expect_equal(fast$inference$cvm$observed, reestimated$inference$cvm$observed, tolerance = 1e-10)
-  expect_true(all(c(
-    fast$inference$ks$p_value, fast$inference$cvm$p_value,
-    reestimated$inference$ks$p_value, reestimated$inference$cvm$p_value
-  ) >= 0 & c(
-    fast$inference$ks$p_value, fast$inference$cvm$p_value,
-    reestimated$inference$ks$p_value, reestimated$inference$cvm$p_value
-  ) <= 1))
+  p_values <- c(fast$inference$ks$p_value, fast$inference$cvm$p_value,
+                reestimated$inference$ks$p_value, reestimated$inference$cvm$p_value)
+  expect_true(all(p_values >= 0 & p_values <= 1))
 })

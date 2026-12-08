@@ -57,9 +57,9 @@ normalize_mvnormal_theta <- function(theta,
   }
 
   Sigma <- 0.5 * (Sigma + t(Sigma))
-  tol <- as.numeric(control$mvnormal_cov_tol %||% control$logistic_gaussian_cov_tol %||% 1e-10)
+  tol <- as.numeric(control$covariance_tol %||% 1e-10)
   if (length(tol) != 1L || !is.finite(tol) || tol <= 0) {
-    stop("`control$mvnormal_cov_tol` must be a strictly positive finite scalar.")
+    stop("`control$covariance_tol` must be a strictly positive finite scalar.")
   }
 
   eigen_sigma <- eigen(Sigma, symmetric = TRUE)
@@ -217,25 +217,6 @@ prepare_mvnormal_fast_multiplier <- function(spec,
     default_method = "score_mc",
     default_mc_size = 10000L
   )
-  store_paper_quantities <- isTRUE(control$fast_multiplier_store_paper_quantities)
-  paper_score_obs <- if (store_paper_quantities) {
-    gaussian_score_matrix_from_matrix(normalized, theta_hat)
-  } else {
-    NULL
-  }
-  paper_Vhat <- if (store_paper_quantities) {
-    fast_multiplier_gaussian_paper_vhat(
-      theta_hat$Sigma,
-      unknown_param = unknown_param
-    )
-  } else {
-    NULL
-  }
-  paper_Vhat_diagnostics <- if (store_paper_quantities) {
-    fast_multiplier_matrix_condition_diagnostics(paper_Vhat)
-  } else {
-    NULL
-  }
   paper_influence_obs <- gaussian_influence_matrix_from_matrix(normalized, theta_hat)
 
   observed_cvm_distance_matrix <- NULL
@@ -292,19 +273,6 @@ prepare_mvnormal_fast_multiplier <- function(spec,
       Vhat = Vhat,
       Psi_aux = matrix(numeric(0), nrow = 0L, ncol = ncol(S_obs)),
       correction_representation = "fitted_mle_influence",
-      paper_score_obs = gaussian_score_matrix_vech(
-        normalized, theta_hat$mu, theta_hat$Sigma, unknown_param
-      ),
-      paper_Vhat = -gaussian_fisher_information_vech(
-        theta_hat$Sigma, unknown_param
-      ),
-      paper_Vhat_inverse = -solve(gaussian_fisher_information_vech(
-        theta_hat$Sigma, unknown_param
-      )),
-      paper_Vhat_method = "analytic_expected_score_jacobian",
-      paper_Vhat_diagnostics = fast_multiplier_matrix_condition_diagnostics(
-        -gaussian_fisher_information_vech(theta_hat$Sigma, unknown_param)
-      ),
       paper_influence_obs = paper_influence_obs,
       vhat_method = "fitted_gaussian_influence_reparameterization",
       vhat_diagnostics = vhat_diagnostics,
@@ -372,11 +340,6 @@ prepare_mvnormal_fast_multiplier <- function(spec,
     Vhat = Vhat,
     Psi_aux = Psi_aux,
     correction_representation = "fitted_mle_influence",
-    paper_score_obs = paper_score_obs,
-    paper_Vhat = paper_Vhat,
-    paper_Vhat_inverse = if (store_paper_quantities) solve(paper_Vhat) else NULL,
-    paper_Vhat_method = "analytic_expected_score_jacobian",
-    paper_Vhat_diagnostics = paper_Vhat_diagnostics,
     paper_influence_obs = paper_influence_obs,
     vhat_method = "fitted_gaussian_influence_reparameterization",
     vhat_diagnostics = vhat_diagnostics,

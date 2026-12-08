@@ -7,8 +7,6 @@ test_that("the public model list is explicit", {
               "uniform_beta_mixture", "spherical_time_mixture")
   expect_identical(getNamespaceExports("gofmetric"), "gof_test")
   expect_identical(gof_test_families(), models)
-  expect_true(all(vapply(paste0("multiplier_bootstrap_", models), exists, logical(1),
-                         envir = asNamespace("gofmetric"), mode = "function", inherits = FALSE)))
 })
 
 test_that("the software citation follows DESCRIPTION", {
@@ -57,14 +55,10 @@ test_that("normal and one-dimensional mvnormal agree on a simple null", {
   expect_equal(normal$inference$ks$p_value, mvnormal$inference$ks$p_value)
 })
 
-test_that("all family adapters require a separate distance-profile backend argument", {
-  misplaced <- list(distance_profile_backend = "r")
-  message <- "Supply `distance_profile_backend` directly as an argument"
-  ns <- asNamespace("gofmetric")
+test_that("gof_test rejects the retired distance-profile backend option", {
   for (family in gof_test_families()) {
-    wrapper <- get(paste0("multiplier_bootstrap_", family), envir = ns)
-    expect_error(wrapper(data = NULL, control = misplaced), message, fixed = TRUE)
-    expect_error(gof_test(NULL, family, control = misplaced), "Unknown name `distance_profile_backend`", fixed = TRUE)
+    expect_error(gof_test(NULL, family, control = list(distance_profile_backend = "r")),
+                 "Unknown name `distance_profile_backend`", fixed = TRUE)
   }
 })
 
@@ -74,21 +68,10 @@ test_that("the normal profile uses R through the public interface", {
     gof_test(x, "normal", theta = list(mu = 0, sigma = 1),
              statistics = "cvm", B = 3L, seed = 12L, ...)
   }
-  expect_identical(run()$diagnostics$distance_profile_backend_effective, "r")
   for (backend in c("r", "cpp")) {
     expect_error(run(distance_profile_backend = backend), "Unknown name `distance_profile_backend`",
                  fixed = TRUE)
   }
-})
-
-test_that("the generic engine accepts backend information in internal control", {
-  x <- c(-1.3, -0.8, -0.1, 0.2, 0.5, 0.9, 1.4, 1.7)
-  result <- multiplier_bootstrap_gof(
-    x, make_normal_spec(), null = list(type = "simple", theta = list(mu = 0, sigma = 1)),
-    statistics = "cvm", B = 3L, seed = 12L, distance_profile_backend = "cpp",
-    control = list(distance_profile_backend = "cpp")
-  )
-  expect_identical(result$diagnostics$distance_profile_backend_effective, "cpp")
 })
 
 test_that("the joint shared model rejects unavailable re-estimation", {
@@ -131,8 +114,6 @@ test_that("spherical time mixture KS and CvM agree for list and matrix inputs", 
   from_list <- run(data)
   from_matrix <- run(cbind(data$x, data$s))
 
-  expect_identical(from_list$diagnostics$distance_profile_backend_effective, "cpp")
-  expect_identical(from_matrix$diagnostics$distance_profile_backend_effective, "cpp")
   expect_identical(from_list$bootstrap$used, "fast")
   expect_identical(from_matrix$bootstrap$used, "fast")
   for (stat in c("ks", "cvm")) {

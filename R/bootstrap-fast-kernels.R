@@ -32,18 +32,8 @@ resolve_fast_sample_correction_cache <- function(n_centers,
   requested <- normalize_fast_multiplier_cache(
     control$fast_multiplier_cache_corrections %||% "auto"
   )
-  n_max <- as.integer(
-    control$fast_multiplier_correction_cache_n_max %||% 500L
-  )
-  if (length(n_max) != 1L || !is.finite(n_max) || n_max <= 0L) {
-    stop(
-      "`control$fast_multiplier_correction_cache_n_max` must be a strictly positive integer."
-    )
-  }
-  max_bytes <- as.numeric(control$fast_multiplier_correction_cache_max_bytes %||% (128 * 1024^2))
-  if (!is.finite(max_bytes) || max_bytes <= 0) {
-    stop("`control$fast_multiplier_correction_cache_max_bytes` must be a positive finite number.")
-  }
+  n_max <- 500L
+  max_bytes <- 128 * 1024^2
 
   bytes <- as.double(n_centers) * as.double(n_thresholds) *
     as.double(n_parameters) * 8
@@ -132,42 +122,6 @@ get_fast_sample_correction <- function(stream_prep, center_idx) {
   )
   aux_basis_full[selected_counts + 1L, , drop = FALSE]
 }
-prepare_fast_ks_sample_cache <- function(S_obs,
-                                         Vhat,
-                                         Psi_aux,
-                                         ks_prep,
-                                         D_ks_info) {
-  if (!identical(D_ks_info$mode %||% "", "sample_points_unique_distances")) {
-    stop("The sample-based KS cache requires `D_ks_info$mode = 'sample_points_unique_distances'`.")
-  }
-
-  n <- nrow(S_obs)
-  n_aux <- nrow(Psi_aux)
-  Vhat_inv <- solve(Vhat)
-  n_omega <- ncol(ks_prep$distance_matrix)
-  omega_cache <- vector("list", n_omega)
-
-  for (j in seq_len(n_omega)) {
-    aux_order <- D_ks_info$aux_order_matrix[j, ]
-    aux_cumpsi <- col_cumsums_base(Psi_aux[aux_order, , drop = FALSE]) / n_aux
-    aux_basis_full <- rbind(0, aux_cumpsi)
-    aux_sorted_distances <- D_ks_info$aux_sorted_distance_matrix[j, ]
-    obs_sorted_distances <- ks_prep$sorted_distance_matrix[j, ]
-    aux_counts_sorted <- findInterval(obs_sorted_distances, aux_sorted_distances)
-    correction_selected <- aux_basis_full[aux_counts_sorted + 1L, , drop = FALSE]
-
-    omega_cache[[j]] <- list(
-      obs_order = ks_prep$order_matrix[j, ],
-      correction_basis = Vhat_inv %*% t(correction_selected)
-    )
-  }
-
-  list(
-    mode = "sample_points_unique_distances",
-    omega_cache = omega_cache,
-    n = n
-  )
-}
 prepare_fast_ks_sample_stream_prep <- function(S_obs,
                                                Vhat,
                                                Psi_aux,
@@ -238,57 +192,7 @@ prepare_fast_ks_sample_stream_prep <- function(S_obs,
     )
   )
 }
-compute_fast_ks_sample_stats_reference <- function(centered_weight_block,
-                                                   S_obs,
-                                                   H_ks_sample_cache,
-                                                   scale_factor) {
-  score_block <- centered_weight_block %*% S_obs
-  block_max <- rep.int(0, nrow(centered_weight_block))
-
-  for (omega_info in H_ks_sample_cache$omega_cache) {
-    ordered_weights <- centered_weight_block[, omega_info$obs_order, drop = FALSE]
-    empirical_selected <- row_cumsums_base(ordered_weights)
-    correction_selected <- score_block %*% omega_info$correction_basis
-    process_selected <- scale_factor * (empirical_selected - correction_selected) /
-      sqrt(H_ks_sample_cache$n)
-    block_max <- pmax(block_max, apply(abs(process_selected), 1L, max))
-  }
-
-  block_max
-}
-compute_fast_ks_sample_stats_streamed <- function(centered_weight_block,
-                                                  ks_sample_stream_prep,
-                                                  scale_factor,
-                                                  control = list()) {
-  n_omega <- nrow(ks_sample_stream_prep$obs_order_matrix)
-  omega_block_size <- normalize_ks_block_size(
-    block_size = control$fast_multiplier_ks_block_size %||%
-      control$ks_block_size %||% NULL,
-    n_rows = n_omega,
-    arg_name = "`control$fast_multiplier_ks_block_size`"
-  )
-  score_block <- centered_weight_block %*% ks_sample_stream_prep$S_obs
-  block_max <- rep.int(0, nrow(centered_weight_block))
-
-  for (block_start in seq.int(1L, n_omega, by = omega_block_size)) {
-    for (j in block_start:min(block_start + omega_block_size - 1L, n_omega)) {
-      obs_order <- ks_sample_stream_prep$obs_order_matrix[j, ]
-      correction_selected_solved <- get_fast_sample_correction(ks_sample_stream_prep, j)
-      ordered_weights <- centered_weight_block[, obs_order, drop = FALSE]
-      empirical_selected <- row_cumsums_base(ordered_weights)
-      empirical_selected <- empirical_selected[
-        , ks_sample_stream_prep$tie_end_matrix[j, ], drop = FALSE
-      ]
-      correction_selected <- score_block %*% t(correction_selected_solved)
-      process_selected <- scale_factor * (empirical_selected - correction_selected) /
-        sqrt(ks_sample_stream_prep$n)
-      block_max <- pmax(block_max, apply(abs(process_selected), 1L, max))
-    }
-  }
-
-  block_max
-}
-compute_fast_sample_ks_cvm_stats_fused_r <- function(
+compute_fast_sample_ks_cvm_stats_cpp <- function(
     centered_weight_block,
     stream_prep,
     scale_factor,
@@ -297,54 +201,6 @@ compute_fast_sample_ks_cvm_stats_fused_r <- function(
   if (!isTRUE(compute_ks) && !isTRUE(compute_cvm)) {
     stop("At least one fast statistic must be requested.")
   }
-
-  score_block <- centered_weight_block %*% stream_prep$S_obs
-  n_reps <- nrow(centered_weight_block)
-  n <- stream_prep$n
-  n_centers <- nrow(stream_prep$obs_order_matrix)
-  ks <- if (compute_ks) rep.int(0, n_reps) else NULL
-  cvm_sum <- if (compute_cvm) rep.int(0, n_reps) else NULL
-
-  for (center_idx in seq_len(n_centers)) {
-    ordered_weights <- centered_weight_block[
-      , stream_prep$obs_order_matrix[center_idx, ], drop = FALSE
-    ]
-    empirical_selected <- row_cumsums_base(ordered_weights)
-    empirical_selected <- empirical_selected[
-      , stream_prep$tie_end_matrix[center_idx, ], drop = FALSE
-    ]
-    correction_selected <- score_block %*% t(
-      get_fast_sample_correction(stream_prep, center_idx)
-    )
-    process_selected <- scale_factor * (
-      empirical_selected - correction_selected
-    ) / sqrt(n)
-    if (compute_ks) {
-      ks <- pmax(ks, apply(abs(process_selected), 1L, max))
-    }
-    if (compute_cvm) {
-      cvm_sum <- cvm_sum + rowSums(process_selected^2)
-    }
-  }
-
-  list(
-    ks = ks,
-    cvm = if (compute_cvm) cvm_sum / (n * n) else NULL
-  )
-}
-compute_fast_sample_ks_cvm_stats_cpp <- function(
-    centered_weight_block,
-    stream_prep,
-    scale_factor,
-    compute_ks = TRUE,
-    compute_cvm = TRUE,
-    fuse_ks_cvm = TRUE,
-    cpp_kernel = "contiguous_double") {
-  if (!isTRUE(compute_ks) && !isTRUE(compute_cvm)) {
-    stop("At least one fast statistic must be requested.")
-  }
-  cpp_kernel <- normalize_fast_multiplier_cpp_kernel(cpp_kernel)
-  ensure_distance_profile_cpp_loaded()
   score_block <- centered_weight_block %*% stream_prep$S_obs
   n_reps <- nrow(centered_weight_block)
   ks <- if (compute_ks) rep.int(0, n_reps) else NULL
@@ -355,12 +211,7 @@ compute_fast_sample_ks_cvm_stats_cpp <- function(
                           correction_matrix,
                           want_ks,
                           want_cvm) {
-    distance_profile_cpp_call(
-      if (identical(cpp_kernel, "contiguous_double")) {
-        "cpp_fast_sample_ks_cvm_stats_contiguous_double"
-      } else {
-        "cpp_fast_sample_ks_cvm_stats"
-      },
+    cpp_fast_sample_ks_cvm_stats_contiguous_double(
       centered_weights = centered_weight_block,
       score_block = score_block,
       obs_order_matrix = obs_order_matrix,
@@ -417,12 +268,7 @@ compute_fast_sample_ks_cvm_stats_cpp <- function(
     invisible(NULL)
   }
 
-  if (isTRUE(fuse_ks_cvm) || !isTRUE(compute_ks) || !isTRUE(compute_cvm)) {
-    evaluate(compute_ks, compute_cvm)
-  } else {
-    evaluate(TRUE, FALSE)
-    evaluate(FALSE, TRUE)
-  }
+  evaluate(compute_ks, compute_cvm)
 
   list(
     ks = ks,
@@ -432,37 +278,6 @@ compute_fast_sample_ks_cvm_stats_cpp <- function(
       NULL
     }
   )
-}
-compute_fast_ks_sample_stats_blocked <- function(centered_weight_block,
-                                                 S_obs,
-                                                 H_ks_sample_cache,
-                                                 scale_factor,
-                                                 control = list()) {
-  n_omega <- length(H_ks_sample_cache$omega_cache)
-  omega_block_size <- normalize_ks_block_size(
-    block_size = control$fast_multiplier_ks_block_size %||%
-      control$ks_block_size %||% NULL,
-    n_rows = n_omega,
-    arg_name = "`control$fast_multiplier_ks_block_size`"
-  )
-  score_block <- centered_weight_block %*% S_obs
-  block_max <- rep.int(0, nrow(centered_weight_block))
-
-  for (block_start in seq.int(1L, n_omega, by = omega_block_size)) {
-    block_end <- min(block_start + omega_block_size - 1L, n_omega)
-    omega_block <- H_ks_sample_cache$omega_cache[block_start:block_end]
-
-    for (omega_info in omega_block) {
-      ordered_weights <- centered_weight_block[, omega_info$obs_order, drop = FALSE]
-      empirical_selected <- row_cumsums_base(ordered_weights)
-      correction_selected <- score_block %*% omega_info$correction_basis
-      process_selected <- scale_factor * (empirical_selected - correction_selected) /
-        sqrt(H_ks_sample_cache$n)
-      block_max <- pmax(block_max, apply(abs(process_selected), 1L, max))
-    }
-  }
-
-  block_max
 }
 build_fast_cvm_H_block <- function(block_start,
                                    correction_obs,
@@ -502,12 +317,8 @@ prepare_fast_cvm_H_blocks <- function(S_obs,
                                       control = list()) {
   n <- nrow(S_obs)
   block_size <- as.integer(
-    control$fast_multiplier_cvm_block_size %||%
-      default_fast_multiplier_cvm_block_size(n)
+    default_fast_multiplier_cvm_block_size(n)
   )
-  if (!is.finite(block_size) || block_size <= 0L) {
-    stop("`control$fast_multiplier_cvm_block_size` must be a strictly positive integer.")
-  }
   correction_obs <- t(fast_multiplier_solve_vhat(
     t(Vhat),
     t(S_obs),
@@ -533,36 +344,8 @@ resolve_fast_cvm_h_cache <- function(n, control = list()) {
   if (!is.finite(n) || n <= 0L) {
     stop("`n` must be a strictly positive integer for the fast CvM H cache.")
   }
-  requested <- tolower(as.character(control$fast_multiplier_cache_cvm_h %||% "auto"))
-  if (length(requested) != 1L || !requested %in% c("auto", "true", "false")) {
-    stop("`control$fast_multiplier_cache_cvm_h` must be TRUE, FALSE, or 'auto'.")
-  }
-  max_bytes <- as.numeric(control$fast_multiplier_cvm_h_cache_max_bytes %||% (128 * 1024^2))
-  if (!is.finite(max_bytes) || max_bytes <= 0) {
-    stop("`control$fast_multiplier_cvm_h_cache_max_bytes` must be a positive finite number.")
-  }
   bytes <- as.double(n)^3 * 8   # H_blocks hold n^3 doubles
-  list(
-    enabled = if (identical(requested, "true")) TRUE else if (identical(requested, "false")) FALSE else bytes <= max_bytes,
-    bytes = bytes
-  )
-}
-compute_fast_cvm_stat_chunked <- function(centered_weights,
-                                          H_blocks,
-                                          scale_factor) {
-  if (!is.list(H_blocks) || length(H_blocks) == 0L) {
-    stop("`H_blocks` must be a non-empty list of precomputed fast CvM blocks.")
-  }
-  cvm_sum <- 0
-
-  for (H_block in H_blocks) {
-    n <- nrow(H_block)
-    process_block <- scale_factor * drop(crossprod(centered_weights, H_block)) / sqrt(n)
-    cvm_sum <- cvm_sum + sum(process_block^2)
-  }
-
-  n <- nrow(H_blocks[[1L]])
-  cvm_sum / (n * n)
+  list(enabled = bytes <= 128 * 1024^2, bytes = bytes)
 }
 prepare_fast_cvm_stream_prep <- function(S_obs,
                                          Vhat,
@@ -574,12 +357,8 @@ prepare_fast_cvm_stream_prep <- function(S_obs,
                                          control = list()) {
   n <- nrow(S_obs)
   block_size <- as.integer(
-    control$fast_multiplier_cvm_block_size %||%
-      default_fast_multiplier_cvm_block_size(n)
+    default_fast_multiplier_cvm_block_size(n)
   )
-  if (!is.finite(block_size) || block_size <= 0L) {
-    stop("`control$fast_multiplier_cvm_block_size` must be a strictly positive integer.")
-  }
 
   if (is.list(D_cvm) &&
       identical(D_cvm$mode %||% "", "sample_points_unique_distances_sorted_rows")) {
@@ -690,58 +469,4 @@ prepare_fast_cvm_stream_prep <- function(S_obs,
     H_blocks = H_blocks,
     H_cache_bytes = if (isTRUE(h_cache$enabled)) h_cache$bytes else 0
   )
-}
-compute_fast_cvm_stats_streamed <- function(centered_weight_block,
-                                            cvm_stream_prep,
-                                            scale_factor) {
-  if (identical(cvm_stream_prep$mode %||% "dense_matrix", "sample_points_unique_distances_sorted_rows")) {
-    score_block <- centered_weight_block %*% cvm_stream_prep$S_obs
-    cvm_sum <- rep.int(0, nrow(centered_weight_block))
-    n <- cvm_stream_prep$n
-
-    for (block_start in seq.int(1L, n, by = cvm_stream_prep$block_size)) {
-      block_end <- min(block_start + cvm_stream_prep$block_size - 1L, n)
-      for (center_idx in block_start:block_end) {
-        obs_order <- cvm_stream_prep$obs_order_matrix[center_idx, ]
-        correction_selected_solved <- get_fast_sample_correction(cvm_stream_prep, center_idx)
-        ordered_weights <- centered_weight_block[, obs_order, drop = FALSE]
-        empirical_selected <- row_cumsums_base(ordered_weights)
-        empirical_selected <- empirical_selected[
-          , cvm_stream_prep$tie_end_matrix[center_idx, ], drop = FALSE
-        ]
-        process_center <- scale_factor * (
-          empirical_selected -
-            score_block %*% t(correction_selected_solved)
-        ) / sqrt(n)
-        cvm_sum <- cvm_sum + rowSums(process_center^2)
-      }
-    }
-
-    return(cvm_sum / (n * n))
-  }
-
-  n <- cvm_stream_prep$n
-  cvm_sum <- rep.int(0, nrow(centered_weight_block))
-
-  if (!is.null(cvm_stream_prep$H_blocks)) {
-    for (H_block in cvm_stream_prep$H_blocks) {
-      process_block <- scale_factor * centered_weight_block %*% H_block / sqrt(n)
-      cvm_sum <- cvm_sum + rowSums(process_block^2)
-    }
-    return(cvm_sum / (n * n))
-  }
-
-  for (block_start in seq.int(1L, n, by = cvm_stream_prep$block_size)) {
-    H_block <- build_fast_cvm_H_block(
-      block_start = block_start,
-      correction_obs = cvm_stream_prep$correction_obs,
-      D_cvm = cvm_stream_prep$D_cvm,
-      observed_distance_matrix = cvm_stream_prep$observed_distance_matrix,
-      block_size = cvm_stream_prep$block_size
-    )
-    process_block <- scale_factor * centered_weight_block %*% H_block / sqrt(n)
-    cvm_sum <- cvm_sum + rowSums(process_block^2)
-  }
-
-  cvm_sum / (n * n)
 }

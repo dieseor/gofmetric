@@ -81,16 +81,17 @@ test_that("multistart selection keeps the valid fit with the highest likelihood"
 test_that("the temporal fit keeps the best valid candidate, warns if it did not converge and fails without one", {
   set.seed(330)
   s <- sample_spherical_time_temporal_beta_mixture2(60L, joint_test_eta())
-  control <- list(time_beta_n_starts = 2L)
+  control <- list()
+  # Each start gives two L-BFGS-B runs; the last reaches the lowest objective and only its code varies.
+  n_runs <- 2L * length(spherical_time_temporal_start_etas(s))
   code <- 1L
   invalid <- FALSE
   k <- 0L
-  # Two starts give four L-BFGS-B runs; the last reaches the lowest objective and only its code varies.
   local_mocked_bindings(optim = function(par, fn, method, ...) {
     if (method != "L-BFGS-B") return(list(par = par, value = fn(par), convergence = 0L))
     k <<- k + 1L
     list(par = par, value = if (invalid) .Machine$double.xmax / 100 else -as.numeric(k),
-         convergence = if (k == 4L) code else 0L, counts = c(1L, 1L), message = NULL)
+         convergence = if (k == n_runs) code else 0L, counts = c(1L, 1L), message = NULL)
   }, .package = "stats")
   catch <- function(expr) {
     warnings <- character()
@@ -102,10 +103,10 @@ test_that("the temporal fit keeps the best valid candidate, warns if it did not 
   }
 
   out <- catch(fit_spherical_time_temporal_beta_mixture2(s, control))
-  expect_identical(k, 4L)
-  expect_identical(out$value$opt$value, -4)
-  expect_identical(out$value$n_successful_starts, 4L)
-  expect_identical(out$value$n_converged_starts, 3L)
+  expect_identical(k, n_runs)
+  expect_identical(out$value$opt$value, -as.numeric(n_runs))
+  expect_identical(out$value$n_successful_starts, n_runs)
+  expect_identical(out$value$n_converged_starts, n_runs - 1L)
   expect_false(out$value$selected_converged)
   expect_true("Observed spherical mixture temporal fit: optim convergence code 1: iteration limit reached" %in%
                 out$warnings)
@@ -113,7 +114,7 @@ test_that("the temporal fit keeps the best valid candidate, warns if it did not 
   k <- 0L
   code <- 0L
   out <- catch(fit_spherical_time_temporal_beta_mixture2(s, control))
-  expect_identical(out$value$opt$value, -4)
+  expect_identical(out$value$opt$value, -as.numeric(n_runs))
   expect_true(out$value$selected_converged)
   expect_false(any(grepl("optim convergence", out$warnings)))
 
@@ -135,11 +136,11 @@ test_that("the compiled joint profile agrees with the R reference by blocks", {
   radii <- matrix(runif(35L), nrow = 5L)
   rho <- runif(5L, -1, 1)
   center_s <- runif(5L)
-  reference <- spherical_time_profile_block(
-    radii, rho, center_s, quadrature$nodes, quadrature$weights, coefficients, backend = "r"
+  reference <- spherical_time_profile_block_r(
+    radii, rho, center_s, quadrature$nodes, quadrature$weights, coefficients
   )
   compiled <- spherical_time_profile_block(
-    radii, rho, center_s, quadrature$nodes, quadrature$weights, coefficients, backend = "cpp"
+    radii, rho, center_s, quadrature$nodes, quadrature$weights, coefficients
   )
   expect_equal(compiled, reference, tolerance = 1e-12)
 })
@@ -205,8 +206,7 @@ sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
     profile_quad_n = 80L,
     center_block_size = 4L,
     ks_block_size = 4L,
-    cvm_block_size = 4L,
-    distance_profile_backend = "cpp"
+    cvm_block_size = 4L
   )
   eta <- spherical_time_temporal_canonicalize_eta(
     list(
@@ -267,8 +267,7 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
     center_s = prepared$center_s[rows],
     time_nodes = prepared$time_nodes,
     time_weights = prepared$time_weights,
-    coefficients = prepared$coefficients,
-    backend = "cpp"
+    coefficients = prepared$coefficients
   )
   generic_cpp <- spherical_time_profile_block(
     radii = radii,
@@ -276,17 +275,15 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
     center_s = prepared$center_s[rows],
     time_nodes = prepared$time_nodes,
     time_weights = prepared$time_weights,
-    coefficients = prepared$coefficients,
-    backend = "cpp"
+    coefficients = prepared$coefficients
   )
-  reference_r <- spherical_time_profile_block(
+  reference_r <- spherical_time_profile_block_r(
     radii = radii,
     rho = prepared$rho[rows],
     center_s = prepared$center_s[rows],
     time_nodes = prepared$time_nodes,
     time_weights = prepared$time_weights,
-    coefficients = prepared$coefficients,
-    backend = "r"
+    coefficients = prepared$coefficients
   )
 
   expect_equal(optimized, generic_cpp, tolerance = 1e-12)
@@ -304,8 +301,7 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
       center_s = prepared$center_s[rows],
       time_nodes = prepared$time_nodes,
       time_weights = prepared$time_weights,
-      coefficients = prepared$coefficients,
-      backend = "cpp"
+      coefficients = prepared$coefficients
     ),
     regexp = "sorted"
   )
@@ -351,15 +347,6 @@ test_that("parallel lightweight observed statistics equal serial statistics", {
   expect_equal(parallel$cvm, serial$cvm, tolerance = 1e-12)
 })
 
-
-test_that("spherical time mixture specs are certified for the generic C++ backend", {
-  expect_true(distance_profile_cpp_supports_spec(
-    make_spherical_time_mixture_spec("asymmetric")$name
-  ))
-  expect_true(distance_profile_cpp_supports_spec(
-    make_spherical_time_mixture_spec("shared")$name
-  ))
-})
 
 test_that("one-node Gauss-Jacobi quadrature integrates linear polynomials", {
   rule <- beta_mixture2_gauss_jacobi(1L, alpha = 1, beta = 2)

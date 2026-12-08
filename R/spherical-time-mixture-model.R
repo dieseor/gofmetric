@@ -59,9 +59,9 @@ spherical_time_pack_par <- function(fit, control = list()) {
     spherical_time_temporal_pack_eta(fit$eta_hat, control),
     spherical_time_spatial_pack_theta(
       fit$theta_hat,
-      nu_eps = as.numeric(control$nu_eps %||% 1e-6),
-      c_min = as.numeric(control$c_min %||% 1e-8),
-      c_max = as.numeric(control$c_max %||% 1e6),
+      nu_eps = 1e-6,
+      c_min = 1e-8,
+      c_max = 1e6,
       hemisphere_regression = control$hemisphere_regression %||% "asymmetric"
     )
   )
@@ -119,7 +119,7 @@ spherical_time_conditional_legendre_coefficients <- function(theta, time_nodes,
   }
   quadrature <- small_circle_gauss_legendre(as.integer(quad_n))
   z_nodes <- quadrature$nodes
-  legendre <- small_circle_legendre_matrix(z_nodes, l_max = as.integer(l_max))
+  legendre <- cpp_dp_legendre_matrix(pmin(pmax(as.numeric(z_nodes), -1), 1), as.integer(l_max))
   nu <- spherical_time_spatial_nu(time_nodes, theta)
   north_log_density <- sweep(
     -theta$c * outer(z_nodes, nu$north, FUN = "-")^2,
@@ -137,56 +137,18 @@ spherical_time_conditional_legendre_coefficients <- function(theta, time_nodes,
   coefficients
 }
 spherical_time_profile_block <- function(radii, rho, center_s, time_nodes,
-                                         time_weights, coefficients, backend = "auto") {
-  backend <- spherical_time_effective_backend(backend)
-  if (identical(backend, "r")) {
-    return(spherical_time_profile_block_r(radii, rho, center_s, time_nodes, time_weights, coefficients))
-  }
-  with_distance_profile_backend("cpp", distance_profile_cpp_call(
-    "cpp_spherical_time_profile_block",
+                                         time_weights, coefficients) {
+  cpp_spherical_time_profile_block(
     as.matrix(radii), as.numeric(rho), as.numeric(center_s), as.numeric(time_nodes),
     as.numeric(time_weights), as.matrix(coefficients)
-  ))
-}
-spherical_time_profile_block_sorted <- function(
-    radii,
-    rho,
-    center_s,
-    time_nodes,
-    time_weights,
-    coefficients,
-    backend = "auto") {
-  backend <- spherical_time_effective_backend(backend)
-  if (identical(backend, "r")) {
-    return(spherical_time_profile_block_r(
-      radii,
-      rho,
-      center_s,
-      time_nodes,
-      time_weights,
-      coefficients
-    ))
-  }
-
-  with_distance_profile_backend(
-    "cpp",
-    distance_profile_cpp_call(
-      "cpp_spherical_time_profile_block_sorted",
-      as.matrix(radii),
-      as.numeric(rho),
-      as.numeric(center_s),
-      as.numeric(time_nodes),
-      as.numeric(time_weights),
-      as.matrix(coefficients)
-    )
   )
 }
-spherical_time_effective_backend <- function(backend = "auto") {
-  backend <- spherical_time_normalize_backend(backend)
-  if (!identical(backend, "auto")) return(backend)
-  if (!requireNamespace("Rcpp", quietly = TRUE)) return("r")
-  loaded <- try(ensure_distance_profile_cpp_loaded(), silent = TRUE)
-  if (inherits(loaded, "try-error")) "r" else "cpp"
+spherical_time_profile_block_sorted <- function(radii, rho, center_s, time_nodes,
+                                                time_weights, coefficients) {
+  cpp_spherical_time_profile_block_sorted(
+    as.matrix(radii), as.numeric(rho), as.numeric(center_s), as.numeric(time_nodes),
+    as.numeric(time_weights), as.matrix(coefficients)
+  )
 }
 fit_spherical_time_temporal_beta_mixture2 <- function(s, control = list()) {
   s <- as.numeric(s)
@@ -194,13 +156,8 @@ fit_spherical_time_temporal_beta_mixture2 <- function(s, control = list()) {
     stop("`s` must contain at least four values in (0, 1).")
   }
   starts <- spherical_time_temporal_start_etas(s, control)
-  n_starts <- as.integer(control$time_beta_n_starts %||% length(starts))
-  if (!is.finite(n_starts) || n_starts < 1L) stop("`time_beta_n_starts` must be a positive integer.")
-  starts <- starts[seq_len(min(length(starts), n_starts))]
-  nelder_mead_control <- control$time_beta_nelder_mead_control %||%
-    list(maxit = 4000L, reltol = 1e-10)
-  lbfgsb_control <- control$time_beta_optim_control %||%
-    list(maxit = 1500L, factr = 1e7, pgtol = 1e-8)
+  nelder_mead_control <- list(maxit = 4000L, reltol = 1e-10)
+  lbfgsb_control <- list(maxit = 1500L, factr = 1e7, pgtol = 1e-8)
   bounds <- spherical_time_temporal_control(control)
   lower <- c(stats::qlogis(bounds$weight_eps), rep(log(bounds$shape_lower), 4L))
   upper <- c(stats::qlogis(1 - bounds$weight_eps), rep(log(bounds$shape_upper), 4L))
@@ -259,9 +216,9 @@ fit_spherical_time_spatial_asymmetric_mixture <- function(x,
   if (length(u) != nrow(x)) stop("`u` must have one entry per row of `x`.")
   if (any(!is.finite(u)) || any(u <= 0) || any(u >= 1)) stop("`u` must lie in (0, 1).")
 
-  nu_eps <- as.numeric(control$nu_eps %||% 1e-6)
-  c_min <- as.numeric(control$c_min %||% 1e-8)
-  c_max <- as.numeric(control$c_max %||% 1e6)
+  nu_eps <- 1e-6
+  c_min <- 1e-8
+  c_max <- 1e6
   hemisphere_regression <- spherical_time_spatial_normalize_hemisphere_regression(hemisphere_regression)
   optim_control <- control$optim_control %||% list(maxit = 500L, reltol = 1e-10)
   base_start <- control$start_theta %||%
@@ -370,9 +327,9 @@ spherical_time_state_from_par <- function(par, control = list()) {
     eta = spherical_time_temporal_unpack_eta(par[seq_len(5L)], control),
     theta = spherical_time_spatial_unpack_par(
       par[5L + seq_len(spatial_length)],
-      nu_eps = as.numeric(control$nu_eps %||% 1e-6),
-      c_min = as.numeric(control$c_min %||% 1e-8),
-      c_max = as.numeric(control$c_max %||% 1e6),
+      nu_eps = 1e-6,
+      c_min = 1e-8,
+      c_max = 1e6,
       hemisphere_regression = hemisphere_regression
     ),
     eta_par = par[seq_len(5L)],
@@ -533,36 +490,6 @@ spherical_time_spatial_validate_theta <- function(theta,
     n_parameters = if (identical(hemisphere_regression, "shared")) 3L else 5L
   ))
 }
-spherical_time_profile_block_r <- function(radii, rho, center_s, time_nodes,
-                                            time_weights, coefficients) {
-  radii <- as.matrix(radii)
-  rho <- pmin(pmax(as.numeric(rho), -1), 1)
-  center_s <- as.numeric(center_s)
-  time_nodes <- as.numeric(time_nodes)
-  time_weights <- as.numeric(time_weights)
-  coefficients <- as.matrix(coefficients)
-  if (length(rho) != nrow(radii) || length(center_s) != nrow(radii) ||
-      length(time_nodes) != length(time_weights) || nrow(coefficients) != length(time_nodes)) {
-    stop("Joint profile block inputs have incompatible dimensions.")
-  }
-  out <- matrix(0, nrow = nrow(radii), ncol = ncol(radii))
-  for (q in seq_along(time_nodes)) {
-    sphere_radius <- pi * pmin(pmax(2 * radii - abs(center_s - time_nodes[[q]]), 0), 1)
-    cdf <- small_circle_projection_cdf_legendre_matrix(
-      x_matrix = cos(sphere_radius), r = rho, coefficients = coefficients[q, ], enforce_bounds = TRUE
-    )
-    out <- out + time_weights[[q]] * (1 - cdf)
-  }
-  pmin(pmax(out, 0), 1)
-}
-spherical_time_normalize_backend <- function(backend = c("auto", "r", "cpp")) {
-  backend <- tolower(as.character(backend))
-  if (length(backend) > 1L) backend <- backend[[1L]]
-  if (length(backend) != 1L || is.na(backend) || !backend %in% c("auto", "r", "cpp")) {
-    stop("`distance_profile_backend` must be one of 'auto', 'r', or 'cpp'.")
-  }
-  backend
-}
 spherical_time_temporal_boundary_flags <- function(eta, control = list(), tol = 1e-5) {
   diagnostics <- spherical_time_temporal_parameter_boundaries(eta, control, tol = tol)
   list(
@@ -572,9 +499,9 @@ spherical_time_temporal_boundary_flags <- function(eta, control = list(), tol = 
   )
 }
 spherical_time_temporal_control <- function(control = list()) {
-  shape_lower <- as.numeric(control$time_beta_shape_lower %||% 1e-6)
-  shape_upper <- as.numeric(control$time_beta_shape_upper %||% 1e3)
-  weight_eps <- as.numeric(control$time_beta_weight_eps %||% 0.01)
+  shape_lower <- 1e-6
+  shape_upper <- 1e3
+  weight_eps <- 0.01
 
   if (!is.finite(shape_lower) ||
       shape_lower <= 0 ||
@@ -751,15 +678,6 @@ spherical_time_spatial_inverse_softplus <- function(x) {
   x <- as.numeric(x)
   ifelse(x > 30, x, log(expm1(x)))
 }
-normalize_spherical_time_spatial_data <- function(x, u) {
-  x <- jp_normalize_unit_matrix(x, arg_name = "`x`", min_ncol = 3L)
-  if (ncol(x) != 3L) stop("The conditional spherical model supports only S^2 data.")
-  u <- as.numeric(u)
-  if (length(u) != nrow(x) || any(!is.finite(u)) || any(u <= 0) || any(u >= 1)) {
-    stop("`u` must have one finite value in (0, 1) for each row of `x`.")
-  }
-  list(x = x, u = u)
-}
 spherical_time_spatial_path_state <- function(start_raw, end_raw, u, nu_eps) {
   prob_eps <- sqrt(.Machine$double.eps)
   p_start <- pmin(pmax(stats::plogis(start_raw), prob_eps), 1 - prob_eps)
@@ -778,9 +696,9 @@ spherical_time_spatial_path_state <- function(start_raw, end_raw, u, nu_eps) {
   )
 }
 spherical_time_spatial_state_from_par <- function(par, control = list()) {
-  nu_eps <- as.numeric(control$nu_eps %||% 1e-6)
-  c_min <- as.numeric(control$c_min %||% 1e-8)
-  c_max <- as.numeric(control$c_max %||% 1e6)
+  nu_eps <- 1e-6
+  c_min <- 1e-8
+  c_max <- 1e6
   hemisphere_regression <- spherical_time_spatial_normalize_hemisphere_regression(
     control$hemisphere_regression %||% "asymmetric"
   )
