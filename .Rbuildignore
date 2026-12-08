@@ -1,14 +1,11 @@
 ^.*\.Rproj$
-^\.Rproj\.user$
 ^README$
 ^README.*$
 ^logo$
 ^cran-comments\.md$
 ^CRAN-SUBMISSION$
 ^LICENSE\.md$
-^\.git$
 ^\.github$
-^\.gitignore$
 .DS_Store
 ^\.claude$
 ^CLAUDE\.md$
@@ -19,5 +16,3 @@
 ^TRUE(/|$)
 (^|/)__pycache__(/|$)
 ^coverage\.xml$
-^.*\.Rcheck$
-^gofmetric_.*\.tar\.gz$

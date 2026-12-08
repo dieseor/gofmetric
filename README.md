@@ -86,6 +86,7 @@ The code and materials to reproduce the numerical experiments and real
 data applications in the paper and its Supplementary Material are
 available in
 [paper_gofmetric](https://github.com/dieseor/paper_gofmetric).
+Follow the pinned R environment in that repository to rerun the published analyses.
 
 ## References
 

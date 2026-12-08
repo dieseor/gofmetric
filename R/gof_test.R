@@ -262,9 +262,9 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   \item{\code{ks_grid}}{KS centers and radii. By default (\code{NULL}), use
 #'   sample centers and their distinct observed distances. For a fixed grid,
 #'   supply \code{list(omega_grid = ..., t_grid = ...)}. Use one center per row,
-#'   or a numeric vector for
-#'   the univariate normal. Centers must satisfy the geometry and dimensions of
-#'   the data. Use the original observation scale or unit scale for the entire
+#'   or a numeric vector for the univariate normal. Centers must satisfy the
+#'   geometry and dimensions of the data. Use the original observation scale or
+#'   unit scale for the entire
 #'   grid, up to numerical tolerance. In the product space this applies to
 #'   positions, and center times must be in \eqn{(0,1)}. Supply a nonempty
 #'   numeric vector of nonnegative radii without missing values, in the units

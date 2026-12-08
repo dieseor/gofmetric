@@ -4,7 +4,6 @@
 .Ruserdata
 .Renviron
 .Rproj.user/
-.Rstudio-*
 .DS_Store
 .vscode/
 __pycache__/
@@ -14,7 +13,6 @@ __pycache__/
 src/*.o
 *.Rcheck/
 *.tar.gz
-Rplots.pdf
 coverage.xml
 /local_diagnostics/
 /.migration-local/
