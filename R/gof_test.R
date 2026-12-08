@@ -264,11 +264,10 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   supply \code{list(omega_grid = ..., t_grid = ...)}. Use one center per row,
 #'   or a numeric vector for the univariate normal. Centers must satisfy the
 #'   geometry and dimensions of the data. Use the original observation scale or
-#'   unit scale for the entire
-#'   grid, up to numerical tolerance. In the product space this applies to
-#'   positions, and center times must be in \eqn{(0,1)}. Supply a nonempty
-#'   numeric vector of nonnegative radii without missing values, in the units
-#'   of the canonical metric.}
+#'   unit scale for the entire grid, up to numerical tolerance. In the product
+#'   space this applies to positions, and center times must be in \eqn{(0,1)}.
+#'   Supply a nonempty numeric vector of nonnegative radii without missing
+#'   values, in the units of the canonical metric.}
 #'   \item{\code{keep}}{named logical flags for retaining
 #'   \code{observed_profiles} (empirical and null, default \code{FALSE}),
 #'   \code{bootstrap_statistics} (default \code{TRUE}) and

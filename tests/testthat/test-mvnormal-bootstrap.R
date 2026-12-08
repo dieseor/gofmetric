@@ -176,6 +176,17 @@ test_that("mvnormal fast preparation uses Gaussian MLE influence correction", {
 })
 
 test_that("mvnormal fast multiplier supports the sample-based KS grid", {
+  kernel <- fast_sample_ks_cvm_stats_cpp
+  cache_used <- logical()
+  local_mocked_bindings(
+    fast_sample_ks_cvm_stats_cpp = function(centered_weight_block, stream_prep,
+                                           ...) {
+      cache_used <<- c(cache_used, length(stream_prep$correction_cache$values) > 0L)
+      kernel(centered_weight_block, stream_prep, ...)
+    },
+    .package = "gofmetric"
+  )
+
   set.seed(1205)
   x <- mvtnorm::rmvnorm(
     n = 12,
@@ -207,6 +218,7 @@ test_that("mvnormal fast multiplier supports the sample-based KS grid", {
   expect_equal(length(result$bootstrap$statistics$ks), 4L)
   expect_equal(length(result$bootstrap$statistics$cvm), 4L)
   expect_identical(result$bootstrap$used, "fast")
+  expect_identical(cache_used, c(TRUE, TRUE))
 })
 test_that("mvnormal fast bootstrap is unchanged by correction caching and workers", {
   for (d in c(2L, 10L)) {
