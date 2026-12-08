@@ -19,3 +19,7 @@ coverage.xml
 /local_diagnostics/
 /.migration-local/
 /TRUE/
+*.gcno
+*.gcda
+.claude
+CLAUDE.md
