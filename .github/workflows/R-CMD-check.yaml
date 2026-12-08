@@ -47,6 +47,11 @@ jobs:
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
+        env:
+          _R_CHECK_CRAN_INCOMING_: 'false'
+          _R_CHECK_FORCE_SUGGESTS_: 'true'
         with:
+          args: 'c("--as-cran", "--no-manual")'
           upload-snapshots: true
+          upload-results: always
           build_args: 'c("--no-manual","--compact-vignettes=gs+qpdf")'
