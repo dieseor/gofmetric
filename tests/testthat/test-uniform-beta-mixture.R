@@ -1,33 +1,55 @@
 test_that("rotational uniform-beta-mixture coefficients and special profiles are correct", {
-  theta <- normalize_uniform_beta_mixture_theta(list(mu = c(0, 0, 1), weight_uniform = 0.2,
-                                    alpha = 10, beta = 3))
+  theta <- normalize_uniform_beta_mixture_theta(list(
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 10,
+    beta = 3
+  ))
   coeffs <- uniform_beta_mixture_legendre_coefs(theta, l_max = 40L, quad_n = 1000L)
   expect_lt(coeffs$a0_error, 1e-10)
 
   t_grid <- seq(0, pi, length.out = 31)
-  profile_mu <- profile_uniform_beta_mixture(omega = theta$mu, t_values = t_grid, mu = theta$mu,
-                            weight_uniform = theta$weight_uniform,
-                            alpha = theta$alpha, beta = theta$beta,
-                            distance_type = "geodesic", l_max = 120L,
-                            quad_n = 500L)
-  profile_minus_mu <- profile_uniform_beta_mixture(omega = -theta$mu, t_values = t_grid,
-                                  mu = theta$mu,
-                                  weight_uniform = theta$weight_uniform,
-                                  alpha = theta$alpha, beta = theta$beta,
-                                  distance_type = "geodesic", l_max = 120L,
-                                  quad_n = 500L)
+  profile_mu <- profile_uniform_beta_mixture(
+    omega = theta$mu,
+    t_values = t_grid,
+    mu = theta$mu,
+    weight_uniform = theta$weight_uniform,
+    alpha = theta$alpha,
+    beta = theta$beta,
+    distance_type = "geodesic",
+    l_max = 120L,
+    quad_n = 500L
+  )
+  profile_minus_mu <- profile_uniform_beta_mixture(
+    omega = -theta$mu,
+    t_values = t_grid,
+    mu = theta$mu,
+    weight_uniform = theta$weight_uniform,
+    alpha = theta$alpha,
+    beta = theta$beta,
+    distance_type = "geodesic",
+    l_max = 120L,
+    quad_n = 500L
+  )
   thresholds <- cos(t_grid)
   expect_equal(
     profile_mu,
-    1 - uniform_beta_mixture_cdf_y(y = (thresholds + 1) / 2,
-                  weight_uniform = theta$weight_uniform, alpha = theta$alpha,
-                  beta = theta$beta),
+    1 - uniform_beta_mixture_cdf_y(
+      y = (thresholds + 1) / 2,
+      weight_uniform = theta$weight_uniform,
+      alpha = theta$alpha,
+      beta = theta$beta
+    ),
     tolerance = 1e-9
   )
   expect_equal(
     profile_minus_mu,
-    uniform_beta_mixture_cdf_y(y = (1 - thresholds) / 2, weight_uniform = theta$weight_uniform,
-              alpha = theta$alpha, beta = theta$beta),
+    uniform_beta_mixture_cdf_y(
+      y = (1 - thresholds) / 2,
+      weight_uniform = theta$weight_uniform,
+      alpha = theta$alpha,
+      beta = theta$beta
+    ),
     tolerance = 1e-9
   )
   expect_equal(profile_mu[[1L]], 0, tolerance = 1e-12)
@@ -46,8 +68,13 @@ test_that("rotational uniform-beta-mixture sampler and weighted MLE behave coher
     alpha = 10,
     beta = 3
   ))
-  x <- r_sph_uniform_beta_mixture(n = 180, mu = theta$mu, weight_uniform = theta$weight_uniform,
-                 alpha = theta$alpha, beta = theta$beta)
+  x <- r_sph_uniform_beta_mixture(
+    n = 180,
+    mu = theta$mu,
+    weight_uniform = theta$weight_uniform,
+    alpha = theta$alpha,
+    beta = theta$beta
+  )
   expect_lt(max(abs(sqrt(rowSums(x^2)) - 1)), 1e-8)
 
   weights <- rep(c(1, 2, 3), length.out = nrow(x))
@@ -75,26 +102,47 @@ test_that("rotational uniform-beta-mixture sampler and weighted MLE behave coher
   y <- (as.numeric(x %*% theta$mu) + 1) / 2
   ecdf_y <- stats::ecdf(y)
   grid <- seq(0.05, 0.95, length.out = 41)
-  fitted_cdf <- uniform_beta_mixture_cdf_y(y = grid, weight_uniform = theta$weight_uniform,
-                          alpha = theta$alpha, beta = theta$beta)
+  fitted_cdf <- uniform_beta_mixture_cdf_y(
+    y = grid,
+    weight_uniform = theta$weight_uniform,
+    alpha = theta$alpha,
+    beta = theta$beta
+  )
   expect_lt(max(abs(ecdf_y(grid) - fitted_cdf)), 0.12)
 })
 
 
 test_that("rotational uniform-beta-mixture density is numerically stable at y endpoints", {
-  log_density <- uniform_beta_mixture_density_y(y = c(0, 1), weight_uniform = 0.2, alpha = 0.4,
-                               beta = 2.5, log = TRUE)
+  log_density <- uniform_beta_mixture_density_y(
+    y = c(0, 1),
+    weight_uniform = 0.2,
+    alpha = 0.4,
+    beta = 2.5,
+    log = TRUE
+  )
 
   expect_true(all(is.finite(log_density)))
 })
 
 test_that("rotational uniform-beta-mixture bootstrap supports simple and composite nulls", {
   set.seed(202606031)
-  theta <- list(mu = c(0, 0, 1), weight_uniform = 0.2, alpha = 8, beta = 2)
-  x <- r_sph_uniform_beta_mixture(n = 12, mu = theta$mu, weight_uniform = theta$weight_uniform,
-                 alpha = theta$alpha, beta = theta$beta)
-  ks_grid <- list(omega_grid = sphere_lattice(3),
-                  t_grid = seq(1e-8, pi - 1e-8, length.out = 3))
+  theta <- list(
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 8,
+    beta = 2
+  )
+  x <- r_sph_uniform_beta_mixture(
+    n = 12,
+    mu = theta$mu,
+    weight_uniform = theta$weight_uniform,
+    alpha = theta$alpha,
+    beta = theta$beta
+  )
+  ks_grid <- list(
+    omega_grid = sphere_lattice(3),
+    t_grid = seq(1e-8, pi - 1e-8, length.out = 3)
+  )
 
   result_1 <- gof_test(h0 = "uniform_beta_mixture", data = x,
                        null = list(type = "simple", theta = theta),
@@ -105,8 +153,11 @@ test_that("rotational uniform-beta-mixture bootstrap supports simple and composi
                        statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 2,
                        seed = 142, n_cores = 1, bootstrap = "reestimated")
 
-  expect_equal(result_1$bootstrap$statistics$ks,
-               result_2$bootstrap$statistics$ks, tolerance = 1e-12)
+  expect_equal(
+    result_1$bootstrap$statistics$ks,
+    result_2$bootstrap$statistics$ks,
+    tolerance = 1e-12
+  )
   expect_equal(result_1$bootstrap$statistics$cvm,
                result_2$bootstrap$statistics$cvm, tolerance = 1e-12)
   expect_true(result_1$inference$ks$p_value >= 0 &&
@@ -116,8 +167,10 @@ test_that("rotational uniform-beta-mixture bootstrap supports simple and composi
 
   composite_result <-
     gof_test(h0 = "uniform_beta_mixture", data = x, null = list(type = "composite"), statistics = c("ks",
-    "cvm"), ks_grid = ks_grid, B = 1, seed = 184, n_cores = 1, keep = list(bootstrap_statistics = TRUE,
-    bootstrap_thetas = TRUE), control = list(optim_control = list(refit = list(optim = list(maxit = 50L,
+    "cvm"), ks_grid = ks_grid, B = 1, seed = 184, n_cores = 1, keep = list(
+      bootstrap_statistics = TRUE,
+      bootstrap_thetas = TRUE
+    ), control = list(optim_control = list(refit = list(optim = list(maxit = 50L,
     reltol = 1e-07)))), bootstrap = "reestimated")
 
   expect_true(composite_result$inference$ks$p_value >= 0 &&
@@ -130,7 +183,12 @@ test_that("rotational uniform-beta-mixture bootstrap supports simple and composi
 test_that("the uniform-beta FAST guard keeps its inclusive shape threshold", {
   x <- diag(3)
   spec <- make_uniform_beta_mixture_spec(distance_type = "geodesic")
-  theta <- list(mu = c(0, 0, 1), weight_uniform = 0.2, alpha = 1, beta = 1.4)
+  theta <- list(
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 1,
+    beta = 1.4
+  )
   reason <- "uniform_beta_mixture_shape_nonregular"
   expect_identical(spec$fast_multiplier_fallback(x, theta, list()), reason)
   theta$alpha <- 1.125
@@ -138,12 +196,24 @@ test_that("the uniform-beta FAST guard keeps its inclusive shape threshold", {
 })
 
 test_that("uniform_beta_mixture fallback reestimated path is stable across n_cores", {
-  x <- r_sph_uniform_beta_mixture(n = 12, mu = c(0, 0, 1), weight_uniform = 0.2, alpha = 12,
-                 beta = 0.8)
+  x <- r_sph_uniform_beta_mixture(
+    n = 12,
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 12,
+    beta = 0.8
+  )
   spec <- make_uniform_beta_mixture_spec(distance_type = "geodesic")
-  theta_hat <- list(mu = c(0, 0, 1), weight_uniform = 0.2, alpha = 12,
-                    beta = 0.8)
-  ks_grid <- list(omega_grid = sphere_lattice(4), t_grid = c(0.4, 0.8))
+  theta_hat <- list(
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 12,
+    beta = 0.8
+  )
+  ks_grid <- list(
+    omega_grid = sphere_lattice(4),
+    t_grid = c(0.4, 0.8)
+  )
 
   fit <- spec$fit_theta
   spec$fit_theta <- function(data, weights, null, control) {
@@ -185,14 +255,22 @@ test_that("uniform_beta_mixture fallback reestimated path is stable across n_cor
                    "uniform_beta_mixture_shape_nonregular")
   expect_equal(result_1$observed$ks$statistic, result_2$observed$ks$statistic,
                tolerance = 1e-12)
-  expect_equal(result_1$inference$ks$p_value, result_2$inference$ks$p_value,
-               tolerance = 1e-12)
+  expect_equal(
+    result_1$inference$ks$p_value,
+    result_2$inference$ks$p_value,
+    tolerance = 1e-12
+  )
 })
 
 test_that("uniform-beta fallback shares the direct reestimated preparation and refits", {
   set.seed(583L)
   x <- r_sph_uniform_beta_mixture(25L, c(0, 0, 1), 0.2, 8, 0.65)
-  theta <- list(mu = c(0, 0, 1), weight_uniform = 0.2, alpha = 8, beta = 0.65)
+  theta <- list(
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 8,
+    beta = 0.65
+  )
   constructs <- 0L
   construct <- uniform_beta_mixture_legendre_coefs
   local_mocked_bindings(
@@ -213,8 +291,10 @@ test_that("uniform-beta fallback shares the direct reestimated preparation and r
     multiplier_bootstrap_gof(
       x, spec, list(type = "composite"),
       B = 3L, seed = 11L, bootstrap_method = method,
-      keep = list(observed_profiles = TRUE,
-                  bootstrap_thetas = TRUE),
+      keep = list(
+        observed_profiles = TRUE,
+        bootstrap_thetas = TRUE
+      ),
       control = list(profile_quad_n = 100L)
     )
   }
@@ -278,8 +358,10 @@ test_that("uniform-beta keeps the best valid candidate, retries failed warm star
   expect_identical(refit$opt$convergence, 1L)
 
   calls <- 0L
-  expect_warning(fit_uniform_beta_mixture_theta(x, null = list(type = "composite")),
-                 "Observed uniform-beta fit: optim convergence code 1")
+  expect_warning(
+    fit_uniform_beta_mixture_theta(x, null = list(type = "composite")),
+    "Observed uniform-beta fit: optim convergence code 1"
+  )
   calls <- 0L
   converged_call <- n_observed
   expect_no_warning(fit_uniform_beta_mixture_theta(x, null = list(type = "composite")))

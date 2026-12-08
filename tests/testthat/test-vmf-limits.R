@@ -66,7 +66,10 @@ test_that("vMF profiles and canonical derivatives saturate before transforming r
 })
 
 test_that("spherical observations and fixed centers use admissible radii", {
-  x <- rbind(c(1, 0), c(0, 1))
+  x <- rbind(
+    c(1, 0),
+    c(0, 1)
+  )
   expect_identical(normalize_vmf_data(x), x)
   expect_identical(normalize_vmf_data(2 * x), x)
   expect_identical(normalize_vmf_data(x * c(1, 1 + 1e-10)), x)

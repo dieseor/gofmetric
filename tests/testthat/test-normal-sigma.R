@@ -1,7 +1,10 @@
 test_that("normal-sigma-Id MLE has the closed-form value", {
   set.seed(912)
   x <- matrix(rnorm(120), ncol = 3L)
-  fit <- fit_normal_sigma_Id_theta(x, null = list(type = "composite"))
+  fit <- fit_normal_sigma_Id_theta(
+    x,
+    null = list(type = "composite")
+  )
   expect_equal(fit$mu, colMeans(x), tolerance = 1e-14)
   expect_equal(fit$sigma^2,
                sum(rowSums(sweep(x, 2L, colMeans(x))^2)) / (nrow(x) * ncol(x)),
@@ -10,7 +13,10 @@ test_that("normal-sigma-Id MLE has the closed-form value", {
 
 test_that("normal-sigma-Id score agrees with numerical likelihood derivatives", {
   x <- matrix(c(0.3, -1.2, 0.7), nrow = 1L)
-  theta <- list(mu = c(0.2, -0.4, 0.1), sigma = 1.3)
+  theta <- list(
+    mu = c(0.2, -0.4, 0.1),
+    sigma = 1.3
+  )
   analytic <- normal_sigma_Id_score_matrix(x, theta)
   par <- c(theta$mu, theta$sigma)
   objective <- function(p) normal_sigma_Id_loglik(x, list(mu = p[1:3], sigma = p[[4L]]))
@@ -21,12 +27,19 @@ test_that("normal-sigma-Id score agrees with numerical likelihood derivatives", 
     minus[[j]] <- minus[[j]] - h
     (objective(plus) - objective(minus)) / (2 * h)
   }, numeric(1L))
-  expect_equal(as.numeric(analytic), numeric, tolerance = 1e-6)
+  expect_equal(
+    as.numeric(analytic),
+    numeric,
+    tolerance = 1e-6
+  )
 })
 
 test_that("normal-sigma-Id Fisher equals score covariance and reuses the Gaussian profile", {
   set.seed(913)
-  theta <- list(mu = c(0.2, -0.3), sigma = 1.4)
+  theta <- list(
+    mu = c(0.2, -0.3),
+    sigma = 1.4
+  )
   x <- rnormal_sigma_Id(30000L, theta$mu, theta$sigma)
   expected <- normal_sigma_Id_fisher_information(theta)
   expect_equal(unname(cov(normal_sigma_Id_score_matrix(x, theta))), unname(expected),

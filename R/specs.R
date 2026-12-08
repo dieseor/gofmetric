@@ -6,12 +6,25 @@
     lhs
   }
 }
-new_model_spec <- function(name, fit_theta, distance_matrix, profile_eval,
-                           normalize_data, n_obs, observation_at,
-                           extras = list()) {
-  c(list(name = name, fit_theta = fit_theta, distance_matrix = distance_matrix,
-         profile_eval = profile_eval, normalize_data = normalize_data,
-         n_obs = n_obs, observation_at = observation_at),
+new_model_spec <- function(
+  name,
+  fit_theta,
+  distance_matrix,
+  profile_eval,
+  normalize_data,
+  n_obs,
+  observation_at,
+  extras = list()
+) {
+  c(list(
+    name = name,
+    fit_theta = fit_theta,
+    distance_matrix = distance_matrix,
+    profile_eval = profile_eval,
+    normalize_data = normalize_data,
+    n_obs = n_obs,
+    observation_at = observation_at
+  ),
     extras)
 }
 spec_normalize_data <- function(

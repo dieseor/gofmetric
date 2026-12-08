@@ -18,7 +18,12 @@ duplication_matrix <- function(dim_size) {
   }
   D
 }
-gaussian_score_matrix_vech <- function(x, mu, Sigma, unknown_param = "both") {
+gaussian_score_matrix_vech <- function(
+  x,
+  mu,
+  Sigma,
+  unknown_param = "both"
+) {
   x <- as.matrix(x)
   mu <- as.numeric(mu)
   Sigma <- as.matrix(Sigma)
@@ -48,10 +53,17 @@ gaussian_score_matrix_vech <- function(x, mu, Sigma, unknown_param = "both") {
   if (is.null(dim(score_sigma))) {
     score_sigma <- matrix(score_sigma, nrow = nrow(x))
   }
-  switch(unknown_param, mu = score_mu, sigma = score_sigma,
-         both = cbind(score_mu, score_sigma))
+  switch(
+    unknown_param,
+    mu = score_mu,
+    sigma = score_sigma,
+    both = cbind(score_mu, score_sigma)
+  )
 }
-gaussian_fisher_information_vech <- function(Sigma, unknown_param = "both") {
+gaussian_fisher_information_vech <- function(
+  Sigma,
+  unknown_param = "both"
+) {
   Sigma <- as.matrix(Sigma)
   q <- nrow(Sigma)
   if (!identical(dim(Sigma), c(q, q)) || any(!is.finite(Sigma))) {
@@ -63,7 +75,10 @@ gaussian_fisher_information_vech <- function(Sigma, unknown_param = "both") {
   }
   Sigma_inv <- solve(0.5 * (Sigma + t(Sigma)))
   D <- duplication_matrix(q)
-  information_sigma <- 0.5 * crossprod(D, kronecker(Sigma_inv, Sigma_inv) %*% D)
+  information_sigma <- 0.5 * crossprod(
+    D,
+    kronecker(Sigma_inv, Sigma_inv) %*% D
+  )
   switch(
     unknown_param,
     mu = Sigma_inv,
@@ -77,8 +92,12 @@ gaussian_fisher_information_vech <- function(Sigma, unknown_param = "both") {
     }
   )
 }
-gaussian_mle_influence_matrix_vech <- function(x, mu, Sigma,
-                                               unknown_param = "both") {
+gaussian_mle_influence_matrix_vech <- function(
+  x,
+  mu,
+  Sigma,
+  unknown_param = "both"
+) {
   score <- gaussian_score_matrix_vech(x, mu, Sigma, unknown_param)
   information <- gaussian_fisher_information_vech(Sigma, unknown_param)
   score %*% solve(information)
@@ -104,9 +123,18 @@ mvnormal_quadform_settings <- function(control = list()) {
 }
 # Work in Gaussian coordinates (ilr for compositions).
 # Keep auxiliary data in the original space to evaluate distances.
-gaussian_fast_prep <- function(spec, normalized, z, theta_hat, ks_coordinates,
-                               sample_aux, ks_prep = NULL, cvm_prep = NULL,
-                               control = list(), unknown_param = "both") {
+gaussian_fast_prep <- function(
+  spec,
+  normalized,
+  z,
+  theta_hat,
+  ks_coordinates,
+  sample_aux,
+  ks_prep = NULL,
+  cvm_prep = NULL,
+  control = list(),
+  unknown_param = "both"
+) {
   d <- length(theta_hat$mu)
   sigma_vech_hat <- vech(theta_hat$Sigma)
   unknown_param <- tolower(as.character(unknown_param %||% "both"))
@@ -116,31 +144,44 @@ gaussian_fast_prep <- function(spec, normalized, z, theta_hat, ks_coordinates,
          "bootstrap.")
   }
 
-  par0 <- switch(unknown_param, mu = theta_hat$mu, sigma = sigma_vech_hat,
-                 both = c(theta_hat$mu, sigma_vech_hat))
+  par0 <- switch(
+    unknown_param,
+    mu = theta_hat$mu,
+    sigma = sigma_vech_hat,
+    both = c(theta_hat$mu, sigma_vech_hat)
+  )
 
   # Score-MC is the default; quadrature only on explicit request.
-  derivative_control <- fast_parse_deriv_control(control,
-                                                 default_method = "score_mc",
-                                                 default_mc_size = 10000L)
+  derivative_control <- fast_parse_deriv_control(
+    control,
+    default_method = "score_mc",
+    default_mc_size = 10000L
+  )
   # The observed influence already includes the inverse information matrix.
   S_obs <- gaussian_mle_influence_matrix_vech(
     z, theta_hat$mu, theta_hat$Sigma, unknown_param = unknown_param)
   Vhat <- diag(ncol(S_obs))
 
   if (identical(derivative_control$derivative_method, "quadrature")) {
-    parameter_index <- switch(unknown_param, mu = seq_len(d),
-                              sigma = d + seq_len(d * (d + 1L) / 2L),
-                              both = seq_len(d + d * (d + 1L) / 2L))
-    spectral <- list(values = theta_hat$eigenvalues_full,
-                     vectors = theta_hat$eigenvectors_full)
+    parameter_index <- switch(
+      unknown_param,
+      mu = seq_len(d),
+      sigma = d + seq_len(d * (d + 1L) / 2L),
+      both = seq_len(d + d * (d + 1L) / 2L)
+    )
+    spectral <- list(
+      values = theta_hat$eigenvalues_full,
+      vectors = theta_hat$eigenvectors_full
+    )
     evaluator <- function(omega, thresholds) {
-      result <- gaussian_ball_profile_quadrature(omega = omega,
-                                                 mu = theta_hat$mu,
-                                                 Sigma = theta_hat$Sigma,
-                                                 t_values = thresholds,
-                                                 control = control,
-                                                 spectral = spectral)
+      result <- gaussian_ball_profile_quadrature(
+        omega = omega,
+        mu = theta_hat$mu,
+        Sigma = theta_hat$Sigma,
+        t_values = thresholds,
+        control = control,
+        spectral = spectral
+      )
       result$derivative[, parameter_index, drop = FALSE]
     }
     tables <- stack_deterministic_profile_derivs(
@@ -176,16 +217,29 @@ gaussian_fast_prep <- function(spec, normalized, z, theta_hat, ks_coordinates,
   # Auxiliary scores estimate the profile derivative.
   Psi_aux <- gaussian_score_matrix_vech(aux$z, theta_hat$mu, theta_hat$Sigma,
                                         unknown_param = unknown_param)
-  vhat_diagnostics <- fast_vhat_diagnostics(S_obs = S_obs, Psi_aux = Psi_aux,
-                                     Vhat = Vhat, par0 = par0)
+  vhat_diagnostics <- fast_vhat_diagnostics(
+    S_obs = S_obs,
+    Psi_aux = Psi_aux,
+    Vhat = Vhat,
+    par0 = par0
+  )
 
-  D_ks <- fast_D_ks(spec = spec, aux_sample = aux_sample, Psi_aux = Psi_aux,
-                    ks_prep = ks_prep, control = control)
+  D_ks <- fast_D_ks(
+    spec = spec,
+    aux_sample = aux_sample,
+    Psi_aux = Psi_aux,
+    ks_prep = ks_prep,
+    control = control
+  )
   D_cvm <- fast_reuse_sample_ks_deriv_for_cvm(D_ks, cvm_prep)
   if (is.null(D_cvm)) {
-    D_cvm <- fast_D_cvm(spec = spec, aux_sample = aux_sample,
-                        data = normalized, cvm_prep = cvm_prep,
-                        control = control)
+    D_cvm <- fast_D_cvm(
+      spec = spec,
+      aux_sample = aux_sample,
+      data = normalized,
+      cvm_prep = cvm_prep,
+      control = control
+    )
   }
 
   list(
@@ -263,18 +317,29 @@ make_gaussian_spec <- function(name, label,
     observation_at = observation_at,
     extras = c(extras, list(
       profile_matrix_eval = function(
-        omega_grid, t_grid, theta, control = list()) {
+        omega_grid,
+        t_grid,
+        theta,
+        control = list()
+      ) {
         g <- gauss(normalize_theta(theta, control = control))
         z <- coords(omega_grid, control)
         if (ncol(z) != length(g$mu)) {
           stop("omega_grid has incompatible ambient dimension.")
         }
-        t_matrix <- matrix(rep(as.numeric(t_grid), each = nrow(z)),
-                           nrow = nrow(z), ncol = length(t_grid))
+        t_matrix <- matrix(
+          rep(as.numeric(t_grid), each = nrow(z)),
+          nrow = nrow(z),
+          ncol = length(t_grid)
+        )
         profile_rows(z, t_matrix, g, control, "distance-profile grid")
       },
-      sample_profile_matrix_eval = function(data, distance_matrix, theta,
-                                            control = list()) {
+      sample_profile_matrix_eval = function(
+        data,
+        distance_matrix,
+        theta,
+        control = list()
+      ) {
         g <- gauss(normalize_theta(theta, control = control))
         z <- coords(data, control)
         if (ncol(z) != length(g$mu)) {

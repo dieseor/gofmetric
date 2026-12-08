@@ -76,8 +76,11 @@ rotational_weighted_covariance_matrix <- function(x, weights) {
   centered <- sweep(x, 2L, center, FUN = "-")
   crossprod(sweep(centered, 1L, sqrt(weights), FUN = "*"))
 }
-rotational_unit_vector_fallback <- function(x, fallback = c(0, 0, 1),
-                                            tol = 1e-12) {
+rotational_unit_vector_fallback <- function(
+  x,
+  fallback = c(0, 0, 1),
+  tol = 1e-12
+) {
   x <- as.numeric(x)
   norm_x <- sqrt(sum(x^2))
   if (!is.finite(norm_x) || norm_x <= tol) {
@@ -87,7 +90,10 @@ rotational_unit_vector_fallback <- function(x, fallback = c(0, 0, 1),
     x / norm_x
   }
 }
-rotational_unique_mu_candidates <- function(mu_candidates, tol = 1e-8) {
+rotational_unique_mu_candidates <- function(
+  mu_candidates,
+  tol = 1e-8
+) {
   out <- list()
   for (mu in mu_candidates) {
     mu_vec <- rotational_unit_vector_fallback(mu)

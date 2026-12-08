@@ -361,9 +361,12 @@ test_that("gof_test reports which bootstrap was used", {
 test_that("actual fallbacks retain the ordered bootstrap refits when requested", {
   set.seed(1)
   cases <- list(
-    cardioid = list(data = rbind(diag(3), -diag(3)), k = 1L,
-                    statistics = c("ks", "cvm"),
-                    control = list(bootstrap_chunk_size = 2L)),
+    cardioid = list(
+      data = rbind(diag(3), -diag(3)),
+      k = 1L,
+      statistics = c("ks", "cvm"),
+      control = list(bootstrap_chunk_size = 2L)
+    ),
     uniform_beta_mixture = list(
       data = r_sph_uniform_beta_mixture(16L, c(0, 0, 1), .2, 8, .65),
       distance_type = "geodesic", statistics = "cvm",

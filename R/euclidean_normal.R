@@ -41,8 +41,13 @@ normalize_normal_theta <- function(theta) {
 
   list(mu = mu, sigma = sigma)
 }
-fit_normal_theta <- function(data, weights = NULL, null, unknown_param = NULL,
-                             control = list()) {
+fit_normal_theta <- function(
+  data,
+  weights = NULL,
+  null,
+  unknown_param = NULL,
+  control = list()
+) {
   x <- normalize_normal_data(data, control)
 
   if (null$type == "simple") {
@@ -86,15 +91,24 @@ fit_normal_theta <- function(data, weights = NULL, null, unknown_param = NULL,
   mu_hat <- weighted_mean(x)
   list(mu = mu_hat, sigma = weighted_sigma(x, mu_hat))
 }
-prep_normal_fast <- function(spec, data, theta_hat, ks_prep = NULL,
-                             cvm_prep = NULL, control = list(),
-                             unknown_param = "both") {
+prep_normal_fast <- function(
+  spec,
+  data,
+  theta_hat,
+  ks_prep = NULL,
+  cvm_prep = NULL,
+  control = list(),
+  unknown_param = "both"
+) {
   x <- normalize_normal_data(data, control)
   theta_hat <- normalize_normal_theta(theta_hat)
 
-  par0 <- switch(unknown_param, mu = c(theta_hat$mu),
-                 sigma = c(log(theta_hat$sigma)),
-                 both = c(theta_hat$mu, log(theta_hat$sigma)))
+  par0 <- switch(
+    unknown_param,
+    mu = c(theta_hat$mu),
+    sigma = c(log(theta_hat$sigma)),
+    both = c(theta_hat$mu, log(theta_hat$sigma))
+  )
 
   state_from_par <- function(par) {
     if (unknown_param == "mu") {
@@ -119,7 +133,10 @@ prep_normal_fast <- function(spec, data, theta_hat, ks_prep = NULL,
       return(matrix(-1 + (centered^2) / sigma_sq, ncol = 1L))
     }
 
-    cbind(centered / sigma_sq, -1 + (centered^2) / sigma_sq)
+    cbind(
+      centered / sigma_sq,
+      -1 + (centered^2) / sigma_sq
+    )
   }
 
   sample_fn <- function(n_aux, par) {
@@ -142,8 +159,13 @@ make_normal_spec <- function(unknown_param = NULL) {
   new_model_spec(
     name = "normal",
     fit_theta = function(data, weights = NULL, null, control = list()) {
-      fit_normal_theta(data = data, weights = weights, null = null,
-                       unknown_param = unknown_param, control = control)
+      fit_normal_theta(
+        data = data,
+        weights = weights,
+        null = null,
+        unknown_param = unknown_param,
+        control = control
+      )
     },
     distance_matrix = function(data, omega, control = list()) {
       x <- normalize_normal_data(data, control)
@@ -151,8 +173,12 @@ make_normal_spec <- function(unknown_param = NULL) {
     },
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_normal_theta(theta)
-      profile_normal(omega = as.numeric(omega), mu = theta$mu,
-                     sigma = theta$sigma, t_values = as.numeric(t))
+      profile_normal(
+        omega = as.numeric(omega),
+        mu = theta$mu,
+        sigma = theta$sigma,
+        t_values = as.numeric(t)
+      )
     },
     normalize_data = normalize_normal_data,
     n_obs = function(data, control = list()) {
@@ -205,7 +231,11 @@ rnormal_sigma_Id <- function(n, mu, sigma, control = list()) {
 }
 normal_sigma_Id_loglik <- function(data, theta, weights = NULL, control = list()) {
   x <- normalize_mvnormal_data(data, control)
-  theta <- normalize_normal_sigma_Id_theta(theta, ambient_dim = ncol(x), control = control)
+  theta <- normalize_normal_sigma_Id_theta(
+    theta,
+    ambient_dim = ncol(x),
+    control = control
+  )
   probability_weights <- if (is.null(weights)) {
     rep.int(1 / nrow(x), nrow(x))
   } else {
@@ -217,12 +247,18 @@ normal_sigma_Id_loglik <- function(data, theta, weights = NULL, control = list()
       rowSums(z^2) / (2 * theta$sigma2)
   ))
 }
-normal_sigma_Id_score_matrix <- function(data, theta, control = list()) {
+normal_sigma_Id_score_matrix <- function(
+  data,
+  theta,
+  control = list()
+) {
   x <- normalize_mvnormal_data(data, control)
   theta <- normalize_normal_sigma_Id_theta(theta, ambient_dim = ncol(x), control = control)
   z <- sweep(x, 2L, theta$mu, FUN = "-")
-  cbind(z / theta$sigma2,
-        sigma = -ncol(x) / theta$sigma + rowSums(z^2) / theta$sigma^3)
+  cbind(
+    z / theta$sigma2,
+    sigma = -ncol(x) / theta$sigma + rowSums(z^2) / theta$sigma^3
+  )
 }
 normal_sigma_Id_fisher_information <- function(theta, control = list()) {
   theta <- normalize_normal_sigma_Id_theta(theta, control = control)
@@ -233,8 +269,11 @@ normal_sigma_Id_fisher_information <- function(theta, control = list()) {
 fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list()) {
   x <- normalize_mvnormal_data(data, control)
   if (null$type == "simple") {
-    return(normalize_normal_sigma_Id_theta(null$theta, ambient_dim = ncol(x),
-                               control = control))
+    return(normalize_normal_sigma_Id_theta(
+      null$theta,
+      ambient_dim = ncol(x),
+      control = control
+    ))
   }
   probability_weights <- if (is.null(weights)) {
     rep.int(1 / nrow(x), nrow(x))
@@ -248,9 +287,17 @@ fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list
     stop("Normal-sigma-Id MLE stopped: the fitted variance is not strictly ",
          "positive.")
   }
-  fit <- normalize_normal_sigma_Id_theta(list(mu = mu_hat, sigma = sqrt(sigma2_hat)),
-                             ambient_dim = ncol(x), control = control)
-  fit$loglik <- normal_sigma_Id_loglik(x, fit, probability_weights, control)
+  fit <- normalize_normal_sigma_Id_theta(
+    list(mu = mu_hat, sigma = sqrt(sigma2_hat)),
+    ambient_dim = ncol(x),
+    control = control
+  )
+  fit$loglik <- normal_sigma_Id_loglik(
+    x,
+    fit,
+    probability_weights,
+    control
+  )
   fit$fit_diagnostics <- list(weighted = !is.null(weights),
                               optimizer = "closed_form_mle")
   fit
@@ -263,11 +310,21 @@ prep_normal_sigma_Id_fast <- function(spec, data, theta_hat, ks_prep = NULL,
   d <- theta_hat$ambient_dim
   par0 <- c(theta_hat$mu, theta_hat$sigma)
   state_from_par <- function(par) {
-    normalize_normal_sigma_Id_theta(list(mu = par[seq_len(d)], sigma = par[[d + 1L]]),
-                        ambient_dim = d, control = control)
+    normalize_normal_sigma_Id_theta(
+      list(
+        mu = par[seq_len(d)],
+        sigma = par[[d + 1L]]
+      ),
+      ambient_dim = d,
+      control = control
+    )
   }
   score_matrix_fn <- function(sample, par) {
-    normal_sigma_Id_score_matrix(sample, state_from_par(par), control = control)
+    normal_sigma_Id_score_matrix(
+      sample,
+      state_from_par(par),
+      control = control
+    )
   }
   sample_fn <- function(n_aux, par) {
     state <- state_from_par(par)
@@ -301,20 +358,37 @@ make_normal_sigma_Id_spec <- function() {
   }
   spec$normalize_data <- normalize_mvnormal_data
   spec$profile_eval <- function(omega, t, theta, control = list()) {
-    fitted <- normalize_normal_sigma_Id_theta(theta, control = control)
+    fitted <- normalize_normal_sigma_Id_theta(
+      theta,
+      control = control
+    )
     base_profile_eval(omega, t, list(mu = fitted$mu, Sigma = fitted$Sigma),
                       control)
   }
-  spec$profile_matrix_eval <- function(omega_grid, t_grid, theta,
-                                       control = list()) {
-    fitted <- normalize_normal_sigma_Id_theta(theta, control = control)
+  spec$profile_matrix_eval <- function(
+    omega_grid,
+    t_grid,
+    theta,
+    control = list()
+  ) {
+    fitted <- normalize_normal_sigma_Id_theta(
+      theta,
+      control = control
+    )
     base_profile_matrix_eval(
       omega_grid, t_grid, list(mu = fitted$mu, Sigma = fitted$Sigma), control
     )
   }
-  spec$sample_profile_matrix_eval <- function(data, distance_matrix, theta,
-                                               control = list()) {
-    fitted <- normalize_normal_sigma_Id_theta(theta, control = control)
+  spec$sample_profile_matrix_eval <- function(
+    data,
+    distance_matrix,
+    theta,
+    control = list()
+  ) {
+    fitted <- normalize_normal_sigma_Id_theta(
+      theta,
+      control = control
+    )
     base_sample_profile_matrix_eval(
       data, distance_matrix, list(mu = fitted$mu, Sigma = fitted$Sigma), control
     )

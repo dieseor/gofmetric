@@ -10,8 +10,10 @@ multiplier_bootstrap_gof <- function(data,
                                      seed = NULL,
                                      bootstrap_method = c("reestimated",
                                                           "fast_multiplier"),
-                                     keep = list(bootstrap_statistics = TRUE,
-                                                 bootstrap_thetas = FALSE),
+                                     keep = list(
+                                       bootstrap_statistics = TRUE,
+                                       bootstrap_thetas = FALSE
+                                     ),
                                      control = list()) {
   ## Arguments
   check_integer_argument(B, "B")
@@ -70,8 +72,12 @@ multiplier_bootstrap_gof <- function(data,
                              omega_input = ks_grid[["omega_grid"]])
   }
   # Use the specified parameter under a simple null, or fit under a composite null
-  theta_hat <- spec$fit_theta(data = data_normalized, weights = NULL,
-                              null = null, control = control)
+  theta_hat <- spec$fit_theta(
+    data = data_normalized,
+    weights = NULL,
+    null = null,
+    control = control
+  )
 
   # Refit when the fitted parameter makes the fast correction nonregular
   requested_fast <- identical(bootstrap_method, "fast_multiplier")
@@ -115,9 +121,14 @@ multiplier_bootstrap_gof <- function(data,
                                       "sample_points_unique_distances")) {
       prep_cvm_obs_from_full_sample_ks(ks_prep)
     } else {
-      prep_cvm_obs(data = data_normalized, spec = spec, theta_hat = theta_hat,
-                   control = control, light = use_lightweight_cvm_prep,
-                   keep_profiles = keep_profiles)
+      prep_cvm_obs(
+        data = data_normalized,
+        spec = spec,
+        theta_hat = theta_hat,
+        control = control,
+        light = use_lightweight_cvm_prep,
+        keep_profiles = keep_profiles
+      )
     }
   } else {
     NULL
@@ -244,13 +255,20 @@ multiplier_bootstrap_gof <- function(data,
 
   ## Result
   result <- list(
-    observed = build_observed_output(theta_hat = theta_hat, ks_prep = ks_prep,
-                                     cvm_prep = cvm_prep, keep_profiles = keep_profiles),
+    observed = build_observed_output(
+      theta_hat = theta_hat,
+      ks_prep = ks_prep,
+      cvm_prep = cvm_prep,
+      keep_profiles = keep_profiles
+    ),
     bootstrap = list(
       statistics = if (keep$bootstrap_statistics) bootstrap_statistics_internal else NULL,
       theta_star = bootstrap_theta_internal,
-      multiplier = list(name = multiplier_spec$name,
-                        mean = multiplier_spec$mean, sd = multiplier_spec$sd),
+      multiplier = list(
+        name = multiplier_spec$name,
+        mean = multiplier_spec$mean,
+        sd = multiplier_spec$sd
+      ),
       B = B
     ),
     inference = inference,

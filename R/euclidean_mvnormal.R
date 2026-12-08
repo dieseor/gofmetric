@@ -12,7 +12,11 @@ normalize_mvnormal_data <- function(data, control = list()) {
   if (!is.numeric(data) || is.complex(data)) {
     stop("Multivariate normal data must have real numeric coordinates.")
   }
-  data <- matrix(as.numeric(data), nrow = nrow(data), ncol = ncol(data))
+  data <- matrix(
+    as.numeric(data),
+    nrow = nrow(data),
+    ncol = ncol(data)
+  )
 
   if (any(!is.finite(data))) {
     stop("Multivariate normal data must be finite.")
@@ -63,10 +67,15 @@ normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
   eigenvalues_full <- pmax(eigen_sigma$values, 0)
   positive_idx <- eigenvalues_full > tol
 
-  list(mu = mu, Sigma = Sigma, ambient_dim = ambient_dim,
-       eigenvalues_full = eigenvalues_full,
-       eigenvectors_full = eigen_sigma$vectors, positive_idx = positive_idx,
-       rank = sum(positive_idx))
+  list(
+    mu = mu,
+    Sigma = Sigma,
+    ambient_dim = ambient_dim,
+    eigenvalues_full = eigenvalues_full,
+    eigenvectors_full = eigen_sigma$vectors,
+    positive_idx = positive_idx,
+    rank = sum(positive_idx)
+  )
 }
 mvnormal_weighted_covariance <- function(x, prob_weights, center) {
   centered <- sweep(x, 2L, center, FUN = "-")
@@ -74,19 +83,30 @@ mvnormal_weighted_covariance <- function(x, prob_weights, center) {
 }
 rmvnormal_euclidean <- function(n, mu, Sigma, control = list()) {
   n <- as.integer(n)
-  theta <- normalize_mvnormal_theta(list(mu = mu, Sigma = Sigma),
-                                    control = control)
+  theta <- normalize_mvnormal_theta(
+    list(mu = mu, Sigma = Sigma),
+    control = control
+  )
 
   mvtnorm::rmvnorm(n = n, mean = theta$mu, sigma = theta$Sigma)
 }
-fit_mvnormal_theta <- function(data, weights = NULL, null,
-                               unknown_param = "both", control = list(),
-                               label = "Multivariate normal") {
+fit_mvnormal_theta <- function(
+  data,
+  weights = NULL,
+  null,
+  unknown_param = "both",
+  control = list(),
+  label = "Multivariate normal"
+) {
   x <- normalize_mvnormal_data(data, control)
 
   if (null$type == "simple") {
-    return(normalize_mvnormal_theta(null$theta, ambient_dim = ncol(x),
-                                    control = control, label = label))
+    return(normalize_mvnormal_theta(
+      null$theta,
+      ambient_dim = ncol(x),
+      control = control,
+      label = label
+    ))
   }
 
   prob_weights <- if (is.null(weights)) {
@@ -176,12 +196,22 @@ make_mvnormal_spec <- function(unknown_param = "both") {
     observation_at = function(data, idx, control = list()) {
       normalize_mvnormal_data(data, control)[idx, , drop = TRUE]
     },
-    fast_prepare = function(data, theta_hat, ks_prep = NULL, cvm_prep = NULL,
-                            control = list()) {
+    fast_prepare = function(
+      data,
+      theta_hat,
+      ks_prep = NULL,
+      cvm_prep = NULL,
+      control = list()
+    ) {
       prep_mvnormal_fast(
-        spec = make_mvnormal_spec(unknown_param = unknown_param), data = data,
-        theta_hat = theta_hat, ks_prep = ks_prep, cvm_prep = cvm_prep,
-        control = control, unknown_param = unknown_param)
+        spec = make_mvnormal_spec(unknown_param = unknown_param),
+        data = data,
+        theta_hat = theta_hat,
+        ks_prep = ks_prep,
+        cvm_prep = cvm_prep,
+        control = control,
+        unknown_param = unknown_param
+      )
     }
   )
 }

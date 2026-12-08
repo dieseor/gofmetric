@@ -612,11 +612,24 @@ print.gofmetric_test <- function(x, ...) {
 }
 
 gof_test_control_names <- function() {
-  c("bootstrap_chunk_size", "covariance_tol", "derivative_grid_size",
-    "derivative_mc_seed", "derivative_mc_size", "derivative_method",
-    "fast_multiplier_cache_corrections", "gaussian_quadrature_abs_tol",
-    "hvmf_tol", "optim_control", "profile_l_max", "profile_quad_n",
-    "progress_bar", "quadform_control", "theta_start", "time_quad_n")
+  c(
+    "bootstrap_chunk_size",
+    "covariance_tol",
+    "derivative_grid_size",
+    "derivative_mc_seed",
+    "derivative_mc_size",
+    "derivative_method",
+    "fast_multiplier_cache_corrections",
+    "gaussian_quadrature_abs_tol",
+    "hvmf_tol",
+    "optim_control",
+    "profile_l_max",
+    "profile_quad_n",
+    "progress_bar",
+    "quadform_control",
+    "theta_start",
+    "time_quad_n"
+  )
 }
 
 gof_control_error <- function(name, reason) {

@@ -32,11 +32,17 @@ test_that("a zero multiplier row gives a centered process under a simple null", 
 
 test_that("the fast kernel centers zero multiplier rows", {
   run <- function(statistics) {
-    gof_test(zero_row_sample, "normal", null = zero_row_null,
-             bootstrap = "fast", statistics = statistics, B = 3L,
-             keep = list(bootstrap_thetas = TRUE),
-             multipliers = scripted_zero_row_multipliers(zero_row_draws),
-             control = list(derivative_mc_size = 30L, derivative_mc_seed = 11L))
+    gof_test(
+      zero_row_sample,
+      "normal",
+      null = zero_row_null,
+      bootstrap = "fast",
+      statistics = statistics,
+      B = 3L,
+      keep = list(bootstrap_thetas = TRUE),
+      multipliers = scripted_zero_row_multipliers(zero_row_draws),
+      control = list(derivative_mc_size = 30L, derivative_mc_seed = 11L)
+    )
   }
   # The normal location score at the observed fit has empirical mean zero.
   fit <- run(c("ks", "cvm"))
@@ -49,11 +55,18 @@ test_that("the fast kernel centers zero multiplier rows", {
 
 test_that("reestimation reuses theta_hat in the zero row and keeps replicate order", {
   run <- function(keep_thetas, n_cores = 1L) {
-    gof_test(zero_row_sample, "normal", null = zero_row_null,
-             bootstrap = "reestimated", B = 3L, n_cores = n_cores, seed = 17L,
-             keep = list(bootstrap_thetas = keep_thetas),
-             multipliers = scripted_zero_row_multipliers(zero_row_draws),
-             control = list(bootstrap_chunk_size = 1L))
+    gof_test(
+      zero_row_sample,
+      "normal",
+      null = zero_row_null,
+      bootstrap = "reestimated",
+      B = 3L,
+      n_cores = n_cores,
+      seed = 17L,
+      keep = list(bootstrap_thetas = keep_thetas),
+      multipliers = scripted_zero_row_multipliers(zero_row_draws),
+      control = list(bootstrap_chunk_size = 1L)
+    )
   }
   fit <- run(TRUE)
   expect_zero_row_statistics(fit, length(zero_row_sample))
@@ -125,9 +138,15 @@ test_that("multipliers with a mean that is not positive and finite stop", {
   # Without long doubles, the mean of 1e308's overflows; with them, it does not
   # and the weights are those of a constant generator
   run <- function(value, bootstrap) {
-    gof_test(zero_row_sample, "normal", bootstrap = bootstrap, B = 3L,
-             seed = 1L, multipliers = list(generator = function(n) rep(value, n),
-                                           mean = value, sd = value))
+    gof_test(
+      zero_row_sample,
+      "normal",
+      bootstrap = bootstrap,
+      B = 3L,
+      seed = 1L,
+      multipliers = list(generator = function(n) rep(value, n),
+                         mean = value, sd = value)
+    )
   }
   tiny <- list(generator = function(n) c(5e-324, rep(0, n - 1L)), mean = 1,
                sd = 1)

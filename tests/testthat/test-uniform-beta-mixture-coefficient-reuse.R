@@ -6,7 +6,12 @@ test_that("chordal sample profiles reuse only the coefficients of their own fit"
   radii <- matrix(rep(c(0, 0.4, 1.6, 2.1), each = nrow(x)), nrow = nrow(x))
   control <- list(profile_l_max = 12L,
                   profile_quad_n = 16L)
-  theta <- list(mu = c(0, 0, 1), weight_uniform = 0.2, alpha = 4, beta = 1.8)
+  theta <- list(
+    mu = c(0, 0, 1),
+    weight_uniform = 0.2,
+    alpha = 4,
+    beta = 1.8
+  )
   refit <- utils::modifyList(theta, list(weight_uniform = 0.4, alpha = 2))
 
   scalar_rows <- function(data, distances, fit) {

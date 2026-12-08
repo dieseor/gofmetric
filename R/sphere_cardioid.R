@@ -9,15 +9,25 @@ cardioid_rho_bounds <- function(k) {
 }
 cardioid_legendre <- function(z, k) {
   z <- as.numeric(z)
-  switch(as.character(as.integer(k)), `1` = z, `2` = (3 * z^2 - 1) / 2,
-         `3` = (5 * z^3 - 3 * z) / 2, `4` = (35 * z^4 - 30 * z^2 + 3) / 8,
-         stop("Fast cardioid support currently covers only k = 1, 2, 3, 4."))
+  switch(
+    as.character(as.integer(k)),
+    `1` = z,
+    `2` = (3 * z^2 - 1) / 2,
+    `3` = (5 * z^3 - 3 * z) / 2,
+    `4` = (35 * z^4 - 30 * z^2 + 3) / 8,
+    stop("Fast cardioid support currently covers only k = 1, 2, 3, 4.")
+  )
 }
 cardioid_legendre_prime <- function(z, k) {
   z <- as.numeric(z)
-  switch(as.character(as.integer(k)), `1` = rep.int(1, length(z)), `2` = 3 * z,
-         `3` = (15 * z^2 - 3) / 2, `4` = (35 * z^3 - 15 * z) / 2,
-         stop("Fast cardioid support currently covers only k = 1, 2, 3, 4."))
+  switch(
+    as.character(as.integer(k)),
+    `1` = rep.int(1, length(z)),
+    `2` = 3 * z,
+    `3` = (15 * z^2 - 3) / 2,
+    `4` = (35 * z^3 - 15 * z) / 2,
+    stop("Fast cardioid support currently covers only k = 1, 2, 3, 4.")
+  )
 }
 clip_cardioid_dot_products <- function(dot_products) {
   pmax(pmin(dot_products, 1), -1)
@@ -30,7 +40,11 @@ normalize_cardioid_data <- function(
                            reference_scale = reference_scale,
                            keep_scale = keep_scale)
 }
-normalize_cardioid_theta <- function(theta, k = NULL, ambient_dim = NULL) {
+normalize_cardioid_theta <- function(
+  theta,
+  k = NULL,
+  ambient_dim = NULL
+) {
   if (!is.list(theta)) {
     stop("Cardioid theta must be a list containing mu and rho.")
   }
@@ -50,9 +64,12 @@ normalize_cardioid_theta <- function(theta, k = NULL, ambient_dim = NULL) {
   mu <- as.numeric(theta$mu)
   if (length(rho) != 1L || !is.finite(rho) ||
       rho < rho_bounds[["lower"]] || rho > rho_bounds[["upper"]]) {
-    stop(sprintf("Cardioid theta requires rho in [%g, %g] for k = %d.",
-                 rho_bounds[["lower"]], rho_bounds[["upper"]],
-                 as.integer(theta_k)))
+    stop(sprintf(
+      "Cardioid theta requires rho in [%g, %g] for k = %d.",
+      rho_bounds[["lower"]],
+      rho_bounds[["upper"]],
+      as.integer(theta_k)
+    ))
   }
   if (length(mu) < 2L || any(!is.finite(mu))) {
     stop("Cardioid theta requires a finite vector mu of length at least 2.")
@@ -67,7 +84,12 @@ normalize_cardioid_theta <- function(theta, k = NULL, ambient_dim = NULL) {
     stop("Cardioid theta has incompatible ambient dimension.")
   }
 
-  list(mu = mu, rho = rho, k = theta_k, p = length(mu))
+  list(
+    mu = mu,
+    rho = rho,
+    k = theta_k,
+    p = length(mu)
+  )
 }
 weighted_cardioid_resultant <- function(X, weights = NULL) {
   if (is.null(weights)) {
@@ -87,8 +109,10 @@ weighted_cardioid_k2_moment_start <- function(X, scaled_weights) {
   last_contrast <- abs(eig$values[[last_index]] - mean(eig$values[-last_index]))
   selected_index <- if (first_contrast >= last_contrast) 1L else last_index
 
-  list(mu = eig$vectors[, selected_index],
-       rho = (p + 2) / 2 * (p * eig$values[[selected_index]] - 1))
+  list(
+    mu = eig$vectors[, selected_index],
+    rho = (p + 2) / 2 * (p * eig$values[[selected_index]] - 1)
+  )
 }
 normalize_cardioid_mle_weights <- function(weights, n_expected) {
   if (is.null(weights)) {
@@ -98,8 +122,15 @@ normalize_cardioid_mle_weights <- function(weights, n_expected) {
   weights <- as.numeric(weights)
   weights / mean(weights)
 }
-mle_sph_car_weighted <- function(X, k, weights = NULL, mu0 = NULL, rho0 = NULL,
-                                 theta_start = NULL, control = list()) {
+mle_sph_car_weighted <- function(
+  X,
+  k,
+  weights = NULL,
+  mu0 = NULL,
+  rho0 = NULL,
+  theta_start = NULL,
+  control = list()
+) {
   p <- ncol(X)
   n <- nrow(X)
   rho_bounds <- cardioid_rho_bounds(k)
@@ -165,7 +196,13 @@ mle_sph_car_weighted <- function(X, k, weights = NULL, mu0 = NULL, rho0 = NULL,
     }
 
     mu <- mu_raw / mu_norm
-    logdens <- d_sph_car(x = X, mu = mu, rho = rho, k = k, log = TRUE)
+    logdens <- d_sph_car(
+      x = X,
+      mu = mu,
+      rho = rho,
+      k = k,
+      log = TRUE
+    )
     if (any(!is.finite(logdens))) {
       return(.Machine$double.xmax / 100)
     }
@@ -174,20 +211,35 @@ mle_sph_car_weighted <- function(X, k, weights = NULL, mu0 = NULL, rho0 = NULL,
   }
 
   optim_control <- control$optim %||% list()
-  opt <- stats::optim(par = c(rho0, mu0), fn = objective, method = "L-BFGS-B",
-                      lower = c(rho_bounds[["lower"]], rep(-Inf, p)),
-                      upper = c(rho_bounds[["upper"]], rep(Inf, p)),
-                      control = optim_control)
+  opt <- stats::optim(
+    par = c(rho0, mu0),
+    fn = objective,
+    method = "L-BFGS-B",
+    lower = c(rho_bounds[["lower"]], rep(-Inf, p)),
+    upper = c(rho_bounds[["upper"]], rep(Inf, p)),
+    control = optim_control
+  )
   mu_hat <- opt$par[-1L]
   mu_hat <- mu_hat / sqrt(sum(mu_hat^2))
   rho_hat <- min(max(opt$par[[1L]], rho_bounds[["lower"]]),
                  rho_bounds[["upper"]])
 
-  list(mu = mu_hat, rho = rho_hat, k = as.integer(k), p = p, ll = -opt$value,
-       opt = opt)
+  list(
+    mu = mu_hat,
+    rho = rho_hat,
+    k = as.integer(k),
+    p = p,
+    ll = -opt$value,
+    opt = opt
+  )
 }
-fit_cardioid_theta <- function(data, k, weights = NULL, null,
-                               control = list()) {
+fit_cardioid_theta <- function(
+  data,
+  k,
+  weights = NULL,
+  null,
+  control = list()
+) {
   X <- data
 
   if (null$type == "simple") {
@@ -201,19 +253,34 @@ fit_cardioid_theta <- function(data, k, weights = NULL, null,
          "sub-parameters.")
   }
 
-  fit <- mle_sph_car_weighted(X = X, k = k, weights = weights,
-                              theta_start = control$theta_start,
-                              control = control)
+  fit <- mle_sph_car_weighted(
+    X = X,
+    k = k,
+    weights = weights,
+    theta_start = control$theta_start,
+    control = control
+  )
 
   if (is.null(weights)) warn_bootstrap_optim(fit$opt, "Observed cardioid fit")
   fit
 }
-prep_cardioid_fast <- function(spec, data, theta_hat, ks_prep = NULL,
-                               cvm_prep = NULL, control = list(), k) {
+prep_cardioid_fast <- function(
+  spec,
+  data,
+  theta_hat,
+  ks_prep = NULL,
+  cvm_prep = NULL,
+  control = list(),
+  k
+) {
   x <- data
   theta_hat <- normalize_cardioid_theta(theta_hat, k = k, ambient_dim = ncol(x))
   chart <- sphere_chart(theta_hat$mu)
-  par0 <- c(0, 0, theta_hat$rho)
+  par0 <- c(
+    0,
+    0,
+    theta_hat$rho
+  )
   rho_bounds <- cardioid_rho_bounds(k)
   rho_lower_interior <- rho_bounds[["lower"]] +
     if (rho_bounds[["lower"]] < 0) 1e-10 else 0
@@ -222,9 +289,11 @@ prep_cardioid_fast <- function(spec, data, theta_hat, ks_prep = NULL,
   state_from_par <- function(par) {
     mapped <- sphere_chart_map(chart, par[1:2])
     normalize_cardioid_theta(
-      list(mu = mapped$mu,
-           rho = min(max(par[[3L]], rho_lower_interior), rho_upper_interior),
-           k = k),
+      list(
+        mu = mapped$mu,
+        rho = min(max(par[[3L]], rho_lower_interior), rho_upper_interior),
+        k = k
+      ),
       k = k,
       ambient_dim = ncol(x)
     )
@@ -263,7 +332,10 @@ prep_cardioid_fast <- function(spec, data, theta_hat, ks_prep = NULL,
     sample_fn = sample_fn
   )
 }
-make_cardioid_spec <- function(k, distance_type = c("geodesic", "chordal")) {
+make_cardioid_spec <- function(
+  k,
+  distance_type = c("geodesic", "chordal")
+) {
   distance_type <- match.arg(distance_type)
   check_integer_argument(k, "k")
   k <- as.integer(k)
@@ -271,8 +343,13 @@ make_cardioid_spec <- function(k, distance_type = c("geodesic", "chordal")) {
   new_model_spec(
     name = sprintf("cardioid_k%d_%s", k, distance_type),
     fit_theta = function(data, weights = NULL, null, control = list()) {
-      fit_cardioid_theta(data = data, k = k, weights = weights, null = null,
-                         control = control)
+      fit_cardioid_theta(
+        data = data,
+        k = k,
+        weights = weights,
+        null = null,
+        control = control
+      )
     },
     distance_matrix = function(data, omega, control = list()) {
       if (ncol(data) != ncol(omega)) {
@@ -283,9 +360,14 @@ make_cardioid_spec <- function(k, distance_type = c("geodesic", "chordal")) {
     },
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_cardioid_theta(theta, k = k)
-      profile_cardioid(omega = omega, mu = theta$mu, rho = theta$rho,
-                       k = theta$k, t_values = as.numeric(t),
-                       distance_type = distance_type)
+      profile_cardioid(
+        omega = omega,
+        mu = theta$mu,
+        rho = theta$rho,
+        k = theta$k,
+        t_values = as.numeric(t),
+        distance_type = distance_type
+      )
     },
     normalize_data = function(data, control, keep_scale = FALSE) {
       normalize_cardioid_data(data, control, common_radius = TRUE,
@@ -307,10 +389,18 @@ make_cardioid_spec <- function(k, distance_type = c("geodesic", "chordal")) {
         }
         NULL
       },
-      fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
-                                         cvm_prep = NULL, control = list()) {
+      fast_multiplier_prepare = function(
+        data,
+        theta_hat,
+        ks_prep = NULL,
+        cvm_prep = NULL,
+        control = list()
+      ) {
         prep_cardioid_fast(
-          spec = make_cardioid_spec(k = k, distance_type = distance_type),
+          spec = make_cardioid_spec(
+            k = k,
+            distance_type = distance_type
+          ),
           data = data,
           theta_hat = theta_hat,
           ks_prep = ks_prep,
@@ -405,8 +495,14 @@ r_sph_car <- function(n, mu, rho, k, odd_trick = TRUE, cubic = TRUE) {
       message(paste("Rejection sampling: only",
                     nrow(samp), "samples generated out of", n,
                     "required. Generating extra samples."))
-      samp_extra <- r_sph_car(n = n - nrow(samp), mu = mu, rho = rho,
-                              k = k, odd_trick = odd_trick, cubic = cubic)
+      samp_extra <- r_sph_car(
+        n = n - nrow(samp),
+        mu = mu,
+        rho = rho,
+        k = k,
+        odd_trick = odd_trick,
+        cubic = cubic
+      )
       samp <- rbind(samp, samp_extra)
 
     }

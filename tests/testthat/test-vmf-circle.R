@@ -162,8 +162,10 @@ test_that("circular FAST quadrature works through the public GOF interface", {
       args$control <- NULL
       args$keep <- list(observed_profiles = TRUE)
       radii <- c(0, .4, diameter, diameter + .1, 2 * diameter, Inf)
-      args$ks_grid <- list(omega_grid = x[c(1, 3), , drop = FALSE],
-                           t_grid = radii)
+      args$ks_grid <- list(
+        omega_grid = x[c(1, 3), , drop = FALSE],
+        t_grid = radii
+      )
       used_grids <- integer()
       fit <- do.call(gof_test, args)
       expect_null(fit$diagnostics$derivative_mc_size)

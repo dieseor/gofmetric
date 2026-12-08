@@ -1,10 +1,21 @@
-prep_uniform_beta_mixture_fast <- function(spec, data, theta_hat, ks_prep = NULL,
-                          cvm_prep = NULL, control = list()) {
+prep_uniform_beta_mixture_fast <- function(
+  spec,
+  data,
+  theta_hat,
+  ks_prep = NULL,
+  cvm_prep = NULL,
+  control = list()
+) {
   x <- data
   theta_hat <- normalize_uniform_beta_mixture_theta(theta_hat, ambient_dim = ncol(x))
   chart <- sphere_chart(theta_hat$mu)
-  par0 <- c(0, 0, stats::qlogis(theta_hat$weight_uniform), log(theta_hat$alpha),
-            log(theta_hat$beta))
+  par0 <- c(
+    0,
+    0,
+    stats::qlogis(theta_hat$weight_uniform),
+    log(theta_hat$alpha),
+    log(theta_hat$beta)
+  )
   weight_eps <- 0.01
   shape_lower <- 0.05
   shape_upper <- 1e3
@@ -32,8 +43,10 @@ prep_uniform_beta_mixture_fast <- function(spec, data, theta_hat, ks_prep = NULL
     z <- pmin(pmax(as.numeric(sample %*% theta_state$mu), -1), 1)
     y <- rotational_clamp_unit_interval((z + 1) / 2, eps = y_eps)
     log_b <- stats::dbeta(y, theta_state$alpha, theta_state$beta, log = TRUE)
-    log_m <- rotational_logsumexp2(log(theta_state$weight_uniform),
-                                   log1p(-theta_state$weight_uniform) + log_b)
+    log_m <- rotational_logsumexp2(
+      log(theta_state$weight_uniform),
+      log1p(-theta_state$weight_uniform) + log_b
+    )
     r_beta <- exp(log1p(-theta_state$weight_uniform) + log_b - log_m)
     r_uniform <- 1 - r_beta
 
@@ -57,10 +70,13 @@ prep_uniform_beta_mixture_fast <- function(spec, data, theta_hat, ks_prep = NULL
 
   sample_fn <- function(n_aux, par) {
     theta_state <- state_from_par(par)
-    normalize_uniform_beta_mixture_data(r_sph_uniform_beta_mixture(n = n_aux, mu = theta_state$mu,
-                                 weight_uniform = theta_state$weight_uniform,
-                                 alpha = theta_state$alpha,
-                                 beta = theta_state$beta), control)
+    normalize_uniform_beta_mixture_data(r_sph_uniform_beta_mixture(
+      n = n_aux,
+      mu = theta_state$mu,
+      weight_uniform = theta_state$weight_uniform,
+      alpha = theta_state$alpha,
+      beta = theta_state$beta
+    ), control)
   }
 
   prep_fast_score_model(
@@ -86,16 +102,28 @@ normalize_uniform_beta_mixture_data <- function(data, control = list(), common_r
   }
   x
 }
-fit_uniform_beta_mixture_theta <- function(data, weights = NULL, null, control = list(),
-                          data_normalized = FALSE) {
+fit_uniform_beta_mixture_theta <- function(
+  data,
+  weights = NULL,
+  null,
+  control = list(),
+  data_normalized = FALSE
+) {
   x <- if (data_normalized) data else normalize_uniform_beta_mixture_data(data, control)
 
   if (null$type == "simple") {
-    return(normalize_uniform_beta_mixture_theta(null$theta, ambient_dim = ncol(x)))
+    return(normalize_uniform_beta_mixture_theta(
+      null$theta,
+      ambient_dim = ncol(x)
+    ))
   }
 
-  fit <- uniform_beta_mixture_mle_s2_weighted(x = x, weights = weights, control = control,
-                             data_normalized = data_normalized)
+  fit <- uniform_beta_mixture_mle_s2_weighted(
+    x = x,
+    weights = weights,
+    control = control,
+    data_normalized = data_normalized
+  )
 
   if (!is.null(weights)) warn_bootstrap_optim(fit$opt)
   theta <- normalize_uniform_beta_mixture_theta(fit, ambient_dim = ncol(x))
@@ -111,12 +139,19 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
   profile_eval <- function(omega, t, theta, control = list(),
                            get_coefficients = NULL) {
     theta <- normalize_uniform_beta_mixture_theta(theta)
-    profile_uniform_beta_mixture(omega = omega, t_values = as.numeric(t), mu = theta$mu,
-                weight_uniform = theta$weight_uniform, alpha = theta$alpha,
-                beta = theta$beta, distance_type = distance_type,
-                l_max = as.integer(control$profile_l_max %||% 150L),
-                quad_n = as.integer(control$profile_quad_n %||% 100L),
-                tol = 1e-6, get_coefficients = get_coefficients)
+    profile_uniform_beta_mixture(
+      omega = omega,
+      t_values = as.numeric(t),
+      mu = theta$mu,
+      weight_uniform = theta$weight_uniform,
+      alpha = theta$alpha,
+      beta = theta$beta,
+      distance_type = distance_type,
+      l_max = as.integer(control$profile_l_max %||% 150L),
+      quad_n = as.integer(control$profile_quad_n %||% 100L),
+      tol = 1e-6,
+      get_coefficients = get_coefficients
+    )
   }
 
   observation_at <-
@@ -125,8 +160,13 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
   new_model_spec(
     name = sprintf("uniform_beta_mixture_%s", distance_type),
     fit_theta = function(data, weights = NULL, null, control = list()) {
-      fit_uniform_beta_mixture_theta(data = data, weights = weights, null = null,
-                    control = control, data_normalized = TRUE)
+      fit_uniform_beta_mixture_theta(
+        data = data,
+        weights = weights,
+        null = null,
+        control = control,
+        data_normalized = TRUE
+      )
     },
     distance_matrix = function(data, omega, control = list()) {
       if (ncol(data) != ncol(omega)) {
@@ -146,8 +186,12 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
       normalize_centers = function(omega, control, reference_scale) {
         normalize_uniform_beta_mixture_data(omega, control, reference_scale = reference_scale)
       },
-      sample_profile_matrix_eval = function(data, distance_matrix, theta,
-                                            control = list()) {
+      sample_profile_matrix_eval = function(
+        data,
+        distance_matrix,
+        theta,
+        control = list()
+      ) {
         if (!identical(distance_type, "geodesic")) {
           # All centers in this matrix share the coefficients of the same fit.
           coefficients <- NULL
@@ -164,7 +208,11 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
           }
 
           n <- nrow(distance_matrix)
-          output <- matrix(0, nrow = n, ncol = n)
+          output <- matrix(
+            0,
+            nrow = n,
+            ncol = n
+          )
           for (i in seq_len(n)) {
             omega_i <- observation_at(data, i, control)
             output[i, ] <- as.numeric(profile_eval(
@@ -209,22 +257,32 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
   )
 }
 
-normalize_uniform_beta_mixture_theta <- function(theta, ambient_dim = 3L) {
+normalize_uniform_beta_mixture_theta <- function(
+  theta,
+  ambient_dim = 3L
+) {
   if (!is.list(theta)) {
     stop("Uniform-beta-mixture theta must be a list.")
   }
 
-  params <- uniform_beta_mixture_validate_pars(mu = theta$mu,
-                              weight_uniform = theta$weight_uniform,
-                              alpha = theta$alpha, beta = theta$beta)
+  params <- uniform_beta_mixture_validate_pars(
+    mu = theta$mu,
+    weight_uniform = theta$weight_uniform,
+    alpha = theta$alpha,
+    beta = theta$beta
+  )
   if (params$ambient_dim != ambient_dim) {
     stop("Uniform-beta-mixture theta has incompatible ambient dimension.")
   }
   params
 }
 
-beta_mixture2_moment_match <- function(y, weights, shape_floor = 1e-3,
-                                       shape_ceiling = 1e4) {
+beta_mixture2_moment_match <- function(
+  y,
+  weights,
+  shape_floor = 1e-3,
+  shape_ceiling = 1e4
+) {
   y <- rotational_clamp_unit_interval(y, eps = 1e-8)
   weights <- normalize_probability_weights(weights)
   m <- min(max(rotational_weighted_mean(y, weights), 1e-4), 1 - 1e-4)
@@ -233,10 +291,17 @@ beta_mixture2_moment_match <- function(y, weights, shape_floor = 1e-3,
   v <- min(max(v, 1e-6), max_var)
   precision <- min(max(m * (1 - m) / v - 1, 2 * shape_floor), shape_ceiling)
 
-  list(alpha = min(max(m * precision, shape_floor), shape_ceiling),
-       beta = min(max((1 - m) * precision, shape_floor), shape_ceiling))
+  list(
+    alpha = min(max(m * precision, shape_floor), shape_ceiling),
+    beta = min(max((1 - m) * precision, shape_floor), shape_ceiling)
+  )
 }
-uniform_beta_mixture_validate_pars <- function(mu, weight_uniform, alpha, beta) {
+uniform_beta_mixture_validate_pars <- function(
+  mu,
+  weight_uniform,
+  alpha,
+  beta
+) {
   mu <- jp_normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
   if (length(mu) != 3L) {
     stop("Rotational uniform-beta-mixture utilities currently support only ",
@@ -257,11 +322,22 @@ uniform_beta_mixture_validate_pars <- function(mu, weight_uniform, alpha, beta) 
          "positive.")
   }
 
-  list(mu = mu, weight_uniform = weight_uniform, alpha = alpha, beta = beta,
-       ambient_dim = 3L)
+  list(
+    mu = mu,
+    weight_uniform = weight_uniform,
+    alpha = alpha,
+    beta = beta,
+    ambient_dim = 3L
+  )
 }
-uniform_beta_mixture_density_y <- function(y, weight_uniform, alpha, beta, log = FALSE,
-                          eps = 1e-12) {
+uniform_beta_mixture_density_y <- function(
+  y,
+  weight_uniform,
+  alpha,
+  beta,
+  log = FALSE,
+  eps = 1e-12
+) {
   y <- rotational_clamp_unit_interval(as.numeric(y), eps = eps)
   log_density <- rotational_logsumexp2(
     log(weight_uniform),
@@ -270,11 +346,22 @@ uniform_beta_mixture_density_y <- function(y, weight_uniform, alpha, beta, log =
   )
   if (log) log_density else exp(log_density)
 }
-uniform_beta_mixture_weighted_loglik_s2 <- function(mu, weight_uniform, alpha, beta, x,
-                                   prob_weights = NULL, eps = 1e-12,
-                                   data_normalized = FALSE) {
-  params <- uniform_beta_mixture_validate_pars(mu = mu, weight_uniform = weight_uniform,
-                              alpha = alpha, beta = beta)
+uniform_beta_mixture_weighted_loglik_s2 <- function(
+  mu,
+  weight_uniform,
+  alpha,
+  beta,
+  x,
+  prob_weights = NULL,
+  eps = 1e-12,
+  data_normalized = FALSE
+) {
+  params <- uniform_beta_mixture_validate_pars(
+    mu = mu,
+    weight_uniform = weight_uniform,
+    alpha = alpha,
+    beta = beta
+  )
   if (!data_normalized) {
     x <- jp_normalize_unit_matrix(x, arg_name = "x", min_ncol = 3L)
   }
@@ -288,10 +375,14 @@ uniform_beta_mixture_weighted_loglik_s2 <- function(mu, weight_uniform, alpha, b
     (pmin(pmax(as.numeric(x %*% params$mu), -1), 1) + 1) / 2,
     eps = eps
   )
-  sum(prob_weights * uniform_beta_mixture_density_y(y = y,
-                                   weight_uniform = params$weight_uniform,
-                                   alpha = params$alpha, beta = params$beta,
-                                   log = TRUE, eps = eps))
+  sum(prob_weights * uniform_beta_mixture_density_y(
+    y = y,
+    weight_uniform = params$weight_uniform,
+    alpha = params$alpha,
+    beta = params$beta,
+    log = TRUE,
+    eps = eps
+  ))
 }
 uniform_beta_mixture_start_thetas_s2 <- function(x, weights = NULL, control = list(),
                                 data_normalized = FALSE) {
@@ -358,8 +449,12 @@ uniform_beta_mixture_start_thetas_s2 <- function(x, weights = NULL, control = li
   }
 
   if (length(out) == 0L) {
-    out[[1L]] <- normalize_uniform_beta_mixture_theta(list(mu = c(0, 0, 1), weight_uniform = 0.2,
-                                          alpha = 8, beta = 2))
+    out[[1L]] <- normalize_uniform_beta_mixture_theta(list(
+      mu = c(0, 0, 1),
+      weight_uniform = 0.2,
+      alpha = 8,
+      beta = 2
+    ))
   }
 
   out
@@ -367,12 +462,19 @@ uniform_beta_mixture_start_thetas_s2 <- function(x, weights = NULL, control = li
 uniform_beta_mixture_pack_par <- function(theta, control = list()) {
   theta <- normalize_uniform_beta_mixture_theta(theta, ambient_dim = 3L)
   list(
-    par = c(stats::qlogis(theta$weight_uniform), log(theta$alpha),
-            log(theta$beta), theta$mu),
+    par = c(
+      stats::qlogis(theta$weight_uniform),
+      log(theta$alpha),
+      log(theta$beta),
+      theta$mu
+    ),
     theta = theta
   )
 }
-uniform_beta_mixture_unpack_par <- function(par, control = list()) {
+uniform_beta_mixture_unpack_par <- function(
+  par,
+  control = list()
+) {
   shape_lower <- 0.05
   shape_upper <- 1e3
   weight_eps <- 0.01
@@ -400,21 +502,28 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
     normalize_probability_weights(weights)
   }
 
-  candidate_thetas <- uniform_beta_mixture_start_thetas_s2(x = x, weights = prob_weights,
-                                          control = control,
-                                          data_normalized = data_normalized)
+  candidate_thetas <- uniform_beta_mixture_start_thetas_s2(
+    x = x,
+    weights = prob_weights,
+    control = control,
+    data_normalized = data_normalized
+  )
   candidate_thetas <- candidate_thetas[seq_len(min(
     length(candidate_thetas),
     as.integer(control$uniform_beta_mixture_n_starts %||% 12L)))]
 
   objective <- function(par) {
     theta <- uniform_beta_mixture_unpack_par(par, control = control)
-    value <- -uniform_beta_mixture_weighted_loglik_s2(mu = theta$mu,
-                                     weight_uniform = theta$weight_uniform,
-                                     alpha = theta$alpha, beta = theta$beta,
-                                     x = x, prob_weights = prob_weights,
-                                     eps = 1e-12,
-                                     data_normalized = data_normalized)
+    value <- -uniform_beta_mixture_weighted_loglik_s2(
+      mu = theta$mu,
+      weight_uniform = theta$weight_uniform,
+      alpha = theta$alpha,
+      beta = theta$beta,
+      x = x,
+      prob_weights = prob_weights,
+      eps = 1e-12,
+      data_normalized = data_normalized
+    )
     if (!is.finite(value)) {
       .Machine$double.xmax / 100
     } else {
@@ -427,13 +536,20 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
 
   fits <- lapply(candidate_thetas, function(theta0) {
     par0 <- uniform_beta_mixture_pack_par(theta0, control = control)$par
-    try(stats::optim(par = par0, fn = objective, method = optim_method,
-                     control = optim_control), silent = TRUE)
+    try(stats::optim(
+      par = par0,
+      fn = objective,
+      method = optim_method,
+      control = optim_control
+    ), silent = TRUE)
   })
   selection <- select_optim_candidate(fits)
   best <- if (!is.null(selection)) {
-    list(theta = uniform_beta_mixture_unpack_par(selection$fit$par, control = control),
-         opt = selection$fit, start_theta = candidate_thetas[[selection$index]])
+    list(
+      theta = uniform_beta_mixture_unpack_par(selection$fit$par, control = control),
+      opt = selection$fit,
+      start_theta = candidate_thetas[[selection$index]]
+    )
   }
 
   if ((is.null(best) || isTRUE(best$opt$convergence != 0L)) &&
@@ -442,9 +558,12 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
     fallback_control$uniform_beta_mixture_warm_start_only <- FALSE
     # The warm start then leads the default multistart of up to 12 candidates.
     fallback_control$uniform_beta_mixture_n_starts <- NULL
-    return(uniform_beta_mixture_mle_s2_weighted(x = x, weights = prob_weights,
-                               control = fallback_control,
-                               data_normalized = data_normalized))
+    return(uniform_beta_mixture_mle_s2_weighted(
+      x = x,
+      weights = prob_weights,
+      control = fallback_control,
+      data_normalized = data_normalized
+    ))
   }
 
   if (is.null(best)) {
@@ -453,14 +572,27 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
 
   c(
     best$theta,
-    list(loglik = -best$opt$value, opt = best$opt,
-         start_theta = best$start_theta)
+    list(
+      loglik = -best$opt$value,
+      opt = best$opt,
+      start_theta = best$start_theta
+    )
   )
 }
-r_sph_uniform_beta_mixture <- function(n, mu, weight_uniform, alpha, beta) {
+r_sph_uniform_beta_mixture <- function(
+  n,
+  mu,
+  weight_uniform,
+  alpha,
+  beta
+) {
   n <- as.integer(n)
-  theta <- uniform_beta_mixture_validate_pars(mu = mu, weight_uniform = weight_uniform,
-                             alpha = alpha, beta = beta)
+  theta <- uniform_beta_mixture_validate_pars(
+    mu = mu,
+    weight_uniform = weight_uniform,
+    alpha = alpha,
+    beta = beta
+  )
 
   x <- matrix(0, nrow = n, ncol = 3L)
   component_uniform <- stats::runif(n) <= theta$weight_uniform

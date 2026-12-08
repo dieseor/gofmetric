@@ -1,7 +1,12 @@
 test_that("normal KS and CvM agree with direct multiplier calculations", {
   x <- c(-1, -0.5, 0, 0.5, 2)
-  weights <- rbind(c(4, 1, 2, 1, 2), c(1, 1, 1, 1, 6), c(1, 1, 6, 1, 1),
-                   c(1, 2, 1, 4, 2), c(6, 1, 1, 1, 1))
+  weights <- rbind(
+    c(4, 1, 2, 1, 2),
+    c(1, 1, 1, 1, 6),
+    c(1, 1, 6, 1, 1),
+    c(1, 2, 1, 4, 2),
+    c(6, 1, 1, 1, 1)
+  )
   n <- length(x)
   B <- nrow(weights)
   radii <- abs(outer(x, x, "-"))
@@ -33,9 +38,12 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
     replicates <- t(apply(weights, 1L, function(w) {
       probabilities <- w / sum(w)
       mu_star <- sum(probabilities * x)
-      shift <- switch(scenario, simple = 0,
-                      reestimated = normal_profile(mu_star) - profile,
-                      fast = correction * (mu_star - mu))
+      shift <- switch(
+        scenario,
+        simple = 0,
+        reestimated = normal_profile(mu_star) - profile,
+        fast = correction * (mu_star - mu)
+      )
       statistics(sqrt(n) *
                  (empirical(probabilities) - empirical_observed - shift))
     }))

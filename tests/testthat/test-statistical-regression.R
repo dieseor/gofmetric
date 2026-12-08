@@ -5,7 +5,10 @@ test_that("selected compositional and directional fits reproduce the archived st
     logistic_gaussian = list(
       data = composition,
       bootstrap = "fast",
-      control = list(derivative_mc_size = 600L, derivative_mc_seed = 13L)
+      control = list(
+        derivative_mc_size = 600L,
+        derivative_mc_seed = 13L
+      )
     ),
     logistic_gaussian_ar1 = list(data = composition, bootstrap = "reestimated"),
     vmf_fixed_kappa = list(
@@ -14,7 +17,10 @@ test_that("selected compositional and directional fits reproduce the archived st
       distance_type = "chordal",
       bootstrap = "reestimated"
     ),
-    hvmf = list(data = reference$sample$hvmf, bootstrap = "reestimated")
+    hvmf = list(
+      data = reference$sample$hvmf,
+      bootstrap = "reestimated"
+    )
   )
   tolerances <- c(logistic_gaussian = 1e-9, logistic_gaussian_ar1 = 1e-9,
                   vmf_fixed_kappa = 1e-8, hvmf = 1e-8)

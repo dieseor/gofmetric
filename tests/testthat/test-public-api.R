@@ -74,9 +74,14 @@ test_that("spherical time mixture KS and CvM agree for list and matrix inputs", 
   x <- matrix(rnorm(36), ncol = 3)
   x <- x / sqrt(rowSums(x * x))
   data <- list(x = x, s = seq(0.1, 0.9, length.out = 12))
-  control <- list(profile_l_max = 4L, profile_quad_n = 16L, time_quad_n = 3L,
-                  derivative_mc_size = 10L, derivative_mc_seed = 13L,
-                  optim_control = list(observed = list(maxit = 10L)))
+  control <- list(
+    profile_l_max = 4L,
+    profile_quad_n = 16L,
+    time_quad_n = 3L,
+    derivative_mc_size = 10L,
+    derivative_mc_seed = 13L,
+    optim_control = list(observed = list(maxit = 10L))
+  )
   run <- function(data, ...) {
     spatial_warnings <- character()
     result <- withCallingHandlers(
@@ -105,7 +110,10 @@ test_that("spherical time mixture KS and CvM agree for list and matrix inputs", 
     expect_length(a, 3L)
     expect_length(b, 3L)
     expect_true(all(is.finite(c(a, b))))
-    expect_lt(max(abs(a - b)), 1e-12)
+    expect_lt(
+      max(abs(a - b)),
+      1e-12
+    )
     expect_lt(abs(from_list$inference[[stat]]$observed -
                   from_matrix$inference[[stat]]$observed), 1e-12)
     expect_identical(from_list$inference[[stat]]$p_value,
@@ -124,9 +132,14 @@ test_that("the spherical time mixture uses canonical positions in fixed KS", {
     suppressWarnings(gof_test(
       data, "spherical_time_mixture", statistics = "ks", B = 2L, seed = 7L,
       ks_grid = list(omega_grid = centers, t_grid = c(.1, .3, .7)),
-      control = list(profile_l_max = 4L, profile_quad_n = 16L, time_quad_n = 3L,
-                     derivative_mc_size = 30L, derivative_mc_seed = 13L,
-                     optim_control = list(observed = list(maxit = 10L)))
+      control = list(
+        profile_l_max = 4L,
+        profile_quad_n = 16L,
+        time_quad_n = 3L,
+        derivative_mc_size = 30L,
+        derivative_mc_seed = 13L,
+        optim_control = list(observed = list(maxit = 10L))
+      )
     ))
   }
   fields <- c("observed", "inference", "bootstrap")

@@ -42,10 +42,16 @@ test_that("general HvMF MLE respects integer weights and solves all score equati
     spec = spec,
     data = x,
     theta_hat = hvmf_mle_hq(x),
-    control = list(derivative_method = "score_mc", derivative_mc_size = 80L,
-                   derivative_mc_seed = 3103L)
+    control = list(
+      derivative_method = "score_mc",
+      derivative_mc_size = 80L,
+      derivative_mc_seed = 3103L
+    )
   )
-  expect_lt(max(abs(colSums(prep$S_obs))), 2e-7)
+  expect_lt(
+    max(abs(colSums(prep$S_obs))),
+    2e-7
+  )
   expect_true(all(is.finite(prep$Vhat)))
   expect_gt(rcond(prep$Vhat), 1e-12)
 })
@@ -137,9 +143,18 @@ test_that("the direct Hq profile has the general radial-density formula", {
     omega <- c(1, rep.int(0, q))
     chi <- acosh(-hvmf_minkowski_inner_product(mu, omega))
     radii <- seq(0.1, 2.5, length.out = 7L)
-    direct <- hvmf_profile_hq_integral(omega, mu, configuration$kappa, radii)
-    radial <- hvmf_radial_cdf(radii, q = q, kappa = configuration$kappa,
-                              chi = chi)
+    direct <- hvmf_profile_hq_integral(
+      omega,
+      mu,
+      configuration$kappa,
+      radii
+    )
+    radial <- hvmf_radial_cdf(
+      radii,
+      q = q,
+      kappa = configuration$kappa,
+      chi = chi
+    )
     expect_equal(direct, radial, tolerance = 1e-12)
     expect_true(all(diff(direct) >= 0))
     expect_true(all(direct > 0 & direct < 1))
@@ -147,13 +162,24 @@ test_that("the direct Hq profile has the general radial-density formula", {
 })
 
 test_that("the general radial profile density is normalized beyond H2", {
-  for (configuration in list(list(q = 2L, kappa = 2, chi = asinh(1)),
-                             list(q = 5L, kappa = 5, chi = asinh(1)),
-                             list(q = 5L, kappa = 10, chi = 0.4))) {
+  for (configuration in list(
+    list(
+      q = 2L,
+      kappa = 2,
+      chi = asinh(1)
+    ),
+    list(q = 5L, kappa = 5, chi = asinh(1)),
+    list(q = 5L, kappa = 10, chi = 0.4)
+  )) {
     integral <- stats::integrate(
-      hvmf_radial_density, lower = 0, upper = Inf,
-      q = configuration$q, kappa = configuration$kappa,
-      chi = configuration$chi, rel.tol = 1e-9, abs.tol = 1e-11
+      hvmf_radial_density,
+      lower = 0,
+      upper = Inf,
+      q = configuration$q,
+      kappa = configuration$kappa,
+      chi = configuration$chi,
+      rel.tol = 1e-9,
+      abs.tol = 1e-11
     )
     expect_equal(integral$value, 1, tolerance = 2e-8)
     expect_lt(integral$abs.error, 1e-7)
@@ -176,9 +202,19 @@ test_that("generic H2 profile agrees with the established exact H2 profile", {
   mu <- c(sqrt(2), 1 / sqrt(2), 1 / sqrt(2))
   omega <- c(1, 0, 0)
   radii <- seq(0.05, 2.5, length.out = 21L)
-  established <- profile_hvmf(omega, mu, kappa = 3, t_values = radii)
+  established <- profile_hvmf(
+    omega,
+    mu,
+    kappa = 3,
+    t_values = radii
+  )
 
-  direct <- hvmf_profile_hq_integral(omega, mu, kappa = 3, t_values = radii)
+  direct <- hvmf_profile_hq_integral(
+    omega,
+    mu,
+    kappa = 3,
+    t_values = radii
+  )
   expect_equal(direct, established, tolerance = 2e-6)
 })
 
@@ -187,9 +223,11 @@ test_that("H10 fast multiplier agrees with the reestimated observed statistics",
   set.seed(3105)
   x <- rhvmf_polar(30, mu = hvmf_hq_test_mu(q), kappa = 10)
   fast <- gof_test(x, "hvmf", B = 3L, seed = 3106L,
-                   control = list(derivative_method = "score_mc",
-                                  derivative_mc_size = 100L,
-                                  derivative_mc_seed = 3107L))
+                   control = list(
+                     derivative_method = "score_mc",
+                     derivative_mc_size = 100L,
+                     derivative_mc_seed = 3107L
+                   ))
   reestimated <- gof_test(x, "hvmf", B = 3L, seed = 3106L,
                           bootstrap = "reestimated")
   expect_identical(fast$bootstrap$used, "fast")

@@ -1,5 +1,9 @@
 test_that("spherical observations and fixed KS centers use a common radius", {
-  x <- rbind(c(1, 0, 0), c(0, 1, 0), c(0, 0, 1))
+  x <- rbind(
+    c(1, 0, 0),
+    c(0, 1, 0),
+    c(0, 0, 1)
+  )
   times <- c(0.25, 0.5, 0.75)
   cases <- list(
     vmf = make_vmf_spec("geodesic"),
@@ -22,8 +26,10 @@ test_that("spherical observations and fixed KS centers use a common radius", {
       spec_normalize_data(spec, as_model_data(x * c(1, 1 + 1e-10, 1))),
       unit
     )
-    expect_identical(spec$normalize_centers(as_model_data(2 * x), list(), 2),
-                     spec$normalize_centers(as_model_data(x), list(), 2))
+    expect_identical(
+      spec$normalize_centers(as_model_data(2 * x), list(), 2),
+      spec$normalize_centers(as_model_data(x), list(), 2)
+    )
     expect_error(
       spec$normalize_centers(as_model_data(x * c(1, 2, 4)), list(), 2),
       "observation scale")

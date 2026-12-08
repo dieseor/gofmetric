@@ -172,10 +172,12 @@ test_that("successful refits reproduce stored bootstrap parameters", {
   fit <- gof_test(c(-2, -.4, .5, 1, 1.5), "normal", bootstrap = "reestimated",
                   B = 3L, seed = 233L, keep = list(bootstrap_thetas = TRUE))
   # Reference values: alternating mu and sigma of the three refits
-  expect_equal(unname(unlist(fit$bootstrap$theta_star)),
-               c(.316822389552678, 1.22260923621694, -.34497695985303,
-                 1.0037710188741, -1.08927813137545, 1.16062887263759),
-               tolerance = 1e-12)
+  expect_equal(
+    unname(unlist(fit$bootstrap$theta_star)),
+    c(.316822389552678, 1.22260923621694, -.34497695985303,
+      1.0037710188741, -1.08927813137545, 1.16062887263759),
+    tolerance = 1e-12
+  )
 })
 
 test_that("an unavailable global index preserves the preparation error", {

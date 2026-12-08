@@ -19,9 +19,15 @@ test_that("fast and reestimated bootstraps share the observed statistics", {
 test_that("additional supported models run through the fast multiplier branch", {
   set.seed(204)
 
-  x_hvmf <- rhvmf_polar(12, mu = c(cosh(0.35), sinh(0.35), 0), kappa = 3)
-  ks_grid_hvmf <- list(omega_grid = x_hvmf[1:3, , drop = FALSE],
-                       t_grid = c(0.3, 0.8))
+  x_hvmf <- rhvmf_polar(
+    12,
+    mu = c(cosh(0.35), sinh(0.35), 0),
+    kappa = 3
+  )
+  ks_grid_hvmf <- list(
+    omega_grid = x_hvmf[1:3, , drop = FALSE],
+    t_grid = c(0.3, 0.8)
+  )
   result_hvmf <- gof_test(h0 = "hvmf", data = x_hvmf,
                           null = list(type = "composite"), statistics = "ks",
                           ks_grid = ks_grid_hvmf, B = 3, seed = 10, n_cores = 1,
@@ -34,9 +40,15 @@ test_that("additional supported models run through the fast multiplier branch", 
   result_sc <- gof_test(
     h0 = "small_circle", data = x_sc, null = list(type = "composite"),
     statistics = "ks",
-    ks_grid = list(omega_grid = sphere_lattice(4), t_grid = c(0.5, 1)), B = 3,
+    ks_grid = list(
+      omega_grid = sphere_lattice(4),
+      t_grid = c(0.5, 1)
+    ), B = 3,
     seed = 12, n_cores = 1, distance_type = "geodesic",
-    control = list(derivative_mc_size = 600L, derivative_mc_seed = 13L),
+    control = list(
+      derivative_mc_size = 600L,
+      derivative_mc_seed = 13L
+    ),
     bootstrap = "fast")
   expect_identical(result_sc$bootstrap$used, "fast")
   expect_true(all(is.finite(result_sc$bootstrap$statistics$ks)))
@@ -60,7 +72,12 @@ test_that("fast multiplier defaults to Vhat from the auxiliary score outer produ
   }
 
   ks_grid <- list(omega_grid = seq(-1, 1, length.out = 2), t_grid = c(0.5, 1))
-  ks_prep <- prep_ks_obs(x, spec, theta_hat, ks_grid)
+  ks_prep <- prep_ks_obs(
+    x,
+    spec,
+    theta_hat,
+    ks_grid
+  )
   prep <- prep_fast_score_model(
     spec = spec,
     data = x,
@@ -131,11 +148,17 @@ test_that("fast bootstrap chunking preserves fast multiplier results", {
     h0 = "vmf", data = x, null = list(type = "composite"),
     statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 12, seed = 81,
     n_cores = 1,
-    control = list(derivative_method = "quadrature", bootstrap_chunk_size = 5L),
+    control = list(
+      derivative_method = "quadrature",
+      bootstrap_chunk_size = 5L
+    ),
     bootstrap = "fast")
 
-  expect_equal(result_full$bootstrap$statistics$ks,
-               result_chunked$bootstrap$statistics$ks, tolerance = 1e-12)
+  expect_equal(
+    result_full$bootstrap$statistics$ks,
+    result_chunked$bootstrap$statistics$ks,
+    tolerance = 1e-12
+  )
   expect_equal(result_full$bootstrap$statistics$cvm,
                result_chunked$bootstrap$statistics$cvm, tolerance = 1e-12)
   expect_equal(result_full$inference$ks$p_value,

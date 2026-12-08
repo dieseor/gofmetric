@@ -53,7 +53,10 @@ fit_hvmf_theta <- function(data, weights = NULL, null,
   tol <- as.numeric(control$hvmf_tol %||% 1e-10)
   fit <- hvmf_mle_hq(x, weights = weights, tol = tol)
 
-  normalize_hvmf_theta(list(mu = fit$mu, kappa = fit$kappa), control = control)
+  normalize_hvmf_theta(
+    list(mu = fit$mu, kappa = fit$kappa),
+    control = control
+  )
 }
 hvmf_hq_theta_from_coordinates <- function(par, q, control = list()) {
   par <- as.numeric(par)
@@ -65,8 +68,14 @@ hvmf_hq_theta_from_coordinates <- function(par, q, control = list()) {
   mu <- c(sqrt(1 + sum(eta^2)), eta)
   normalize_hvmf_theta(list(mu = mu, kappa = kappa), control = control)
 }
-prep_hvmf_hq_fast <- function(spec, data, theta_hat, ks_prep = NULL,
-                              cvm_prep = NULL, control = list()) {
+prep_hvmf_hq_fast <- function(
+  spec,
+  data,
+  theta_hat,
+  ks_prep = NULL,
+  cvm_prep = NULL,
+  control = list()
+) {
   x <- normalize_hvmf_data(data, control)
   theta_hat <- normalize_hvmf_theta(theta_hat, control = control)
   q <- theta_hat$q
@@ -120,8 +129,12 @@ prep_hvmf_quadrature_fast <- function(data, theta_hat, ks_prep = NULL,
 
   grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
   evaluate_derivative <- function(omega, thresholds) {
-    hvmf_profile_and_deriv_xi(omega = omega, xi = xi_hat, t_values = thresholds,
-                              grid_size = grid_size)$derivative
+    hvmf_profile_and_deriv_xi(
+      omega = omega,
+      xi = xi_hat,
+      t_values = thresholds,
+      grid_size = grid_size
+    )$derivative
   }
 
   tables <- stack_deterministic_profile_derivs(
@@ -131,11 +144,17 @@ prep_hvmf_quadrature_fast <- function(data, theta_hat, ks_prep = NULL,
   D_ks <- tables$D_ks
   D_cvm <- tables$D_cvm
   Vhat <- hvmf_canonical_information(xi_hat)
-  vhat_diagnostics <- fast_deterministic_vhat_diagnostics(S_obs = S_obs, Vhat = Vhat,
-                                                   par0 = xi_hat)
-  fast_validate_vhat(Vhat = Vhat, diagnostics = vhat_diagnostics,
-                     label = "HvMF quadrature fast multiplier preparation",
-                     rcond_tol = 1e-12)
+  vhat_diagnostics <- fast_deterministic_vhat_diagnostics(
+    S_obs = S_obs,
+    Vhat = Vhat,
+    par0 = xi_hat
+  )
+  fast_validate_vhat(
+    Vhat = Vhat,
+    diagnostics = vhat_diagnostics,
+    label = "HvMF quadrature fast multiplier preparation",
+    rcond_tol = 1e-12
+  )
   list(
     S_obs = S_obs,
     Vhat = Vhat,
@@ -151,25 +170,43 @@ prep_hvmf_quadrature_fast <- function(data, theta_hat, ks_prep = NULL,
     D_cvm = D_cvm
   )
 }
-prep_hvmf_fast <- function(spec, data, theta_hat, ks_prep = NULL,
-                           cvm_prep = NULL, control = list()) {
-  derivative_control <- fast_parse_deriv_control(control,
-                                                 default_method = "quadrature")
+prep_hvmf_fast <- function(
+  spec,
+  data,
+  theta_hat,
+  ks_prep = NULL,
+  cvm_prep = NULL,
+  control = list()
+) {
+  derivative_control <- fast_parse_deriv_control(
+    control,
+    default_method = "quadrature"
+  )
   if (identical(derivative_control$derivative_method, "quadrature")) {
     return(prep_hvmf_quadrature_fast(data = data,
                                      theta_hat = theta_hat, ks_prep = ks_prep,
                                      cvm_prep = cvm_prep, control = control))
   }
 
-  prep_hvmf_hq_fast(spec = spec, data = data, theta_hat = theta_hat,
-                    ks_prep = ks_prep, cvm_prep = cvm_prep, control = control)
+  prep_hvmf_hq_fast(
+    spec = spec,
+    data = data,
+    theta_hat = theta_hat,
+    ks_prep = ks_prep,
+    cvm_prep = cvm_prep,
+    control = control
+  )
 }
 make_hvmf_spec <- function() {
   new_model_spec(
     name = "hvmf_geodesic",
     fit_theta = function(data, weights = NULL, null, control = list()) {
-      fit_hvmf_theta(data = data, weights = weights, null = null,
-                     control = control)
+      fit_hvmf_theta(
+        data = data,
+        weights = weights,
+        null = null,
+        control = control
+      )
     },
     distance_matrix = function(data, omega, control = list()) {
       x <- normalize_hvmf_data(data, control)
@@ -184,11 +221,19 @@ make_hvmf_spec <- function() {
     profile_eval = function(omega, t, theta, control = list()) {
       theta <- normalize_hvmf_theta(theta, control = control)
       if (theta$q == 2L) {
-        return(profile_hvmf(omega = omega, mu = theta$mu, kappa = theta$kappa,
-                            t_values = as.numeric(t)))
+        return(profile_hvmf(
+          omega = omega,
+          mu = theta$mu,
+          kappa = theta$kappa,
+          t_values = as.numeric(t)
+        ))
       }
-      hvmf_profile_hq_integral(omega = omega, mu = theta$mu,
-                               kappa = theta$kappa, t_values = as.numeric(t))
+      hvmf_profile_hq_integral(
+        omega = omega,
+        mu = theta$mu,
+        kappa = theta$kappa,
+        t_values = as.numeric(t)
+      )
     },
     normalize_data = function(data, control, keep_scale = FALSE) {
       tol <- min(control$hvmf_tol %||% 1e-10, 1e-12)
@@ -203,11 +248,21 @@ make_hvmf_spec <- function() {
         normalize_hvmf_hq_data(omega, tol = tol,
                                reference_scale = reference_scale)
       },
-      fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
-                                         cvm_prep = NULL, control = list()) {
-        prep_hvmf_fast(spec = make_hvmf_spec(),
-                       data = data, theta_hat = theta_hat, ks_prep = ks_prep,
-                       cvm_prep = cvm_prep, control = control)
+      fast_multiplier_prepare = function(
+        data,
+        theta_hat,
+        ks_prep = NULL,
+        cvm_prep = NULL,
+        control = list()
+      ) {
+        prep_hvmf_fast(
+          spec = make_hvmf_spec(),
+          data = data,
+          theta_hat = theta_hat,
+          ks_prep = ks_prep,
+          cvm_prep = cvm_prep,
+          control = control
+        )
       }
     )
   )
@@ -277,16 +332,30 @@ hvmf_mle_h2 <- function(data, weights = NULL, tol = 1e-10) {
   theta_hat <- atan2(xi_hat[[3L]], xi_hat[[2L]])
   theta_hat_deg <- (theta_hat * 180 / pi) %% 360
 
-  list(xi = xi_hat, mu = xi_hat, kappa = kappa_hat, chi = chi_hat,
-       sinh_chi = sinh_chi_hat, theta = theta_hat, theta_deg = theta_hat_deg,
-       R = R, W = W, xi_inner = xi_inner, resultant = S)
+  list(
+    xi = xi_hat,
+    mu = xi_hat,
+    kappa = kappa_hat,
+    chi = chi_hat,
+    sinh_chi = sinh_chi_hat,
+    theta = theta_hat,
+    theta_deg = theta_hat_deg,
+    R = R,
+    W = W,
+    xi_inner = xi_inner,
+    resultant = S
+  )
 }
 hvmf_mean_resultant_ratio <- function(q, kappa) {
   q <- hvmf_validate_dimension(q)
   kappa <- hvmf_validate_kappa(kappa)
   nu <- (q - 1) / 2
   numerator <- besselK(kappa, nu = nu + 1, expon.scaled = TRUE)
-  denominator <- besselK(kappa, nu = nu, expon.scaled = TRUE)
+  denominator <- besselK(
+    kappa,
+    nu = nu,
+    expon.scaled = TRUE
+  )
   value <- numerator / denominator
   if (!is.finite(value) || value <= 1) {
     stop("Could not evaluate the HvMF mean-resultant ratio.")
@@ -332,12 +401,26 @@ hvmf_mle_hq <- function(data, weights = NULL, tol = 1e-10) {
   }
   mu <- resultant / R
   kappa <- hvmf_kappa_from_mean_resultant_ratio(q, ratio)
-  list(xi = mu, mu = mu, kappa = kappa, q = q, R = R, W = W,
-       resultant = resultant, resultant_ratio = ratio,
-       xi_inner = hvmf_minkowski_inner_product(mu, mu))
+  list(
+    xi = mu,
+    mu = mu,
+    kappa = kappa,
+    q = q,
+    R = R,
+    W = W,
+    resultant = resultant,
+    resultant_ratio = ratio,
+    xi_inner = hvmf_minkowski_inner_product(mu, mu)
+  )
 }
 
-hvmf_radial_density <- function(u, q, kappa, chi, log = FALSE) {
+hvmf_radial_density <- function(
+  u,
+  q,
+  kappa,
+  chi,
+  log = FALSE
+) {
   q <- hvmf_validate_dimension(q)
   kappa <- hvmf_validate_kappa(kappa)
   chi <- as.numeric(chi)
@@ -374,7 +457,14 @@ hvmf_radial_density <- function(u, q, kappa, chi, log = FALSE) {
 
   if (log) log_density else exp(log_density)
 }
-hvmf_radial_cdf <- function(u, q, kappa, chi, rel.tol = 1e-8, abs.tol = 1e-10) {
+hvmf_radial_cdf <- function(
+  u,
+  q,
+  kappa,
+  chi,
+  rel.tol = 1e-8,
+  abs.tol = 1e-10
+) {
   q <- hvmf_validate_dimension(q)
   kappa <- hvmf_validate_kappa(kappa)
   chi <- as.numeric(chi)
@@ -385,10 +475,17 @@ hvmf_radial_cdf <- function(u, q, kappa, chi, rel.tol = 1e-8, abs.tol = 1e-10) {
   finite_positive <- is.finite(u) & u > 0
   if (any(finite_positive)) {
     output[finite_positive] <- vapply(u[finite_positive], function(upper_bound) {
-      integral <- stats::integrate(hvmf_radial_density, lower = 0,
-                                   upper = upper_bound, q = q, kappa = kappa,
-                                   chi = chi, rel.tol = rel.tol,
-                                   abs.tol = abs.tol, stop.on.error = FALSE)
+      integral <- stats::integrate(
+        hvmf_radial_density,
+        lower = 0,
+        upper = upper_bound,
+        q = q,
+        kappa = kappa,
+        chi = chi,
+        rel.tol = rel.tol,
+        abs.tol = abs.tol,
+        stop.on.error = FALSE
+      )
       if (!identical(integral$message, "OK") || !is.finite(integral$value)) {
         stop(sprintf(
           "Could not integrate the HvMF radial density up to u = %.8g.",
@@ -409,8 +506,14 @@ hvmf_build_radial_quantile_table <- function(q,
   kappa <- hvmf_validate_kappa(kappa)
 
   cdf_u <- function(upper_bounds) {
-    hvmf_radial_cdf(u = upper_bounds, q = q, kappa = kappa, chi = chi,
-                    rel.tol = 1e-8, abs.tol = 1e-10)
+    hvmf_radial_cdf(
+      u = upper_bounds,
+      q = q,
+      kappa = kappa,
+      chi = chi,
+      rel.tol = 1e-8,
+      abs.tol = 1e-10
+    )
   }
 
   effective_upper <- upper
@@ -433,11 +536,18 @@ hvmf_build_radial_quantile_table <- function(q,
     if (probability == 0) {
       return(0)
     }
-    stats::uniroot(function(u) cdf_u(u) - probability, lower = 0,
-                   upper = effective_upper, extendInt = "upX")$root
+    stats::uniroot(
+      function(u) cdf_u(u) - probability,
+      lower = 0,
+      upper = effective_upper,
+      extendInt = "upX"
+    )$root
   }, numeric(1))
 
-  output <- data.frame(base = probabilities, quantile_values = quantile_values)
+  output <- data.frame(
+    base = probabilities,
+    quantile_values = quantile_values
+  )
   attr(output, "upper") <- effective_upper
   output
 }
@@ -463,20 +573,31 @@ rhvmf_polar <- local({
       c(1, rep.int(0, q - 1L))
     }
 
-    cache_key <- paste(q, formatC(kappa, digits = 17, format = "fg"),
-                       formatC(chi, digits = 17, format = "fg"), sep = "_")
+    cache_key <- paste(
+      q,
+      formatC(kappa, digits = 17, format = "fg"),
+      formatC(chi, digits = 17, format = "fg"),
+      sep = "_"
+    )
     if (exists(cache_key, envir = quantile_cache, inherits = FALSE)) {
       quantile_table <- get(cache_key, envir = quantile_cache, inherits = FALSE)
     } else {
       quantile_table <- hvmf_build_radial_quantile_table(
-        q = q, kappa = kappa, chi = chi, p_max = p_max)
+        q = q,
+        kappa = kappa,
+        chi = chi,
+        p_max = p_max
+      )
       assign(cache_key, quantile_table, envir = quantile_cache)
     }
 
     radial_probability <- stats::runif(n, min = 0, max = p_max)
-    u <- stats::approx(x = quantile_table$base,
-                       y = quantile_table$quantile_values,
-                       xout = radial_probability, rule = 2)$y
+    u <- stats::approx(
+      x = quantile_table$base,
+      y = quantile_table$quantile_values,
+      xout = radial_probability,
+      rule = 2
+    )$y
     lambda <- kappa * sinh(chi) * sinh(u)
     angular_part <- matrix(NA_real_, nrow = n, ncol = q)
     zero_lambda <- !is.finite(lambda) | lambda <= .Machine$double.eps
@@ -495,29 +616,55 @@ rhvmf_polar <- local({
     }
 
     for (index in which(!zero_lambda)) {
-      angular_part[index, ] <- rotasym::r_vMF(n = 1L, mu = mean_direction,
-                                              kappa = lambda[[index]])
+      angular_part[index, ] <- rotasym::r_vMF(
+        n = 1L,
+        mu = mean_direction,
+        kappa = lambda[[index]]
+      )
     }
 
     cbind(cosh(u), sinh(u) * angular_part)
   }
 })
-hvmf_profile_hq_integral <- function(omega, mu, kappa, t_values, rel.tol = 1e-8,
-                                     abs.tol = 1e-10) {
+hvmf_profile_hq_integral <- function(
+  omega,
+  mu,
+  kappa,
+  t_values,
+  rel.tol = 1e-8,
+  abs.tol = 1e-10
+) {
   omega <- as.numeric(omega)
   mu <- as.numeric(mu)
   q <- length(mu) - 1L
   normalize_hvmf_hq_data(omega, q = q)
   normalize_hvmf_hq_data(mu, q = q)
   chi <- acosh(pmax(-hvmf_minkowski_inner_product(mu, omega), 1))
-  hvmf_radial_cdf(u = t_values, q = q, kappa = kappa, chi = chi,
-                  rel.tol = rel.tol, abs.tol = abs.tol)
+  hvmf_radial_cdf(
+    u = t_values,
+    q = q,
+    kappa = kappa,
+    chi = chi,
+    rel.tol = rel.tol,
+    abs.tol = abs.tol
+  )
 }
-profile_hvmf <- function(omega, mu, kappa, t_values) {
+profile_hvmf <- function(
+  omega,
+  mu,
+  kappa,
+  t_values
+) {
   omega <- as.numeric(omega)
   mu <- as.numeric(mu)
 
   chi <- acosh(pmax(-hvmf_minkowski_inner_product(mu, omega), 1))
-  hvmf_radial_cdf(t_values, q = 2L, kappa = kappa, chi = chi,
-                 rel.tol = 1e-6, abs.tol = 1e-8)
+  hvmf_radial_cdf(
+    t_values,
+    q = 2L,
+    kappa = kappa,
+    chi = chi,
+    rel.tol = 1e-6,
+    abs.tol = 1e-8
+  )
 }

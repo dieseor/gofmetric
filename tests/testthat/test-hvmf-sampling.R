@@ -6,7 +6,10 @@ test_that("polar HvMF sampler returns the requested H2 sample", {
 
   expect_equal(dim(x), c(25, 3))
   expect_true(all(x[, 1] > 0))
-  expect_lt(max(abs(-x[, 1]^2 + rowSums(x[, -1, drop = FALSE]^2) + 1)), 1e-8)
+  expect_lt(
+    max(abs(-x[, 1]^2 + rowSums(x[, -1, drop = FALSE]^2) + 1)),
+    1e-8
+  )
 })
 
 test_that("polar HvMF samples yield finite MLEs", {
@@ -38,17 +41,32 @@ vmf_mean_resultant_ratio <- function(lambda, q) {
   output
 }
 
-hvmf_regularised_population_distance <- function(q, kappa, chi = asinh(1),
-                                                 p_max = 0.999) {
-  table <- hvmf_build_radial_quantile_table(q = q, kappa = kappa, chi = chi,
-                                            p_max = p_max,
-                                            probability_step = 0.01, upper = 3)
+hvmf_regularised_population_distance <- function(
+  q,
+  kappa,
+  chi = asinh(1),
+  p_max = 0.999
+) {
+  table <- hvmf_build_radial_quantile_table(
+    q = q,
+    kappa = kappa,
+    chi = chi,
+    p_max = p_max,
+    probability_step = 0.01,
+    upper = 3
+  )
   probability <- seq(0, p_max, length.out = 2001L)
-  interpolated_quantile <- stats::approx(x = table$base,
-                                         y = table$quantile_values,
-                                         xout = probability)$y
-  true_cdf <- hvmf_radial_cdf(u = interpolated_quantile, q = q, kappa = kappa,
-                              chi = chi)
+  interpolated_quantile <- stats::approx(
+    x = table$base,
+    y = table$quantile_values,
+    xout = probability
+  )$y
+  true_cdf <- hvmf_radial_cdf(
+    u = interpolated_quantile,
+    q = q,
+    kappa = kappa,
+    chi = chi
+  )
 
   max(abs(probability / p_max - true_cdf), 1 - p_max)
 }
@@ -56,12 +74,19 @@ hvmf_regularised_population_distance <- function(q, kappa, chi = asinh(1),
 test_that("general polar sampler returns samples on H^2 and H^10", {
   for (q in c(2L, 10L)) {
     set.seed(2100 + q)
-    x <- rhvmf_polar(n = 40, mu = hvmf_section6_mu(q), kappa = q)
+    x <- rhvmf_polar(
+      n = 40,
+      mu = hvmf_section6_mu(q),
+      kappa = q
+    )
 
     expect_equal(dim(x), c(40, q + 1L))
     expect_true(all(x[, 1L] > 0))
     minkowski_norm <- -x[, 1L]^2 + rowSums(x[, -1L, drop = FALSE]^2)
-    expect_lt(max(abs(minkowski_norm + 1)), 1e-8)
+    expect_lt(
+      max(abs(minkowski_norm + 1)),
+      1e-8
+    )
   }
 })
 
@@ -97,37 +122,58 @@ test_that("general q=2 radial density equals the legacy closed form", {
     exp(-kappa * cosh(chi) * cosh(u)) *
     besselI(lambda, nu = 0)
 
-  expect_equal(hvmf_radial_density(u, q = 2, kappa = kappa, chi = chi),
-               legacy_density, tolerance = 1e-11)
+  expect_equal(
+    hvmf_radial_density(u, q = 2, kappa = kappa, chi = chi),
+    legacy_density,
+    tolerance = 1e-11
+  )
 })
 
 test_that("radial densities integrate to one", {
-  for (configuration in list(list(q = 2L, kappa = 2), list(q = 2L, kappa = 3),
-                             list(q = 10L, kappa = 10),
-                             list(q = 10L, kappa = 15))) {
-    radial_mass <- stats::integrate(hvmf_radial_density, lower = 0, upper = Inf,
-                                    q = configuration$q,
-                                    kappa = configuration$kappa, chi = asinh(1),
-                                    rel.tol = 1e-8)$value
+  for (configuration in list(
+    list(q = 2L, kappa = 2),
+    list(q = 2L, kappa = 3),
+    list(q = 10L, kappa = 10),
+    list(q = 10L, kappa = 15)
+  )) {
+    radial_mass <- stats::integrate(
+      hvmf_radial_density,
+      lower = 0,
+      upper = Inf,
+      q = configuration$q,
+      kappa = configuration$kappa,
+      chi = asinh(1),
+      rel.tol = 1e-8
+    )$value
     expect_equal(radial_mass, 1, tolerance = 1e-7)
   }
 })
 
 test_that("regularisation and interpolation stay within 0.015 of the true radial CDF", {
-  configurations <- list(list(q = 2L, kappa = 2), list(q = 2L, kappa = 3),
-                         list(q = 10L, kappa = 10), list(q = 10L, kappa = 15))
+  configurations <- list(
+    list(q = 2L, kappa = 2),
+    list(q = 2L, kappa = 3),
+    list(q = 10L, kappa = 10),
+    list(q = 10L, kappa = 15)
+  )
 
   distances <- vapply(configurations, function(configuration) {
-    hvmf_regularised_population_distance(q = configuration$q,
-                                         kappa = configuration$kappa)
+    hvmf_regularised_population_distance(
+      q = configuration$q,
+      kappa = configuration$kappa
+    )
   }, numeric(1))
 
   expect_true(all(distances <= 0.015), info = paste(distances, collapse = ", "))
 })
 
 test_that("radial quantile builder expands an insufficient initial bracket", {
-  table <- hvmf_build_radial_quantile_table(q = 2, kappa = 2, chi = asinh(1),
-                                            upper = 0.5)
+  table <- hvmf_build_radial_quantile_table(
+    q = 2,
+    kappa = 2,
+    chi = asinh(1),
+    upper = 0.5
+  )
 
   expect_gt(attr(table, "upper"), 0.5)
   expect_equal(tail(table$base, 1L), 0.999)
@@ -147,8 +193,10 @@ test_that("conditional vMF first moment is correct in H^10", {
   lambda <- kappa * sinh(asinh(1)) * sinh(u)
   expected_resultant <- vmf_mean_resultant_ratio(lambda, q)
 
-  expect_lt(abs(mean(angular %*% mean_direction) - mean(expected_resultant)),
-            0.035)
+  expect_lt(
+    abs(mean(angular %*% mean_direction) - mean(expected_resultant)),
+    0.035
+  )
   expect_lt(max(abs(colMeans(angular[, -1L, drop = FALSE]))), 0.035)
 })
 

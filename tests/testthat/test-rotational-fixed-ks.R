@@ -5,10 +5,12 @@ test_that("rotational fixed KS uses the existing row-wise profile fallback", {
   radii <- c(0, .1, .7, pi - .001, pi)
   grid <- list(omega_grid = centers, t_grid = radii)
   cases <- list(
-    small_circle = list(data = r_sph_small_circle(10L, mu, 12, .4),
-                        theta = list(mu = mu, kappa = 12, nu = .4),
-                        spec = make_small_circle_spec("geodesic"),
-                        control = list(profile_l_max = 80L)),
+    small_circle = list(
+      data = r_sph_small_circle(10L, mu, 12, .4),
+      theta = list(mu = mu, kappa = 12, nu = .4),
+      spec = make_small_circle_spec("geodesic"),
+      control = list(profile_l_max = 80L)
+    ),
     uniform_beta_mixture = list(
       data = r_sph_uniform_beta_mixture(10L, mu, .25, .10, .15),
       theta = list(mu = mu, weight_uniform = .25, alpha = .10, beta = .15),

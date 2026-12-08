@@ -16,9 +16,11 @@ test_that("Gegenbauer polynomials satisfy trigonometric and Legendre identities"
                  tolerance = 1e-13)
   }
   interior <- theta[theta > 0 & theta < pi]
-  expect_equal(Gegen_polyn(interior, 0:8, 4L),
-               sin((1:9) %o% interior) / rep(sin(interior), each = 9L),
-               tolerance = 1e-12)
+  expect_equal(
+    Gegen_polyn(interior, 0:8, 4L),
+    sin((1:9) %o% interior) / rep(sin(interior), each = 9L),
+    tolerance = 1e-12
+  )
 })
 
 test_that("Gegenbauer output dimensions retain scalar, matrix and array interfaces", {

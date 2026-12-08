@@ -1,12 +1,17 @@
 make_test_mvnormal_ks_grid <- function(mu, Sigma) {
   theta <- normalize_mvnormal_theta(list(mu = mu, Sigma = Sigma))
   eig <- eigen(theta$Sigma, symmetric = TRUE)
-  omega_grid <- rbind(theta$mu,
-                      theta$mu + sqrt(eig$values[[1L]]) * eig$vectors[, 1L],
-                      theta$mu - sqrt(eig$values[[1L]]) * eig$vectors[, 1L],
-                      theta$mu + sqrt(eig$values[[2L]]) * eig$vectors[, 2L])
+  omega_grid <- rbind(
+    theta$mu,
+    theta$mu + sqrt(eig$values[[1L]]) * eig$vectors[, 1L],
+    theta$mu - sqrt(eig$values[[1L]]) * eig$vectors[, 1L],
+    theta$mu + sqrt(eig$values[[2L]]) * eig$vectors[, 2L]
+  )
 
-  list(omega_grid = omega_grid, t_grid = seq(0, 6, length.out = 6L))
+  list(
+    omega_grid = omega_grid,
+    t_grid = seq(0, 6, length.out = 6L)
+  )
 }
 
 test_that("mvnormal weighted fit agrees with replicated-data fit", {
@@ -14,27 +19,56 @@ test_that("mvnormal weighted fit agrees with replicated-data fit", {
   x <- mvtnorm::rmvnorm(
     n = 10,
     mean = c(0.5, -0.25, 0.75),
-    sigma = matrix(c(1.2, 0.2, 0.1, 0.2, 0.8, 0.15, 0.1, 0.15, 0.6), nrow = 3L,
+    sigma = matrix(c(
+      1.2,
+      0.2,
+      0.1,
+      0.2,
+      0.8,
+      0.15,
+      0.1,
+      0.15,
+      0.6
+    ), nrow = 3L,
                    byrow = TRUE)
   )
   weights <- c(1, 2, 1, 3, 2, 1, 2, 1, 2, 1)
 
-  fit_weighted <- fit_mvnormal_theta(data = x, weights = weights,
-                                     null = list(type = "composite"),
-                                     unknown_param = "both")
+  fit_weighted <- fit_mvnormal_theta(
+    data = x,
+    weights = weights,
+    null = list(type = "composite"),
+    unknown_param = "both"
+  )
   x_replicated <- x[rep(seq_len(nrow(x)), times = weights), , drop = FALSE]
-  fit_replicated <- fit_mvnormal_theta(data = x_replicated,
-                                       null = list(type = "composite"),
-                                       unknown_param = "both")
+  fit_replicated <- fit_mvnormal_theta(
+    data = x_replicated,
+    null = list(type = "composite"),
+    unknown_param = "both"
+  )
 
   expect_equal(fit_weighted$mu, fit_replicated$mu, tolerance = 1e-12)
-  expect_equal(fit_weighted$Sigma, fit_replicated$Sigma, tolerance = 1e-12)
+  expect_equal(
+    fit_weighted$Sigma,
+    fit_replicated$Sigma,
+    tolerance = 1e-12
+  )
 })
 
 test_that("mvnormal bootstrap supports simple and composite nulls", {
   set.seed(1202)
   mu <- c(0.2, -0.4, 0.6)
-  Sigma <- matrix(c(1.0, 0.25, 0.10, 0.25, 0.8, 0.20, 0.10, 0.20, 0.7),
+  Sigma <- matrix(c(
+    1.0,
+    0.25,
+    0.10,
+    0.25,
+    0.8,
+    0.20,
+    0.10,
+    0.20,
+    0.7
+  ),
                   nrow = 3L, byrow = TRUE)
   x <- mvtnorm::rmvnorm(18, mean = mu, sigma = Sigma)
   ks_grid <- make_test_mvnormal_ks_grid(mu, Sigma)
@@ -47,8 +81,11 @@ test_that("mvnormal bootstrap supports simple and composite nulls", {
                        statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 8,
                        seed = 42, n_cores = 1, bootstrap = "reestimated")
 
-  expect_equal(result_1$bootstrap$statistics$ks,
-               result_2$bootstrap$statistics$ks, tolerance = 1e-12)
+  expect_equal(
+    result_1$bootstrap$statistics$ks,
+    result_2$bootstrap$statistics$ks,
+    tolerance = 1e-12
+  )
   expect_equal(result_1$bootstrap$statistics$cvm,
                result_2$bootstrap$statistics$cvm, tolerance = 1e-12)
   expect_true(result_1$inference$ks$p_value >= 0 &&
@@ -73,22 +110,44 @@ test_that("mvnormal fast preparation uses Gaussian MLE influence correction", {
   x <- mvtnorm::rmvnorm(
     n = 14,
     mean = c(0.3, -0.2, 0.1),
-    sigma = matrix(c(1.1, 0.20, 0.05, 0.20, 0.9, 0.10, 0.05, 0.10, 0.7),
+    sigma = matrix(c(
+      1.1,
+      0.20,
+      0.05,
+      0.20,
+      0.9,
+      0.10,
+      0.05,
+      0.10,
+      0.7
+    ),
                    nrow = 3L, byrow = TRUE)
   )
 
   spec <- make_mvnormal_spec(unknown_param = "both")
-  theta_hat <- spec$fit_theta(data = x, weights = NULL,
-                              null = list(type = "composite"), control = list())
+  theta_hat <- spec$fit_theta(
+    data = x,
+    weights = NULL,
+    null = list(type = "composite"),
+    control = list()
+  )
   ks_grid <- make_test_mvnormal_ks_grid(theta_hat$mu, theta_hat$Sigma)
-  ks_prep <- prep_ks_obs(x, spec, theta_hat, ks_grid)
+  ks_prep <- prep_ks_obs(
+    x,
+    spec,
+    theta_hat,
+    ks_grid
+  )
   cvm_prep <- prep_cvm_obs(x, spec, theta_hat, light = TRUE)
   prep <- spec$fast_multiplier_prepare(
     data = x,
     theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
-    control = list(derivative_mc_size = 600L, derivative_mc_seed = 1204L)
+    control = list(
+      derivative_mc_size = 600L,
+      derivative_mc_seed = 1204L
+    )
   )
 
   d <- length(theta_hat$mu)
@@ -121,7 +180,17 @@ test_that("mvnormal fast multiplier supports the sample-based KS grid", {
   x <- mvtnorm::rmvnorm(
     n = 12,
     mean = c(0.15, -0.1, 0.25),
-    sigma = matrix(c(1.0, 0.15, 0.05, 0.15, 0.85, 0.10, 0.05, 0.10, 0.75),
+    sigma = matrix(c(
+      1.0,
+      0.15,
+      0.05,
+      0.15,
+      0.85,
+      0.10,
+      0.05,
+      0.10,
+      0.75
+    ),
                    nrow = 3L, byrow = TRUE)
   )
 
@@ -164,12 +233,16 @@ test_that("mvnormal fast bootstrap is unchanged by correction caching and worker
   }
 })
 test_that("mvnormal correction cache cutoff is explicit", {
-  at_cutoff <- resolve_fast_sample_correction_cache(n_centers = 500L,
-                                                    n_thresholds = 500L,
-                                                    n_parameters = 3L)
-  above_cutoff <- resolve_fast_sample_correction_cache(n_centers = 501L,
-                                                       n_thresholds = 501L,
-                                                       n_parameters = 3L)
+  at_cutoff <- resolve_fast_sample_correction_cache(
+    n_centers = 500L,
+    n_thresholds = 500L,
+    n_parameters = 3L
+  )
+  above_cutoff <- resolve_fast_sample_correction_cache(
+    n_centers = 501L,
+    n_thresholds = 501L,
+    n_parameters = 3L
+  )
   forced <- resolve_fast_sample_correction_cache(
     n_centers = 501L,
     n_thresholds = 501L,

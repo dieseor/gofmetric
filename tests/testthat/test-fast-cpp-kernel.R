@@ -23,8 +23,11 @@ make_cpp_kernel_stream_prep <- function(B, n, p, n_centers, seed,
       obs_order_matrix = order,
       tie_end_matrix = tie_end,
       correction_cache = list(
-        values = matrix(stats::rnorm(n_centers * n * p), nrow = n_centers * n,
-                        ncol = p)
+        values = matrix(
+          stats::rnorm(n_centers * n * p),
+          nrow = n_centers * n,
+          ncol = p
+        )
       ),
       n = n
     )

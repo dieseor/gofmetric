@@ -1,10 +1,25 @@
-run_fast_bootstrap <- function(weight_matrix, spec, data, fast_options, control,
-                               scale_factor, ks_prep = NULL, cvm_prep = NULL,
-                               want_ks = FALSE, want_cvm = FALSE, theta_hat,
-                               keep_bootstrap_thetas = FALSE, n_cores = 1L) {
+run_fast_bootstrap <- function(
+  weight_matrix,
+  spec,
+  data,
+  fast_options,
+  control,
+  scale_factor,
+  ks_prep = NULL,
+  cvm_prep = NULL,
+  want_ks = FALSE,
+  want_cvm = FALSE,
+  theta_hat,
+  keep_bootstrap_thetas = FALSE,
+  n_cores = 1L
+) {
   fast_prep <- spec$fast_multiplier_prepare(
-    data = data, theta_hat = theta_hat, ks_prep = ks_prep, cvm_prep = cvm_prep,
-    control = control)
+    data = data,
+    theta_hat = theta_hat,
+    ks_prep = ks_prep,
+    cvm_prep = cvm_prep,
+    control = control
+  )
   S_obs <- as.matrix(fast_prep$S_obs)
   Vhat <- as.matrix(fast_prep$Vhat)
 
@@ -21,8 +36,11 @@ run_fast_bootstrap <- function(weight_matrix, spec, data, fast_options, control,
     } else {
       D_ks <- as.matrix(fast_prep$D_ks)
       Y_ks <- build_fast_ks_indicator_matrix(ks_prep)
-      H_ks <- Y_ks - S_obs %*% fast_solve_vhat(Vhat, t(D_ks),
-                                               label = "the fast KS correction")
+      H_ks <- Y_ks - S_obs %*% fast_solve_vhat(
+        Vhat,
+        t(D_ks),
+        label = "the fast KS correction"
+      )
     }
   }
   cvm_stream_prep <- NULL
@@ -41,22 +59,32 @@ run_fast_bootstrap <- function(weight_matrix, spec, data, fast_options, control,
   }
   ks_sample_eligible <- !want_ks || (
     !is.null(ks_sample_stream_prep) &&
-      identical(ks_sample_stream_prep$mode,
-                "sample_points_unique_distances_streamed")
+      identical(
+        ks_sample_stream_prep$mode,
+        "sample_points_unique_distances_streamed"
+      )
   )
   cvm_sample_eligible <- !want_cvm || (
     !is.null(cvm_stream_prep) &&
-      identical(cvm_stream_prep$mode,
-                "sample_points_unique_distances_sorted_rows")
+      identical(
+        cvm_stream_prep$mode,
+        "sample_points_unique_distances_sorted_rows"
+      )
   )
   shared_sample_stream <- if (want_ks && want_cvm &&
       ks_sample_eligible && cvm_sample_eligible) {
-    identical(ks_sample_stream_prep$obs_order_matrix,
-              cvm_stream_prep$obs_order_matrix) &&
-      identical(ks_sample_stream_prep$tie_end_matrix,
-                cvm_stream_prep$tie_end_matrix) &&
-      identical(ks_sample_stream_prep$aux_order_matrix,
-                cvm_stream_prep$aux_order_matrix)
+    identical(
+      ks_sample_stream_prep$obs_order_matrix,
+      cvm_stream_prep$obs_order_matrix
+    ) &&
+      identical(
+        ks_sample_stream_prep$tie_end_matrix,
+        cvm_stream_prep$tie_end_matrix
+      ) &&
+      identical(
+        ks_sample_stream_prep$aux_order_matrix,
+        cvm_stream_prep$aux_order_matrix
+      )
   } else {
     TRUE
   }
@@ -103,11 +131,16 @@ run_fast_bootstrap <- function(weight_matrix, spec, data, fast_options, control,
   if (is.null(chunk_size) &&
       ((want_ks &&
         !is.null(ks_sample_stream_prep) &&
-        identical(ks_sample_stream_prep$mode, "sample_points_unique_distances_streamed")) ||
+        identical(
+          ks_sample_stream_prep$mode,
+          "sample_points_unique_distances_streamed"
+        )) ||
        (want_cvm &&
         !is.null(cvm_stream_prep) &&
-        identical(cvm_stream_prep$mode,
-                  "sample_points_unique_distances_sorted_rows")))) {
+        identical(
+          cvm_stream_prep$mode,
+          "sample_points_unique_distances_sorted_rows"
+        )))) {
     chunk_size <- 100L
   }
   if (!is.null(chunk_size)) {
@@ -201,13 +234,23 @@ prune_fast_state <- function(state) {
   }
   state
 }
-run_reestimated_bootstrap_chunks <- function(weight_matrix, spec, data, null,
-                                             control, scale_factor, ks_prep,
-                                             cvm_prep, want_ks, want_cvm,
-                                             fuse_sample_ks_cvm = FALSE,
-                                             keep_bootstrap_thetas, theta_hat,
-                                             n_cores = 1L,
-                                             zero_multiplier_rows = integer()) {
+run_reestimated_bootstrap_chunks <- function(
+  weight_matrix,
+  spec,
+  data,
+  null,
+  control,
+  scale_factor,
+  ks_prep,
+  cvm_prep,
+  want_ks,
+  want_cvm,
+  fuse_sample_ks_cvm = FALSE,
+  keep_bootstrap_thetas,
+  theta_hat,
+  n_cores = 1L,
+  zero_multiplier_rows = integer()
+) {
   n_reps <- nrow(weight_matrix)
   n_cores_effective <- min(max(1L, as.integer(n_cores)), n_reps)
   show_progress <- isTRUE(control$progress_bar %||% FALSE)
@@ -230,14 +273,21 @@ run_reestimated_bootstrap_chunks <- function(weight_matrix, spec, data, null,
     weight_matrix[indices, , drop = FALSE]
   })
   replicate_index_chunks <- unname(chunk_ids)
-  reest_state <- list(spec = spec, data = data, null = null, control = control,
-                      scale_factor = scale_factor, ks_prep = ks_prep,
-                      cvm_prep = cvm_prep, want_ks = want_ks,
-                      want_cvm = want_cvm,
-                      fuse_sample_ks_cvm = fuse_sample_ks_cvm,
-                      keep_bootstrap_thetas = keep_bootstrap_thetas,
-                      theta_hat = theta_hat,
-                      zero_multiplier_rows = zero_multiplier_rows)
+  reest_state <- list(
+    spec = spec,
+    data = data,
+    null = null,
+    control = control,
+    scale_factor = scale_factor,
+    ks_prep = ks_prep,
+    cvm_prep = cvm_prep,
+    want_ks = want_ks,
+    want_cvm = want_cvm,
+    fuse_sample_ks_cvm = fuse_sample_ks_cvm,
+    keep_bootstrap_thetas = keep_bootstrap_thetas,
+    theta_hat = theta_hat,
+    zero_multiplier_rows = zero_multiplier_rows
+  )
   reest_payload <- function(i) list(weights = weight_chunks[[i]],
                                     indices = replicate_index_chunks[[i]])
   task_fun <- function(i) run_reestimated_bootstrap_block(reest_state,
@@ -248,15 +298,21 @@ run_reestimated_bootstrap_chunks <- function(weight_matrix, spec, data, null,
                                   state = reest_state, payload = reest_payload))
 }
 run_reestimated_bootstrap_block <- function(state, payload) {
-  run_bootstrap_chunk(weight_chunk = payload$weights, spec = state$spec,
-                      data = state$data, null = state$null,
-                      control = state$control,
-                      scale_factor = state$scale_factor,
-                      ks_prep = state$ks_prep, cvm_prep = state$cvm_prep,
-                      want_ks = state$want_ks, want_cvm = state$want_cvm,
-                      fuse_sample_ks_cvm = state$fuse_sample_ks_cvm,
-                      keep_bootstrap_thetas = state$keep_bootstrap_thetas,
-                      theta_start = state$theta_hat,
-                      replicate_indices = payload$indices,
-                      zero_multiplier_rows = state$zero_multiplier_rows)
+  run_bootstrap_chunk(
+    weight_chunk = payload$weights,
+    spec = state$spec,
+    data = state$data,
+    null = state$null,
+    control = state$control,
+    scale_factor = state$scale_factor,
+    ks_prep = state$ks_prep,
+    cvm_prep = state$cvm_prep,
+    want_ks = state$want_ks,
+    want_cvm = state$want_cvm,
+    fuse_sample_ks_cvm = state$fuse_sample_ks_cvm,
+    keep_bootstrap_thetas = state$keep_bootstrap_thetas,
+    theta_start = state$theta_hat,
+    replicate_indices = payload$indices,
+    zero_multiplier_rows = state$zero_multiplier_rows
+  )
 }

@@ -23,9 +23,12 @@ test_that("normal weighted estimators match analytic formulas", {
   expect_equal(theta_sigma$sigma, 1, tolerance = 1e-12)
 
   spec_both <- make_normal_spec(unknown_param = "both")
-  theta_both <- spec_both$fit_theta(data = x, weights = weights,
-                                    null = list(type = "composite"),
-                                    control = list())
+  theta_both <- spec_both$fit_theta(
+    data = x,
+    weights = weights,
+    null = list(type = "composite"),
+    control = list()
+  )
   expect_equal(theta_both$mu, 1.5, tolerance = 1e-12)
   expect_equal(theta_both$sigma, sqrt(0.75), tolerance = 1e-12)
 
@@ -36,13 +39,19 @@ test_that("normal weighted estimators match analytic formulas", {
     control = list()
   )
   expect_equal(theta_simple$mu, 0, tolerance = 1e-12)
-  expect_equal(theta_simple$sigma, 2, tolerance = 1e-12)
+  expect_equal(
+    theta_simple$sigma,
+    2,
+    tolerance = 1e-12
+  )
 })
 
 test_that("normal multiplier bootstrap is reproducible and returns valid structure", {
   x <- c(-1.2, -0.5, 0.2, 0.9, 1.4, 2.1)
-  ks_grid <- list(omega_grid = seq(-2, 2, length.out = 4),
-                  t_grid = c(0.25, 0.75, 1.5))
+  ks_grid <- list(
+    omega_grid = seq(-2, 2, length.out = 4),
+    t_grid = c(0.25, 0.75, 1.5)
+  )
   null <- list(type = "simple", theta = list(mu = 0, sigma = 1))
 
   result_1 <- gof_test(h0 = "normal", data = x, null = null,
@@ -53,8 +62,11 @@ test_that("normal multiplier bootstrap is reproducible and returns valid structu
                        statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 8,
                        seed = 42, n_cores = 1, bootstrap = "reestimated")
 
-  expect_equal(result_1$bootstrap$statistics$ks,
-               result_2$bootstrap$statistics$ks, tolerance = 1e-12)
+  expect_equal(
+    result_1$bootstrap$statistics$ks,
+    result_2$bootstrap$statistics$ks,
+    tolerance = 1e-12
+  )
   expect_equal(result_1$bootstrap$statistics$cvm,
                result_2$bootstrap$statistics$cvm, tolerance = 1e-12)
   expect_true(is.list(result_1$observed))
@@ -69,8 +81,10 @@ test_that("normal multiplier bootstrap is reproducible and returns valid structu
 
 test_that("normal composite nulls run for mu, sigma and both", {
   x <- c(-0.8, -0.2, 0.1, 0.5, 1.4, 2.0)
-  ks_grid <- list(omega_grid = seq(-1.5, 2.5, length.out = 3),
-                  t_grid = c(0.3, 0.8))
+  ks_grid <- list(
+    omega_grid = seq(-1.5, 2.5, length.out = 3),
+    t_grid = c(0.3, 0.8)
+  )
 
   result_mu <- gof_test(
     x, "normal", null = list(type = "composite", fixed = list(sigma = 1)),

@@ -1,7 +1,10 @@
 build_fast_ks_indicator_matrix <- function(ks_prep) {
   n <- nrow(ks_prep$distance_matrix)
-  threshold_matrix <- matrix(rep(as.numeric(ks_prep$t_grid), each = n),
-                             nrow = n, ncol = length(ks_prep$t_grid))
+  threshold_matrix <- matrix(
+    rep(as.numeric(ks_prep$t_grid), each = n),
+    nrow = n,
+    ncol = length(ks_prep$t_grid)
+  )
   indicator_blocks <- lapply(seq_len(ncol(ks_prep$distance_matrix)), function(k) {
     distance_block <- matrix(
       rep.int(ks_prep$distance_matrix[, k], length(ks_prep$t_grid)),
@@ -38,8 +41,13 @@ resolve_fast_sample_correction_cache <- function(n_centers,
     n_centers <= n_max && bytes <= max_bytes
   }
 
-  list(enabled = enabled, bytes = bytes, requested = requested,
-       max_bytes = max_bytes, n_max = n_max)
+  list(
+    enabled = enabled,
+    bytes = bytes,
+    requested = requested,
+    max_bytes = max_bytes,
+    n_max = n_max
+  )
 }
 # Correction rows of center k: the solved auxiliary scores accumulated up to
 # each observed radius
@@ -56,10 +64,12 @@ build_fast_sample_correction_cache <- function(stream_prep, control = list()) {
   n_centers <- nrow(stream_prep$obs_sorted_distance_matrix)
   n_thresholds <- ncol(stream_prep$obs_sorted_distance_matrix)
   n_parameters <- ncol(stream_prep$Psi_aux_solved)
-  decision <- resolve_fast_sample_correction_cache(n_centers = n_centers,
-                                                   n_thresholds = n_thresholds,
-                                                   n_parameters = n_parameters,
-                                                   control = control)
+  decision <- resolve_fast_sample_correction_cache(
+    n_centers = n_centers,
+    n_thresholds = n_thresholds,
+    n_parameters = n_parameters,
+    control = control
+  )
   if (!isTRUE(decision$enabled)) {
     return(NULL)
   }
@@ -70,11 +80,22 @@ build_fast_sample_correction_cache <- function(stream_prep, control = list()) {
     values[idx, ] <- fast_sample_correction(stream_prep, k)
   }
 
-  list(values = values, bytes = decision$bytes, requested = decision$requested,
-       n_max = decision$n_max)
+  list(
+    values = values,
+    bytes = decision$bytes,
+    requested = decision$requested,
+    n_max = decision$n_max
+  )
 }
-prep_fast_sample_stream <- function(S_obs, Vhat, Psi_aux, sample_grid,
-                                        derivative_prep, stat, control = list()) {
+prep_fast_sample_stream <- function(
+  S_obs,
+  Vhat,
+  Psi_aux,
+  sample_grid,
+  derivative_prep,
+  stat,
+  control = list()
+) {
   label <- if (stat == "ks") "sample-KS" else "CvM"
   if (stat == "cvm" &&
       (!is.list(derivative_prep) ||
@@ -94,7 +115,8 @@ prep_fast_sample_stream <- function(S_obs, Vhat, Psi_aux, sample_grid,
     correction_cache <- list(
       values = correction_values,
       bytes = as.double(length(correction_values)) * 8,
-      requested = "deterministic", n_max = n_centers
+      requested = "deterministic",
+      n_max = n_centers
     )
     Psi_aux_solved <- NULL
     n_aux <- 0L
@@ -120,9 +142,13 @@ prep_fast_sample_stream <- function(S_obs, Vhat, Psi_aux, sample_grid,
     build_fast_sample_correction_cache(stream_prep, control))
   stream_prep
 }
-fast_sample_ks_cvm_stats_cpp <- function(centered_weight_block, stream_prep,
-                                         scale_factor, compute_ks = TRUE,
-                                         compute_cvm = TRUE) {
+fast_sample_ks_cvm_stats_cpp <- function(
+  centered_weight_block,
+  stream_prep,
+  scale_factor,
+  compute_ks = TRUE,
+  compute_cvm = TRUE
+) {
   weighted_scores <- centered_weight_block %*% stream_prep$S_obs
   n_reps <- nrow(centered_weight_block)
   ks <- if (compute_ks) rep.int(0, n_reps)

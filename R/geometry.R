@@ -9,9 +9,16 @@ sphere_chart <- function(mu) {
 sphere_chart_map <- function(chart, a) {
   u <- chart$mu0 + drop(chart$basis %*% a)
   norm_u <- sqrt(sum(u^2))
-  list(mu = u / norm_u, u = u, norm_u = norm_u)
+  list(
+    mu = u / norm_u,
+    u = u,
+    norm_u = norm_u
+  )
 }
-sphere_chart_jacobian <- function(chart, a) {
+sphere_chart_jacobian <- function(
+  chart,
+  a
+) {
   mapped <- sphere_chart_map(chart, a)
   mu <- mapped$mu
   projector <- diag(length(mu)) - tcrossprod(mu)
@@ -242,5 +249,8 @@ s1_interval_to_segments <- function(start, end, tol = 1e-12) {
                   dimnames = list(NULL, c("start", "end"))))
   }
 
-  rbind(c(0, end_wrapped), c(start_wrapped, 2 * pi))
+  rbind(
+    c(0, end_wrapped),
+    c(start_wrapped, 2 * pi)
+  )
 }

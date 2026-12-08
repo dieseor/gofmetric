@@ -21,16 +21,27 @@ build_vmf_s1_cdf <- function(mu, kappa, n_grid = 16385) {
   }
   cdf <- cdf / total_mass
   cdf[n_grid] <- 1
-  list(mu = as.numeric(mu) / sqrt(sum(mu^2)), kappa = kappa, phi = phi,
-       density = density, cdf = cdf)
+  list(
+    mu = as.numeric(mu) / sqrt(sum(mu^2)),
+    kappa = kappa,
+    phi = phi,
+    density = density,
+    cdf = cdf
+  )
 }
 evaluate_vmf_s1_cdf <- function(phi, cdf_object, tol = 1e-12) {
   phi <- as.numeric(phi)
   phi_wrapped <- phi %% (2 * pi)
   is_full_turn <- abs(phi_wrapped) < tol & phi > 0
   phi_wrapped[is_full_turn] <- 2 * pi
-  approx(x = cdf_object$phi, y = cdf_object$cdf, xout = phi_wrapped,
-         method = "linear", ties = "ordered", rule = 2)$y
+  approx(
+    x = cdf_object$phi,
+    y = cdf_object$cdf,
+    xout = phi_wrapped,
+    method = "linear",
+    ties = "ordered",
+    rule = 2
+  )$y
 }
 vmf_s1_segments_probability <- function(segments, cdf_object) {
   if (length(segments) == 0 || nrow(segments) == 0) {
@@ -41,8 +52,14 @@ vmf_s1_segments_probability <- function(segments, cdf_object) {
       evaluate_vmf_s1_cdf(segments[i, 1], cdf_object)
   }, numeric(1)))
 }
-profile_vmf_s1_chordal <- function(omega, mu, kappa, t_values,
-                                   cdf_object = NULL, cdf_grid_size = 16385) {
+profile_vmf_s1_chordal <- function(
+  omega,
+  mu,
+  kappa,
+  t_values,
+  cdf_object = NULL,
+  cdf_grid_size = 16385
+) {
   if (is.null(cdf_object)) {
     cdf_object <- build_vmf_s1_cdf(mu, kappa, n_grid = cdf_grid_size)
   }
@@ -55,10 +72,21 @@ profile_vmf_s1_chordal <- function(omega, mu, kappa, t_values,
     vmf_s1_segments_probability(segments, cdf_object)
   }, numeric(1))
 }
-profile_vmf <- function(omega, mu, kappa, t_values, distance_type = "chordal") {
+profile_vmf <- function(
+  omega,
+  mu,
+  kappa,
+  t_values,
+  distance_type = "chordal"
+) {
   if (length(mu) == 2) {
     if (distance_type == "chordal") {
-      return(profile_vmf_s1_chordal(omega, mu, kappa, t_values))
+      return(profile_vmf_s1_chordal(
+        omega,
+        mu,
+        kappa,
+        t_values
+      ))
     }
 
     t_values <- as.numeric(t_values)
@@ -67,7 +95,12 @@ profile_vmf <- function(omega, mu, kappa, t_values, distance_type = "chordal") {
     inside <- which(t_values > 0 & t_values < pi)
     if (length(inside)) {
       chordal_t <- sqrt(pmax(0, 2 * (1 - cos(t_values[inside]))))
-      profile[inside] <- profile_vmf_s1_chordal(omega, mu, kappa, chordal_t)
+      profile[inside] <- profile_vmf_s1_chordal(
+        omega,
+        mu,
+        kappa,
+        chordal_t
+      )
     }
     return(profile)
   }
@@ -102,12 +135,24 @@ cardioid_distance_threshold <- function(
 
   1 - (t_values^2) / 2
 }
-profile_cardioid <- function(omega, mu, rho, k, t_values,
-                             distance_type = c("geodesic", "chordal")) {
+profile_cardioid <- function(
+  omega,
+  mu,
+  rho,
+  k,
+  t_values,
+  distance_type = c("geodesic", "chordal")
+) {
   distance_type <- match.arg(distance_type)
   omega_vec <- as.numeric(omega)
-  theta <- normalize_cardioid_theta(list(mu = mu, rho = rho, k = k),
-                                    ambient_dim = length(omega_vec))
+  theta <- normalize_cardioid_theta(
+    list(
+      mu = mu,
+      rho = rho,
+      k = k
+    ),
+    ambient_dim = length(omega_vec)
+  )
 
   t_values <- as.numeric(t_values)
   output <- numeric(length(t_values))
@@ -130,9 +175,14 @@ profile_cardioid <- function(omega, mu, rho, k, t_values,
                                             distance_type = distance_type)
   thresholds <- clip_cardioid_dot_products(thresholds)
 
-  output[active] <- 1 - p_proj_car_gamma(x = thresholds, rho = theta$rho,
-                                         k = theta$k, p = theta$p,
-                                         mu = theta$mu, gamma = omega_vec)
+  output[active] <- 1 - p_proj_car_gamma(
+    x = thresholds,
+    rho = theta$rho,
+    k = theta$k,
+    p = theta$p,
+    mu = theta$mu,
+    gamma = omega_vec
+  )
 
   output
 }
@@ -175,8 +225,13 @@ p_proj_unif <- function(x, p) {
   matrix(cdf, ncol = 1L)
 }
 
-small_circle_legendre_coefs <- function(kappa, nu, l_max = 150L, quad_n = 1000L,
-                             tol = 1e-10) {
+small_circle_legendre_coefs <- function(
+  kappa,
+  nu,
+  l_max = 150L,
+  quad_n = 1000L,
+  tol = 1e-10
+) {
   params <- small_circle_validate_pars(mu = c(0, 0, 1), kappa = kappa, nu = nu)
   l_max <- as.integer(l_max)
   quad_n <- as.integer(quad_n)
@@ -203,8 +258,11 @@ small_circle_legendre_coefs <- function(kappa, nu, l_max = 150L, quad_n = 1000L,
       a0_error))
   }
 
-  list(coefficients = coeffs, a0_error = a0_error,
-       max_abs_nonzero = if (l_max >= 1L) max(abs(coeffs[-1L])) else 0)
+  list(
+    coefficients = coeffs,
+    a0_error = a0_error,
+    max_abs_nonzero = if (l_max >= 1L) max(abs(coeffs[-1L])) else 0
+  )
 }
 small_circle_projection_cdf_legendre <- function(x,
                                                  r,
@@ -226,7 +284,11 @@ small_circle_projection_cdf_legendre <- function(x,
 
   p_r <- as.numeric(small_circle_legendre_matrix(r, l_max = l_max))
   p_x <- small_circle_legendre_matrix(x, l_max = l_max + 1L)
-  basis_matrix <- matrix(0, nrow = length(x), ncol = l_max)
+  basis_matrix <- matrix(
+    0,
+    nrow = length(x),
+    ncol = l_max
+  )
   for (ell in seq_len(l_max)) {
     basis_matrix[, ell] <- (p_x[, ell + 2L] - p_x[, ell]) / (2 * (2 * ell + 1))
   }
@@ -237,8 +299,12 @@ small_circle_projection_cdf_legendre <- function(x,
   }
   out
 }
-small_circle_projection_cdf_legendre_matrix <- function(x_matrix, r, coefficients,
-                                              enforce_bounds = TRUE) {
+small_circle_projection_cdf_legendre_matrix <- function(
+  x_matrix,
+  r,
+  coefficients,
+  enforce_bounds = TRUE
+) {
   x_matrix <- as.matrix(x_matrix)
   r <- pmin(pmax(as.numeric(r), -1), 1)
   coefficients <- as.numeric(coefficients)
@@ -258,10 +324,17 @@ small_circle_projection_cdf_legendre_matrix <- function(x_matrix, r, coefficient
   p_x <- small_circle_legendre_matrix(as.numeric(x_matrix), l_max = l_max + 1L)
 
   for (ell in seq_len(l_max)) {
-    basis_ell <- matrix((p_x[, ell + 2L] - p_x[, ell]) / (2 * (2 * ell + 1)),
-                        nrow = nrow(x_matrix), ncol = ncol(x_matrix))
-    out <- out + sweep(basis_ell, 1L,
-                       coefficients[[ell + 1L]] * p_r[, ell + 1L], FUN = "*")
+    basis_ell <- matrix(
+      (p_x[, ell + 2L] - p_x[, ell]) / (2 * (2 * ell + 1)),
+      nrow = nrow(x_matrix),
+      ncol = ncol(x_matrix)
+    )
+    out <- out + sweep(
+      basis_ell,
+      1L,
+      coefficients[[ell + 1L]] * p_r[, ell + 1L],
+      FUN = "*"
+    )
   }
 
   if (enforce_bounds) {
@@ -269,8 +342,12 @@ small_circle_projection_cdf_legendre_matrix <- function(x_matrix, r, coefficient
   }
   out
 }
-small_circle_sample_profile_matrix_legendre <- function(X, mu, coeffs,
-                                              l_max = length(coeffs) - 1L) {
+small_circle_sample_profile_matrix_legendre <- function(
+  X,
+  mu,
+  coeffs,
+  l_max = length(coeffs) - 1L
+) {
   mu <- jp_normalize_unit_vector(mu, arg_name = "mu", min_length = ncol(X))
   coeffs <- as.numeric(coeffs)
   l_max <- as.integer(l_max)
@@ -279,9 +356,11 @@ small_circle_sample_profile_matrix_legendre <- function(X, mu, coeffs,
   }
 
   dot_products <- pmin(pmax(X %*% t(X), -1), 1)
-  out <- 1 - small_circle_projection_cdf_legendre_matrix(x_matrix = dot_products,
-                                               r = as.numeric(X %*% mu),
-                                               coefficients = coeffs)
+  out <- 1 - small_circle_projection_cdf_legendre_matrix(
+    x_matrix = dot_products,
+    r = as.numeric(X %*% mu),
+    coefficients = coeffs
+  )
   out <- pmin(pmax(out, 0), 1)
 
   for (i in seq_len(nrow(X))) {
@@ -290,9 +369,18 @@ small_circle_sample_profile_matrix_legendre <- function(X, mu, coeffs,
   }
   out
 }
-profile_small_circle <- function(omega, t_values, mu, kappa, nu,
-                       distance_type = c("geodesic", "chordal"), l_max = 150L,
-                       quad_n = 1000L, tol = 1e-10, get_coefficients = NULL) {
+profile_small_circle <- function(
+  omega,
+  t_values,
+  mu,
+  kappa,
+  nu,
+  distance_type = c("geodesic", "chordal"),
+  l_max = 150L,
+  quad_n = 1000L,
+  tol = 1e-10,
+  get_coefficients = NULL
+) {
   distance_type <- match.arg(distance_type)
   params <- small_circle_validate_pars(mu = mu, kappa = kappa, nu = nu)
   t_values <- as.numeric(t_values)
@@ -319,22 +407,36 @@ profile_small_circle <- function(omega, t_values, mu, kappa, nu,
   thresholds <- sphere_distance_to_dot_threshold(t_values[active],
                                                  distance_type = distance_type)
   coeffs <- if (is.null(get_coefficients)) {
-    small_circle_legendre_coefs(kappa = params$kappa, nu = params$nu, l_max = l_max,
-                     quad_n = quad_n, tol = tol)$coefficients
+    small_circle_legendre_coefs(
+      kappa = params$kappa,
+      nu = params$nu,
+      l_max = l_max,
+      quad_n = quad_n,
+      tol = tol
+    )$coefficients
   } else {
     get_coefficients(params, l_max, quad_n, tol)
   }
-  cdf_values <- small_circle_projection_cdf_legendre(x = thresholds,
-                                           r = sum(omega * params$mu),
-                                           coefficients = coeffs)
+  cdf_values <- small_circle_projection_cdf_legendre(
+    x = thresholds,
+    r = sum(omega * params$mu),
+    coefficients = coeffs
+  )
   out[active] <- 1 - cdf_values
   out <- small_circle_monotone_clip(t_values = t_values, values = out,
                           upper_bound = upper_bound)
 
   out
 }
-profile_small_circle_cvm_grid <- function(X, mu, kappa, nu, l_max = 150L, quad_n = 1000L,
-                                tol = 1e-10) {
+profile_small_circle_cvm_grid <- function(
+  X,
+  mu,
+  kappa,
+  nu,
+  l_max = 150L,
+  quad_n = 1000L,
+  tol = 1e-10
+) {
   params <- small_circle_validate_pars(mu = mu, kappa = kappa, nu = nu)
 
   if (params$kappa <= 0) {
@@ -349,13 +451,27 @@ profile_small_circle_cvm_grid <- function(X, mu, kappa, nu, l_max = 150L, quad_n
     quad_n = quad_n,
     tol = tol
   )$coefficients
-  small_circle_sample_profile_matrix_legendre(X = X, mu = params$mu, coeffs = coeffs,
-                                    l_max = l_max)
+  small_circle_sample_profile_matrix_legendre(
+    X = X,
+    mu = params$mu,
+    coeffs = coeffs,
+    l_max = l_max
+  )
 }
 
-profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_uniform, alpha, beta,
-                        distance_type = c("geodesic", "chordal"), l_max = 150L,
-                        quad_n = 1000L, tol = 1e-10, get_coefficients = NULL) {
+profile_uniform_beta_mixture <- function(
+  omega,
+  t_values,
+  mu,
+  weight_uniform,
+  alpha,
+  beta,
+  distance_type = c("geodesic", "chordal"),
+  l_max = 150L,
+  quad_n = 1000L,
+  tol = 1e-10,
+  get_coefficients = NULL
+) {
   distance_type <- match.arg(distance_type)
   theta <- uniform_beta_mixture_validate_pars(mu = mu, weight_uniform = weight_uniform,
                              alpha = alpha, beta = beta)
@@ -399,18 +515,33 @@ profile_uniform_beta_mixture <- function(omega, t_values, mu, weight_uniform, al
   } else {
     get_coefficients(theta, l_max, quad_n, tol)
   }
-  out[active] <- 1 - small_circle_projection_cdf_legendre(x = thresholds, r = r_value,
-                                                coefficients = coeffs)
+  out[active] <- 1 - small_circle_projection_cdf_legendre(
+    x = thresholds,
+    r = r_value,
+    coefficients = coeffs
+  )
   out <- small_circle_monotone_clip(t_values = t_values, values = out,
                           upper_bound = upper_bound)
 
   out
 }
-profile_uniform_beta_mixture_cvm_grid <- function(X, mu, weight_uniform, alpha, beta,
-                                 distance_matrix = NULL, l_max = 150L,
-                                 quad_n = 1000L, tol = 1e-10) {
-  theta <- uniform_beta_mixture_validate_pars(mu = mu, weight_uniform = weight_uniform,
-                             alpha = alpha, beta = beta)
+profile_uniform_beta_mixture_cvm_grid <- function(
+  X,
+  mu,
+  weight_uniform,
+  alpha,
+  beta,
+  distance_matrix = NULL,
+  l_max = 150L,
+  quad_n = 1000L,
+  tol = 1e-10
+) {
+  theta <- uniform_beta_mixture_validate_pars(
+    mu = mu,
+    weight_uniform = weight_uniform,
+    alpha = alpha,
+    beta = beta
+  )
 
   if (is.null(distance_matrix)) {
     dot_products <- pmin(pmax(X %*% t(X), -1), 1)
@@ -423,12 +554,18 @@ profile_uniform_beta_mixture_cvm_grid <- function(X, mu, weight_uniform, alpha, 
     dot_products <- cos(pmin(pmax(distance_matrix, 0), pi))
   }
 
-  coeffs <- uniform_beta_mixture_legendre_coefs(theta = theta, l_max = l_max, quad_n = quad_n,
-                              tol = tol)$coefficients
+  coeffs <- uniform_beta_mixture_legendre_coefs(
+    theta = theta,
+    l_max = l_max,
+    quad_n = quad_n,
+    tol = tol
+  )$coefficients
   r_values <- as.numeric(X %*% theta$mu)
-  out <- 1 - small_circle_projection_cdf_legendre_matrix(x_matrix = dot_products,
-                                               r = r_values,
-                                               coefficients = coeffs)
+  out <- 1 - small_circle_projection_cdf_legendre_matrix(
+    x_matrix = dot_products,
+    r = r_values,
+    coefficients = coeffs
+  )
 
   pos_idx <- which(abs(r_values - 1) <= 1e-12)
   if (length(pos_idx) > 0L) {
@@ -472,16 +609,27 @@ beta_mixture2_legendre_expectations_one_beta <- function(alpha, beta, l_max,
   }
 
   n_nodes <- max(quad_n, as.integer(ceiling((l_max + 1L) / 2)))
-  jacobi <- beta_mixture2_gauss_jacobi(n = n_nodes, alpha = beta - 1,
-                                       beta = alpha - 1)
+  jacobi <- beta_mixture2_gauss_jacobi(
+    n = n_nodes,
+    alpha = beta - 1,
+    beta = alpha - 1
+  )
   normalized_weights <- jacobi$weights / jacobi$total_mass
   legendre_matrix <- small_circle_legendre_matrix(jacobi$nodes, l_max = l_max)
   expectations <- as.numeric(crossprod(legendre_matrix, normalized_weights))
 
-  list(expectations = expectations,
-       mass_error = abs(sum(normalized_weights) - 1), n_nodes = n_nodes)
+  list(
+    expectations = expectations,
+    mass_error = abs(sum(normalized_weights) - 1),
+    n_nodes = n_nodes
+  )
 }
-uniform_beta_mixture_cdf_y <- function(y, weight_uniform, alpha, beta) {
+uniform_beta_mixture_cdf_y <- function(
+  y,
+  weight_uniform,
+  alpha,
+  beta
+) {
   y <- as.numeric(y)
   out <- numeric(length(y))
   out[y <= 0] <- 0
@@ -512,10 +660,12 @@ uniform_beta_mixture_legendre_coefs <- function(theta,
     stop("quad_n must be a strictly positive integer.")
   }
 
-  beta_part <- beta_mixture2_legendre_expectations_one_beta(alpha = theta$alpha,
-                                                            beta = theta$beta,
-                                                            l_max = l_max,
-                                                            quad_n = quad_n)
+  beta_part <- beta_mixture2_legendre_expectations_one_beta(
+    alpha = theta$alpha,
+    beta = theta$beta,
+    l_max = l_max,
+    quad_n = quad_n
+  )
   ell <- 0:l_max
   coeffs <- numeric(l_max + 1L)
   coeffs[[1L]] <- 1
@@ -536,9 +686,13 @@ uniform_beta_mixture_legendre_coefs <- function(theta,
       a0_error))
   }
 
-  list(coefficients = coeffs, a0_error = a0_error,
-       mass_error = beta_part$mass_error, method = "gauss_jacobi",
-       quad_n = beta_part$n_nodes)
+  list(
+    coefficients = coeffs,
+    a0_error = a0_error,
+    mass_error = beta_part$mass_error,
+    method = "gauss_jacobi",
+    quad_n = beta_part$n_nodes
+  )
 }
 
 small_circle_legendre_matrix <- function(x, l_max) {
@@ -548,7 +702,11 @@ small_circle_legendre_matrix <- function(x, l_max) {
     stop("l_max must be a nonnegative integer.")
   }
 
-  out <- matrix(0, nrow = length(x), ncol = l_max + 1L)
+  out <- matrix(
+    0,
+    nrow = length(x),
+    ncol = l_max + 1L
+  )
   out[, 1L] <- 1
   if (l_max == 0L) {
     return(out)

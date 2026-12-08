@@ -27,13 +27,23 @@ select_optim_candidate <- function(fits) {
        selected_converged = converged[[best]])
 }
 
-run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
-                                scale_factor, ks_prep = NULL, cvm_prep = NULL,
-                                want_ks = FALSE, want_cvm = FALSE,
-                                fuse_sample_ks_cvm = FALSE,
-                                keep_bootstrap_thetas = FALSE,
-                                theta_start = NULL, replicate_indices = NULL,
-                                zero_multiplier_rows = integer()) {
+run_bootstrap_chunk <- function(
+  weight_chunk,
+  spec,
+  data,
+  null,
+  control,
+  scale_factor,
+  ks_prep = NULL,
+  cvm_prep = NULL,
+  want_ks = FALSE,
+  want_cvm = FALSE,
+  fuse_sample_ks_cvm = FALSE,
+  keep_bootstrap_thetas = FALSE,
+  theta_start = NULL,
+  replicate_indices = NULL,
+  zero_multiplier_rows = integer()
+) {
   n_reps <- nrow(weight_chunk)
   zero_multiplier <-
     (replicate_indices %||% seq_len(n_reps)) %in% zero_multiplier_rows
@@ -125,11 +135,13 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
           process_star_grid <-
             scale_factor * sqrt(n) * (f_star_grid - ks_prep$empirical_profile)
         } else {
-          f_theta_star <- theoretical_profile_matrix(spec = spec,
-                                                omega_grid = ks_prep$omega_grid,
-                                                t_grid = ks_prep$t_grid,
-                                                theta = theta_star,
-                                                control = control)
+          f_theta_star <- theoretical_profile_matrix(
+            spec = spec,
+            omega_grid = ks_prep$omega_grid,
+            t_grid = ks_prep$t_grid,
+            theta = theta_star,
+            control = control
+          )
           process_star_grid <- scale_factor * sqrt(n) * (
             (f_star_grid - f_theta_star) -
               (ks_prep$empirical_profile - ks_prep$theoretical_profile)
@@ -174,8 +186,12 @@ run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
                  stage, conditionMessage(e)), call. = FALSE)
   })
 
-  list(fit_warnings = do.call(rbind, fit_warnings), ks = ks_values,
-       cvm = cvm_values, theta = theta_values)
+  list(
+    fit_warnings = do.call(rbind, fit_warnings),
+    ks = ks_values,
+    cvm = cvm_values,
+    theta = theta_values
+  )
 }
 inference_summary <- function(
   observed_statistics, bootstrap_statistics, alpha) {
@@ -196,10 +212,12 @@ inference_summary <- function(
       (1 + sum(stat_boot >= stat_obs)) /
         (length(stat_boot) + 1)
 
-    output[[stat_name]] <- list(observed = stat_obs,
-                                critical_value = critical_value,
-                                p_value = p_value,
-                                reject = isTRUE(p_value <= alpha))
+    output[[stat_name]] <- list(
+      observed = stat_obs,
+      critical_value = critical_value,
+      p_value = p_value,
+      reject = isTRUE(p_value <= alpha)
+    )
   }
 
   output

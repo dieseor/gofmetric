@@ -26,8 +26,10 @@ test_that("chordal events cover empty, full and intermediate circle arcs", {
            dimnames = list(NULL, c("start", "end")))
   )
   # The same arc about angle 0 crosses the angular origin.
-  expect_equal(s1_event_segments_chordal(c(1, 0), 1),
-               rbind(c(0, pi / 3), c(5 * pi / 3, 2 * pi)))
+  expect_equal(
+    s1_event_segments_chordal(c(1, 0), 1),
+    rbind(c(0, pi / 3), c(5 * pi / 3, 2 * pi))
+  )
 })
 
 test_that("fixed KS admits only geometrically compatible observations and centers", {
@@ -38,7 +40,10 @@ test_that("fixed KS admits only geometrically compatible observations and center
   tests <- list(
     hvmf = list(x = hyperboloid,
                 bad = rbind(-hyperboloid[1, ], hyperboloid[-1, ]),
-                theta = list(mu = c(1, 0, 0), kappa = 3), error = "x[1] > 0"),
+                theta = list(
+                  mu = c(1, 0, 0),
+                  kappa = 3
+                ), error = "x[1] > 0"),
     logistic_gaussian = list(
       x = simplex, bad = rbind(c(0, .5, .5), simplex[-1, ]),
       theta = list(mu_ilr = c(0, 0), Sigma_ilr = diag(2)),

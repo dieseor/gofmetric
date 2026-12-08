@@ -13,7 +13,13 @@ test_that("the public KS grid has exact names and a single mode", {
 })
 
 test_that("fixed-concentration vMF requires public kappa and checks copies", {
-  x <- rbind(c(1, 0, 0), c(0, 1, 0), c(0, 0, 1), c(.6, 0, .8), c(0, .8, .6))
+  x <- rbind(
+    c(1, 0, 0),
+    c(0, 1, 0),
+    c(0, 0, 1),
+    c(.6, 0, .8),
+    c(0, .8, .6)
+  )
   mu <- list(mu = c(1, 0, 0))
   run <- function(...) {
     gof_test(x, "vmf_fixed_kappa", ..., bootstrap = "reestimated",
@@ -90,13 +96,22 @@ test_that("time quadrature and the HvMF distance report their actual limits", {
   uv <- cbind(c(-.3, -.1, .2, .27), c(-.15, .22, .11, .08))
   x <- cbind(sqrt(1 + rowSums(uv^2)), uv)
   x[1L, 1L] <- x[1L, 1L] + 1e-8
-  expect_error(gof_test(x, "hvmf", theta = list(mu = c(1, 0, 0), kappa = 3),
+  expect_error(gof_test(x, "hvmf", theta = list(
+    mu = c(1, 0, 0),
+    kappa = 3
+  ),
                         B = 2L, seed = 41L, control = list(hvmf_tol = 1e-7)),
                "common hyperboloid")
 })
 
 test_that("Gauss-Jacobi integrates beta moments at a removable singularity", {
-  x <- rbind(c(1, 0, 0), c(0, 1, 0), c(0, 0, 1), c(.6, 0, .8), c(0, .8, .6))
+  x <- rbind(
+    c(1, 0, 0),
+    c(0, 1, 0),
+    c(0, 0, 1),
+    c(.6, 0, .8),
+    c(0, .8, .6)
+  )
   for (shape in c(.6, .6 + .Machine$double.eps / 2, .6 - .Machine$double.eps)) {
     rule <- beta_mixture2_gauss_jacobi(8L, shape - 1, .4 - 1)
     y <- (rule$nodes + 1) / 2

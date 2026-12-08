@@ -52,8 +52,11 @@ normalize_logistic_gaussian_data <- function(data, control = list(), common_scal
   if (!is.numeric(simplex) || is.complex(simplex) || any(!is.finite(simplex))) {
     stop("Logistic Gaussian data must have finite numeric coordinates.")
   }
-  simplex <- matrix(as.numeric(simplex), nrow = nrow(simplex),
-                    ncol = ncol(simplex))
+  simplex <- matrix(
+    as.numeric(simplex),
+    nrow = nrow(simplex),
+    ncol = ncol(simplex)
+  )
 
   if (any(simplex <= 0)) {
     stop("Logistic Gaussian data must lie in the interior of the simplex.")
@@ -82,8 +85,13 @@ normalize_logistic_gaussian_data <- function(data, control = list(), common_scal
   ilr_matrix <- clr_matrix %*% basis
 
   normalized <- structure(
-    list(simplex = simplex, ilr = ilr_matrix, basis = basis,
-         ambient_dim = ncol(simplex), ilr_dim = ncol(simplex) - 1L),
+    list(
+      simplex = simplex,
+      ilr = ilr_matrix,
+      basis = basis,
+      ambient_dim = ncol(simplex),
+      ilr_dim = ncol(simplex) - 1L
+    ),
     class = c("logistic_gaussian_simplex_data", "list")
   )
   if (keep_scale) attr(normalized, "input_scale") <- max(row_sums)
@@ -112,8 +120,10 @@ logistic_gaussian_ilr_to_simplex <- function(z, ambient_dim = NULL) {
 }
 rlogistic_gaussian_simplex <- function(n, mu_ilr, Sigma_ilr, control = list()) {
   n <- as.integer(n)
-  theta <- normalize_logistic_gaussian_theta(list(mu_ilr = mu_ilr, Sigma_ilr = Sigma_ilr),
-                              control = control)
+  theta <- normalize_logistic_gaussian_theta(
+    list(mu_ilr = mu_ilr, Sigma_ilr = Sigma_ilr),
+    control = control
+  )
   z <- mvtnorm::rmvnorm(n = n, mean = theta$mu_ilr, sigma = theta$Sigma_ilr)
   logistic_gaussian_ilr_to_simplex(z, ambient_dim = theta$ambient_dim)
 }
@@ -148,8 +158,11 @@ fit_logistic_gaussian_theta <- function(data, weights = NULL, null, unknown_para
                          control = list()) {
   normalized <- normalize_logistic_gaussian_data(data, control)
   if (null$type == "simple") {
-    return(normalize_logistic_gaussian_theta(null$theta, ambient_dim = normalized$ambient_dim,
-                              control = control))
+    return(normalize_logistic_gaussian_theta(
+      null$theta,
+      ambient_dim = normalized$ambient_dim,
+      control = control
+    ))
   }
 
   # Composite null: fit the multivariate normal to the ilr coordinates
@@ -161,8 +174,15 @@ fit_logistic_gaussian_theta <- function(data, weights = NULL, null, unknown_para
                             label = "Logistic Gaussian")
   lg_theta_from_mvnormal(ilr)
 }
-prep_logistic_gaussian_fast <- function(spec, data, theta_hat, ks_prep = NULL, cvm_prep = NULL,
-                         control = list(), unknown_param = "both") {
+prep_logistic_gaussian_fast <- function(
+  spec,
+  data,
+  theta_hat,
+  ks_prep = NULL,
+  cvm_prep = NULL,
+  control = list(),
+  unknown_param = "both"
+) {
   normalized <- normalize_logistic_gaussian_data(data, control)
   theta_hat <- normalize_logistic_gaussian_theta(theta_hat,
                                   ambient_dim = normalized$ambient_dim,
@@ -216,8 +236,13 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
     observation_at = function(data, idx, control = list()) {
       normalize_logistic_gaussian_data(data, control)$simplex[idx, , drop = TRUE]
     },
-    fast_prepare = function(data, theta_hat, ks_prep = NULL, cvm_prep = NULL,
-                            control = list()) {
+    fast_prepare = function(
+      data,
+      theta_hat,
+      ks_prep = NULL,
+      cvm_prep = NULL,
+      control = list()
+    ) {
       prep_logistic_gaussian_fast(
         spec = make_logistic_gaussian_spec(unknown_param = unknown_param),
         data = data, theta_hat = theta_hat, ks_prep = ks_prep,

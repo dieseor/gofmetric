@@ -1,10 +1,19 @@
 test_that("weighted vMF estimator satisfies the resultant equation", {
-  x <- rbind(c(1, 0, 0), c(1, 0, 0), c(0, 1, 0), c(0, 0, 1))
+  x <- rbind(
+    c(1, 0, 0),
+    c(1, 0, 0),
+    c(0, 1, 0),
+    c(0, 0, 1)
+  )
   weights <- c(2, 1, 1, 1)
 
   spec <- make_vmf_spec(distance_type = "chordal")
-  theta_hat <- spec$fit_theta(data = x, weights = weights,
-                              null = list(type = "composite"), control = list())
+  theta_hat <- spec$fit_theta(
+    data = x,
+    weights = weights,
+    null = list(type = "composite"),
+    control = list()
+  )
 
   prob_weights <- normalize_probability_weights(weights)
   x_normalized <- normalize_vmf_data(x)
@@ -23,17 +32,31 @@ test_that("weighted vMF estimator satisfies the resultant equation", {
     control = list()
   )
   expect_equal(theta_simple$kappa, 2, tolerance = 1e-12)
-  expect_equal(theta_simple$mu, c(1, 0, 0), tolerance = 1e-12)
+  expect_equal(
+    theta_simple$mu,
+    c(1, 0, 0),
+    tolerance = 1e-12
+  )
 })
 
 test_that("vMF simple and composite wrappers run with both statistics", {
   set.seed(123)
-  x <- rotasym::r_vMF(10, mu = c(1, 0, 0), kappa = 3)
-  ks_grid <- list(omega_grid = sphere_lattice(3), t_grid = c(0.35, 0.8))
+  x <- rotasym::r_vMF(
+    10,
+    mu = c(1, 0, 0),
+    kappa = 3
+  )
+  ks_grid <- list(
+    omega_grid = sphere_lattice(3),
+    t_grid = c(0.35, 0.8)
+  )
 
   result_simple <- gof_test(
     h0 = "vmf", data = x,
-    null = list(type = "simple", theta = list(mu = c(1, 0, 0), kappa = 3)),
+    null = list(type = "simple", theta = list(
+      mu = c(1, 0, 0),
+      kappa = 3
+    )),
     statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 4, seed = 21,
     n_cores = 1, distance_type = "chordal", bootstrap = "reestimated")
 
@@ -84,7 +107,10 @@ test_that("vMF fast multiplier preparation has the expected dimensions and sign 
   set.seed(778)
   x <- normalize_vmf_data(rotasym::r_vMF(9, mu = c(1, 0, 0), kappa = 2))
   theta_hat <- fit_vmf_theta(x, weights = NULL, null = list(type = "composite"))
-  ks_grid <- list(omega_grid = sphere_lattice(3), t_grid = c(0.4, 0.8))
+  ks_grid <- list(
+    omega_grid = sphere_lattice(3),
+    t_grid = c(0.4, 0.8)
+  )
   ks_prep <- prep_ks_obs(x, make_vmf_spec("geodesic"), theta_hat, ks_grid)
   cvm_prep <- prep_cvm_obs(x, make_vmf_spec("geodesic"), theta_hat, light = TRUE)
   prep <- make_vmf_spec("geodesic")$fast_multiplier_prepare(
@@ -92,8 +118,11 @@ test_that("vMF fast multiplier preparation has the expected dimensions and sign 
     theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
-    control = list(derivative_method = "quadrature", derivative_mc_size = 3000L,
-                   derivative_mc_seed = 123L)
+    control = list(
+      derivative_method = "quadrature",
+      derivative_mc_size = 3000L,
+      derivative_mc_seed = 123L
+    )
   )
 
   expect_equal(dim(prep$S_obs), c(nrow(x), 3))
@@ -119,7 +148,10 @@ test_that("vMF fast multiplier preparation has the expected dimensions and sign 
 test_that("vMF score-MC derivative sign agrees with a finite-difference sanity check", {
   set.seed(456L)
   theta_hat <- normalize_vmf_theta(list(mu = c(1, 0, 0), kappa = 2))
-  ks_grid <- list(omega_grid = rbind(c(1, 0, 0)), t_grid = c(0.5))
+  ks_grid <- list(
+    omega_grid = rbind(c(1, 0, 0)),
+    t_grid = c(0.5)
+  )
   x <- normalize_vmf_data(rotasym::r_vMF(8, mu = theta_hat$mu,
                                          kappa = theta_hat$kappa))
   ks_prep <- prep_ks_obs(x, make_vmf_spec("geodesic"), theta_hat, ks_grid)
@@ -128,8 +160,11 @@ test_that("vMF score-MC derivative sign agrees with a finite-difference sanity c
     theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = NULL,
-    control = list(derivative_method = "score_mc", derivative_mc_size = 30000L,
-                   derivative_mc_seed = 456L)
+    control = list(
+      derivative_method = "score_mc",
+      derivative_mc_size = 30000L,
+      derivative_mc_seed = 456L
+    )
   )
 
   eps <- 1e-4
