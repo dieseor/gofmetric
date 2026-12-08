@@ -22,21 +22,22 @@ test_that("spherical observations and fixed KS centers use a common radius", {
       spec_normalize_data(spec, as_model_data(x * c(1, 1 + 1e-10, 1))),
       unit
     )
-    expect_identical(
-      spec$normalize_centers(as_model_data(2 * x), list(), 2),
-      spec$normalize_centers(as_model_data(x), list(), 2)
-    )
-    expect_error(spec$normalize_centers(as_model_data(x * c(1, 2, 4)), list(), 2),
-                 "observation scale")
-    extra <- switch(family, cardioid = list(k = 2L), vmf_fixed_kappa = list(kappa = 2), list())
-    test <- function(data) do.call(gof_test, c(list(data = as_model_data(data), h0 = family,
-                                                     B = 1L), extra))
+    expect_identical(spec$normalize_centers(as_model_data(2 * x), list(), 2),
+                     spec$normalize_centers(as_model_data(x), list(), 2))
+    expect_error(
+      spec$normalize_centers(as_model_data(x * c(1, 2, 4)), list(), 2),
+      "observation scale")
+    extra <- switch(family, cardioid = list(k = 2L),
+                    vmf_fixed_kappa = list(kappa = 2), list())
+    test <- function(data) do.call(
+      gof_test, c(list(data = as_model_data(data), h0 = family, B = 1L), extra))
     expect_error(test(x * c(1, 1 + 1e-7, 1)), "common sphere")
     expect_error(test(x * c(1, 2, 1)), "common sphere")
     expect_error(test(x * c(1, 0, 1)), "positive norm")
     expect_error(test(x * c(1, 1e200, 1)), "positive norm")
   }
-  expect_error(spec_normalize_data(cases$spherical_time_mixture, list(x = x, s = c(0.1, 1, 0.9))),
+  expect_error(spec_normalize_data(cases$spherical_time_mixture,
+                                   list(x = x, s = c(0.1, 1, 0.9))),
                "one finite value")
   expect_error(cases$spherical_time_mixture$normalize_centers(
     cbind(2 * x, c(0.1, 1, 0.9)), list(), 2

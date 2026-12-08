@@ -6,9 +6,11 @@ test_that("multiplier draws retain their sequence and only unseeded draws advanc
 
   set.seed(82L)
   before <- .Random.seed
-  expect_identical(generate_multiplier_matrix(3L, 4L, spec, seed = 41L), expected)
+  expect_identical(generate_multiplier_matrix(3L, 4L, spec, seed = 41L),
+                   expected)
   expect_identical(.Random.seed, before)
-  expect_identical(generate_multiplier_matrix(3L, 4L, spec, seed = 41L), expected)
+  expect_identical(generate_multiplier_matrix(3L, 4L, spec, seed = 41L),
+                   expected)
 
   set.seed(41L)
   expect_identical(generate_multiplier_matrix(3L, 4L, spec), expected)
@@ -31,7 +33,8 @@ test_that("seeded contrasts restore the RNG even when a multiplier generator fai
     expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
     expect_error(run(multipliers = spec), "incompatible length")
     expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
-    expect_error(generate_multiplier_matrix(3L, 4L, spec, seed = 41L), "incompatible length")
+    expect_error(generate_multiplier_matrix(3L, 4L, spec, seed = 41L),
+                 "incompatible length")
     expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
     generate_multiplier_matrix(3L, 4L, resolve_multiplier_spec())
     expect_true(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
@@ -62,7 +65,8 @@ test_that("the auxiliary seed is local and the bootstrap seed retains the legacy
   partly_seeded <- run(derivative_seed = 73L)
   expect_identical(.Random.seed, after_weights)
   both_seeded <- run(seed = 82L, derivative_seed = 73L)
-  expect_identical(both_seeded$bootstrap$statistics, partly_seeded$bootstrap$statistics)
+  expect_identical(both_seeded$bootstrap$statistics,
+                   partly_seeded$bootstrap$statistics)
   expect_identical(both_seeded$inference, partly_seeded$inference)
 })
 
@@ -71,8 +75,8 @@ test_that("the two bootstrap methods agree across worker counts", {
   run <- function(method, n_cores) {
     control <- list(bootstrap_chunk_size = 2L)
     if (method == "fast") control$derivative_mc_size <- 80L
-    gof_test(x, "normal", bootstrap = method, B = 6L, seed = 41L, n_cores = n_cores,
-             control = control)
+    gof_test(x, "normal", bootstrap = method, B = 6L, seed = 41L,
+             n_cores = n_cores, control = control)
   }
   for (method in c("fast", "reestimated")) {
     set.seed(82L)
@@ -80,7 +84,8 @@ test_that("the two bootstrap methods agree across worker counts", {
     serial <- run(method, 1L)
     parallel <- run(method, 2L)
     expect_identical(.Random.seed, before)
-    expect_equal(parallel$bootstrap$statistics, serial$bootstrap$statistics, tolerance = 1e-14)
+    expect_equal(parallel$bootstrap$statistics, serial$bootstrap$statistics,
+                 tolerance = 1e-14)
     expect_identical(parallel$inference, serial$inference)
   }
 })

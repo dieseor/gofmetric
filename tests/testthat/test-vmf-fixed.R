@@ -1,10 +1,12 @@
 test_that("fixed-kappa vMF MLE fits only the resultant direction", {
   set.seed(1401)
   x <- rotasym::r_vMF(80L, mu = c(1, 0, 0), kappa = 2)
-  theta <- fit_vmf_fixed_kappa_theta(x, null = list(type = "composite", kappa = 2))
+  theta <- fit_vmf_fixed_kappa_theta(x,
+                                     null = list(type = "composite", kappa = 2))
   expect_equal(theta$kappa, 2)
   expect_equal(sqrt(sum(theta$mu^2)), 1, tolerance = 1e-14)
-  expect_equal(theta$mu, colSums(x) / sqrt(sum(colSums(x)^2)), tolerance = 1e-12)
+  expect_equal(
+    theta$mu, colSums(x) / sqrt(sum(colSums(x)^2)), tolerance = 1e-12)
   score <- vmf_fixed_kappa_score_matrix(x, theta)
   expect_identical(dim(score), c(80L, 2L))
   expect_lt(max(abs(colSums(score))), 1e-10)
@@ -23,8 +25,9 @@ test_that("fixed-kappa vMF tangent score has the stated Fisher information", {
 test_that("fixed-kappa vMF composite test takes the fast route with quadrature", {
   set.seed(1402)
   x <- rotasym::r_vMF(18L, mu = c(1, 0, 0), kappa = 1)
-  fit <- gof_test(h0 = "vmf_fixed_kappa", data = x, kappa = 1, B = 7L, seed = 1403L,
-                  distance_type = "geodesic", control = list(bootstrap_chunk_size = 5L))
+  fit <- gof_test(h0 = "vmf_fixed_kappa", data = x, kappa = 1, B = 7L,
+                  seed = 1403L, distance_type = "geodesic",
+                  control = list(bootstrap_chunk_size = 5L))
   expect_identical(fit$bootstrap$used, "fast")
   expect_identical(fit$diagnostics$derivative_method_effective, "quadrature")
   expect_true(all(is.finite(unlist(fit$bootstrap$statistics))))
@@ -34,8 +37,10 @@ test_that("fixed-kappa vMF composite test takes the fast route with quadrature",
 test_that("simple fixed-kappa vMF uses the external concentration", {
   set.seed(1404)
   x <- rotasym::r_vMF(12L, mu = c(1, 0, 0), kappa = 2)
-  run <- function(theta) gof_test(h0 = "vmf_fixed_kappa", data = x, kappa = 2, null = list(type = "simple", theta = theta),
-    B = 5L, seed = 1405L, keep = list(bootstrap_statistics = TRUE, bootstrap_thetas = FALSE),
+  run <- function(theta) gof_test(
+    h0 = "vmf_fixed_kappa", data = x, kappa = 2,
+    null = list(type = "simple", theta = theta), B = 5L, seed = 1405L,
+    keep = list(bootstrap_statistics = TRUE, bootstrap_thetas = FALSE),
     bootstrap = "reestimated")
   simple <- run(list(mu = c(1, 0, 0)))
   redundant <- run(list(mu = c(1, 0, 0), kappa = 2))

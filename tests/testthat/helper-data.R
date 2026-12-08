@@ -22,10 +22,12 @@ spherical_time_profile_block_r <- function(radii, rho, center_s, time_nodes,
   rho <- pmin(pmax(rho, -1), 1)
   out <- matrix(0, nrow(radii), ncol(radii))
   for (q in seq_along(time_nodes)) {
-    sphere_radius <- pi * pmin(pmax(2 * radii - abs(center_s - time_nodes[q]), 0), 1)
-    cdf <- small_circle_projection_cdf_legendre_matrix(
-      x_matrix = cos(sphere_radius), r = rho, coefficients = coefficients[q, ], enforce_bounds = TRUE
-    )
+    sphere_radius <- pi * pmin(
+      pmax(2 * radii - abs(center_s - time_nodes[q]), 0), 1)
+    cdf <- small_circle_projection_cdf_legendre_matrix(x_matrix = cos(sphere_radius),
+                                             r = rho,
+                                             coefficients = coefficients[q, ],
+                                             enforce_bounds = TRUE)
     out <- out + time_weights[q] * (1 - cdf)
   }
   pmin(pmax(out, 0), 1)

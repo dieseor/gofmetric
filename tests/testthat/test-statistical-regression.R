@@ -14,10 +14,7 @@ test_that("selected compositional and directional fits reproduce the archived st
       distance_type = "chordal",
       bootstrap = "reestimated"
     ),
-    hvmf = list(
-      data = reference$sample$hvmf,
-      bootstrap = "reestimated"
-    )
+    hvmf = list(data = reference$sample$hvmf, bootstrap = "reestimated")
   )
   tolerances <- c(logistic_gaussian = 1e-9, logistic_gaussian_ar1 = 1e-9,
                   vmf_fixed_kappa = 1e-8, hvmf = 1e-8)
@@ -38,7 +35,8 @@ test_that("selected compositional and directional fits reproduce the archived st
       inference <- fit$inference[[stat]]
       expect_identical(length(statistics), 3L, info = case)
       actual <- c(inference$observed, statistics, inference$critical_value)
-      expect_lt(max(abs(actual - expected[1:5])), tolerances[[model]], label = case)
+      expect_lt(max(abs(actual - expected[1:5])), tolerances[[model]],
+                label = case)
       expect_identical(inference$p_value, expected[[6L]], info = case)
     }
   }

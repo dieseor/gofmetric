@@ -23,11 +23,8 @@ make_cpp_kernel_stream_prep <- function(B, n, p, n_centers, seed,
       obs_order_matrix = order,
       tie_end_matrix = tie_end,
       correction_cache = list(
-        values = matrix(
-          stats::rnorm(n_centers * n * p),
-          nrow = n_centers * n,
-          ncol = p
-        )
+        values = matrix(stats::rnorm(n_centers * n * p), nrow = n_centers * n,
+                        ncol = p)
       ),
       n = n
     )
@@ -42,10 +39,13 @@ fast_kernel_reference <- function(weights, prep, scale_factor) {
   score_block <- weights %*% prep$S_obs
   ks <- cvm <- rep(0, nrow(weights))
   for (j in seq_len(nrow(prep$obs_order_matrix))) {
-    empirical <- t(apply(weights[, prep$obs_order_matrix[j, ], drop = FALSE], 1, cumsum))
+    empirical <- t(apply(weights[, prep$obs_order_matrix[j, ], drop = FALSE], 1,
+                         cumsum))
     empirical <- empirical[, prep$tie_end_matrix[j, ], drop = FALSE]
-    correction <- prep$correction_cache$values[(j - 1) * n + seq_len(n), , drop = FALSE]
-    process <- scale_factor * (empirical - score_block %*% t(correction)) / sqrt(n)
+    correction <-
+      prep$correction_cache$values[(j - 1) * n + seq_len(n), , drop = FALSE]
+    process <-
+      scale_factor * (empirical - score_block %*% t(correction)) / sqrt(n)
     ks <- pmax(ks, apply(abs(process), 1, max))
     cvm <- cvm + rowSums(process^2)
   }
@@ -54,13 +54,17 @@ fast_kernel_reference <- function(weights, prep, scale_factor) {
 
 test_that("the compiled fast kernel matches the R reference with ties and extreme weights", {
   for (extreme in c(FALSE, TRUE)) {
-    case <- make_cpp_kernel_stream_prep(B = 13L, n = 17L, p = 4L, n_centers = 17L,
-                                        seed = 20260811L + extreme, extreme_weights = extreme)
-    reference <- fast_kernel_reference(case$centered_weights, case$stream_prep, 1.25)
+    case <- make_cpp_kernel_stream_prep(B = 13L, n = 17L, p = 4L,
+                                        n_centers = 17L,
+                                        seed = 20260811L + extreme,
+                                        extreme_weights = extreme)
+    reference <- fast_kernel_reference(case$centered_weights, case$stream_prep,
+                                       1.25)
     for (requested in list(c(TRUE, TRUE), c(TRUE, FALSE), c(FALSE, TRUE))) {
       compiled <- compute_fast_sample_ks_cvm_stats_cpp(
-        centered_weight_block = case$centered_weights, stream_prep = case$stream_prep,
-        scale_factor = 1.25, compute_ks = requested[1], compute_cvm = requested[2])
+        centered_weight_block = case$centered_weights,
+        stream_prep = case$stream_prep, scale_factor = 1.25,
+        compute_ks = requested[1], compute_cvm = requested[2])
       if (requested[1]) {
         expect_equal(compiled$ks, reference$ks, tolerance = 1e-12)
       } else {

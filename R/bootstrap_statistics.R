@@ -4,44 +4,46 @@ warn_bootstrap_optim <- function(opt, context = NULL) {
     meaning <- switch(as.character(code),
       "1" = "iteration limit reached", "10" = "Nelder-Mead simplex degeneracy",
       "51" = "L-BFGS-B warning", "52" = "L-BFGS-B error", NULL)
-    warning(paste(c(context, sprintf("optim convergence code %d", code), meaning, opt$message),
+    warning(paste(c(context, sprintf("optim convergence code %d", code),
+                    meaning, opt$message),
                   collapse = ": "), call. = FALSE)
   }
 }
-# Multistart selection of the uniform-beta and spherical time mixture estimators: the valid candidate with the
-# lowest objective, whatever its convergence code. A candidate is valid when optim returned finite
-# parameters and a finite objective below the sentinel that the objectives return for invalid
-# evaluations; their parametrizations map finite parameters to admissible ones. NULL when no
+# Multistart selection of the uniform-beta and spherical time mixture
+# estimators: the valid candidate with the
+# lowest objective, whatever its convergence code. A candidate is valid when
+# optim returned finite
+# parameters and a finite objective below the sentinel that the objectives
+# return for invalid
+# evaluations; their parametrizations map finite parameters to admissible ones.
+# NULL when no
 # candidate is valid.
 select_optim_candidate <- function(fits) {
   valid <- which(vapply(fits, function(fit) {
     is.list(fit) && length(fit$value) == 1L && is.finite(fit$value) &&
-      fit$value < .Machine$double.xmax / 100 && length(fit$par) > 0L && all(is.finite(fit$par))
+      fit$value < .Machine$double.xmax / 100 && length(fit$par) > 0L &&
+        all(is.finite(fit$par))
   }, logical(1L)))
   if (!length(valid)) return(NULL)
-  converged <- vapply(fits[valid], function(fit) identical(as.integer(fit$convergence), 0L), logical(1L))
+  converged <- vapply(fits[valid],
+                      function(fit) identical(as.integer(fit$convergence), 0L),
+                      logical(1L))
   best <- which.min(vapply(fits[valid], `[[`, numeric(1L), "value"))
-  list(index = valid[[best]], fit = fits[[valid[[best]]]], n_valid = length(valid),
-       n_converged = sum(converged), selected_converged = converged[[best]])
+  list(index = valid[[best]], fit = fits[[valid[[best]]]],
+       n_valid = length(valid), n_converged = sum(converged),
+       selected_converged = converged[[best]])
 }
 
-run_bootstrap_chunk <- function(weight_chunk,
-                                spec,
-                                data,
-                                null,
-                                control,
-                                scale_factor,
-                                ks_prep = NULL,
-                                cvm_prep = NULL,
-                                want_ks = FALSE,
-                                want_cvm = FALSE,
+run_bootstrap_chunk <- function(weight_chunk, spec, data, null, control,
+                                scale_factor, ks_prep = NULL, cvm_prep = NULL,
+                                want_ks = FALSE, want_cvm = FALSE,
                                 fuse_sample_ks_cvm = FALSE,
                                 keep_bootstrap_thetas = FALSE,
-                                theta_start = NULL,
-                                replicate_indices = NULL,
+                                theta_start = NULL, replicate_indices = NULL,
                                 zero_multiplier_rows = integer()) {
   n_reps <- nrow(weight_chunk)
-  zero_multiplier <- (replicate_indices %||% seq_len(n_reps)) %in% zero_multiplier_rows
+  zero_multiplier <-
+    (replicate_indices %||% seq_len(n_reps)) %in% zero_multiplier_rows
   composite_null <- identical(null$type, "composite")
   ks_values <- if (want_ks) numeric(n_reps) else NULL
   cvm_values <- if (want_cvm) numeric(n_reps) else NULL
@@ -56,7 +58,8 @@ run_bootstrap_chunk <- function(weight_chunk,
   tryCatch(for (b in seq_len(n_reps)) {
     stage <- "replicate preparation"
     replicate_index <- NA_integer_
-    replicate_index <- if (is.null(replicate_indices)) b else as.integer(replicate_indices[[b]])
+    replicate_index <- if (is.null(replicate_indices)) b else
+      as.integer(replicate_indices[[b]])
     normalized_weights <- weight_chunk[b, ]
 
     theta_star <- NULL
@@ -78,7 +81,8 @@ run_bootstrap_chunk <- function(weight_chunk,
         bootstrap_control$uniform_beta_mixture_start_theta <- theta_start
         bootstrap_control$uniform_beta_mixture_warm_start_only <- TRUE
         bootstrap_control$uniform_beta_mixture_n_starts <- 1L
-        bootstrap_control$uniform_beta_mixture_optim_control <- bootstrap_control$uniform_beta_mixture_bootstrap_optim_control %||%
+        bootstrap_control$uniform_beta_mixture_optim_control <-
+          bootstrap_control$uniform_beta_mixture_bootstrap_optim_control %||%
           list(maxit = 80L, reltol = 1e-6)
       }
       theta_star <- withCallingHandlers({
@@ -91,7 +95,8 @@ run_bootstrap_chunk <- function(weight_chunk,
         if (is.list(fit)) warn_bootstrap_optim(fit$opt)
         fit
       }, warning = function(w) {
-        bootstrap_fit_warnings <<- c(bootstrap_fit_warnings, conditionMessage(w))
+        bootstrap_fit_warnings <<- c(
+          bootstrap_fit_warnings, conditionMessage(w))
         invokeRestart("muffleWarning")
       })
       if (length(bootstrap_fit_warnings)) {
@@ -131,14 +136,16 @@ run_bootstrap_chunk <- function(weight_chunk,
       ks_values[b] <- max(abs(process_star_sample))
       cvm_values[b] <- mean(process_star_sample^2)
     } else if (want_ks) {
-      if (identical(ks_prep$ks_grid_mode %||% "", "sample_points_unique_distances")) {
+      if (identical(ks_prep$ks_grid_mode %||% "",
+                    "sample_points_unique_distances")) {
         ks_values[b] <- compute_ks_sample_stat_blocked(
           spec = spec,
           normalized_data = data,
           ks_prep = ks_prep,
           normalized_weights = normalized_weights,
           scale_factor = scale_factor,
-          theta_star = if (identical(null$type, "composite")) theta_star else NULL,
+          theta_star = if (identical(null$type, "composite")) theta_star else
+            NULL,
           null_type = null$type,
           control = control
         )
@@ -153,15 +160,14 @@ run_bootstrap_chunk <- function(weight_chunk,
         )
 
         if (identical(null$type, "simple")) {
-          process_star_grid <- scale_factor * sqrt(n) * (f_star_grid - ks_prep$empirical_profile)
+          process_star_grid <-
+            scale_factor * sqrt(n) * (f_star_grid - ks_prep$empirical_profile)
         } else {
-          f_theta_star <- compute_theoretical_profile_matrix(
-            spec = spec,
-            omega_grid = ks_prep$omega_grid,
-            t_grid = ks_prep$t_grid,
-            theta = theta_star,
-            control = control
-          )
+          f_theta_star <- compute_theoretical_profile_matrix(spec = spec,
+                                                omega_grid = ks_prep$omega_grid,
+                                                t_grid = ks_prep$t_grid,
+                                                theta = theta_star,
+                                                control = control)
           process_star_grid <- scale_factor * sqrt(n) * (
             (f_star_grid - f_theta_star) -
               (ks_prep$empirical_profile - ks_prep$theoretical_profile)
@@ -194,7 +200,9 @@ run_bootstrap_chunk <- function(weight_chunk,
         )
 
         if (identical(null$type, "simple")) {
-          process_star_sample <- scale_factor * sqrt(n) * (f_star_sample - cvm_prep$empirical_profile)
+          process_star_sample <-
+            scale_factor * sqrt(n) *
+              (f_star_sample - cvm_prep$empirical_profile)
         } else {
           f_theta_star_sample <- compute_theoretical_sample_profile_matrix(
             spec = spec,
@@ -217,34 +225,28 @@ run_bootstrap_chunk <- function(weight_chunk,
                  stage, conditionMessage(e)), call. = FALSE)
   })
 
-  list(
-    fit_warnings = do.call(rbind, fit_warnings),
-    ks = ks_values,
-    cvm = cvm_values,
-    theta = theta_values
-  )
+  list(fit_warnings = do.call(rbind, fit_warnings), ks = ks_values,
+       cvm = cvm_values, theta = theta_values)
 }
-compute_inference_summary <- function(observed_statistics, bootstrap_statistics, alpha) {
+compute_inference_summary <- function(
+  observed_statistics, bootstrap_statistics, alpha) {
   output <- list()
 
   for (stat_name in names(observed_statistics)) {
     observed_value <- observed_statistics[[stat_name]]
     bootstrap_values <- bootstrap_statistics[[stat_name]]
 
-    critical_value <- as.numeric(stats::quantile(
-      bootstrap_values,
-      probs = 1 - alpha,
-      names = FALSE,
-      type = 8
-    ))
-    p_value <- (1 + sum(bootstrap_values >= observed_value)) / (length(bootstrap_values) + 1)
+    critical_value <- as.numeric(stats::quantile(bootstrap_values,
+                                                 probs = 1 - alpha,
+                                                 names = FALSE, type = 8))
+    p_value <-
+      (1 + sum(bootstrap_values >= observed_value)) /
+        (length(bootstrap_values) + 1)
 
-    output[[stat_name]] <- list(
-      observed = observed_value,
-      critical_value = critical_value,
-      p_value = p_value,
-      reject = isTRUE(p_value <= alpha)
-    )
+    output[[stat_name]] <- list(observed = observed_value,
+                                critical_value = critical_value,
+                                p_value = p_value,
+                                reject = isTRUE(p_value <= alpha))
   }
 
   output
@@ -266,7 +268,8 @@ build_observed_output <- function(theta_hat, ks_prep, cvm_prep, keep_options) {
 
   if (!is.null(cvm_prep)) {
     output$cvm <- list(statistic = cvm_prep$statistic)
-    keep_cvm_process <- keep_options$observed_process && !is.null(cvm_prep$process_matrix)
+    keep_cvm_process <- keep_options$observed_process &&
+      !is.null(cvm_prep$process_matrix)
     if (keep_cvm_process) {
       output$cvm$process_matrix <- cvm_prep$process_matrix
       output$cvm$distance_matrix <- cvm_prep$distance_matrix

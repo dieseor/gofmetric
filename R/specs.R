@@ -6,24 +6,13 @@
     lhs
   }
 }
-new_model_spec <- function(name,
-                           fit_theta,
-                           distance_matrix,
-                           profile_eval,
-                           normalize_data = NULL,
-                           n_obs = NULL,
-                           observation_at = NULL,
-                           extras = list()) {
+new_model_spec <- function(name, fit_theta, distance_matrix, profile_eval,
+                           normalize_data = NULL, n_obs = NULL,
+                           observation_at = NULL, extras = list()) {
   spec <- c(
-    list(
-      name = name,
-      fit_theta = fit_theta,
-      distance_matrix = distance_matrix,
-      profile_eval = profile_eval,
-      normalize_data = normalize_data,
-      n_obs = n_obs,
-      observation_at = observation_at
-    ),
+    list(name = name, fit_theta = fit_theta, distance_matrix = distance_matrix,
+         profile_eval = profile_eval, normalize_data = normalize_data,
+         n_obs = n_obs, observation_at = observation_at),
     extras
   )
 
@@ -42,10 +31,8 @@ validate_model_spec <- function(spec) {
   }, logical(1))]
 
   if (length(missing_fields) > 0) {
-    stop(sprintf(
-      "Model spec is missing required fields: %s",
-      paste(missing_fields, collapse = ", ")
-    ))
+    stop(sprintf("Model spec is missing required fields: %s",
+                 paste(missing_fields, collapse = ", ")))
   }
 
   function_fields <- c("fit_theta", "distance_matrix", "profile_eval")
@@ -54,15 +41,14 @@ validate_model_spec <- function(spec) {
   }, logical(1))]
 
   if (length(invalid_functions) > 0) {
-    stop(sprintf(
-      "Model spec fields must be functions: %s",
-      paste(invalid_functions, collapse = ", ")
-    ))
+    stop(sprintf("Model spec fields must be functions: %s",
+                 paste(invalid_functions, collapse = ", ")))
   }
 
   invisible(spec)
 }
-spec_normalize_data <- function(spec, data, control = list(), keep_scale = FALSE) {
+spec_normalize_data <- function(
+  spec, data, control = list(), keep_scale = FALSE) {
   if (keep_scale) return(spec$normalize_data(data, control, keep_scale = TRUE))
   if (is.function(spec$normalize_data)) {
     return(spec$normalize_data(data, control))
@@ -84,13 +70,15 @@ spec_n_obs_normalized <- function(spec, normalized_data, control = list()) {
 # `spec_normalize_data` and on centers admitted once by `normalize_centers`.
 # The other families re-admit their inputs.
 spec_admitted_data <- function(spec, data, control = list()) {
-  if (is.function(spec$normalize_centers)) data else spec_normalize_data(spec, data, control)
+  if (is.function(spec$normalize_centers)) data else spec_normalize_data(
+    spec, data, control)
 }
 spec_n_obs <- function(spec, data, control = list()) {
   normalized_data <- spec_admitted_data(spec, data, control)
   spec_n_obs_normalized(spec, normalized_data, control)
 }
-spec_observation_at_normalized <- function(spec, normalized_data, idx, control = list()) {
+spec_observation_at_normalized <- function(spec, normalized_data, idx,
+                                           control = list()) {
   if (is.function(spec$observation_at)) {
     return(spec$observation_at(normalized_data, idx, control))
   }
@@ -101,10 +89,7 @@ spec_observation_at_normalized <- function(spec, normalized_data, idx, control =
 
   normalized_data[[idx]]
 }
-spec_profile_matrix_eval <- function(spec,
-                                     omega_grid,
-                                     t_grid,
-                                     theta,
+spec_profile_matrix_eval <- function(spec, omega_grid, t_grid, theta,
                                      control = list()) {
   if (!is.function(spec$profile_matrix_eval)) {
     return(NULL)
@@ -112,10 +97,7 @@ spec_profile_matrix_eval <- function(spec,
 
   spec$profile_matrix_eval(omega_grid, t_grid, theta, control)
 }
-spec_sample_profile_matrix_eval <- function(spec,
-                                            data,
-                                            distance_matrix,
-                                            theta,
+spec_sample_profile_matrix_eval <- function(spec, data, distance_matrix, theta,
                                             control = list()) {
   if (!is.function(spec$sample_profile_matrix_eval)) {
     return(NULL)
@@ -123,10 +105,8 @@ spec_sample_profile_matrix_eval <- function(spec,
 
   spec$sample_profile_matrix_eval(data, distance_matrix, theta, control)
 }
-spec_sample_profile_sorted_prepare <- function(spec,
-                                               data,
-                                               sorted_distance_matrix,
-                                               theta,
+spec_sample_profile_sorted_prepare <- function(spec, data,
+                                               sorted_distance_matrix, theta,
                                                control = list()) {
   if (!is.function(spec$sample_profile_sorted_prepare)) {
     return(NULL)
@@ -139,12 +119,9 @@ spec_sample_profile_sorted_prepare <- function(spec,
     control = control
   )
 }
-spec_sample_profile_sorted_block_eval <- function(spec,
-                                                  data,
-                                                  sorted_distance_matrix,
-                                                  theta,
-                                                  row_indices,
-                                                  prepared = NULL,
+spec_sample_profile_sorted_block_eval <- function(spec, data,
+                                                  sorted_distance_matrix, theta,
+                                                  row_indices, prepared = NULL,
                                                   control = list()) {
   if (!is.function(spec$sample_profile_sorted_block_eval)) {
     return(NULL)
@@ -159,55 +136,34 @@ spec_sample_profile_sorted_block_eval <- function(spec,
     control = control
   )
 }
-spec_cvm_prepare <- function(spec,
-                             data,
-                             theta_hat,
-                             control = list()) {
+spec_cvm_prepare <- function(spec, data, theta_hat, control = list()) {
   if (!is.function(spec$cvm_prepare)) {
     return(NULL)
   }
 
   spec$cvm_prepare(data, theta_hat, control)
 }
-spec_fast_multiplier_prepare <- function(spec,
-                                         data,
-                                         theta_hat,
-                                         ks_prep = NULL,
-                                         cvm_prep = NULL,
-                                         control = list()) {
+spec_fast_multiplier_prepare <- function(spec, data, theta_hat, ks_prep = NULL,
+                              cvm_prep = NULL, control = list()) {
   if (!is.function(spec$fast_multiplier_prepare)) {
     return(NULL)
   }
 
-  spec$fast_multiplier_prepare(
-    data = data,
-    theta_hat = theta_hat,
-    ks_prep = ks_prep,
-    cvm_prep = cvm_prep,
-    control = control
-  )
+  spec$fast_multiplier_prepare(data = data, theta_hat = theta_hat,
+                               ks_prep = ks_prep, cvm_prep = cvm_prep,
+                               control = control)
 }
-spec_cvm_bootstrap_stat <- function(spec,
-                                    data,
-                                    normalized_weights,
-                                    theta_star,
-                                    cvm_prep,
-                                    null,
-                                    control = list(),
+spec_cvm_bootstrap_stat <- function(spec, data, normalized_weights, theta_star,
+                                    cvm_prep, null, control = list(),
                                     scale_factor = 1) {
   if (!is.function(spec$cvm_bootstrap_stat)) {
     return(NULL)
   }
 
-  spec$cvm_bootstrap_stat(
-    data = data,
-    normalized_weights = normalized_weights,
-    theta_star = theta_star,
-    cvm_prep = cvm_prep,
-    null = null,
-    control = control,
-    scale_factor = scale_factor
-  )
+  spec$cvm_bootstrap_stat(data = data, normalized_weights = normalized_weights,
+                          theta_star = theta_star, cvm_prep = cvm_prep,
+                          null = null, control = control,
+                          scale_factor = scale_factor)
 }
 normalize_probability_weights <- function(weights, n_expected = NULL) {
   weights <- as.numeric(weights)

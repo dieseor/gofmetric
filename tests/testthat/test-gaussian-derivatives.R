@@ -6,18 +6,14 @@ gaussian_test_reference_F <- function(omega, mu, Sigma, t) {
     lambda = eig$values,
     h = rep.int(1, length(mu)),
     delta = nu^2 / eig$values,
-    control = list(
-      mvnormal_quadform_method = "farebrother",
-      mvnormal_quadform_eps = 1e-12
-    )
+    control = list(mvnormal_quadform_method = "farebrother",
+                   mvnormal_quadform_eps = 1e-12)
   )
 }
 
 gaussian_test_theta_to_state <- function(theta, q) {
-  list(
-    mu = theta[seq_len(q)],
-    Sigma = ivech(theta[q + seq_len(q * (q + 1L) / 2L)], q)
-  )
+  list(mu = theta[seq_len(q)],
+       Sigma = ivech(theta[q + seq_len(q * (q + 1L) / 2L)], q))
 }
 
 gaussian_test_matrix_gradient <- function(gradient_vech, q) {
@@ -55,10 +51,8 @@ test_that("univariate Gaussian F and both derivatives match closed forms", {
   ) / (2 * variance)
   expect_equal(result$F, expected_F, tolerance = 2e-12)
   expect_equal(result$gradient_mu[, 1L], expected_mu, tolerance = 2e-12)
-  expect_equal(
-    result$gradient_vech_sigma[, 1L], expected_variance,
-    tolerance = 2e-12
-  )
+  expect_equal(result$gradient_vech_sigma[, 1L], expected_variance,
+               tolerance = 2e-12)
 })
 
 test_that("Gaussian dot F matches independent finite differences in vech order", {
@@ -98,12 +92,8 @@ test_that("q=10 Gaussian dot F matches all independent vech finite differences",
     plus_state <- gaussian_test_theta_to_state(plus, q)
     minus_state <- gaussian_test_theta_to_state(minus, q)
     (
-      gaussian_test_reference_F(
-        omega, plus_state$mu, plus_state$Sigma, t
-      ) -
-        gaussian_test_reference_F(
-          omega, minus_state$mu, minus_state$Sigma, t
-        )
+      gaussian_test_reference_F(omega, plus_state$mu, plus_state$Sigma, t) -
+        gaussian_test_reference_F(omega, minus_state$mu, minus_state$Sigma, t)
     ) / (2 * step)
   }, numeric(1))
   expect_equal(analytic, numerical, tolerance = 8e-7)
@@ -155,11 +145,8 @@ test_that("analytic Gaussian information satisfies all likelihood identities", {
   x <- mvtnorm::rmvnorm(n_mc, mu, Sigma)
   score <- gaussian_score_matrix_vech(x, mu, Sigma)
   score_outer <- crossprod(score) / n_mc
-  expect_lt(
-    sqrt(sum((score_outer - information)^2)) /
-      sqrt(sum(information^2)),
-    0.025
-  )
+  expect_lt(sqrt(sum((score_outer - information)^2)) / sqrt(sum(information^2)),
+            0.025)
 
   theta <- c(mu, fast_multiplier_vech(Sigma))
   mean_log_likelihood <- function(value) {
@@ -192,11 +179,7 @@ test_that("analytic Gaussian information satisfies all likelihood identities", {
 
 test_that("Gaussian quadrature is invariant under orthogonal changes and eigensigns", {
   mu <- c(0.4, -0.1, 0.25)
-  Sigma <- matrix(c(
-    1.0, 0.12, -0.08,
-    0.12, 0.7, 0.05,
-    -0.08, 0.05, 0.45
-  ), 3L)
+  Sigma <- matrix(c(1.0, 0.12, -0.08, 0.12, 0.7, 0.05, -0.08, 0.05, 0.45), 3L)
   omega <- c(-0.2, 0.3, 0.1)
   t <- c(0.4, 1.1, 2.2)
   base <- gaussian_ball_profile_quadrature(
@@ -209,10 +192,12 @@ test_that("Gaussian quadrature is invariant under orthogonal changes and eigensi
     control = list(gaussian_quadrature_abs_tol = 1e-6)
   )
   expect_equal(rotated$F, base$F, tolerance = 2e-11)
-  expect_equal(rotated$gradient_mu, base$gradient_mu %*% t(Q), tolerance = 3e-10)
+  expect_equal(
+    rotated$gradient_mu, base$gradient_mu %*% t(Q), tolerance = 3e-10)
   for (k in seq_along(t)) {
     base_K <- gaussian_test_matrix_gradient(base$gradient_vech_sigma[k, ], 3L)
-    rotated_K <- gaussian_test_matrix_gradient(rotated$gradient_vech_sigma[k, ], 3L)
+    rotated_K <- gaussian_test_matrix_gradient(rotated$gradient_vech_sigma[k, ],
+                                               3L)
     expect_equal(rotated_K, Q %*% base_K %*% t(Q), tolerance = 4e-10)
   }
 
@@ -230,18 +215,13 @@ test_that("Gaussian quadrature is invariant under orthogonal changes and eigensi
 
 test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
   set.seed(8126)
-  z <- mvtnorm::rmvnorm(
-    14L, c(0.25, -0.2), matrix(c(0.7, 0.1, 0.1, 0.45), 2L)
-  )
+  z <- mvtnorm::rmvnorm(14L, c(0.25, -0.2), matrix(c(0.7, 0.1, 0.1, 0.45), 2L))
   simplex <- logistic_gaussian_ilr_to_simplex(z, ambient_dim = 3L)
   normal_spec <- make_mvnormal_spec("both")
   lg_spec <- make_logistic_gaussian_spec("both")
-  normal_theta <- normal_spec$fit_theta(
-    z, NULL, list(type = "composite"), list()
-  )
-  lg_theta <- lg_spec$fit_theta(
-    simplex, NULL, list(type = "composite"), list()
-  )
+  normal_theta <- normal_spec$fit_theta(z, NULL, list(type = "composite"),
+                                        list())
+  lg_theta <- lg_spec$fit_theta(simplex, NULL, list(type = "composite"), list())
   expect_equal(lg_theta$mu_ilr, normal_theta$mu, tolerance = 1e-13)
   expect_equal(lg_theta$Sigma_ilr, normal_theta$Sigma, tolerance = 1e-13)
   center <- simplex[3L, ]
@@ -250,32 +230,26 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
   normal_profile <- gaussian_ball_profile_quadrature(
     center_ilr, normal_theta$mu, normal_theta$Sigma, radii
   )
-  lg_profile <- gaussian_ball_profile_quadrature(
-    center_ilr, lg_theta$mu_ilr, lg_theta$Sigma_ilr, radii
-  )
+  lg_profile <- gaussian_ball_profile_quadrature(center_ilr, lg_theta$mu_ilr,
+                                                 lg_theta$Sigma_ilr, radii)
   expect_equal(lg_profile$F, normal_profile$F, tolerance = 1e-13)
-  expect_equal(lg_profile$derivative, normal_profile$derivative, tolerance = 1e-13)
+  expect_equal(lg_profile$derivative, normal_profile$derivative,
+               tolerance = 1e-13)
   expect_equal(
     gaussian_score_matrix_vech(z, normal_theta$mu, normal_theta$Sigma),
-    gaussian_score_matrix_vech(
-      logistic_gaussian_ilr_matrix(simplex), lg_theta$mu_ilr,
-      lg_theta$Sigma_ilr
-    ),
+    gaussian_score_matrix_vech(logistic_gaussian_ilr_matrix(simplex), lg_theta$mu_ilr,
+                               lg_theta$Sigma_ilr),
     tolerance = 1e-13
   )
   expect_equal(
-    lg_spec$profile_eval(
-      center, radii, lg_theta,
-      control = list(derivative_method = "quadrature")
-    ),
+    lg_spec$profile_eval(center, radii, lg_theta,
+                         control = list(derivative_method = "quadrature")),
     normal_profile$F,
     tolerance = 2e-9
   )
-  expect_equal(
-    gaussian_fisher_information_vech(normal_theta$Sigma),
-    gaussian_fisher_information_vech(lg_theta$Sigma_ilr),
-    tolerance = 1e-13
-  )
+  expect_equal(gaussian_fisher_information_vech(normal_theta$Sigma),
+               gaussian_fisher_information_vech(lg_theta$Sigma_ilr),
+               tolerance = 1e-13)
 
   ks_n <- prepare_ks_observed_data(
     z, normal_spec, normal_theta, make_sample_unique_distance_ks_grid(),
@@ -293,32 +267,29 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
     simplex, lg_spec, lg_theta, ks_l,
     control = list(derivative_method = "quadrature")
   )
-  prep_n <- prepare_mvnormal_fast_multiplier(
-    normal_spec, z, normal_theta, ks_n, cvm_n,
-    list(derivative_method = "quadrature"), "both"
-  )
-  prep_l <- prepare_logistic_gaussian_fast_multiplier(
-    lg_spec, simplex, lg_theta, ks_l, cvm_l,
-    list(derivative_method = "quadrature"), "both"
-  )
+  prep_n <- prepare_mvnormal_fast_multiplier(normal_spec, z, normal_theta, ks_n, cvm_n,
+                               list(derivative_method = "quadrature"), "both")
+  prep_l <- prepare_logistic_gaussian_fast_multiplier(lg_spec, simplex, lg_theta, ks_l, cvm_l,
+                         list(derivative_method = "quadrature"), "both")
   expect_equal(prep_l$D_ks$derivative_sorted,
                prep_n$D_ks$derivative_sorted, tolerance = 2e-12)
   expect_equal(prep_l$S_obs, prep_n$S_obs, tolerance = 2e-12)
   expect_equal(prep_l$Vhat, prep_n$Vhat, tolerance = 2e-12)
-  expect_equal(
-    prep_l$D_ks$derivative_sorted %*% t(solve(prep_l$Vhat)),
-    prep_n$D_ks$derivative_sorted %*% t(solve(prep_n$Vhat)),
-    tolerance = 2e-12
-  )
+  expect_equal(prep_l$D_ks$derivative_sorted %*% t(solve(prep_l$Vhat)),
+               prep_n$D_ks$derivative_sorted %*% t(solve(prep_n$Vhat)),
+               tolerance = 2e-12)
 })
 
 test_that("mvnormal auto and default derivative selection use score_mc", {
   set.seed(8127)
   x <- mvtnorm::rmvnorm(10L, c(0, 0), diag(2L))
-  run <- function(control) gof_test(x, "mvnormal", B = 3L, seed = 8128L, control = control)
+  run <- function(control) gof_test(x, "mvnormal", B = 3L, seed = 8128L,
+                                    control = control)
   for (control in list(list(), list(derivative_method = "auto"),
-                       list(derivative_method = "score_mc", derivative_mc_size = 100L))) {
-    expect_identical(run(control)$diagnostics$derivative_method_effective, "score_mc")
+                       list(derivative_method = "score_mc",
+                            derivative_mc_size = 100L))) {
+    expect_identical(run(control)$diagnostics$derivative_method_effective,
+                     "score_mc")
   }
 })
 test_that("Gaussian quadrature handles nearly repeated eigenvalues and limiting radii", {

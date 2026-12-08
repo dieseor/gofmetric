@@ -13,7 +13,8 @@ check_gof_argument_names <- function(args, allowed, label) {
   }
   duplicate <- anyDuplicated(keys)
   if (duplicate) {
-    stop("Supply `", keys[[duplicate]], "` at most once in ", label, ".", call. = FALSE)
+    stop("Supply `", keys[[duplicate]], "` at most once in ", label, ".",
+         call. = FALSE)
   }
   unknown <- setdiff(keys, allowed)
   if (length(unknown)) {
@@ -29,21 +30,25 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
   parameters <- switch(h0,
     normal = list(mu = "mu", sigma = "sigma"),
     mvnormal = list(mu = "mu", sigma = "Sigma"),
-    logistic_gaussian = list(mu = c("mu_ilr", "mu"), sigma = c("Sigma_ilr", "Sigma"))
+    logistic_gaussian = list(mu = c("mu_ilr", "mu"),
+                             sigma = c("Sigma_ilr", "Sigma"))
   )
   if (is.null(parameters)) {
-    stop("`null$fixed` is not supported for `h0 = \"", h0, "\"`.", call. = FALSE)
+    stop(
+      "`null$fixed` is not supported for `h0 = \"", h0, "\"`.", call. = FALSE)
   }
-  check_gof_argument_names(fixed, unlist(parameters, use.names = FALSE), "`null$fixed` fields")
+  check_gof_argument_names(fixed, unlist(parameters, use.names = FALSE),
+                           "`null$fixed` fields")
   supplied <- names(fixed)[!vapply(fixed, is.null, logical(1L))]
   fixed_mean <- any(supplied %in% parameters$mu)
   fixed_dispersion <- any(supplied %in% parameters$sigma)
   if (fixed_mean && fixed_dispersion) {
-    stop("To fix both the mean and dispersion, specify a simple null with `theta` or `null$theta`.",
-         call. = FALSE)
+    stop("To fix both the mean and dispersion, specify a simple null with ",
+         "`theta` or `null$theta`.", call. = FALSE)
   }
   if (length(supplied) == 2L) {
-    canonical <- if (fixed_dispersion) function(x) unname(as.matrix(x)) else as.numeric
+    canonical <- if (fixed_dispersion) function(x) unname(as.matrix(x)) else
+      as.numeric
     values <- lapply(fixed[supplied], canonical)
     if (!isTRUE(all.equal(values[[1L]], values[[2L]], tolerance = 0))) {
       stop("`null$fixed$", supplied[[1L]], "` and `null$fixed$", supplied[[2L]],
@@ -398,50 +403,65 @@ gof_test <- function(data,
                      seed = NULL,
                      n_cores = 1,
                      ...) {
+  # Check h0
   families <- gof_test_families()
   if (missing(h0) || length(h0) != 1L || !h0 %in% families) {
-    stop("`h0` must be one of: ", paste(sort(families), collapse = ", "), ".", call. = FALSE)
+    stop("`h0` must be one of: ", paste(sort(families), collapse = ", "), ".",
+         call. = FALSE)
   }
   h0 <- as.character(h0)
+  # Arguments in ... depend on the model
   extra <- list(...)
   if ("unknown_param" %in% names(extra)) {
     stop("Unknown name `unknown_param` in `...` arguments. ",
-         "For a partially specified composite null, supply the known parameter in `null$fixed`.",
-         call. = FALSE)
+         "For a partially specified composite null, supply the known ",
+         "parameter in `null$fixed`.", call. = FALSE)
   }
-  spherical <- c("vmf", "vmf_fixed_kappa", "cardioid", "small_circle", "uniform_beta_mixture")
+  spherical <- c("vmf", "vmf_fixed_kappa", "cardioid", "small_circle",
+                 "uniform_beta_mixture")
   advanced <- c("null", "ks_grid", "alpha", "multipliers", "keep", "control",
-                if (h0 %in% spherical) "distance_type", if (h0 == "cardioid") "k",
-                if (h0 == "vmf_fixed_kappa") "kappa")
+                if (h0 %in% spherical) "distance_type",
+                if (h0 == "cardioid") "k", if (h0 == "vmf_fixed_kappa") "kappa")
   check_gof_argument_names(extra, advanced, "`...` arguments")
+  # Check the names in control
   control <- extra[["control"]]
   if (!is.null(control)) {
-    if (!is.list(control) || is.data.frame(control)) stop("`control` must be a named list.", call. = FALSE)
-    selectors <- intersect(names(control), c("quadform_method", "mvnormal_quadform_method",
-                                             "logistic_gaussian_quadform_method"))
+    if (!is.list(control) || is.data.frame(control)) {
+      stop("`control` must be a named list.", call. = FALSE)
+    }
+    selectors <- intersect(names(control), c(
+      "quadform_method", "mvnormal_quadform_method",
+      "logistic_gaussian_quadform_method"))
     if (length(selectors)) {
       stop("Unknown name `", selectors[[1L]], "` in `control` options. ",
-           "Quadratic-form profiles use automatic algorithm selection.", call. = FALSE)
+           "Quadratic-form profiles use automatic algorithm selection.",
+           call. = FALSE)
     }
-    check_gof_argument_names(control, gof_test_control_names(), "`control` options")
+    check_gof_argument_names(control, gof_test_control_names(),
+                             "`control` options")
   }
+  ## Null hypothesis
+  # Simple null if theta is given, composite otherwise
   null <- extra[["null"]]
   extra$null <- NULL
   if (!is.null(null) && !is.null(theta)) {
-    stop("Supply either `theta` or `null` to specify the null hypothesis.", call. = FALSE)
+    stop("Supply either `theta` or `null` to specify the null hypothesis.",
+         call. = FALSE)
   }
   if (is.null(null)) {
-    null <- if (is.null(theta)) list(type = "composite") else list(type = "simple", theta = theta)
+    null <- if (is.null(theta)) list(type = "composite") else list(
+      type = "simple", theta = theta)
   }
   if (is.list(null)) {
     if (h0 == "cardioid" && "theta_start" %in% names(null)) {
       stop("Unknown name `theta_start` in `null` fields. ",
-           "Use `control$theta_start` for the observed fit.",
-           call. = FALSE)
+           "Use `control$theta_start` for the observed fit.", call. = FALSE)
     }
     fields <- c("type", "theta", "fixed", if (h0 == "vmf_fixed_kappa") "kappa")
     check_gof_argument_names(null, fields, "`null` fields")
-    if (h0 == "vmf_fixed_kappa" && is.null(null[["type"]])) null$type <- "composite"
+    if (h0 == "vmf_fixed_kappa" && is.null(null[["type"]])) {
+      null$type <- "composite"
+    }
   }
   null <- validate_null_object(null)
   if (h0 == "vmf_fixed_kappa" && is.null(extra[["kappa"]])) {
@@ -450,28 +470,36 @@ gof_test <- function(data,
   }
   simple_null <- identical(null$type, "simple")
   if (simple_null && h0 == "spherical_time_mixture") {
-    stop("The spherical time mixture test requires a composite null.", call. = FALSE)
+    stop("The spherical time mixture test requires a composite null.",
+         call. = FALSE)
   }
   if (!simple_null && !is.null(null[["theta"]])) {
     stop("`null$theta` requires a simple null.", call. = FALSE)
   }
+  # Parameters to estimate under a partially specified composite null
   unknown_param <- infer_gof_unknown_param(null[["fixed"]], h0, simple_null)
   if (!simple_null && h0 == "normal") unknown_param <- unknown_param %||% "both"
 
+  ## Bootstrap and statistics
+  # A simple null has nothing to estimate, so there is no fast bootstrap
   if (simple_null && (missing(bootstrap) || is.null(bootstrap))) {
     bootstrap <- "reestimated"
   }
   bootstrap <- match.arg(bootstrap)
   if (simple_null && bootstrap == "fast") {
-    stop("The fast bootstrap is only implemented for composite nulls; a simple null uses the standard multiplier bootstrap (bootstrap = \"reestimated\").", call. = FALSE)
+    stop("The fast bootstrap is only implemented for composite nulls; a ",
+         "simple null uses the standard multiplier bootstrap (bootstrap = ",
+         "\"reestimated\").", call. = FALSE)
   }
+  # Statistics and KS grid
   statistics <- normalize_requested_statistics(statistics)
   ks_grid <- extra[["ks_grid"]]
   if (!"ks" %in% statistics && !is.null(ks_grid)) {
     stop("`ks_grid` requires the KS statistic.", call. = FALSE)
   }
   if (is.list(ks_grid) && !is.data.frame(ks_grid)) {
-    check_gof_argument_names(ks_grid, c("mode", "omega_grid", "t_grid"), "`ks_grid` fields")
+    check_gof_argument_names(ks_grid, c("mode", "omega_grid", "t_grid"),
+                             "`ks_grid` fields")
     if (is_sample_unique_distance_ks_grid(ks_grid) &&
         (!is.null(ks_grid[["omega_grid"]]) || !is.null(ks_grid[["t_grid"]]))) {
       stop('`ks_grid$mode = "sample_points_unique_distances"` does not use `omega_grid` or `t_grid`.',
@@ -479,11 +507,16 @@ gof_test <- function(data,
     }
   }
   if (h0 == "spherical_time_mixture" && bootstrap != "fast") {
-    stop("The spherical time mixture model supports only bootstrap = 'fast'.", call. = FALSE)
+    stop("The spherical time mixture model supports only bootstrap = 'fast'.",
+         call. = FALSE)
   }
-  extra$control <- resolve_gof_control(control, h0, null, bootstrap, statistics, ks_grid, data)
+  # Defaults of control for this model, null and bootstrap
+  extra$control <- resolve_gof_control(control, h0, null, bootstrap, statistics,
+                                       ks_grid, data)
 
-  keep_defaults <- list(observed_profiles = FALSE, bootstrap_statistics = TRUE, bootstrap_thetas = FALSE)
+  # Outputs to keep
+  keep_defaults <- list(observed_profiles = FALSE, bootstrap_statistics = TRUE,
+                        bootstrap_thetas = FALSE)
   keep <- extra[["keep"]]
   if (!is.null(keep)) {
     if (!is.list(keep)) stop("`keep` must be a named list.", call. = FALSE)
@@ -495,34 +528,42 @@ gof_test <- function(data,
     }
     keep_defaults[names(keep)] <- keep
   }
-  # Public retention uses the profiles from the selected numerical path.
+  # The observed process is not returned, only the profiles if asked
   keep_defaults$observed_process <- FALSE
-  # Model-specific defaults of the derivative of the distance profile
+  # Derivative of the distance profile, by model
   control <- extra$control
   method <- control$derivative_method
-  score_mc_only <- c("logistic_gaussian_ar1", "normal_sigma_Id", "restricted_spiked_normal")
-  if (h0 %in% score_mc_only && !is.null(method) && !method %in% c("auto", "score_mc")) {
-    stop("The fast bootstrap of this model supports only `derivative_method = 'score_mc'` (or 'auto').",
-         call. = FALSE)
+  score_mc_only <- c("logistic_gaussian_ar1", "normal_sigma_Id",
+                     "restricted_spiked_normal")
+  if (h0 %in% score_mc_only && !is.null(method) && !method %in% c("auto",
+                                                                  "score_mc")) {
+    stop("The fast bootstrap of this model supports only `derivative_method ",
+         "= 'score_mc'` (or 'auto').", call. = FALSE)
   }
   if (h0 %in% score_mc_only ||
-      (h0 %in% c("mvnormal", "logistic_gaussian") && (is.null(method) || method == "auto"))) {
+      (h0 %in% c("mvnormal", "logistic_gaussian") &&
+       (is.null(method) || method == "auto"))) {
     control$derivative_method <- "score_mc"
   }
-  if (h0 %in% c("mvnormal", "logistic_gaussian", "logistic_gaussian_ar1", "normal_sigma_Id")) {
+  if (h0 %in% c("mvnormal", "logistic_gaussian", "logistic_gaussian_ar1",
+                "normal_sigma_Id")) {
     control$derivative_mc_size <- control$derivative_mc_size %||% 10000L
   }
+  # vMF with known kappa: check that it agrees with null$kappa
   if (h0 == "vmf_fixed_kappa") {
     kappa <- vmf_fixed_kappa_validate(extra$kappa)
     if (!is.null(null$kappa) &&
-        abs(vmf_fixed_kappa_validate(null$kappa) - kappa) > 1e-12 * max(1, kappa)) {
-      stop("`null$kappa` is inconsistent with the fixed concentration argument `kappa`.", call. = FALSE)
+        abs(vmf_fixed_kappa_validate(null$kappa) - kappa) > 1e-12 * max(
+          1, kappa)) {
+      stop("`null$kappa` is inconsistent with the fixed concentration ",
+           "argument `kappa`.", call. = FALSE)
     }
     null$kappa <- kappa
     control$derivative_method <- "quadrature"
   }
   if (h0 == "spherical_time_mixture") control$hemisphere_regression <- "shared"
 
+  ## Test
   # Model specification
   distance_type <- match.arg(extra$distance_type, c("chordal", "geodesic"))
   spec <- switch(h0,
@@ -546,15 +587,19 @@ gof_test <- function(data,
     data = data, spec = spec, null = null, statistics = statistics,
     ks_grid = ks_grid, B = B, alpha = if ("alpha" %in% names(extra)) extra$alpha else 0.05,
     multipliers = extra$multipliers, n_cores = n_cores, seed = seed,
-    bootstrap_method = if (bootstrap == "fast") "fast_multiplier" else "reestimated",
+    bootstrap_method = if (bootstrap == "fast") "fast_multiplier" else
+      "reestimated",
     keep = keep_defaults, control = control
   )
+  # Drop internal quantities of the observed statistics
   for (stat in intersect(c("ks", "cvm"), names(result$observed))) {
     result$observed[[stat]][c("statistic", "process_matrix", "distance_matrix")] <- NULL
     if (!length(result$observed[[stat]])) result$observed[[stat]] <- NULL
   }
 
-  used <- if (identical(result$diagnostics$effective_bootstrap_method, "fast_multiplier")) {
+  # Bootstrap used, and why if it is not the requested one
+  used <- if (identical(result$diagnostics$effective_bootstrap_method,
+                        "fast_multiplier")) {
     "fast"
   } else {
     "reestimated"
@@ -571,6 +616,7 @@ gof_test <- function(data,
             "; the re-estimated bootstrap was used instead.", call. = FALSE)
   }
 
+  # Diagnostics that are meaningful for the bootstrap used
   diagnostics <- result$diagnostics
   fields <- c("n", "alpha", "null_type", "spec_name", "bootstrap_fit_warnings")
   if (used == "fast") {
@@ -581,7 +627,8 @@ gof_test <- function(data,
     }
     sample_corrections <-
       identical(diagnostics$fast_ks_mode, "sample_points_unique_distances_streamed") ||
-      identical(diagnostics$fast_cvm_mode, "sample_points_unique_distances_sorted_rows")
+      identical(diagnostics$fast_cvm_mode,
+                "sample_points_unique_distances_sorted_rows")
     if (sample_corrections) {
       fields <- c(fields, "fast_multiplier_cache_corrections_effective")
     }
@@ -615,8 +662,299 @@ print.gofmetric_test <- function(x, ...) {
   labels <- c(ks = "KS", cvm = "CvM")
   for (name in names(x$inference)) {
     stat <- x$inference[[name]]
-    cat(labels[[name]], ": statistic = ", format(stat$observed, digits = digits),
-        ", p-value = ", format.pval(stat$p_value, digits = digits), "\n", sep = "")
+    cat(labels[[name]], ": statistic = ",
+        format(stat$observed, digits = digits), ", p-value = ",
+        format.pval(stat$p_value, digits = digits), "\n", sep = "")
   }
   invisible(x)
+}
+
+gof_test_control_names <- function() {
+  c("bootstrap_chunk_size", "covariance_tol", "derivative_grid_size",
+    "derivative_mc_seed", "derivative_mc_size", "derivative_method",
+    "fast_multiplier_cache_corrections", "gaussian_quadrature_abs_tol",
+    "hvmf_tol", "observed_profile_n_cores", "optim_control", "profile_l_max",
+    "profile_method", "profile_quad_n", "progress_bar", "quadform_control",
+    "theta_start", "time_quad_n")
+}
+
+gof_control_error <- function(name, reason) {
+  stop("`control$", name, "` ", reason, call. = FALSE)
+}
+
+resolve_gof_profile <- function(control, h0, fast, gaussian, derivative) {
+  method <- control$profile_method
+  if (is.null(method)) {
+    return(if (gaussian && fast && derivative == "quadrature")
+      "gaussian_quadrature" else "auto")
+  }
+  if (!gaussian) {
+    gof_control_error("profile_method", paste0("does not apply to ", h0, "."))
+  }
+  if (fast) {
+    gof_control_error("profile_method", "is selected by `control$derivative_method` in the fast Gaussian bootstrap. Omit it.")
+  }
+  check_selector(method, "control$profile_method",
+                 c("auto", "standard", "gaussian_quadrature"))
+  tolower(method)
+}
+
+resolve_gof_fit_control <- function(control, h0, null, fast) {
+  start <- control$theta_start
+  optim <- control$optim_control
+  allowed <- c("cardioid", "small_circle", "uniform_beta_mixture",
+               "spherical_time_mixture")
+  for (name in c("theta_start", "optim_control")) {
+    if (!is.null(control[[name]])) {
+      if (null$type == "simple") {
+        gof_control_error(name, "requires a composite null.")
+      }
+      if (!h0 %in% allowed) {
+        gof_control_error(name, paste0("does not apply to ", h0, "."))
+      }
+    }
+  }
+
+  start_key <- switch(h0, cardioid = "theta_start",
+                      small_circle = "small_circle_mle_start_theta",
+                      uniform_beta_mixture = "uniform_beta_mixture_start_theta",
+                      spherical_time_mixture = "start_theta")
+  opt_key <- if (h0 == "spherical_time_mixture") "optim_control" else paste0(
+    h0, "_optim_control")
+  result <- list()
+  if (!is.null(start)) result[start_key] <- list(start)
+  if (!is.null(optim)) {
+    if (!is.list(optim) || is.data.frame(optim)) {
+      gof_control_error("optim_control",
+                        "must be a list with 'observed' and/or 'refit'.")
+    }
+    check_gof_argument_names(optim, c("observed", "refit"),
+                             "`control$optim_control` fields")
+    method <- if (h0 == "cardioid") "L-BFGS-B" else "BFGS"
+    check_optim_options <- function(options, name) {
+      if (!is.list(options) || is.data.frame(options)) {
+        gof_control_error(name, "must be a named list of optim options.")
+      }
+      check_gof_argument_names(options, names(options),
+                               paste0("`control$", name, "`"))
+      if ("maxit" %in% names(options)) {
+        check_integer_argument(options[["maxit"]],
+                               paste0("control$", name, "$maxit"), lower = 0L)
+      }
+      unused <- if (method == "L-BFGS-B") c("reltol", "abstol") else c("factr",
+                                                                       "pgtol")
+      invalid <- intersect(names(options), unused)
+      if (length(invalid)) {
+        gof_control_error(paste0(name, "$", invalid[[1L]]),
+                          paste0("is not used by ", method, "."))
+      }
+    }
+    if (!is.null(optim$observed)) {
+      check_optim_options(optim$observed, "optim_control$observed")
+      result[opt_key] <- list(optim$observed)
+    }
+    if (!is.null(optim$refit)) {
+      if (h0 == "spherical_time_mixture" || (fast && h0 == "small_circle")) {
+        gof_control_error("optim_control$refit",
+                          "requires a route that can re-estimate the model.")
+      }
+      if (!is.list(optim$refit) || is.data.frame(optim$refit)) {
+        gof_control_error("optim_control$refit", "must be a named list.")
+      }
+      fields <- c("optim", if (h0 != "uniform_beta_mixture") "theta_start")
+      check_gof_argument_names(optim$refit, fields,
+                               "`control$optim_control$refit` fields")
+      refit_optim <- optim$refit$optim
+      if (!is.null(refit_optim)) {
+        check_optim_options(refit_optim, "optim_control$refit$optim")
+      }
+      if (h0 == "uniform_beta_mixture") {
+        result$uniform_beta_mixture_bootstrap_optim_control <- refit_optim
+      }
+    }
+  }
+  if (h0 %in% c("cardioid", "small_circle") &&
+      (!is.null(start) || !is.null(optim))) {
+    # Explicit public phases replace only the options supplied through the
+    # public API.
+    refit <- list()
+    if (!is.null(start) || !is.null(optim$refit$theta_start)) {
+      refit[start_key] <- list(optim$refit$theta_start)
+    }
+    if (!is.null(optim$observed) || !is.null(optim$refit$optim)) {
+      refit[opt_key] <- list(optim$refit$optim)
+    }
+    if (length(refit)) result$.gof_refit <- refit
+  }
+  result
+}
+
+resolve_gof_quadform_control <- function(control, available) {
+  options <- control$quadform_control
+  if (is.null(options)) return(list())
+  if (!available) {
+    gof_control_error("quadform_control",
+                      "requires a Gaussian quadratic-form profile.")
+  }
+  if (!is.list(options) || is.data.frame(options)) {
+    gof_control_error("quadform_control", "must be a named list.")
+  }
+  check_gof_argument_names(options, c("mc_abs_error", "mc_batch_size"),
+                           "`control$quadform_control` fields")
+  if (length(options)) {
+    names(options) <- paste0("mvnormal_quadform_", names(options))
+  }
+  mvnormal_quadform_settings(options)
+  options
+}
+
+resolve_gof_control <- function(control, h0, null, bootstrap, statistics,
+                                ks_grid, data) {
+  if (is.null(control)) return(list())
+  control <- Filter(Negate(is.null), control)
+  fast <- bootstrap == "fast"
+  gaussian <- h0 %in% c("mvnormal", "logistic_gaussian")
+  angular <- h0 %in% c("vmf", "vmf_fixed_kappa")
+  directional <- angular || h0 == "hvmf"
+  rotational <- h0 %in% c("small_circle", "uniform_beta_mixture")
+  spherical_time <- h0 == "spherical_time_mixture"
+  sample_grid <- is.null(ks_grid) || is_sample_unique_distance_ks_grid(ks_grid)
+  want_ks <- "ks" %in% statistics
+  want_cvm <- "cvm" %in% statistics
+
+  applicable <- function(keys, ok, reason) {
+    invalid <- intersect(keys, names(control))
+    if (!ok && length(invalid)) gof_control_error(invalid[[1L]], reason)
+  }
+  replacement <-
+    if (gaussian) "score_mc" else if (h0 %in% c("vmf", "hvmf")) "quadrature"
+  check_derivative_selector(control$derivative_method, replacement)
+  applicable(
+    "derivative_method", fast, "requires the fast composite bootstrap.")
+  applicable("derivative_method", gaussian || h0 %in% c("vmf", "hvmf"),
+             paste0("is not configurable for ", h0, ". Omit it."))
+  derivative <- tolower(control$derivative_method %||% "auto")
+  if (derivative == "auto") {
+    derivative <- if (directional) "quadrature" else "score_mc"
+  }
+  applicable(c("derivative_mc_size", "derivative_mc_seed"),
+             fast && derivative == "score_mc",
+             "requires a fast 'score_mc' correction.")
+  applicable("derivative_grid_size",
+             fast && directional && derivative == "quadrature",
+             "requires directional quadrature in the fast bootstrap.")
+
+  profile <- resolve_gof_profile(control, h0, fast, gaussian, derivative)
+  applicable("gaussian_quadrature_abs_tol", profile == "gaussian_quadrature",
+             "requires the Gaussian quadrature preparation.")
+  applicable(c("profile_l_max", "profile_quad_n"), rotational || spherical_time,
+             "requires a Legendre profile in this family.")
+  applicable("time_quad_n", spherical_time,
+             "applies only to spherical time mixture profiles.")
+  applicable("hvmf_tol", h0 == "hvmf", "applies only to HvMF.")
+  compositional <- h0 %in% c("logistic_gaussian", "logistic_gaussian_ar1")
+  applicable(
+    "covariance_tol",
+    gaussian || h0 %in% c("logistic_gaussian_ar1", "normal_sigma_Id"),
+    "requires a Gaussian profile that thresholds covariance eigenvalues.")
+  applicable("fast_multiplier_cache_corrections",
+             fast, "requires the fast bootstrap.")
+  applicable("observed_profile_n_cores",
+             fast && (want_cvm || (want_ks && sample_grid)),
+             "requires a fast sample-based observed profile.")
+  if (!is.null(control$bootstrap_chunk_size) && !fast && spherical_time) {
+    gof_control_error("bootstrap_chunk_size",
+                      "requires an available bootstrap procedure.")
+  }
+  progress <- control$progress_bar
+  if (!is.null(progress) && (!is.logical(progress) || length(progress) != 1L ||
+                            !is.null(dim(progress)) || is.na(progress))) {
+    gof_control_error("progress_bar", "must be TRUE or FALSE.")
+  }
+  for (name in intersect(names(control), c("bootstrap_chunk_size",
+                                           "derivative_mc_size",
+                                           "derivative_mc_seed",
+                                           "derivative_grid_size",
+                                           "observed_profile_n_cores",
+                                           "profile_l_max", "profile_quad_n",
+                                           "time_quad_n"))) {
+    lower <-
+      switch(name, derivative_mc_seed = -.Machine$integer.max, profile_l_max = 0L, time_quad_n = 2L,
+                    derivative_grid_size = if (h0 == "hvmf") 3L else if (h0 == "vmf_fixed_kappa") 33L else 17L,
+                    1L)
+    check_integer_argument(control[[name]], paste0("control$", name),
+                           lower = lower)
+    if (name == "derivative_grid_size" && angular && control[[name]] %%
+      2L != 1L) {
+      gof_control_error(name, "must be odd for vMF.")
+    }
+  }
+  for (name in intersect(
+    names(control),
+    c("covariance_tol", "gaussian_quadrature_abs_tol", "hvmf_tol"))) {
+    value <- control[[name]]
+    if (!is_finite_numeric_scalar(value) || value <= 0) {
+      gof_control_error(name, "must be positive and finite.")
+    }
+  }
+
+  quadform_keys <- "quadform_control"
+  quadform <- gaussian || h0 %in% c("logistic_gaussian_ar1",
+                                    "restricted_spiked_normal")
+  if (quadform &&
+      any(c(quadform_keys, "gaussian_quadrature_abs_tol") %in%
+          names(control))) {
+    n_coordinates <- ncol(data)
+    if (compositional) {
+      if (!is.matrix(data) && !is.data.frame(data)) {
+        n_coordinates <- ncol(coerce_logistic_gaussian_simplex_matrix(data))
+      }
+      n_coordinates <- n_coordinates - 1L
+    } else if (is.vector(data)) {
+      n_coordinates <- length(data)
+    } else if (!is.null(data) && !is.matrix(data) && !is.data.frame(data)) {
+      n_coordinates <- ncol(as.matrix(data))
+    }
+    one_coordinate <- isTRUE(n_coordinates == 1L)
+    applicable("gaussian_quadrature_abs_tol", !one_coordinate,
+               "requires at least two Gaussian coordinates; the univariate profile is analytic.")
+    applicable(quadform_keys, !one_coordinate ||
+               (h0 == "logistic_gaussian_ar1" && null$type != "simple"),
+               "does not apply to a one-coordinate Gaussian profile, which is analytic.")
+  }
+  applicable(
+    quadform_keys, h0 != "normal_sigma_Id",
+    "does not apply to an isotropic normal profile, which is analytic.")
+  out <- c(resolve_gof_fit_control(control, h0, null, fast),
+           resolve_gof_quadform_control(control, quadform))
+  same <- intersect(names(control), c("covariance_tol", "derivative_grid_size",
+                                      "profile_l_max", "profile_quad_n",
+                                      "derivative_mc_seed",
+                                      "derivative_mc_size",
+                                      "gaussian_quadrature_abs_tol", "hvmf_tol",
+                                      "observed_profile_n_cores",
+                                      "progress_bar", "time_quad_n"))
+  out[same] <- control[same]
+  if (!is.null(control$derivative_method)) {
+    out$derivative_method <- tolower(control$derivative_method)
+  }
+  if (gaussian && profile == "gaussian_quadrature") {
+    out$.gof_gaussian_profile_quadrature <- TRUE
+  }
+  if (!is.null(control$bootstrap_chunk_size)) {
+    out$fast_bootstrap_chunk_size <- control$bootstrap_chunk_size
+    out$reestimated_bootstrap_chunk_size <- control$bootstrap_chunk_size
+  }
+  cache <- control$fast_multiplier_cache_corrections
+  if (!is.null(cache)) {
+    if (!isTRUE(cache) && !isFALSE(cache)) {
+      check_selector(cache, "control$fast_multiplier_cache_corrections",
+                     c("auto", "true", "false"))
+    }
+    out$fast_multiplier_cache_corrections <- tolower(as.character(cache))
+    if (out$fast_multiplier_cache_corrections != "auto") {
+      out$.gof_explicit_cache <- TRUE
+    }
+  }
+  out
 }

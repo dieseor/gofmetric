@@ -3,8 +3,10 @@ test_that("restricted-spiked covariance has the prescribed spectrum", {
   lambda <- 3.5
   fitted <- normalize_restricted_spiked_normal_theta(list(theta = theta, lambda = lambda))
   eig <- eigen(fitted$Sigma, symmetric = TRUE)
-  expect_equal(sort(eig$values), sort(c(1 + lambda, rep(1, 4L))), tolerance = 1e-12)
-  expect_equal(drop(fitted$Sigma %*% fitted$u), (1 + lambda) * fitted$u, tolerance = 1e-12)
+  expect_equal(sort(eig$values), sort(c(1 + lambda, rep(1, 4L))),
+               tolerance = 1e-12)
+  expect_equal(drop(fitted$Sigma %*% fitted$u), (1 + lambda) * fitted$u,
+               tolerance = 1e-12)
   expect_equal(fitted$Sigma, t(fitted$Sigma), tolerance = 1e-14)
   expect_true(all(eig$values > 0))
 })
@@ -16,20 +18,18 @@ test_that("restricted-spiked simulation has the specified moments", {
   x <- rrestricted_spiked_normal(50000L, theta, lambda)
   target <- normalize_restricted_spiked_normal_theta(list(theta = theta, lambda = lambda))$Sigma
   expect_equal(colMeans(x), theta, tolerance = 0.025)
-  expect_equal(stats::cov(x) * (nrow(x) - 1) / nrow(x), target, tolerance = 0.04)
+  expect_equal(
+    stats::cov(x) * (nrow(x) - 1) / nrow(x), target, tolerance = 0.04)
 })
 
 test_that("restricted-spiked custom MLE agrees with weighted replicated data", {
   set.seed(4102)
   x <- rrestricted_spiked_normal(20L, c(0.75, -0.3), 1.2)
   weights <- c(1, 2, 3, 1, 2, 1, 3, 2, 1, 2, 1, 3, 2, 1, 2, 3, 1, 2, 3, 1)
-  weighted <- fit_restricted_spiked_normal_theta(
-    x, weights = weights, null = list(type = "composite")
-  )
-  replicated <- fit_restricted_spiked_normal_theta(
-    x[rep(seq_len(nrow(x)), weights), , drop = FALSE],
-    null = list(type = "composite")
-  )
+  weighted <- fit_restricted_spiked_normal_theta(x, weights = weights,
+                            null = list(type = "composite"))
+  replicated <- fit_restricted_spiked_normal_theta(x[rep(seq_len(nrow(x)), weights), , drop = FALSE],
+                              null = list(type = "composite"))
   expect_equal(weighted$theta, replicated$theta, tolerance = 1e-8)
   expect_equal(weighted$lambda, replicated$lambda, tolerance = 1e-7)
   expect_equal(weighted$Sigma, replicated$Sigma, tolerance = 1e-7)
@@ -44,7 +44,8 @@ test_that("restricted-spiked score agrees with numerical log-likelihood derivati
   ))
   step <- 1e-6
   numeric_gradient <- vapply(seq_along(parameter), function(j) {
-    left <- parameter; right <- parameter
+    left <- parameter
+    right <- parameter
     left[[j]] <- left[[j]] - step
     right[[j]] <- right[[j]] + step
     (restricted_spiked_normal_loglik(x, list(theta = right[1:2], lambda = right[[3L]])) -
@@ -63,28 +64,23 @@ test_that("restricted-spiked custom MLE attains the grid-checked profile maximum
   xbar <- colMeans(x)
   S <- crossprod(sweep(x, 2L, xbar, FUN = "-")) / nrow(x)
   diagnostic <- restricted_spiked_normal_profile_maximize(xbar, S, grid_size = 10001L)
-  expect_equal(fitted$fit_diagnostics$profile_value, diagnostic$best$value, tolerance = 2e-7)
+  expect_equal(fitted$fit_diagnostics$profile_value, diagnostic$best$value,
+               tolerance = 2e-7)
   expect_equal(fitted$lambda, diagnostic$best$lambda, tolerance = 2e-5)
 })
 
 test_that("restricted-spiked MLE stops at a numerically null profiled radius", {
   x <- rbind(c(-1, 0), c(1, 0), c(0, -2), c(0, 2))
-  expect_error(
-    fit_restricted_spiked_normal_theta(x, null = list(type = "composite")),
-    "profiled radius"
-  )
+  expect_error(fit_restricted_spiked_normal_theta(x, null = list(type = "composite")),
+               "profiled radius")
 })
 
 test_that("restricted-spiked model excludes the lambda boundary", {
-  expect_error(
-    normalize_restricted_spiked_normal_theta(list(theta = c(0.8, -0.2), lambda = 0)),
-    "strictly positive"
-  )
+  expect_error(normalize_restricted_spiked_normal_theta(list(theta = c(0.8, -0.2), lambda = 0)),
+               "strictly positive")
   x <- rbind(c(1.05, 0), c(0.55, 0), c(0.8, 0.25), c(0.8, -0.25))
-  expect_error(
-    fit_restricted_spiked_normal_theta(x, null = list(type = "composite")),
-    "excluded boundary"
-  )
+  expect_error(fit_restricted_spiked_normal_theta(x, null = list(type = "composite")),
+               "excluded boundary")
 })
 
 test_that("restricted-spiked likelihood equals mvtnorm density", {
@@ -94,8 +90,9 @@ test_that("restricted-spiked likelihood equals mvtnorm density", {
   x <- matrix(rnorm(30L), ncol = 3L)
   fitted <- list(theta = theta, lambda = lambda)
   expected <- mean(mvtnorm::dmvnorm(
-    x, mean = theta, sigma = normalize_restricted_spiked_normal_theta(list(theta = theta, lambda = lambda))$Sigma, log = TRUE
-  ))
+    x, mean = theta,
+    sigma = normalize_restricted_spiked_normal_theta(list(theta = theta, lambda = lambda))$Sigma,
+    log = TRUE))
   expect_equal(restricted_spiked_normal_loglik(x, fitted), expected, tolerance = 1e-12)
 })
 
@@ -121,19 +118,19 @@ test_that("restricted-spiked analytical score matches numerical gradients across
   step <- 1e-6
   for (configuration in configurations) {
     d <- length(configuration$theta)
-    points <- rrestricted_spiked_normal(
-      4L, configuration$theta, configuration$lambda
-    )
+    points <- rrestricted_spiked_normal(4L, configuration$theta, configuration$lambda)
     for (i in seq_len(nrow(points))) {
       point <- points[i, , drop = FALSE]
       parameter <- c(configuration$theta, configuration$lambda)
       numeric_gradient <- vapply(seq_along(parameter), function(j) {
-        left <- parameter; right <- parameter
+        left <- parameter
+        right <- parameter
         left[[j]] <- left[[j]] - step
         right[[j]] <- right[[j]] + step
         (
           restricted_spiked_normal_loglik(point, list(theta = right[seq_len(d)], lambda = right[[d + 1L]])) -
-            restricted_spiked_normal_loglik(point, list(theta = left[seq_len(d)], lambda = left[[d + 1L]]))
+            restricted_spiked_normal_loglik(point,
+                       list(theta = left[seq_len(d)], lambda = left[[d + 1L]]))
         ) / (2 * step)
       }, numeric(1L))
       score <- restricted_spiked_normal_score_matrix(
@@ -162,14 +159,14 @@ test_that("restricted-spiked fast preparation uses its own score and Fisher info
   x <- rrestricted_spiked_normal(80L, c(0.8, -0.3), 2)
   spec <- make_restricted_spiked_normal_spec()
   theta_hat <- spec$fit_theta(x, null = list(type = "composite"))
-  ks_prep <- prepare_ks_observed_data(
-    x, spec, theta_hat, make_sample_unique_distance_ks_grid()
-  )
+  ks_prep <- prepare_ks_observed_data(x, spec, theta_hat,
+                         make_sample_unique_distance_ks_grid())
   cvm_prep <- prepare_cvm_observed_data(x, spec, theta_hat, control = list())
   prep <- spec_fast_multiplier_prepare(
     spec, x, theta_hat, ks_prep, cvm_prep,
     control = list(derivative_method = "score_mc", derivative_mc_size = 400L,
-                   derivative_mc_seed = 4109L, fast_multiplier_cvm_block_size = 10L)
+                   derivative_mc_seed = 4109L,
+                   fast_multiplier_cvm_block_size = 10L)
   )
   expected_score <- restricted_spiked_normal_score_matrix(x, theta_hat)
   expected_fisher <- restricted_spiked_normal_fisher_information(theta_hat)

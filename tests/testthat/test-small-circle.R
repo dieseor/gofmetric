@@ -6,7 +6,8 @@ test_that("Small Circle Legendre coefficients recover the uniform case", {
 
 test_that("Small Circle axial density is numerically normalized", {
   axial_integral <- integrate(
-    f = function(z) exp(-12 * (z - 0.35)^2 - log(2) - small_circle_log_norm_constant(12, 0.35)),
+    f = function(z) exp(-12 * (z - 0.35)^2 - log(2) - small_circle_log_norm_constant(
+      12, 0.35)),
     lower = -1,
     upper = 1,
     rel.tol = 1e-8,
@@ -21,14 +22,8 @@ test_that("Small Circle profile recovers the uniform S2 law", {
   omega <- c(1, 0, 0)
   t_grid <- seq(0, pi, length.out = 21)
 
-  observed <- distance_profile_small_circle(
-    omega = omega,
-    t_values = t_grid,
-    mu = mu,
-    kappa = 0,
-    nu = 0.4,
-    distance_type = "geodesic"
-  )
+  observed <- distance_profile_small_circle(omega = omega, t_values = t_grid, mu = mu, kappa = 0,
+                         nu = 0.4, distance_type = "geodesic")
 
   expect_equal(observed, (1 - cos(t_grid)) / 2, tolerance = 1e-12)
 })
@@ -37,7 +32,8 @@ test_that("Small Circle special cases omega = +/- mu match the axis CDF", {
   mu <- c(0, 0, 1)
   t_grid <- seq(0.15, pi - 0.15, length.out = 11)
   z_threshold <- cos(t_grid)
-  # Closed-form CDF of the projection on the axis, independent of the Legendre profile.
+  # Closed-form CDF of the projection on the axis, independent of the Legendre
+  # profile.
   axis_cdf <- function(z, kappa, nu) {
     r <- sqrt(kappa)
     (small_circle_erf(r * (z - nu)) + small_circle_erf(r * (1 + nu))) /
@@ -45,14 +41,8 @@ test_that("Small Circle special cases omega = +/- mu match the axis CDF", {
   }
   g_values <- axis_cdf(z_threshold, kappa = 5, nu = 0.3)
 
-  profile_mu <- distance_profile_small_circle(
-    omega = mu,
-    t_values = t_grid,
-    mu = mu,
-    kappa = 5,
-    nu = 0.3,
-    distance_type = "geodesic"
-  )
+  profile_mu <- distance_profile_small_circle(omega = mu, t_values = t_grid, mu = mu, kappa = 5,
+                           nu = 0.3, distance_type = "geodesic")
   profile_minus_mu <- distance_profile_small_circle(
     omega = -mu,
     t_values = t_grid,
@@ -63,24 +53,20 @@ test_that("Small Circle special cases omega = +/- mu match the axis CDF", {
   )
 
   expect_equal(profile_mu, 1 - g_values, tolerance = 5e-8)
-  expect_equal(profile_minus_mu, axis_cdf(-z_threshold, kappa = 5, nu = 0.3), tolerance = 5e-8)
+  expect_equal(profile_minus_mu, axis_cdf(-z_threshold, kappa = 5, nu = 0.3),
+               tolerance = 5e-8)
 })
 
 test_that("Small Circle profile is invariant to the order of t_values", {
   mu <- c(0, 0, 1)
-  omega <- jp_normalize_unit_vector(c(0.3, -0.4, 0.85), arg_name = "omega", min_length = 3L)
+  omega <- jp_normalize_unit_vector(c(0.3, -0.4, 0.85), arg_name = "omega",
+                                    min_length = 3L)
   t_sorted <- seq(0.1, pi - 0.1, length.out = 17)
   permutation <- c(5, 1, 17, 3, 8, 2, 12, 6, 10, 14, 4, 11, 7, 15, 9, 13, 16)
   t_unsorted <- t_sorted[permutation]
 
-  profile_sorted <- distance_profile_small_circle(
-    omega = omega,
-    t_values = t_sorted,
-    mu = mu,
-    kappa = 5,
-    nu = 0.3,
-    distance_type = "geodesic"
-  )
+  profile_sorted <- distance_profile_small_circle(omega = omega, t_values = t_sorted, mu = mu,
+                               kappa = 5, nu = 0.3, distance_type = "geodesic")
   profile_unsorted <- distance_profile_small_circle(
     omega = omega,
     t_values = t_unsorted,
@@ -94,7 +80,8 @@ test_that("Small Circle profile is invariant to the order of t_values", {
 })
 
 test_that("Small Circle sample profiles match row-wise Legendre evaluation", {
-  mu <- jp_normalize_unit_vector(c(0.2, -0.3, 0.93), arg_name = "mu", min_length = 3L)
+  mu <- jp_normalize_unit_vector(c(0.2, -0.3, 0.93), arg_name = "mu",
+                                 min_length = 3L)
   kappa <- 12
   nu <- 0.65
   set.seed(20260604)
@@ -102,33 +89,19 @@ test_that("Small Circle sample profiles match row-wise Legendre evaluation", {
   dot_products <- pmin(pmax(x %*% t(x), -1), 1)
 
   cvm_naive <- t(vapply(seq_len(nrow(x)), function(i) {
-    distance_profile_small_circle(
-      omega = x[i, ],
-      t_values = acos(dot_products[i, ]),
-      mu = mu,
-      kappa = kappa,
-      nu = nu,
-      distance_type = "geodesic",
-      l_max = 80L,
-      quad_n = 250L,
-      tol = 1e-10
-    )
+    distance_profile_small_circle(omega = x[i, ], t_values = acos(dot_products[i, ]), mu = mu,
+               kappa = kappa, nu = nu, distance_type = "geodesic", l_max = 80L,
+               quad_n = 250L, tol = 1e-10)
   }, numeric(nrow(x))))
-  cvm_fast <- distance_profile_small_circle_cvm_grid(
-    X = x,
-    mu = mu,
-    kappa = kappa,
-    nu = nu,
-    l_max = 80L,
-    quad_n = 250L,
-    tol = 1e-10
-  )
+  cvm_fast <- distance_profile_small_circle_cvm_grid(X = x, mu = mu, kappa = kappa, nu = nu,
+                                  l_max = 80L, quad_n = 250L, tol = 1e-10)
   expect_equal(cvm_fast, cvm_naive, tolerance = 1e-12)
 })
 
 test_that("Small Circle sampler returns unit vectors and MLE respects weighted replication", {
   set.seed(20260531)
-  mu <- jp_normalize_unit_vector(c(0.2, -0.3, 0.93), arg_name = "mu", min_length = 3L)
+  mu <- jp_normalize_unit_vector(c(0.2, -0.3, 0.93), arg_name = "mu",
+                                 min_length = 3L)
   sample <- r_sph_small_circle(n = 160, mu = mu, kappa = 20, nu = 0.7)
   expect_equal(dim(sample), c(160, 3))
   expect_lt(max(abs(sqrt(rowSums(sample^2)) - 1)), 1e-8)
@@ -137,9 +110,11 @@ test_that("Small Circle sampler returns unit vectors and MLE respects weighted r
   fit_weighted <- small_circle_mle_s2_weighted(
     sample,
     weights = weights,
-    control = list(small_circle_optim_control = list(maxit = 200L, reltol = 1e-9))
+    control = list(small_circle_optim_control = list(
+      maxit = 200L, reltol = 1e-9))
   )
-  sample_replicated <- sample[rep(seq_len(nrow(sample)), times = weights), , drop = FALSE]
+  sample_replicated <-
+    sample[rep(seq_len(nrow(sample)), times = weights), , drop = FALSE]
   fit_replicated <- small_circle_mle_s2_weighted(
     sample_replicated,
     control = list(
@@ -157,25 +132,30 @@ test_that("Small Circle bootstrap supports simple and composite nulls", {
   set.seed(20260601)
   mu <- c(0, 0, 1)
   x <- r_sph_small_circle(30, mu = mu, kappa = 8, nu = 0.4)
-  ks_grid <- list(
-    omega_grid = sphere_lattice(5),
-    t_grid = seq(1e-8, pi - 1e-8, length.out = 5)
-  )
+  ks_grid <- list(omega_grid = sphere_lattice(5),
+                  t_grid = seq(1e-8, pi - 1e-8, length.out = 5))
 
-  result_simple <- gof_test(h0 = "small_circle", data = x, null = list(type = "simple", theta = list(mu = mu,
-    kappa = 8, nu = 0.4)), statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 6, seed = 42,
-    n_cores = 1, distance_type = "geodesic", control = list(profile_l_max = 200L, profile_quad_n = 500L),
+  result_simple <- gof_test(
+    h0 = "small_circle", data = x,
+    null = list(type = "simple", theta = list(mu = mu, kappa = 8, nu = 0.4)),
+    statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 6, seed = 42,
+    n_cores = 1, distance_type = "geodesic",
+    control = list(profile_l_max = 200L, profile_quad_n = 500L),
     bootstrap = "reestimated")
 
-  result_composite <- gof_test(h0 = "small_circle", data = x, null = list(type = "composite"), statistics = c("ks",
+  result_composite <-
+    gof_test(h0 = "small_circle", data = x, null = list(type = "composite"), statistics = c("ks",
     "cvm"), ks_grid = ks_grid, B = 6, seed = 24, n_cores = 1, distance_type = "geodesic", keep = list(bootstrap_statistics = TRUE,
     bootstrap_thetas = TRUE), control = list(profile_l_max = 200L, profile_quad_n = 500L,
     optim_control = list(observed = list(maxit = 200L, reltol = 1e-09))), bootstrap = "reestimated")
 
   expect_equal(length(result_simple$bootstrap$statistics$ks), 6)
   expect_equal(length(result_simple$bootstrap$statistics$cvm), 6)
-  expect_true(result_simple$inference$ks$p_value >= 0 && result_simple$inference$ks$p_value <= 1)
-  expect_true(result_composite$inference$cvm$p_value >= 0 && result_composite$inference$cvm$p_value <= 1)
+  expect_true(result_simple$inference$ks$p_value >= 0 &&
+              result_simple$inference$ks$p_value <= 1)
+  expect_true(result_composite$inference$cvm$p_value >= 0 &&
+              result_composite$inference$cvm$p_value <= 1)
   expect_equal(length(result_composite$bootstrap$theta_star), 6)
-  expect_true(all(vapply(result_composite$bootstrap$theta_star, function(theta) theta$nu >= 0, logical(1))))
+  expect_true(all(vapply(result_composite$bootstrap$theta_star,
+                         function(theta) theta$nu >= 0, logical(1))))
 })

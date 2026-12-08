@@ -28,9 +28,8 @@ test_that("the shared evaluator is used by both MVN and logistic-Gaussian adapte
 })
 
 test_that("the quadratic-form Monte Carlo fallback preserves the caller's RNG", {
-  settings <- list(mc_label = "test", mc_abs_error = 1,
-                   mc_batch_size = 1000L, mc_conf_level = 0.95,
-                   mc_seed = 41L)
+  settings <- list(mc_label = "test", mc_abs_error = 1, mc_batch_size = 1000L,
+                   mc_conf_level = 0.95, mc_seed = 41L)
   set.seed(17)
   before <- .Random.seed
   result <- suppressMessages(mvnormal_quadform_mc_cdf(

@@ -44,7 +44,8 @@ small_circle_legendre_matrix <- function(x, l_max) {
   }
 
   for (ell in seq_len(l_max - 1L)) {
-    out[, ell + 2L] <- ((2 * ell + 1) * x * out[, ell + 1L] - ell * out[, ell]) / (ell + 1)
+    out[, ell + 2L] <-
+      ((2 * ell + 1) * x * out[, ell + 1L] - ell * out[, ell]) / (ell + 1)
   }
   out
 }
@@ -114,8 +115,7 @@ rotational_weighted_covariance_matrix <- function(x, weights) {
   centered <- sweep(x, 2L, center, FUN = "-")
   crossprod(sweep(centered, 1L, sqrt(weights), FUN = "*"))
 }
-rotational_unit_vector_fallback <- function(x,
-                                            fallback = c(0, 0, 1),
+rotational_unit_vector_fallback <- function(x, fallback = c(0, 0, 1),
                                             tol = 1e-12) {
   x <- as.numeric(x)
   norm_x <- sqrt(sum(x^2))
@@ -126,15 +126,15 @@ rotational_unit_vector_fallback <- function(x,
     x / norm_x
   }
 }
-rotational_unique_mu_candidates <- function(mu_candidates,
-                                            tol = 1e-8) {
+rotational_unique_mu_candidates <- function(mu_candidates, tol = 1e-8) {
   out <- list()
   for (mu in mu_candidates) {
     mu_vec <- rotational_unit_vector_fallback(mu)
     keep <- TRUE
     if (length(out) > 0L) {
       for (existing in out) {
-        if (max(abs(mu_vec - existing)) <= tol || max(abs(mu_vec + existing)) <= tol) {
+        if (max(abs(mu_vec - existing)) <= tol ||
+            max(abs(mu_vec + existing)) <= tol) {
           keep <- FALSE
           break
         }

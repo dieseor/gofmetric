@@ -14,6 +14,7 @@
 #define FCONE
 #endif
 
+// No fused multiply-adds, so that results do not depend on the compiler
 #if defined(__clang__)
 #pragma clang fp contract(off)
 #elif defined(__GNUC__)
@@ -119,12 +120,11 @@ Rcpp::NumericMatrix cpp_dp_legendre_matrix(Rcpp::NumericVector x,
   return legendre_matrix_impl(x_clipped, l_max);
 }
 
-// Cache-friendly implementation of the same fast sample-based KS/CvM kernel
-// as cpp_fast_sample_ks_cvm_stats().  It preserves the order of the sums
-// within every replicate, but traverses replicates together after reading each
-// contiguous column of centered_weights and correction.  This is the
-// production default; cpp_fast_sample_ks_cvm_stats() remains the explicit
-// historical fallback for paired validation.
+// Bootstrap KS and CvM statistics of the fast procedure, with centers and radii
+// at the sample points. For each center, the process at the n radii is the
+// running sum of the weights of the observations sorted by distance, minus the
+// estimation correction score_block %*% t(correction), times
+// scale_factor / sqrt(n). All the replicates are updated together
 // [[Rcpp::export]]
 Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     Rcpp::NumericMatrix centered_weights,
@@ -135,11 +135,13 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     const double scale_factor,
     const bool compute_ks = true,
     const bool compute_cvm = true) {
+  // Dimensions
   const int n_reps = centered_weights.nrow();
   const int n = centered_weights.ncol();
   const int n_centers = obs_order_matrix.nrow();
   const int n_parameters = score_block.ncol();
 
+  // Check arguments
   if (!compute_ks && !compute_cvm) {
     Rcpp::stop("At least one of `compute_ks` and `compute_cvm` must be true.");
   }
@@ -156,12 +158,14 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     Rcpp::stop("The correction matrix has incompatible dimensions.");
   }
 
+  // Statistics and work space
   Rcpp::NumericVector ks(n_reps, 0.0);
   Rcpp::NumericVector cvm_sum(n_reps, 0.0);
   Rcpp::NumericMatrix correction(n_reps, n);
   std::vector<double> running(static_cast<std::size_t>(n_reps));
   std::vector<double> center_cvm_sum(static_cast<std::size_t>(n_reps));
 
+  // Constants for dgemm
   const char trans_n = 'N';
   const char trans_t = 'T';
   const double alpha = 1.0;
@@ -173,9 +177,11 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
   const double cvm_denominator =
     static_cast<double>(n) * static_cast<double>(n);
 
+  // Loop on the centers
   for (int center = 0; center < n_centers; ++center) {
     const double* correction_center = correction_matrix.begin() +
       static_cast<R_xlen_t>(center) * n;
+    // Correction of this center for all replicates and radii (n_reps x n)
     F77_CALL(dgemm)(
       &trans_n,
       &trans_t,
@@ -192,12 +198,14 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
       &ldc FCONE FCONE
     );
 
+    // Running sums of the weights
     std::fill(running.begin(), running.end(), 0.0);
     if (compute_cvm) {
       std::fill(center_cvm_sum.begin(), center_cvm_sum.end(), 0.0);
     }
     int threshold = 0;
 
+    // Add the observations by increasing distance to the center
     for (int sorted_index = 0; sorted_index < n; ++sorted_index) {
       const int observation = obs_order_matrix(center, sorted_index) - 1;
       if (observation < 0 || observation >= n) {
@@ -209,6 +217,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
         running[static_cast<std::size_t>(rep)] += weight_column[rep];
       }
 
+      // Evaluate the process at a radius once all its tied observations are in
       while (threshold < n &&
              tie_end_matrix(center, threshold) - 1 == sorted_index) {
         const double* correction_column = correction.begin() +
@@ -230,9 +239,11 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
         ++threshold;
       }
     }
+    // Every radius must have been visited
     if (threshold != n) {
       Rcpp::stop("`tie_end_matrix` must contain valid nondecreasing endpoints.");
     }
+    // CvM: sum over centers
     if (compute_cvm) {
       for (int rep = 0; rep < n_reps; ++rep) {
         cvm_sum[rep] += center_cvm_sum[static_cast<std::size_t>(rep)];
@@ -240,6 +251,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     }
   }
 
+  // CvM: average over the n^2 pairs (center, radius)
   Rcpp::NumericVector cvm(n_reps, 0.0);
   if (compute_cvm) {
     for (int rep = 0; rep < n_reps; ++rep) {

@@ -6,12 +6,14 @@ test_that("Gegenbauer polynomials satisfy trigonometric and Legendre identities"
   legendre <- rbind(1, x, (3 * x^2 - 1) / 2, (5 * x^3 - 3 * x) / 2,
                     (35 * x^4 - 30 * x^2 + 3) / 8,
                     (63 * x^5 - 70 * x^3 + 15 * x) / 8)
-  expect_equal(Gegen_polyn(theta, k, 3L), unname(legendre[k + 1L, ]), tolerance = 1e-13)
+  expect_equal(Gegen_polyn(theta, k, 3L), unname(legendre[k + 1L, ]),
+               tolerance = 1e-13)
   for (p in c(3L, 4L, 8L, 20L)) {
     endpoint <- vapply(k, function(j) prod((p - 2) + seq_len(j) - 1) /
                          factorial(j), numeric(1))
     expect_equal(drop(Gegen_polyn(0, k, p)), endpoint, tolerance = 1e-13)
-    expect_equal(drop(Gegen_polyn(pi, k, p)), (-1)^k * endpoint, tolerance = 1e-13)
+    expect_equal(drop(Gegen_polyn(pi, k, p)), (-1)^k * endpoint,
+                 tolerance = 1e-13)
   }
   interior <- theta[theta > 0 & theta < pi]
   expect_equal(Gegen_polyn(interior, 0:8, 4L),
@@ -34,7 +36,8 @@ test_that("Gegenbauer output dimensions retain scalar, matrix and array interfac
     named_theta <- theta
     dimnames(named_theta) <- list(c("a", "b"), c("c", "d"))
     expect_identical(dimnames(Gegen_polyn(named_theta, 1L, p)),
-                     if (p == 2L) c(list(NULL), dimnames(named_theta)) else dimnames(named_theta))
+                     if (p == 2L) c(list(NULL), dimnames(named_theta)) else
+                       dimnames(named_theta))
   }
 })
 
@@ -49,7 +52,8 @@ test_that("uniform projection CDF satisfies low dimensional analytical formulas"
   for (p in c(2L, 3L, 6L, 30L)) {
     expect_equal(drop(p_proj_unif(c(-Inf, -2, -1, 0, 1, 2, Inf), p)),
                  c(0, 0, 0, 0.5, 1, 1, 1), tolerance = 1e-14)
-    expect_equal(drop(p_proj_unif(x, p) + p_proj_unif(-x, p)), rep(1, length(x)))
+    expect_equal(
+      drop(p_proj_unif(x, p) + p_proj_unif(-x, p)), rep(1, length(x)))
     expect_identical(dim(p_proj_unif(numeric(), p)), c(0L, 1L))
     expect_identical(dim(p_proj_unif(matrix(x, ncol = 1L), p)), c(101L, 1L))
   }
@@ -98,11 +102,12 @@ test_that("HBE is invariant to scaling, ordering and splitting chi-square terms"
   ncps <- c(0.2, 0, 1)
   expected <- mvnormal_quadform_hbe(x, weights, dfs, ncps)
   expect_equal(mvnormal_quadform_hbe(7 * x, 7 * weights, dfs, ncps), expected)
-  expect_equal(mvnormal_quadform_hbe(x, rev(weights), rev(dfs), rev(ncps)), expected)
+  expect_equal(mvnormal_quadform_hbe(x, rev(weights), rev(dfs), rev(ncps)),
+               expected)
   expect_equal(mvnormal_quadform_hbe(x, c(0.4, 1.5, 3, 3),
                                    c(1, 2, 1, 3), c(0.2, 0, 0.25, 0.75)), expected)
-  expect_equal(mvnormal_quadform_cdf(x, weights, dfs, ncps,
-                                   control = list(mvnormal_quadform_method = "hbe")),
+  expect_equal(mvnormal_quadform_cdf(
+    x, weights, dfs, ncps, control = list(mvnormal_quadform_method = "hbe")),
                expected, tolerance = 1e-13)
   expect_true(all(diff(expected) >= 0 & expected[-1L] <= 1))
 })

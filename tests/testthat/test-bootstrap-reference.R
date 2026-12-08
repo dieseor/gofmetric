@@ -1,12 +1,7 @@
 test_that("normal KS and CvM agree with direct multiplier calculations", {
   x <- c(-1, -0.5, 0, 0.5, 2)
-  weights <- rbind(
-    c(4, 1, 2, 1, 2),
-    c(1, 1, 1, 1, 6),
-    c(1, 1, 6, 1, 1),
-    c(1, 2, 1, 4, 2),
-    c(6, 1, 1, 1, 1)
-  )
+  weights <- rbind(c(4, 1, 2, 1, 2), c(1, 1, 1, 1, 6), c(1, 1, 6, 1, 1),
+                   c(1, 2, 1, 4, 2), c(6, 1, 1, 1, 1))
   n <- length(x)
   B <- nrow(weights)
   radii <- abs(outer(x, x, "-"))
@@ -15,7 +10,8 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
     t(vapply(balls, function(ball) drop(probabilities %*% ball), numeric(n)))
   }
   normal_profile <- function(mu) pnorm(x + radii - mu) - pnorm(x - radii - mu)
-  statistics <- function(process) c(ks = max(abs(process)), cvm = mean(process^2))
+  statistics <- function(process) c(ks = max(abs(process)),
+                                    cvm = mean(process^2))
   empirical_observed <- empirical(rep(1 / n, n))
 
   set.seed(173L)
@@ -37,12 +33,11 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
     replicates <- t(apply(weights, 1L, function(w) {
       probabilities <- w / sum(w)
       mu_star <- sum(probabilities * x)
-      shift <- switch(scenario,
-        simple = 0,
-        reestimated = normal_profile(mu_star) - profile,
-        fast = correction * (mu_star - mu)
-      )
-      statistics(sqrt(n) * (empirical(probabilities) - empirical_observed - shift))
+      shift <- switch(scenario, simple = 0,
+                      reestimated = normal_profile(mu_star) - profile,
+                      fast = correction * (mu_star - mu))
+      statistics(sqrt(n) *
+                 (empirical(probabilities) - empirical_observed - shift))
     }))
 
     draw <- 0L
@@ -54,7 +49,8 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
         draw <<- draw + 1L
         weights[draw, ]
       }),
-      control = if (method == "fast") list(derivative_mc_size = 64L, derivative_mc_seed = 173L),
+      control = if (method == "fast") list(derivative_mc_size = 64L,
+                                           derivative_mc_seed = 173L),
       keep = list(observed_profiles = method == "reestimated",
                   bootstrap_statistics = TRUE)
     )
@@ -62,7 +58,8 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
     expect_identical(fit$bootstrap$used, method)
     if (method == "reestimated") {
       cvm <- fit$observed$cvm
-      rebuilt_process <- sqrt(n) * (cvm$empirical_profile - cvm$theoretical_profile)
+      rebuilt_process <-
+        sqrt(n) * (cvm$empirical_profile - cvm$theoretical_profile)
       expect_lt(max(abs(rebuilt_process - observed_process)), 1e-12)
     }
     for (stat in names(observed)) {

@@ -39,7 +39,8 @@ test_that("FAST uses the uniform information when the observed concentration is 
     expect_identical(fast$observed$theta_hat$kappa, 0)
     expect_identical(fast$bootstrap$used, "fast")
     for (stat in c("ks", "cvm")) {
-      expect_lt(max(abs(fast$bootstrap$statistics[[stat]] - expected[, stat])), 1e-12)
+      expect_lt(max(abs(fast$bootstrap$statistics[[stat]] - expected[, stat])),
+                1e-12)
     }
     reestimated <- run("reestimated")
     expect_equal(reestimated$bootstrap$theta_star[[1L]]$kappa, 0)
@@ -69,7 +70,8 @@ test_that("spherical observations and fixed centers use admissible radii", {
   expect_identical(normalize_vmf_data(x), x)
   expect_identical(normalize_vmf_data(2 * x), x)
   expect_identical(normalize_vmf_data(x * c(1, 1 + 1e-10)), x)
-  expect_error(normalize_vmf_data(rbind(c(1, 0), c(2, 0), c(100, 0))), "common sphere")
+  expect_error(normalize_vmf_data(rbind(c(1, 0), c(2, 0), c(100, 0))),
+               "common sphere")
   expect_error(normalize_vmf_data(x * c(1, 1 + 1e-7)), "common sphere")
   expect_error(normalize_vmf_data(x * c(1, 0)), "finite, strictly positive")
   expect_error(normalize_vmf_data(1e200 * x), "finite, strictly positive")
@@ -84,7 +86,8 @@ test_that("spherical observations and fixed centers use admissible radii", {
         centers <- rbind(c(1, rep(0, p - 1L)), c(0, 1, rep(0, p - 2L)))
         run <- function(x, omega) {
           do.call(gof_test, c(list(x, h0, statistics = "ks", distance_type = metric,
-            ks_grid = list(omega_grid = omega, t_grid = c(0.25, diameter, diameter + 1)),
+            ks_grid = list(omega_grid = omega,
+                           t_grid = c(0.25, diameter, diameter + 1)),
             B = 2L, seed = 9L, keep = list(observed_profiles = TRUE)), kappa))
         }
         fit <- run(data, centers)

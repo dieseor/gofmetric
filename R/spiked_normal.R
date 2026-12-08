@@ -2,7 +2,8 @@
 restricted_spiked_normal_radius_tolerance <- function(x) {
   x <- as.matrix(x)
   if (!length(x) || any(!is.finite(x))) {
-    stop("Cannot determine the numerical radius tolerance from non-finite data.")
+    stop("Cannot determine the numerical radius tolerance from non-finite ",
+         "data.")
   }
   # This is solely a floating-point diagnostic threshold.  It is not a model
   # constraint or a regularisation: a fit below it is stopped explicitly.
@@ -11,11 +12,10 @@ restricted_spiked_normal_radius_tolerance <- function(x) {
 normalize_restricted_spiked_normal_data <- function(data, control = list()) {
   normalize_mvnormal_data(data, control)
 }
-normalize_restricted_spiked_normal_theta <- function(theta,
-                                                      ambient_dim = NULL,
-                                                      control = list()) {
+normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL, control = list()) {
   if (!is.list(theta)) {
-    stop("Restricted-spiked normal theta must be a list containing `theta` and `lambda`.")
+    stop("Restricted-spiked normal theta must be a list containing `theta` ",
+         "and `lambda`.")
   }
   theta_vector <- as.numeric(theta$theta %||% theta$mu)
   lambda <- suppressWarnings(as.numeric(theta$lambda))
@@ -23,16 +23,20 @@ normalize_restricted_spiked_normal_theta <- function(theta,
     isTRUE(theta$allow_boundary_lambda_zero) ||
     isTRUE(control$restricted_spiked_allow_boundary_lambda_zero)
   if (!length(theta_vector) || any(!is.finite(theta_vector))) {
-    stop("Restricted-spiked normal theta requires a finite non-empty `theta` vector.")
+    stop("Restricted-spiked normal theta requires a finite non-empty `theta` ",
+         "vector.")
   }
-  ambient_dim <- as.integer(ambient_dim %||% theta$ambient_dim %||% length(theta_vector))
-  if (length(ambient_dim) != 1L || !is.finite(ambient_dim) || ambient_dim < 1L ||
+  ambient_dim <-
+    as.integer(ambient_dim %||% theta$ambient_dim %||% length(theta_vector))
+  if (length(ambient_dim) != 1L || !is.finite(ambient_dim) ||
+      ambient_dim < 1L ||
       length(theta_vector) != ambient_dim) {
     stop("Restricted-spiked normal theta has incompatible ambient dimension.")
   }
   if (length(lambda) != 1L || !is.finite(lambda) || lambda < 0 ||
       (lambda == 0 && !allow_boundary_lambda_zero)) {
-    stop("Restricted-spiked normal `lambda` must be a strictly positive finite scalar.")
+    stop("Restricted-spiked normal `lambda` must be a strictly positive ",
+         "finite scalar.")
   }
   radius <- sqrt(sum(theta_vector^2))
   if (!is.finite(radius) || radius == 0) {
@@ -40,33 +44,23 @@ normalize_restricted_spiked_normal_theta <- function(theta,
   }
   u <- theta_vector / radius
   Sigma <- diag(ambient_dim) + lambda * tcrossprod(u)
-  list(
-    theta = theta_vector,
-    mu = theta_vector,
-    lambda = lambda,
-    allow_boundary_lambda_zero = allow_boundary_lambda_zero,
-    u = u,
-    radius = radius,
-    Sigma = Sigma,
-    ambient_dim = ambient_dim
-  )
+  list(theta = theta_vector, mu = theta_vector, lambda = lambda,
+       allow_boundary_lambda_zero = allow_boundary_lambda_zero, u = u,
+       radius = radius, Sigma = Sigma, ambient_dim = ambient_dim)
 }
 rrestricted_spiked_normal <- function(n, theta, lambda, control = list()) {
   n <- as.integer(n)
   if (length(n) != 1L || !is.finite(n) || n <= 0L) {
     stop("`n` must be a strictly positive integer.")
   }
-  normalized <- normalize_restricted_spiked_normal_theta(
-    list(theta = theta, lambda = lambda), control = control
-  )
+  normalized <- normalize_restricted_spiked_normal_theta(list(theta = theta, lambda = lambda),
+                                    control = control)
   mvtnorm::rmvnorm(n, mean = normalized$theta, sigma = normalized$Sigma)
 }
-restricted_spiked_normal_loglik <- function(data, theta, weights = NULL,
-                                             control = list()) {
+restricted_spiked_normal_loglik <- function(data, theta, weights = NULL, control = list()) {
   x <- normalize_restricted_spiked_normal_data(data, control)
-  normalized <- normalize_restricted_spiked_normal_theta(
-    theta, ambient_dim = ncol(x), control = control
-  )
+  normalized <- normalize_restricted_spiked_normal_theta(theta, ambient_dim = ncol(x),
+                                    control = control)
   prob_weights <- if (is.null(weights)) {
     rep.int(1 / nrow(x), nrow(x))
   } else {
@@ -80,12 +74,10 @@ restricted_spiked_normal_loglik <- function(data, theta, weights = NULL,
     -0.5 * (ncol(x) * log(2 * pi) + log1p(normalized$lambda) + quadratic)
   ))
 }
-restricted_spiked_normal_score_matrix <- function(data, theta,
-                                                   control = list()) {
+restricted_spiked_normal_score_matrix <- function(data, theta, control = list()) {
   x <- normalize_restricted_spiked_normal_data(data, control)
-  normalized <- normalize_restricted_spiked_normal_theta(
-    theta, ambient_dim = ncol(x), control = control
-  )
+  normalized <- normalize_restricted_spiked_normal_theta(theta, ambient_dim = ncol(x),
+                                    control = control)
   y <- sweep(x, 2L, normalized$theta, FUN = "-")
   s <- drop(y %*% normalized$u)
   perpendicular_y <- y - tcrossprod(s, normalized$u)
@@ -96,8 +88,7 @@ restricted_spiked_normal_score_matrix <- function(data, theta,
   score_lambda <- -0.5 / (1 + lambda) + 0.5 * s^2 / (1 + lambda)^2
   cbind(score_theta, lambda = score_lambda)
 }
-restricted_spiked_normal_fisher_information <- function(theta,
-                                                        control = list()) {
+restricted_spiked_normal_fisher_information <- function(theta, control = list()) {
   fitted <- normalize_restricted_spiked_normal_theta(theta, control = control)
   d <- fitted$ambient_dim
   lambda <- fitted$lambda
@@ -111,16 +102,14 @@ restricted_spiked_normal_fisher_information <- function(theta,
   information[d + 1L, d + 1L] <- 1 / (2 * (1 + lambda)^2)
   0.5 * (information + t(information))
 }
-restricted_spiked_normal_score_jacobian_V <- function(theta,
-                                                       control = list()) {
+restricted_spiked_normal_score_jacobian_V <- function(theta, control = list()) {
   -restricted_spiked_normal_fisher_information(theta, control = control)
 }
-restricted_spiked_normal_fast_state_from_par <- function(par,
-                                                          ambient_dim,
-                                                          control = list()) {
+restricted_spiked_normal_fast_state_from_par <- function(par, ambient_dim, control = list()) {
   par <- as.numeric(par)
   if (length(par) != ambient_dim + 1L) {
-    stop("Restricted-spiked fast-multiplier parameters have incompatible dimension.")
+    stop("Restricted-spiked fast-multiplier parameters have incompatible ",
+         "dimension.")
   }
   normalize_restricted_spiked_normal_theta(
     list(theta = par[seq_len(ambient_dim)], lambda = par[[ambient_dim + 1L]]),
@@ -128,23 +117,16 @@ restricted_spiked_normal_fast_state_from_par <- function(par,
     control = control
   )
 }
-prepare_restricted_spiked_normal_fast_multiplier <- function(spec,
-                                                              data,
-                                                              theta_hat,
-                                                              ks_prep = NULL,
-                                                              cvm_prep = NULL,
-                                                              control = list()) {
+prepare_restricted_spiked_normal_fast_multiplier <- function(spec, data, theta_hat, ks_prep = NULL,
+                          cvm_prep = NULL, control = list()) {
   x <- normalize_restricted_spiked_normal_data(data, control)
-  theta_hat <- normalize_restricted_spiked_normal_theta(
-    theta_hat, ambient_dim = ncol(x), control = control
-  )
+  theta_hat <- normalize_restricted_spiked_normal_theta(theta_hat, ambient_dim = ncol(x),
+                                   control = control)
   d <- theta_hat$ambient_dim
   par0 <- c(theta_hat$theta, theta_hat$lambda)
 
   state_from_par <- function(par) {
-    restricted_spiked_normal_fast_state_from_par(
-      par, ambient_dim = d, control = control
-    )
+    restricted_spiked_normal_fast_state_from_par(par, ambient_dim = d, control = control)
   }
   score_matrix_fn <- function(sample, par) {
     state <- state_from_par(par)
@@ -152,12 +134,8 @@ prepare_restricted_spiked_normal_fast_multiplier <- function(spec,
   }
   sample_fn <- function(n_aux, par) {
     state <- state_from_par(par)
-    rrestricted_spiked_normal(
-      n = n_aux,
-      theta = state$theta,
-      lambda = state$lambda,
-      control = control
-    )
+    rrestricted_spiked_normal(n = n_aux, theta = state$theta, lambda = state$lambda,
+         control = control)
   }
   fisher_hat <- restricted_spiked_normal_fisher_information(theta_hat, control)
   paper_Vhat <- -fisher_hat
@@ -182,9 +160,7 @@ prepare_restricted_spiked_normal_fast_multiplier <- function(spec,
   prepared$paper_Vhat <- paper_Vhat
   prepared$paper_Vhat_inverse <- solve(paper_Vhat)
   prepared$paper_Vhat_method <- "analytic_restricted_score_jacobian"
-  prepared$paper_Vhat_diagnostics <- fast_multiplier_matrix_condition_diagnostics(
-    paper_Vhat
-  )
+  prepared$paper_Vhat_diagnostics <- fast_multiplier_matrix_condition_diagnostics(paper_Vhat)
   prepared$score_parameterization <- "beta=(theta,lambda)"
   prepared$auxiliary_sampler <- "restricted_spiked_normal"
   prepared
@@ -192,7 +168,8 @@ prepare_restricted_spiked_normal_fast_multiplier <- function(spec,
 restricted_spiked_normal_profile_at_tau <- function(tau, xbar, S) {
   tau <- as.numeric(tau)
   if (length(tau) != 1L || !is.finite(tau) || tau < 0) {
-    stop("The restricted-spiked profile coordinate `tau` must be finite and non-negative.")
+    stop("The restricted-spiked profile coordinate `tau` must be finite and ",
+         "non-negative.")
   }
   c_tau <- -expm1(-tau)
   A <- tcrossprod(xbar) + c_tau * S
@@ -200,14 +177,8 @@ restricted_spiked_normal_profile_at_tau <- function(tau, xbar, S) {
   u <- eig$vectors[, 1L]
   projection <- drop(crossprod(u, xbar))
   if (projection < 0) u <- -u
-  list(
-    tau = tau,
-    lambda = expm1(tau),
-    value = eig$values[[1L]] - tau,
-    u = u,
-    r = drop(crossprod(u, xbar)),
-    leading_eigenvalue = eig$values[[1L]]
-  )
+  list(tau = tau, lambda = expm1(tau), value = eig$values[[1L]] - tau, u = u,
+       r = drop(crossprod(u, xbar)), leading_eigenvalue = eig$values[[1L]])
 }
 restricted_spiked_normal_profile_upper_tau <- function(xbar, S) {
   q0 <- sum(xbar^2)
@@ -218,13 +189,13 @@ restricted_spiked_normal_profile_upper_tau <- function(xbar, S) {
   # units below the boundary candidate.
   tau_upper <- max(1, C - q0 + 5)
   if (!is.finite(tau_upper) || tau_upper >= log(.Machine$double.xmax)) {
-    stop("The restricted-spiked profile requires a lambda beyond floating-point range.")
+    stop("The restricted-spiked profile requires a lambda beyond ",
+         "floating-point range.")
   }
   list(tau_upper = tau_upper, q0 = q0, tail_bound_constant = C)
 }
-restricted_spiked_normal_profile_maximize <- function(xbar, S,
-                                                       grid_size = 401L,
-                                                       tol = sqrt(.Machine$double.eps)) {
+restricted_spiked_normal_profile_maximize <- function(xbar, S, grid_size = 401L,
+                                 tol = sqrt(.Machine$double.eps)) {
   grid_size <- as.integer(grid_size)
   if (length(grid_size) != 1L || !is.finite(grid_size) || grid_size < 5L) {
     stop("`grid_size` must be an integer of at least five profile points.")
@@ -238,17 +209,14 @@ restricted_spiked_normal_profile_maximize <- function(xbar, S,
   # necessary because a narrow positive-lambda maximum can lie before the
   # first point of a purely linear grid.
   grid_fraction <- seq(0, 1, length.out = grid_size)
-  tau_grid <- sort(c(
-    bound$tau_upper * grid_fraction,
-    bound$tau_upper * grid_fraction^2
-  ))
+  tau_grid <- sort(c(bound$tau_upper * grid_fraction,
+                     bound$tau_upper * grid_fraction^2))
   tau_grid <- tau_grid[c(
     TRUE,
     diff(tau_grid) > sqrt(.Machine$double.eps) * max(1, bound$tau_upper)
   )]
   n_grid <- length(tau_grid)
-  profile_grid <- lapply(tau_grid, restricted_spiked_normal_profile_at_tau,
-                         xbar = xbar, S = S)
+  profile_grid <- lapply(tau_grid, restricted_spiked_normal_profile_at_tau, xbar = xbar, S = S)
   values <- vapply(profile_grid, `[[`, numeric(1L), "value")
   candidate_idx <- unique(c(
     1L,
@@ -268,30 +236,20 @@ restricted_spiked_normal_profile_maximize <- function(xbar, S,
   all_candidates <- c(profile_grid[candidate_idx], refined)
   candidate_values <- vapply(all_candidates, `[[`, numeric(1L), "value")
   best <- all_candidates[[which.max(candidate_values)]]
-  list(
-    best = best,
-    tau_grid = tau_grid,
-    profile_values = values,
-    local_candidate_indices = candidate_idx,
-    candidate_values = candidate_values,
-    tau_upper = bound$tau_upper,
-    q0 = bound$q0,
-    tail_bound_constant = bound$tail_bound_constant,
-    grid_size = grid_size,
-    profile_points_evaluated = n_grid,
-    tol = tol
-  )
+  list(best = best, tau_grid = tau_grid, profile_values = values,
+       local_candidate_indices = candidate_idx,
+       candidate_values = candidate_values, tau_upper = bound$tau_upper,
+       q0 = bound$q0, tail_bound_constant = bound$tail_bound_constant,
+       grid_size = grid_size, profile_points_evaluated = n_grid, tol = tol)
 }
-fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null,
-                                               control = list()) {
+fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, control = list()) {
   x <- normalize_restricted_spiked_normal_data(data, control)
   if (!is.list(null) || is.null(null$type)) {
     stop("`null` must be a list containing at least the field `type`.")
   }
   if (identical(null$type, "simple")) {
-    return(normalize_restricted_spiked_normal_theta(
-      null$theta, ambient_dim = ncol(x), control = control
-    ))
+    return(normalize_restricted_spiked_normal_theta(null$theta, ambient_dim = ncol(x),
+                               control = control))
   }
   if (!identical(null$type, "composite")) {
     stop("`null$type` must be either `simple` or `composite`.")
@@ -303,12 +261,8 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null,
   }
   xbar <- colSums(x * prob_weights)
   S <- mvnormal_weighted_covariance(x, prob_weights, xbar)
-  profile <- restricted_spiked_normal_profile_maximize(
-    xbar = xbar,
-    S = S,
-    grid_size = 401L,
-    tol = sqrt(.Machine$double.eps)
-  )
+  profile <- restricted_spiked_normal_profile_maximize(xbar = xbar, S = S, grid_size = 401L,
+                                  tol = sqrt(.Machine$double.eps))
   radius_tolerance <- restricted_spiked_normal_radius_tolerance(x)
   if (!is.finite(profile$best$r) || profile$best$r <= radius_tolerance) {
     stop(sprintf(
@@ -380,30 +334,30 @@ make_restricted_spiked_normal_spec <- function() {
         eigenvalues_full = spectral$values,
         eigenvectors_full = spectral$vectors,
         positive_idx = rep(TRUE, fitted$ambient_dim),
-        control = mvnormal_quadform_with_label(control, "restricted-spiked normal distance profile")
+        control = mvnormal_quadform_with_label(
+          control, "restricted-spiked normal distance profile")
       )
     },
     normalize_data = normalize_restricted_spiked_normal_data,
-    n_obs = function(data, control = list()) nrow(normalize_restricted_spiked_normal_data(data, control)),
+    n_obs = function(data, control = list()) nrow(normalize_restricted_spiked_normal_data(data,
+                                                                     control)),
     observation_at = function(data, idx, control = list()) {
       normalize_restricted_spiked_normal_data(data, control)[idx, , drop = TRUE]
     },
     extras = list(
-      profile_matrix_eval = function(omega_grid, t_grid, theta, control = list()) {
+      profile_matrix_eval = function(
+        omega_grid, t_grid, theta, control = list()) {
         fitted <- normalize_restricted_spiked_normal_theta(theta, control = control)
         omega_matrix <- normalize_restricted_spiked_normal_data(omega_grid, control)
         if (ncol(omega_matrix) != fitted$ambient_dim) {
           stop("`omega_grid` has incompatible ambient dimension.")
         }
         spectral <- eigen(fitted$Sigma, symmetric = TRUE)
-        shift_matrix <- matrix(
-          rep(fitted$theta, each = nrow(omega_matrix)),
-          nrow = nrow(omega_matrix), ncol = fitted$ambient_dim
-        ) - omega_matrix
-        t_matrix <- matrix(
-          rep(as.numeric(t_grid), each = nrow(omega_matrix)),
-          nrow = nrow(omega_matrix), ncol = length(t_grid)
-        )
+        shift_matrix <- matrix(rep(fitted$theta, each = nrow(omega_matrix)),
+                               nrow = nrow(omega_matrix),
+                               ncol = fitted$ambient_dim) - omega_matrix
+        t_matrix <- matrix(rep(as.numeric(t_grid), each = nrow(omega_matrix)),
+                           nrow = nrow(omega_matrix), ncol = length(t_grid))
         evaluate_mvnorm_distance_profile_matrix(
           shift_matrix = shift_matrix,
           t_matrix = t_matrix,
@@ -423,10 +377,8 @@ make_restricted_spiked_normal_spec <- function() {
           stop("`data` has incompatible ambient dimension.")
         }
         spectral <- eigen(fitted$Sigma, symmetric = TRUE)
-        shift_matrix <- matrix(
-          rep(fitted$theta, each = nrow(x)),
-          nrow = nrow(x), ncol = fitted$ambient_dim
-        ) - x
+        shift_matrix <- matrix(rep(fitted$theta, each = nrow(x)),
+                               nrow = nrow(x), ncol = fitted$ambient_dim) - x
         evaluate_mvnorm_distance_profile_matrix(
           shift_matrix = shift_matrix,
           t_matrix = as.matrix(distance_matrix),
@@ -443,19 +395,11 @@ make_restricted_spiked_normal_spec <- function() {
       score_matrix = restricted_spiked_normal_score_matrix,
       fisher_information = restricted_spiked_normal_fisher_information,
       score_jacobian_V = restricted_spiked_normal_score_jacobian_V,
-      fast_multiplier_prepare = function(data,
-                                         theta_hat,
-                                         ks_prep = NULL,
-                                         cvm_prep = NULL,
-                                         control = list()) {
-        prepare_restricted_spiked_normal_fast_multiplier(
-          spec = make_restricted_spiked_normal_spec(),
-          data = data,
-          theta_hat = theta_hat,
-          ks_prep = ks_prep,
-          cvm_prep = cvm_prep,
-          control = control
-        )
+      fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
+                                         cvm_prep = NULL, control = list()) {
+        prepare_restricted_spiked_normal_fast_multiplier(spec = make_restricted_spiked_normal_spec(), data = data,
+                      theta_hat = theta_hat, ks_prep = ks_prep,
+                      cvm_prep = cvm_prep, control = control)
       }
     )
   )

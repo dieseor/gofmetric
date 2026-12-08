@@ -32,7 +32,8 @@ test_that("fork failures identify the block and preserve the original error", {
     i
   }
   for (progress in c(FALSE, TRUE)) {
-    expect_error(suppressWarnings(map_checked_blocks(blocks, lost, 2L, "Fast bootstrap", progress)),
+    expect_error(suppressWarnings(map_checked_blocks(
+      blocks, lost, 2L, "Fast bootstrap", progress)),
                  "Fast bootstrap block 2: missing")
   }
 })
@@ -83,13 +84,23 @@ test_that("a progress worker error cleans up only this call's children", {
   expect_identical(unname(parallel::mccollect(unrelated)), list(19L))
 })
 
-# PSOCK block functions are serialized with their environment; keep the test frame out of it.
+# PSOCK workers load the installed gofmetric, which devtools::load_all() does
+# not provide
+skip_if_not_installed_build <- function() {
+  skip_if_not(
+    dir.exists(file.path(getNamespaceInfo("gofmetric", "path"), "Meta")),
+    "PSOCK workers need the installed package")
+}
+
+# PSOCK block functions are serialized with their environment; keep the test
+# frame out of it.
 in_global <- function(f) {
   environment(f) <- globalenv()
   f
 }
 
 test_that("PSOCK blocks keep order, indices, progress and the caller's RNG", {
+  skip_if_not_installed_build()
   op <- options(gofmetric.psock = TRUE)
   on.exit(options(op), add = TRUE)
   psock <- list(fun = in_global(function(state, payload) {
@@ -98,8 +109,10 @@ test_that("PSOCK blocks keep order, indices, progress and the caller's RNG", {
   set.seed(5L)
   before <- .Random.seed
   progress <- capture.output(
-    values <- map_checked_blocks(as.list(1:5), function(i) stop("not the PSOCK route"),
-                                 2L, "Fast bootstrap", progress = TRUE, psock = psock),
+    values <- map_checked_blocks(as.list(1:5),
+                                 function(i) stop("not the PSOCK route"), 2L,
+                                 "Fast bootstrap", progress = TRUE,
+                                 psock = psock),
     type = "message"
   )
   expect_identical(.Random.seed, before)
@@ -113,8 +126,8 @@ test_that("PSOCK blocks keep order, indices, progress and the caller's RNG", {
   run <- function(method, n_cores) {
     control <- list(bootstrap_chunk_size = 2L)
     if (method == "fast") control$derivative_mc_size <- 80L
-    gof_test(x, "normal", bootstrap = method, B = 6L, seed = 41L, n_cores = n_cores,
-             control = control)
+    gof_test(x, "normal", bootstrap = method, B = 6L, seed = 41L,
+             n_cores = n_cores, control = control)
   }
   for (method in c("fast", "reestimated")) {
     serial <- run(method, 1L)
@@ -127,30 +140,43 @@ test_that("PSOCK blocks keep order, indices, progress and the caller's RNG", {
 })
 
 test_that("PSOCK failures identify the block or the lost worker", {
+  skip_if_not_installed_build()
   op <- options(gofmetric.psock = TRUE)
   on.exit(options(op), add = TRUE)
-  if (.Platform$OS.type == "windows") {   # a killed worker leaves its Rscript front-end's script file
-    scripts <- function() list.files(dirname(tempdir()), "^Rscript", full.names = TRUE)
+  # a killed worker leaves its Rscript front-end's script file
+  if (.Platform$OS.type == "windows") {
+    scripts <- function() list.files(dirname(tempdir()), "^Rscript",
+                                     full.names = TRUE)
     before <- scripts()
     on.exit(unlink(setdiff(scripts(), before)), add = TRUE)
   }
-  fail <- in_global(function(state, payload) if (payload == 2L) stop("sentinel") else payload)
+  fail <-
+    in_global(function(state, payload) if (payload == 2L) stop("sentinel") else
+              payload)
   crash <- in_global(function(state, payload) {
-    # Windows defines no SIGKILL; there pskill() ends the process with TerminateProcess.
-    if (payload == 2L) tools::pskill(Sys.getpid(), if (is.na(tools::SIGKILL)) tools::SIGTERM else tools::SIGKILL)
+    # Windows defines no SIGKILL; there pskill() ends the process with
+    # TerminateProcess.
+    if (payload == 2L) {
+      tools::pskill(
+        Sys.getpid(),
+        if (is.na(tools::SIGKILL)) tools::SIGTERM else tools::SIGKILL)
+    }
     payload
   })
   for (progress in c(FALSE, TRUE)) {
-    expect_error(map_checked_blocks(as.list(1:4), identity, 2L, "Fast bootstrap", progress,
-                                    psock = list(fun = fail, state = NULL, payload = identity)),
+    expect_error(map_checked_blocks(
+      as.list(1:4), identity, 2L, "Fast bootstrap", progress,
+      psock = list(fun = fail, state = NULL, payload = identity)),
                  "Fast bootstrap block 2 failed: sentinel", fixed = TRUE)
-    expect_error(map_checked_blocks(as.list(1:4), identity, 2L, "Fast bootstrap", progress,
-                                    psock = list(fun = crash, state = NULL, payload = identity)),
+    expect_error(map_checked_blocks(
+      as.list(1:4), identity, 2L, "Fast bootstrap", progress,
+      psock = list(fun = crash, state = NULL, payload = identity)),
                  "Fast bootstrap: PSOCK worker failed", fixed = TRUE)
   }
 })
 
 test_that("PSOCK workers take the caller's normal generator and matrix product", {
+  skip_if_not_installed_build()
   op <- options(gofmetric.psock = TRUE, matprod = "internal")
   normal_kind <- RNGkind()[[2L]]
   on.exit({
@@ -158,15 +184,18 @@ test_that("PSOCK workers take the caller's normal generator and matrix product",
     RNGkind(normal.kind = normal_kind)
   }, add = TRUE)
   RNGkind(normal.kind = "Box-Muller")
-  seen <- in_global(function(state, payload) c(RNGkind()[[2L]], getOption("matprod")))
-  expect_identical(map_checked_blocks(as.list(1:2), identity, 2L, "Fast bootstrap",
-                                      psock = list(fun = seen, state = NULL, payload = identity)),
+  seen <- in_global(function(state, payload) c(RNGkind()[[2L]],
+                                               getOption("matprod")))
+  expect_identical(map_checked_blocks(
+    as.list(1:2), identity, 2L, "Fast bootstrap",
+    psock = list(fun = seen, state = NULL, payload = identity)),
                    rep(list(c("Box-Muller", "internal")), 2L))
 })
 
 test_that("stopping a PSOCK cluster survives a lost node", {
   cl <- parallel::makeCluster(2L, useXDR = FALSE)
-  close(cl[[1L]]$con)   # as after a lost worker on Windows: writing "DONE" to the node fails
+  # as after a lost worker on Windows: writing "DONE" to the node fails
+  close(cl[[1L]]$con)
   expect_silent(stop_psock_cluster(cl))
   expect_error(parallel::clusterCall(cl[2L], identity, 1L))
 })
@@ -183,15 +212,18 @@ test_that("serial and fork routes never evaluate the PSOCK description", {
 })
 
 test_that("PSOCK observed-profile blocks match serial blocks and keep their validation", {
+  skip_if_not_installed_build()
   op <- options(gofmetric.psock = TRUE)
   on.exit(options(op), add = TRUE)
   set.seed(4L)
-  x <- round(rnorm(150L), 1)   # ties; the default block size of 64 rows gives 3 blocks
+  # ties; the default block size of 64 rows gives 3 blocks
+  x <- round(rnorm(150L), 1)
   set.seed(5L)
   before <- .Random.seed
   run <- function(workers) {
     gof_test(x, "normal", B = 4L, seed = 41L, keep = list(observed_profiles = TRUE),
-             control = list(observed_profile_n_cores = workers, derivative_mc_size = 80L))
+             control = list(observed_profile_n_cores = workers,
+                            derivative_mc_size = 80L))
   }
   serial <- run(1L)
   parallel <- run(2L)
@@ -200,10 +232,11 @@ test_that("PSOCK observed-profile blocks match serial blocks and keep their vali
   expect_identical(parallel$inference, serial$inference)
 
   invalid <- in_global(function(state, rows) {
-    gofmetric:::check_observed_profile_block(list(ks = 1), joint = TRUE, keep_profiles = FALSE)
+    gofmetric:::check_observed_profile_block(list(ks = 1), joint = TRUE,
+                                             keep_profiles = FALSE)
   })
-  expect_error(map_observed_profile_blocks(list(1:2, 3:4), identity, 2L, joint = TRUE,
-                                           psock = list(fun = invalid, state = NULL,
-                                                        payload = function(i) i)),
+  expect_error(map_observed_profile_blocks(
+    list(1:2, 3:4), identity, 2L, joint = TRUE,
+    psock = list(fun = invalid, state = NULL, payload = function(i) i)),
                "Observed-profile block 1.*incompatible")
 })

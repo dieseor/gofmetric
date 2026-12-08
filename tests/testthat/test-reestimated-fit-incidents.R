@@ -23,12 +23,15 @@ incident_run <- function(action, cores = 1L, fallback = FALSE) {
 test_that("refit errors identify the family, stage and global replicate", {
   for (cores in 1:2) {
     for (fallback in c(FALSE, TRUE)) {
-      expect_error(incident_run(function(fit) stop("original cause"), cores, fallback),
-                   "normal bootstrap replicate 3 .*reestimation.*original cause")
+      expect_error(
+        incident_run(function(fit) stop("original cause"), cores, fallback),
+        "normal bootstrap replicate 3 .*reestimation.*original cause")
     }
   }
-  expect_error(incident_run(function(fit) NULL), "replicate 3 .*empty parameters")
-  expect_error(incident_run(function(fit) NA_real_), "replicate 3 .*non-finite parameters")
+  expect_error(incident_run(function(fit) NULL),
+               "replicate 3 .*empty parameters")
+  expect_error(incident_run(function(fit) NA_real_),
+               "replicate 3 .*non-finite parameters")
   expect_error(incident_run(function(fit) list(mu = NA_real_, sigma = 1)),
                "replicate 3 .*profile/statistic evaluation.*finite scalar")
 })
@@ -48,8 +51,10 @@ test_that("workers retain valid fits and aggregate each emitted refit warning", 
       })
       expect_length(messages, 1L)
       expect_match(messages, "1/4 replicates affected, 2 warnings")
-      expect_match(messages, "code 1.*iteration limit reached.*optimizer detail")
-      expect_identical(fit$diagnostics$bootstrap_fit_warnings$replicate, c(3L, 3L))
+      expect_match(
+        messages, "code 1.*iteration limit reached.*optimizer detail")
+      expect_identical(fit$diagnostics$bootstrap_fit_warnings$replicate,
+                       c(3L, 3L))
       expect_identical(fit$bootstrap$statistics, baseline$bootstrap$statistics)
       expect_identical(fit$inference, baseline$inference)
     }
@@ -59,8 +64,9 @@ test_that("workers retain valid fits and aggregate each emitted refit warning", 
 test_that("a non-finite bootstrap statistic prevents inference", {
   spec <- make_normal_spec("both")
   spec$cvm_bootstrap_stat <- function(...) Inf
-  expect_error(multiplier_bootstrap_gof(c(-1, 0, 1), spec, list(type = "composite"),
-                                        B = 2L, statistics = "cvm", seed = 3L),
+  expect_error(multiplier_bootstrap_gof(c(-1, 0, 1), spec,
+                                        list(type = "composite"), B = 2L,
+                                        statistics = "cvm", seed = 3L),
                "normal bootstrap replicate 1 .*cvm statistic.*non-finite")
 })
 
@@ -73,10 +79,14 @@ test_that("weighted Small Circle and UB report the selected optimizer status", {
   for (family in c("small_circle", "uniform_beta_mixture")) {
     control <- list()
     control[[paste0(family, "_optim_control")]] <- list(maxit = 1L)
-    adapter <- get(paste0("fit_", family, "_theta"))
-    raw_fit <- get(paste0(family, "_mle_s2_weighted"))(x, weights, control = control)
+    adapter <- switch(family, small_circle = fit_small_circle_theta,
+                      uniform_beta_mixture = fit_uniform_beta_mixture_theta)
+    mle <- switch(family, small_circle = small_circle_mle_s2_weighted,
+                  uniform_beta_mixture = uniform_beta_mixture_mle_s2_weighted)
+    raw_fit <- mle(x, weights, control = control)
     expect_identical(raw_fit$opt$convergence, 1L)
-    expect_warning(theta <- adapter(x, weights, null, control), "optim convergence code 1")
+    expect_warning(theta <- adapter(x, weights, null, control),
+                   "optim convergence code 1")
     expect_null(theta$opt)
   }
 })
@@ -116,6 +126,8 @@ test_that("the display limits distinct warnings while diagnostics retain all of 
   expect_match(emitted, "5 more distinct messages")
   expect_match(emitted, "refit warning 8")
   expect_false(grepl("refit warning 7", emitted, fixed = TRUE))
-  expect_identical(fit$diagnostics$bootstrap_fit_warnings$message, c(msgs, msgs[8]))
-  expect_identical(fit$diagnostics$bootstrap_fit_warnings$replicate, rep(3L, 9L))
+  expect_identical(fit$diagnostics$bootstrap_fit_warnings$message,
+                   c(msgs, msgs[8]))
+  expect_identical(
+    fit$diagnostics$bootstrap_fit_warnings$replicate, rep(3L, 9L))
 })
