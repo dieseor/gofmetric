@@ -27,7 +27,7 @@ test_that("observed optimizer warnings are distinct from reestimated refit warni
     })
     expect_length(warnings, 2L)
     expect_match(warnings[[1L]], "^Observed .* fit: optim convergence code 1")
-    expect_match(warnings[[2L]], "2/2 replicates affected, 2 warnings")
+    expect_match(warnings[[2L]], "^2/2 refits warned; first: optim convergence code 1")
     refits <- result$diagnostics$bootstrap_fit_warnings
     expect_identical(refits$replicate, 1:2)
     expect_true(all(grepl("^optim convergence code 1: iteration limit reached",
@@ -134,9 +134,9 @@ test_that("workers retain valid fits and aggregate each emitted refit warning", 
         invokeRestart("muffleWarning")
       })
       expect_length(messages, 1L)
-      expect_match(messages, "1/4 replicates affected, 2 warnings")
-      expect_match(
-        messages, "code 1.*iteration limit reached.*optimizer detail")
+      expect_match(messages, "1/4 refits warned; first: example fit warning;")
+      expect_match(fit$diagnostics$bootstrap_fit_warnings$message[[2L]],
+                   "code 1.*iteration limit reached.*optimizer detail")
       expect_identical(fit$diagnostics$bootstrap_fit_warnings$replicate,
                        c(3L, 3L))
       expect_identical(fit$bootstrap$statistics, baseline$bootstrap$statistics)
@@ -188,16 +188,7 @@ test_that("successful refits reproduce stored bootstrap parameters", {
   )
 })
 
-test_that("an unavailable global index preserves the preparation error", {
-  for (indices in list(integer(), 49L)) {
-    expect_error(run_bootstrap_chunk(matrix(1, 2, 4), make_normal_spec("both"),
-                                     1:4, list(type = "simple"), list(), 1,
-                                     replicate_indices = indices),
-                 "normal bootstrap replicate NA [(]replicate preparation[)]: .+")
-  }
-})
-
-test_that("the display limits distinct warnings while diagnostics retain all of them", {
+test_that("the warning shows the first refit message and diagnostics keep all", {
   msgs <- paste("refit warning", 1:8)
   emitted <- character()
   fit <- withCallingHandlers(incident_run(function(theta) {
@@ -209,10 +200,8 @@ test_that("the display limits distinct warnings while diagnostics retain all of 
     invokeRestart("muffleWarning")
   })
   expect_length(emitted, 1L)
-  expect_match(emitted, "test fallback.*1/4 replicates affected, 9 warnings")
-  expect_match(emitted, "5 more distinct messages")
-  expect_match(emitted, "refit warning 8")
-  expect_false(grepl("refit warning 7", emitted, fixed = TRUE))
+  expect_match(emitted, paste0("test fallback.*1/4 refits warned; first: ",
+                               "refit warning 1; see diagnostics"))
   expect_identical(fit$diagnostics$bootstrap_fit_warnings$message,
                    c(msgs, msgs[8]))
   expect_identical(

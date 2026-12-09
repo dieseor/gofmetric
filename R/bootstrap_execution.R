@@ -9,7 +9,6 @@ run_fast_bootstrap <- function(
   want_ks = FALSE,
   want_cvm = FALSE,
   theta_hat,
-  keep_bootstrap_thetas = FALSE,
   n_cores = 1L
 ) {
   fast_prep <- spec$fast_multiplier_prepare(
@@ -27,11 +26,8 @@ run_fast_bootstrap <- function(
   H_ks <- NULL
   stream_prep <- NULL
   if (want_ks && identical(ks_prep$ks_grid_mode, "fixed")) {
-    H_ks <- build_fast_ks_indicator_matrix(ks_prep) - S_obs %*% fast_solve_vhat(
-      Vhat,
-      t(as.matrix(fast_prep$D_ks)),
-      label = "the fast KS correction"
-    )
+    H_ks <- build_fast_ks_indicator_matrix(ks_prep) -
+      S_obs %*% solve(Vhat, t(as.matrix(fast_prep$D_ks)))
   } else if (want_ks) {
     stream_prep <- prep_fast_sample_stream(
       S_obs, Vhat, as.matrix(fast_prep$Psi_aux), ks_prep,
@@ -48,17 +44,10 @@ run_fast_bootstrap <- function(
   ks_values <- if (want_ks) rep(NA_real_, n_reps) else NULL
   cvm_values <- if (want_cvm) rep(NA_real_, n_reps) else NULL
   # Option gofmetric.chunk_size: lets the tests force several blocks
-  chunk_size <- getOption("gofmetric.chunk_size")
-  if (is.null(chunk_size) && !is.null(stream_prep)) {
-    chunk_size <- 100L
-  }
-  n_cores <- max(1L, as.integer(n_cores))
-  replicate_blocks <- if (is.null(chunk_size)) {
-    split(seq_len(n_reps),
-          rep(seq_len(min(n_cores, n_reps)), length.out = n_reps))
-  } else {
-    split(seq_len(n_reps), ceiling(seq_len(n_reps) / chunk_size))
-  }
+  chunk_size <- getOption("gofmetric.chunk_size") %||%
+    if (is.null(stream_prep)) ceiling(n_reps / n_cores) else 100L
+  replicate_blocks <- split(seq_len(n_reps),
+                            ceiling(seq_len(n_reps) / chunk_size))
   fast_state <- list(   # references to the prepared objects, not copies
     want_ks = want_ks, want_cvm = want_cvm, scale_factor = scale_factor,
     n_obs = nrow(S_obs), stream_prep = stream_prep, H_ks = H_ks)
@@ -88,7 +77,6 @@ run_fast_bootstrap <- function(
   list(
     ks = ks_values,
     cvm = cvm_values,
-    theta = if (keep_bootstrap_thetas) vector("list", 0L) else NULL,
     derivative_mc_size = fast_prep$derivative_mc_size,
     derivative_mc_seed = fast_prep$derivative_mc_seed,
     vhat_method = fast_prep$vhat_method %||% NA_character_,
@@ -139,34 +127,18 @@ run_reestimated_bootstrap_chunks <- function(
   cvm_prep,
   want_ks,
   want_cvm,
-  fuse_sample_ks_cvm = FALSE,
   keep_bootstrap_thetas,
   theta_hat,
   n_cores = 1L,
   zero_multiplier_rows = integer()
 ) {
   n_reps <- nrow(weight_matrix)
-  n_cores_effective <- min(max(1L, as.integer(n_cores)), n_reps)
   show_progress <- isTRUE(control$progress_bar %||% FALSE)
-  progress_label <- "bootstrap"
-  chunk_size <- getOption("gofmetric.chunk_size")
-  if (is.null(chunk_size)) {
-    if (show_progress) {
-      target_chunks <- max(n_cores_effective, 8L * n_cores_effective)
-      chunk_size <- max(1L, ceiling(n_reps / target_chunks))
-    } else {
-      chunk_size <- ceiling(n_reps / n_cores_effective)
-    }
-  }
-  chunk_size <- as.integer(chunk_size)
-  chunk_starts <- seq.int(1L, n_reps, by = chunk_size)
-  chunk_ids <- lapply(chunk_starts, function(start_idx) {
-    seq.int(start_idx, min(start_idx + chunk_size - 1L, n_reps))
-  })
-  weight_chunks <- lapply(chunk_ids, function(indices) {
-    weight_matrix[indices, , drop = FALSE]
-  })
-  replicate_index_chunks <- unname(chunk_ids)
+  # Option gofmetric.chunk_size: lets the tests force several blocks. With a
+  # progress bar, about eight blocks per worker so that the bar moves.
+  chunk_size <- getOption("gofmetric.chunk_size") %||%
+    ceiling(n_reps / if (show_progress) 8L * n_cores else n_cores)
+  chunk_ids <- split(seq_len(n_reps), ceiling(seq_len(n_reps) / chunk_size))
   reest_state <- list(
     spec = spec,
     data = data,
@@ -177,36 +149,23 @@ run_reestimated_bootstrap_chunks <- function(
     cvm_prep = cvm_prep,
     want_ks = want_ks,
     want_cvm = want_cvm,
-    fuse_sample_ks_cvm = fuse_sample_ks_cvm,
     keep_bootstrap_thetas = keep_bootstrap_thetas,
-    theta_hat = theta_hat,
+    theta_start = theta_hat,
     zero_multiplier_rows = zero_multiplier_rows
   )
-  reest_payload <- function(i) list(weights = weight_chunks[[i]],
-                                    indices = replicate_index_chunks[[i]])
-  task_fun <- function(i) run_reestimated_bootstrap_block(reest_state,
-                                                          reest_payload(i))
-  map_checked_blocks(chunk_ids, task_fun, n_cores_effective, "Reestimated bootstrap",
-                     show_progress, progress_label,
-                     psock = list(fun = run_reestimated_bootstrap_block,
-                                  state = reest_state, payload = reest_payload))
-}
-run_reestimated_bootstrap_block <- function(state, payload) {
-  run_bootstrap_chunk(
-    weight_chunk = payload$weights,
-    spec = state$spec,
-    data = state$data,
-    null = state$null,
-    control = state$control,
-    scale_factor = state$scale_factor,
-    ks_prep = state$ks_prep,
-    cvm_prep = state$cvm_prep,
-    want_ks = state$want_ks,
-    want_cvm = state$want_cvm,
-    fuse_sample_ks_cvm = state$fuse_sample_ks_cvm,
-    keep_bootstrap_thetas = state$keep_bootstrap_thetas,
-    theta_start = state$theta_hat,
-    replicate_indices = payload$indices,
-    zero_multiplier_rows = state$zero_multiplier_rows
+  reest_payload <- function(i) list(
+    weight_chunk = weight_matrix[chunk_ids[[i]], , drop = FALSE],
+    replicate_indices = chunk_ids[[i]])
+  map_checked_blocks(
+    chunk_ids,
+    function(i) do.call(run_bootstrap_chunk, c(reest_payload(i), reest_state)),
+    n_cores, "Reestimated bootstrap", show_progress, "bootstrap",
+    psock = list(fun = run_reestimated_block, state = reest_state,
+                 payload = reest_payload)
   )
+}
+# A namespace function, so that PSOCK workers do not receive a closure that
+# carries the whole calling frame
+run_reestimated_block <- function(state, payload) {
+  do.call(run_bootstrap_chunk, c(payload, state))
 }

@@ -58,7 +58,7 @@ test_that("public refit warnings retain the original replica index and message",
   expect_warning(result <- gof_test(
     c(-2, -1, 0, 1, 2), "normal", bootstrap = "reestimated", B = 2L, seed = 4L,
     multipliers = list(generator = generator, mean = 1, sd = 1)),
-                 "1/2 replicates affected, 1 warnings. Example refit warning")
+                 "1/2 refits warned; first: Example refit warning;")
   expect_identical(result$diagnostics$bootstrap_fit_warnings$replicate, 2L)
   expect_identical(result$diagnostics$bootstrap_fit_warnings$message,
                    "Example refit warning")

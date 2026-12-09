@@ -59,10 +59,7 @@ prep_fast_sample_stream <- function(
   derivative_prep,
   stat
 ) {
-  label <- if (stat == "ks") "sample-KS" else "CvM"
-  vhat_inverse <- fast_solve_vhat(
-    Vhat, diag(ncol(Vhat)), label = paste("the fast", label, "inverse")
-  )
+  vhat_inverse <- solve(Vhat, diag(ncol(Vhat)))
   sorted_distances <- sample_grid$sorted_distance_matrix
   # Deterministic routes carry the derivative; score MC the auxiliary scores
   deterministic <- !is.null(derivative_prep$derivative_sorted)

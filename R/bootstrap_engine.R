@@ -172,7 +172,6 @@ multiplier_bootstrap_gof <- function(data,
       want_ks = want_ks,
       want_cvm = want_cvm,
       theta_hat = theta_hat,
-      keep_bootstrap_thetas = keep$bootstrap_thetas,
       n_cores = n_cores_effective
     ))
   } else {
@@ -187,7 +186,6 @@ multiplier_bootstrap_gof <- function(data,
       cvm_prep = cvm_prep,
       want_ks = want_ks,
       want_cvm = want_cvm,
-      fuse_sample_ks_cvm = isTRUE(cvm_prep$shared_with_ks),
       keep_bootstrap_thetas = keep$bootstrap_thetas,
       theta_hat = theta_hat,
       n_cores = n_cores_effective,
@@ -277,33 +275,20 @@ multiplier_bootstrap_gof <- function(data,
     )
   )
 
-  # Summarize refit warnings and keep the replicate indices in diagnostics
+  # One warning for all refits; diagnostics keep every replicate and message
   issues <- do.call(rbind, lapply(chunk_results, `[[`, "fit_warnings"))
+  fallback_note <- if (fallback) {
+    sprintf("The fast bootstrap could not be used (%s); ", fallback_reason)
+  } else ""
   if (NROW(issues)) {
     result$diagnostics$bootstrap_fit_warnings <- issues
-    groups <- split(issues$replicate, issues$message)
-    shown <- utils::head(names(sort(lengths(groups), decreasing = TRUE)), 3L)
-    details <- vapply(shown, function(msg) {
-      ids <- groups[[msg]]
-      label <- if (nchar(msg) > 160L) paste0(substr(msg, 1L, 157L), "...") else
-        msg
-      sprintf("%s (%d occurrences; e.g. replicates %s)", label, length(ids),
-              paste(utils::head(unique(ids), 5L), collapse = ", "))
-    }, character(1))
-    omitted <- length(groups) - length(shown)
-    if (omitted > 0L) {
-      details <- c(details, sprintf(
-        "%d more distinct messages (see diagnostics)", omitted))
-    }
-    fallback_note <- if (fallback) {
-      sprintf("The fast bootstrap could not be used (%s); ", fallback_reason)
-    } else ""
-    warning(sprintf("%s%s reestimated bootstrap: %d/%d replicates affected, %d warnings. %s",
-                    fallback_note, spec$name, length(unique(issues$replicate)), B,
-                    nrow(issues), paste(details, collapse = " | ")), call. = FALSE)
+    warning(sprintf(
+      "%s%d/%d refits warned; first: %s; see diagnostics$bootstrap_fit_warnings",
+      fallback_note, length(unique(issues$replicate)), B, issues$message[[1L]]
+    ), call. = FALSE)
   } else if (fallback) {
-    warning("The fast bootstrap could not be used (", fallback_reason,
-            "); the re-estimated bootstrap was used instead.", call. = FALSE)
+    warning(fallback_note, "the re-estimated bootstrap was used instead.",
+            call. = FALSE)
   }
   result
 }

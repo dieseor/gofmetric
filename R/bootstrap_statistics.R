@@ -38,15 +38,14 @@ run_bootstrap_chunk <- function(
   cvm_prep = NULL,
   want_ks = FALSE,
   want_cvm = FALSE,
-  fuse_sample_ks_cvm = FALSE,
   keep_bootstrap_thetas = FALSE,
   theta_start = NULL,
   replicate_indices = NULL,
   zero_multiplier_rows = integer()
 ) {
   n_reps <- nrow(weight_chunk)
-  zero_multiplier <-
-    (replicate_indices %||% seq_len(n_reps)) %in% zero_multiplier_rows
+  replicate_indices <- replicate_indices %||% seq_len(n_reps)
+  zero_multiplier <- replicate_indices %in% zero_multiplier_rows
   composite_null <- null$type == "composite"
   ks_values <- if (want_ks) numeric(n_reps) else NULL
   cvm_values <- if (want_cvm) numeric(n_reps) else NULL
@@ -56,13 +55,13 @@ run_bootstrap_chunk <- function(
     NULL
   }
   n <- spec$n_obs(data)
+  sample_grid_ks <- want_ks &&
+    identical(ks_prep$ks_grid_mode, "sample_points_unique_distances")
+  sample_prep <- if (sample_grid_ks) ks_prep else cvm_prep
 
   fit_warnings <- list()
   tryCatch(for (b in seq_len(n_reps)) {
-    stage <- "replicate preparation"
-    replicate_index <- NA_integer_
-    replicate_index <- if (is.null(replicate_indices)) b else
-      as.integer(replicate_indices[[b]])
+    replicate_index <- replicate_indices[[b]]
     normalized_weights <- weight_chunk[b, ]
 
     theta_star <- NULL
@@ -101,53 +100,34 @@ run_bootstrap_chunk <- function(
     # Re-estimated process: scale the centered difference
     # (F_n^* - F_{theta_hat^*}) - (F_n - F_{theta_hat}).
     stage <- "profile/statistic evaluation"
-    if (want_ks && !fuse_sample_ks_cvm) {
-      if (identical(ks_prep$ks_grid_mode %||% "",
-                    "sample_points_unique_distances")) {
-        ks_values[b] <- ks_sample_stat_blocked(
+    if (want_ks && !sample_grid_ks) {
+      f_star_grid <- grid_weighted_profile(
+        t_grid = ks_prep$t_grid,
+        normalized_weights = normalized_weights,
+        order_matrix = ks_prep$order_matrix,
+        threshold_index_matrix = ks_prep$threshold_index_matrix
+      )
+      if (!composite_null) {
+        process_star_grid <-
+          scale_factor * sqrt(n) * (f_star_grid - ks_prep$empirical_profile)
+      } else {
+        f_theta_star <- theoretical_profile_matrix(
           spec = spec,
-          normalized_data = data,
-          ks_prep = ks_prep,
-          normalized_weights = normalized_weights,
-          scale_factor = scale_factor,
-          theta_star = if (null$type == "composite") theta_star else
-            NULL,
-          null_type = null$type,
+          omega_grid = ks_prep$omega_grid,
+          t_grid = ks_prep$t_grid,
+          theta = theta_star,
           control = control
         )
-      } else {
-        f_star_grid <- grid_weighted_profile(
-          distance_matrix = ks_prep$distance_matrix,
-          t_grid = ks_prep$t_grid,
-          normalized_weights = normalized_weights,
-          sorted_distance_matrix = ks_prep$sorted_distance_matrix,
-          order_matrix = ks_prep$order_matrix,
-          threshold_index_matrix = ks_prep$threshold_index_matrix
+        process_star_grid <- scale_factor * sqrt(n) * (
+          (f_star_grid - f_theta_star) -
+            (ks_prep$empirical_profile - ks_prep$theoretical_profile)
         )
-
-        if (null$type == "simple") {
-          process_star_grid <-
-            scale_factor * sqrt(n) * (f_star_grid - ks_prep$empirical_profile)
-        } else {
-          f_theta_star <- theoretical_profile_matrix(
-            spec = spec,
-            omega_grid = ks_prep$omega_grid,
-            t_grid = ks_prep$t_grid,
-            theta = theta_star,
-            control = control
-          )
-          process_star_grid <- scale_factor * sqrt(n) * (
-            (f_star_grid - f_theta_star) -
-              (ks_prep$empirical_profile - ks_prep$theoretical_profile)
-          )
-        }
-
-        ks_values[b] <- max(abs(process_star_grid))
       }
+      ks_values[b] <- max(abs(process_star_grid))
     }
 
-    if (want_cvm) {
-      sample_prep <- if (fuse_sample_ks_cvm) ks_prep else cvm_prep
+    # On the sample grid KS and CvM share the process at the sample points
+    if (want_cvm || sample_grid_ks) {
       f_star_sample <- weighted_sample_profile_rows(
         order_matrix = sample_prep$order_matrix,
         rank_matrix = sample_prep$rank_matrix,
@@ -170,10 +150,8 @@ run_bootstrap_chunk <- function(
             (sample_prep$empirical_profile - sample_prep$theoretical_profile)
         )
       }
-      if (fuse_sample_ks_cvm) {
-        ks_values[b] <- max(abs(process_star_sample))
-      }
-      cvm_values[b] <- mean(process_star_sample^2)
+      if (sample_grid_ks) ks_values[b] <- max(abs(process_star_sample))
+      if (want_cvm) cvm_values[b] <- mean(process_star_sample^2)
     }
   }, error = function(e) {
     stop(sprintf("%s bootstrap replicate %d (%s): %s", spec$name, replicate_index,

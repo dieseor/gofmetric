@@ -491,22 +491,6 @@ fast_validate_vhat <- function(
     ))
   }
 }
-fast_solve_vhat <- function(
-  Vhat,
-  rhs,
-  label = "fast multiplier correction"
-) {
-  tryCatch(
-    solve(Vhat, rhs),
-    error = function(e) {
-      stop(sprintf(
-        "Could not invert Vhat while computing %s: %s",
-        label,
-        conditionMessage(e)
-      ))
-    }
-  )
-}
 # Store auxiliary distances in rows indexed by center.
 sort_aux_distances <- function(aux_distances, mode) {
   n_aux <- nrow(aux_distances)

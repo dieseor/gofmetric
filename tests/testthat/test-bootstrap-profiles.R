@@ -25,23 +25,21 @@ test_that("KS cached grid profiles match the naive computation", {
     as.integer(findInterval(t_grid, sorted_distance_matrix[j, ]))
   }, integer(length(t_grid))))
 
-  fast_empirical <- grid_empirical_profile(
-    distance_matrix,
-    t_grid,
-    sorted_distance_matrix = sorted_distance_matrix,
-    threshold_index_matrix = threshold_index_matrix
-  )
-  slow_empirical <- grid_empirical_profile(distance_matrix, t_grid)
+  fast_empirical <- grid_empirical_profile(nrow(distance_matrix),
+                                           threshold_index_matrix)
+  slow_empirical <- vapply(t_grid, function(t_value) {
+    colMeans(distance_matrix <= t_value)
+  }, numeric(ncol(distance_matrix)))
 
   fast_weighted <- grid_weighted_profile(
-    distance_matrix,
     t_grid,
     weights,
-    sorted_distance_matrix = sorted_distance_matrix,
     order_matrix = order_matrix,
     threshold_index_matrix = threshold_index_matrix
   )
-  slow_weighted <- grid_weighted_profile(distance_matrix, t_grid, weights)
+  slow_weighted <- vapply(t_grid, function(t_value) {
+    colSums((distance_matrix <= t_value) * weights) / nrow(distance_matrix)
+  }, numeric(ncol(distance_matrix)))
 
   expect_equal(fast_empirical, slow_empirical, tolerance = 1e-12)
   expect_equal(
@@ -107,139 +105,6 @@ test_that("sample-based KS preparation uses the Proposition 3.4 candidate set", 
   expect_equal(
     ks_prep$empirical_profile,
     rank_matrix / n,
-    tolerance = 1e-12
-  )
-})
-
-test_that("sample-based KS block helpers agree with the full matrix computation", {
-  x <- c(-1, 0, 2, 3)
-  spec <- make_normal_spec(unknown_param = "both")
-  theta_obs <- list(mu = 0, sigma = 1)
-  theta_star <- list(mu = 0.25, sigma = 1.15)
-  normalized_weights <- c(0.7, 1.1, 1.0, 1.2)
-
-  ks_prep <- prep_ks_obs(
-    data = x,
-    spec = spec,
-    theta_hat = theta_obs,
-    ks_grid = make_sample_unique_distance_ks_grid(),
-    control = list()
-  )
-
-  full_weighted <- weighted_sample_profile_rows(
-    order_matrix = ks_prep$order_matrix,
-    rank_matrix = ks_prep$rank_matrix,
-    normalized_weights = normalized_weights
-  )
-  block_weighted <- rbind(
-    weighted_sample_profile_rows(
-      order_matrix = ks_prep$order_matrix,
-      rank_matrix = ks_prep$rank_matrix,
-      normalized_weights = normalized_weights,
-      row_indices = 1:2
-    ),
-    weighted_sample_profile_rows(
-      order_matrix = ks_prep$order_matrix,
-      rank_matrix = ks_prep$rank_matrix,
-      normalized_weights = normalized_weights,
-      row_indices = 3:4
-    )
-  )
-  expect_equal(block_weighted, full_weighted, tolerance = 1e-12)
-
-  full_theoretical <- theoretical_sample_profile_matrix(
-    spec = spec,
-    data = x,
-    distance_matrix = ks_prep$distance_matrix,
-    theta = theta_star,
-    control = list()
-  )
-  block_theoretical <- rbind(
-    theoretical_sample_profile_block(
-      spec = spec,
-      normalized_data = x,
-      distance_matrix = ks_prep$distance_matrix,
-      theta = theta_star,
-      row_indices = 1:2,
-      control = list()
-    ),
-    theoretical_sample_profile_block(
-      spec = spec,
-      normalized_data = x,
-      distance_matrix = ks_prep$distance_matrix,
-      theta = theta_star,
-      row_indices = 3:4,
-      control = list()
-    )
-  )
-  expect_equal(
-    block_theoretical,
-    full_theoretical,
-    tolerance = 1e-12
-  )
-})
-
-test_that("sample-based KS blocked statistic matches the full statistic", {
-  x <- c(-1, 0, 2, 3)
-  spec <- make_normal_spec(unknown_param = "both")
-  theta_obs <- list(mu = 0, sigma = 1)
-  theta_star <- list(mu = 0.25, sigma = 1.15)
-  normalized_weights <- c(0.7, 1.1, 1.0, 1.2)
-  scale_factor <- 1.3
-
-  ks_prep <- prep_ks_obs(
-    data = x,
-    spec = spec,
-    theta_hat = theta_obs,
-    ks_grid = make_sample_unique_distance_ks_grid(),
-    control = list()
-  )
-
-  full_weighted <- weighted_sample_profile_rows(
-    order_matrix = ks_prep$order_matrix,
-    rank_matrix = ks_prep$rank_matrix,
-    normalized_weights = normalized_weights
-  )
-
-  stat_simple_full <-
-    max(abs(scale_factor * sqrt(length(x)) *
-            (full_weighted - ks_prep$empirical_profile)))
-  stat_simple_block <- ks_sample_stat_blocked(
-    spec = spec,
-    normalized_data = x,
-    ks_prep = ks_prep,
-    normalized_weights = normalized_weights,
-    scale_factor = scale_factor,
-    theta_star = NULL,
-    null_type = "simple",
-    control = list(ks_block_size = 2L)
-  )
-  expect_equal(stat_simple_block, stat_simple_full, tolerance = 1e-12)
-
-  full_theoretical_star <- theoretical_sample_profile_matrix(
-    spec = spec,
-    data = x,
-    distance_matrix = ks_prep$distance_matrix,
-    theta = theta_star,
-    control = list()
-  )
-  stat_comp_full <- max(abs(scale_factor * sqrt(length(x)) * (
-    (full_weighted - full_theoretical_star) -
-      (ks_prep$empirical_profile - ks_prep$theoretical_profile)
-  )))
-  stat_comp_block <- ks_sample_stat_blocked(
-    spec = spec,
-    normalized_data = x,
-    ks_prep = ks_prep,
-    normalized_weights = normalized_weights,
-    scale_factor = scale_factor,
-    theta_star = theta_star,
-    null_type = "composite",
-    control = list(ks_block_size = 2L)
-  )
-  expect_equal(
-    stat_comp_block,
-    stat_comp_full,
     tolerance = 1e-12
   )
 })
@@ -386,13 +251,13 @@ test_that("generic CvM lightweight prep reduces retained memory", {
 
 test_that("weighted sample profiles respect each center's distance order", {
   result <- weighted_sample_profile_rows(rbind(1:3, 3:1), rbind(1:3, 3:1),
-                                         c(0.5, 1, 1.5), 1:2)
+                                         c(0.5, 1, 1.5))
   expect_equal(result, rbind(c(1, 3, 6), c(6, 5, 3)) / 6)
 })
 
 test_that("sorted weighted profiles assign one value to each tied distance", {
   tied <- build_sorted_tie_end_matrix(rbind(c(0, 1, 1), c(0, 0, 2)))
   result <- 3 * weighted_sample_profile_rows(rbind(1:3, 3:1), tied,
-                                             c(-2, 0.5, 1.5), 1:2)
+                                             c(-2, 0.5, 1.5))
   expect_equal(result, rbind(c(-2, 0, 0), c(2, 2, 0)))
 })

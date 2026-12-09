@@ -1,16 +1,8 @@
-test_that("multiplier draws retain their sequence and only unseeded draws advance the RNG", {
+test_that("multiplier draws retain their sequence", {
   spec <- resolve_multiplier_spec()
   set.seed(41L)
   expected <- matrix(rexp(12), nrow = 3L, byrow = TRUE)
   after_draws <- .Random.seed
-
-  set.seed(82L)
-  before <- .Random.seed
-  expect_identical(generate_multiplier_matrix(3L, 4L, spec, seed = 41L),
-                   expected)
-  expect_identical(.Random.seed, before)
-  expect_identical(generate_multiplier_matrix(3L, 4L, spec, seed = 41L),
-                   expected)
 
   set.seed(41L)
   expect_identical(generate_multiplier_matrix(3L, 4L, spec), expected)
@@ -32,9 +24,6 @@ test_that("seeded contrasts restore the RNG even when a multiplier generator fai
     run()
     expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
     expect_error(run(multipliers = spec), "n finite nonnegative")
-    expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
-    expect_error(generate_multiplier_matrix(3L, 4L, spec, seed = 41L),
-                 "n finite nonnegative")
     expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
     generate_multiplier_matrix(3L, 4L, resolve_multiplier_spec())
     expect_true(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
