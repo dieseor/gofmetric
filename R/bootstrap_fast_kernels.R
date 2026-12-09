@@ -17,44 +17,19 @@ build_fast_ks_indicator_matrix <- function(ks_prep) {
 
   do.call(cbind, indicator_blocks) * 1
 }
-resolve_fast_sample_correction_cache <- function(n_centers,
-                                                 n_thresholds,
-                                                 n_parameters,
-                                                 control = list()) {
-  n_centers <- as.integer(n_centers)
-  n_thresholds <- as.integer(n_thresholds)
-  n_parameters <- as.integer(n_parameters)
-
-  requested <- normalize_fast_cache(
-    control$fast_multiplier_cache_corrections %||% "auto"
-  )
-  n_max <- 500L
-  max_bytes <- 128 * 1024^2
-
-  bytes <- as.double(n_centers) * as.double(n_thresholds) *
-    as.double(n_parameters) * 8
-  enabled <- if (identical(requested, "true")) {
-    TRUE
-  } else if (identical(requested, "false")) {
-    FALSE
-  } else {
-    n_centers <= n_max && bytes <= max_bytes
-  }
-
-  list(
-    enabled = enabled,
-    bytes = bytes,
-    requested = requested,
-    max_bytes = max_bytes,
-    n_max = n_max
-  )
-}
-# Correction rows of center k: the solved auxiliary scores accumulated up to
-# each observed radius
+# Correction rows of center k: the solved derivative on the deterministic
+# routes, otherwise the solved auxiliary scores accumulated up to each
+# observed radius
 # In the fast process, sum (W_i - 1) within each ball and subtract the
 # derivative correction (W - 1)' S_obs Vhat^(-1) D. Then scale by
 # m / (tau sqrt(n)).
 fast_sample_correction <- function(stream_prep, k) {
+  if (!is.null(stream_prep$derivative_sorted)) {
+    n_thresholds <- ncol(stream_prep$obs_sorted_distance_matrix)
+    rows <- (k - 1L) * n_thresholds + seq_len(n_thresholds)
+    return(stream_prep$derivative_sorted[rows, , drop = FALSE] %*%
+             t(stream_prep$vhat_inverse))
+  }
   aux_cumpsi_solved <- col_cumsums_base(
     stream_prep$Psi_aux_solved[stream_prep$aux_order_matrix[k, ], , drop = FALSE]
   ) / stream_prep$n_aux
@@ -62,33 +37,19 @@ fast_sample_correction <- function(stream_prep, k) {
                                   stream_prep$aux_sorted_distance_matrix[k, ])
   rbind(0, aux_cumpsi_solved)[selected_counts + 1L, , drop = FALSE]
 }
-# All centers at once, when the cache fits in memory; NULL otherwise
-build_fast_sample_correction_cache <- function(stream_prep, control = list()) {
-  n_centers <- nrow(stream_prep$obs_sorted_distance_matrix)
-  n_thresholds <- ncol(stream_prep$obs_sorted_distance_matrix)
-  n_parameters <- ncol(stream_prep$Psi_aux_solved)
-  decision <- resolve_fast_sample_correction_cache(
-    n_centers = n_centers,
-    n_thresholds = n_thresholds,
-    n_parameters = n_parameters,
-    control = control
-  )
-  if (!isTRUE(decision$enabled)) {
+# Corrections of all centers at once when they fit in memory (at most 500
+# centers and 128 MiB); NULL otherwise
+build_fast_sample_correction_cache <- function(stream_prep) {
+  dims <- dim(stream_prep$obs_sorted_distance_matrix)
+  if (dims[1L] > 500L ||
+      8 * prod(dims) * ncol(stream_prep$vhat_inverse) > 128 * 2^20) {
     return(NULL)
   }
-
-  values <- matrix(0, nrow = n_centers * n_thresholds, ncol = n_parameters)
-  for (k in seq_len(n_centers)) {
-    idx <- ((k - 1L) * n_thresholds + 1L):(k * n_thresholds)
-    values[idx, ] <- fast_sample_correction(stream_prep, k)
+  if (!is.null(stream_prep$derivative_sorted)) {
+    return(stream_prep$derivative_sorted %*% t(stream_prep$vhat_inverse))
   }
-
-  list(
-    values = values,
-    bytes = decision$bytes,
-    requested = decision$requested,
-    n_max = decision$n_max
-  )
+  do.call(rbind, lapply(seq_len(dims[1L]), fast_sample_correction,
+                        stream_prep = stream_prep))
 }
 prep_fast_sample_stream <- function(
   S_obs,
@@ -96,46 +57,34 @@ prep_fast_sample_stream <- function(
   Psi_aux,
   sample_grid,
   derivative_prep,
-  stat,
-  control = list()
+  stat
 ) {
   label <- if (stat == "ks") "sample-KS" else "CvM"
   vhat_inverse <- fast_solve_vhat(
     Vhat, diag(ncol(Vhat)), label = paste("the fast", label, "inverse")
   )
   sorted_distances <- sample_grid$sorted_distance_matrix
-  if (!is.null(derivative_prep$derivative_sorted)) {
-    derivative_sorted <- as.matrix(derivative_prep$derivative_sorted)
-    n_centers <- nrow(sorted_distances)
-    correction_values <- derivative_sorted %*% t(vhat_inverse)
-    correction_cache <- list(
-      values = correction_values,
-      bytes = as.double(length(correction_values)) * 8,
-      requested = "deterministic",
-      n_max = n_centers
-    )
-    Psi_aux_solved <- NULL
-    n_aux <- 0L
-  } else {
-    Psi_aux_solved <- as.matrix(Psi_aux) %*% t(vhat_inverse)
-    n_aux <- nrow(Psi_aux)
-    correction_cache <- NULL
-  }
+  # Deterministic routes carry the derivative; score MC the auxiliary scores
+  deterministic <- !is.null(derivative_prep$derivative_sorted)
   stream_prep <- list(
     mode = if (stat == "ks") "sample_points_unique_distances_streamed" else
       "sample_points_unique_distances_sorted_rows",
     S_obs = as.matrix(S_obs),
-    Psi_aux_solved = Psi_aux_solved,
+    vhat_inverse = vhat_inverse,
+    derivative_sorted = if (deterministic)
+      as.matrix(derivative_prep$derivative_sorted),
+    Psi_aux_solved = if (!deterministic)
+      as.matrix(Psi_aux) %*% t(vhat_inverse),
     aux_order_matrix = derivative_prep$aux_order_matrix,
     aux_sorted_distance_matrix = derivative_prep$aux_sorted_distance_matrix,
     obs_order_matrix = sample_grid$order_matrix,
     obs_sorted_distance_matrix = sorted_distances,
     tie_end_matrix = build_sorted_tie_end_matrix(sorted_distances),
     n = nrow(S_obs),
-    n_aux = n_aux
+    n_aux = if (deterministic) 0L else nrow(Psi_aux)
   )
-  stream_prep["correction_cache"] <- list(correction_cache %||%
-    build_fast_sample_correction_cache(stream_prep, control))
+  stream_prep["correction_cache"] <-
+    list(build_fast_sample_correction_cache(stream_prep))
   stream_prep
 }
 fast_sample_ks_cvm_stats_cpp <- function(
@@ -166,7 +115,7 @@ fast_sample_ks_cvm_stats_cpp <- function(
   # With the correction cache, one call covers all the centers
   if (!is.null(stream_prep$correction_cache)) {
     add(stream_prep$obs_order_matrix, stream_prep$tie_end_matrix,
-        stream_prep$correction_cache$values)
+        stream_prep$correction_cache)
   } else {
     for (i in seq_len(nrow(stream_prep$obs_order_matrix))) {
       add(stream_prep$obs_order_matrix[i, , drop = FALSE],

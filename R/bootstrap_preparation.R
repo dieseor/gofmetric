@@ -20,20 +20,6 @@ check_selector <- function(value, name, choices) {
   }
 }
 
-normalize_fast_cache <- function(cache_block_corrections = c(
-                                               "auto", "true", "false")) {
-  cache_block_corrections <- tolower(as.character(cache_block_corrections))
-  if (length(cache_block_corrections) > 1L) {
-    cache_block_corrections <- cache_block_corrections[[1L]]
-  }
-  if (length(cache_block_corrections) != 1L ||
-      is.na(cache_block_corrections) ||
-      !cache_block_corrections %in% c("auto", "true", "false")) {
-    stop("cache_block_corrections must be TRUE, FALSE, or one of 'auto', ",
-         "'true', and 'false'.")
-  }
-  cache_block_corrections
-}
 validate_null_object <- function(null) {
   if (!is.list(null) || is.null(null[["type"]])) {
     stop("null must be a list with a field type.", call. = FALSE)

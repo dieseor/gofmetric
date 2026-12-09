@@ -175,99 +175,50 @@ test_that("mvnormal fast preparation uses Gaussian MLE influence correction", {
   expect_lt(prep$vhat_diagnostics$score_mean_aux_norm, 0.35)
 })
 
-test_that("mvnormal fast multiplier supports the sample-based KS grid", {
-  op <- options(gofmetric.chunk_size = 2L)
-  on.exit(options(op), add = TRUE)
-  kernel <- fast_sample_ks_cvm_stats_cpp
-  cache_used <- logical()
-  local_mocked_bindings(
-    fast_sample_ks_cvm_stats_cpp = function(centered_weight_block, stream_prep,
-                                           ...) {
-      cache_used <<- c(cache_used, length(stream_prep$correction_cache$values) > 0L)
-      kernel(centered_weight_block, stream_prep, ...)
-    },
-    .package = "gofmetric"
-  )
-
-  set.seed(1205)
-  x <- mvtnorm::rmvnorm(
-    n = 12,
-    mean = c(0.15, -0.1, 0.25),
-    sigma = matrix(c(
-      1.0,
-      0.15,
-      0.05,
-      0.15,
-      0.85,
-      0.10,
-      0.05,
-      0.10,
-      0.75
-    ),
-                   nrow = 3L, byrow = TRUE)
-  )
-
-  result <- gof_test(x, "mvnormal", B = 4, seed = 1206,
-                     keep = list(bootstrap_statistics = TRUE),
-                     control = list(derivative_mc_size = 250L,
-                                    derivative_mc_seed = 1207L))
-
-  expect_true(result$inference$ks$p_value >= 0 &&
-              result$inference$ks$p_value <= 1)
-  expect_true(result$inference$cvm$p_value >= 0 &&
-              result$inference$cvm$p_value <= 1)
-  expect_equal(length(result$bootstrap$statistics$ks), 4L)
-  expect_equal(length(result$bootstrap$statistics$cvm), 4L)
-  expect_identical(result$bootstrap$used, "fast")
-  expect_identical(cache_used, c(TRUE, TRUE))
-})
 test_that("mvnormal fast bootstrap is unchanged by correction caching and workers", {
   op <- options(gofmetric.chunk_size = 4L)
   on.exit(options(op), add = TRUE)
   for (d in c(2L, 10L)) {
     set.seed(1300L + d)
     x <- mvtnorm::rmvnorm(n = 18L, mean = rep(0, d), sigma = diag(d))
-    run <- function(cache, n_cores = 1L) {
+    run <- function(n_cores = 1L) {
       gof_test(x, "mvnormal", B = 11L, seed = 1400L + d, n_cores = n_cores,
                keep = list(bootstrap_statistics = TRUE),
                control = list(derivative_mc_size = 120L,
-                              derivative_mc_seed = 1500L + d,
-                              fast_multiplier_cache_corrections = cache))
+                              derivative_mc_seed = 1500L + d))
     }
-    cached <- run(TRUE)
-    uncached <- run(FALSE)
+    cached <- run()
+    uncached <- with_mocked_bindings(
+      run(), build_fast_sample_correction_cache = function(...) NULL)
     expect_identical(uncached$bootstrap$statistics, cached$bootstrap$statistics)
     expect_identical(uncached$inference, cached$inference)
     if (d == 2L) {
-      parallel <- run(TRUE, n_cores = 2L)
+      parallel <- run(n_cores = 2L)
       expect_identical(parallel$bootstrap$statistics,
                        cached$bootstrap$statistics)
       expect_identical(parallel$inference, cached$inference)
     }
   }
 })
-test_that("mvnormal correction cache cutoff is explicit", {
-  at_cutoff <- resolve_fast_sample_correction_cache(
-    n_centers = 500L,
-    n_thresholds = 500L,
-    n_parameters = 3L
+test_that("deterministic fast corrections are unchanged by caching", {
+  set.seed(1310L)
+  x <- mvtnorm::rmvnorm(n = 10L, mean = c(0, 0), sigma = diag(2))
+  sphere <- cbind(x, 2)
+  sphere <- sphere / sqrt(rowSums(sphere^2))
+  runs <- list(
+    function() gof_test(x, "mvnormal", B = 5L, seed = 1311L,
+                        keep = list(bootstrap_statistics = TRUE),
+                        control = list(derivative_method = "quadrature")),
+    function() gof_test(sphere, "vmf", B = 5L, seed = 1312L,
+                        keep = list(bootstrap_statistics = TRUE))
   )
-  above_cutoff <- resolve_fast_sample_correction_cache(
-    n_centers = 501L,
-    n_thresholds = 501L,
-    n_parameters = 3L
-  )
-  forced <- resolve_fast_sample_correction_cache(
-    n_centers = 501L,
-    n_thresholds = 501L,
-    n_parameters = 3L,
-    control = list(fast_multiplier_cache_corrections = TRUE)
-  )
-
-  expect_true(at_cutoff$enabled)
-  expect_false(above_cutoff$enabled)
-  expect_true(forced$enabled)
-  expect_identical(at_cutoff$n_max, 500L)
+  for (run in runs) {
+    cached <- run()
+    uncached <- with_mocked_bindings(
+      run(), build_fast_sample_correction_cache = function(...) NULL)
+    expect_identical(uncached$bootstrap$statistics, cached$bootstrap$statistics)
+    expect_identical(uncached$inference, cached$inference)
+  }
 })
 
 test_that("Gaussian statistics and p-values are invariant to the data scale", {

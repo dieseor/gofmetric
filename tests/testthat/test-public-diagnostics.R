@@ -1,8 +1,7 @@
 test_that("public diagnostics report the applicable score Monte Carlo settings", {
   x <- c(-2.2, -1.1, .2, .6, 1.9, 3.8)
   run <- function(...) gof_test(x, "normal", B = 2L, seed = 41L, ...)
-  fast <- run(control = list(fast_multiplier_cache_corrections = FALSE,
-                             derivative_mc_size = 80L, derivative_mc_seed = 0L))
+  fast <- run(control = list(derivative_mc_size = 80L, derivative_mc_seed = 0L))
   expect_false(any(endsWith(names(fast$diagnostics), "_effective")))
   expect_identical(fast$diagnostics$derivative_mc_size, 80L)
   expect_identical(fast$diagnostics$derivative_mc_seed, 0L)

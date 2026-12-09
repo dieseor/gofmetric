@@ -2,7 +2,6 @@ run_fast_bootstrap <- function(
   weight_matrix,
   spec,
   data,
-  fast_options,
   control,
   scale_factor,
   ks_prep = NULL,
@@ -36,19 +35,13 @@ run_fast_bootstrap <- function(
   } else if (want_ks) {
     stream_prep <- prep_fast_sample_stream(
       S_obs, Vhat, as.matrix(fast_prep$Psi_aux), ks_prep,
-      fast_prep$D_ks, stat = "ks", control = control
+      fast_prep$D_ks, stat = "ks"
     )
   } else {
     stream_prep <- prep_fast_sample_stream(
       S_obs, Vhat, fast_prep$Psi_aux, cvm_prep,
-      fast_prep$D_cvm, stat = "cvm", control = control
+      fast_prep$D_cvm, stat = "cvm"
     )
-  }
-  if (fast_options$cache_corrections != "auto" &&
-      is.null(stream_prep$correction_cache) ==
-        (fast_options$cache_corrections == "true")) {
-    stop("control$fast_multiplier_cache_corrections cannot be honored on ",
-         "this fast route. Use 'auto'.", call. = FALSE)
   }
 
   n_reps <- nrow(weight_matrix)
@@ -129,8 +122,9 @@ run_fast_bootstrap_block <- function(state, payload) {
 prune_fast_state <- function(state) {
   # The correction cache already contains the auxiliary contribution
   if (!is.null(state$stream_prep$correction_cache)) {
-    state$stream_prep[c("Psi_aux_solved", "aux_order_matrix",
-                        "aux_sorted_distance_matrix")] <- list(NULL)
+    state$stream_prep[c("Psi_aux_solved", "derivative_sorted",
+                        "aux_order_matrix", "aux_sorted_distance_matrix")] <-
+      list(NULL)
   }
   state
 }

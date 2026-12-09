@@ -159,21 +159,12 @@ multiplier_bootstrap_gof <- function(data,
   # No more workers than replicates
   n_cores_effective <- min(n_cores, B)
 
-  fast_options <- if (requested_fast) {
-    list(
-      cache_corrections = normalize_fast_cache(
-        control$fast_multiplier_cache_corrections %||% "auto"
-      )
-    )
-  }
-
   # Bootstrap statistics: fast (one fit) or reestimated (one fit per replicate)
   if (use_fast) {
     chunk_results <- list(run_fast_bootstrap(
       weight_matrix = W,
       spec = spec,
       data = data_normalized,
-      fast_options = fast_options,
       control = control,
       scale_factor = scale_factor,
       ks_prep = ks_prep,

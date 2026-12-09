@@ -22,12 +22,10 @@ make_cpp_kernel_stream_prep <- function(B, n, p, n_centers, seed,
       S_obs = S_obs,
       obs_order_matrix = order,
       tie_end_matrix = tie_end,
-      correction_cache = list(
-        values = matrix(
-          stats::rnorm(n_centers * n * p),
-          nrow = n_centers * n,
-          ncol = p
-        )
+      correction_cache = matrix(
+        stats::rnorm(n_centers * n * p),
+        nrow = n_centers * n,
+        ncol = p
       ),
       n = n
     )
@@ -46,7 +44,7 @@ fast_kernel_reference <- function(weights, prep, scale_factor) {
                          cumsum))
     empirical <- empirical[, prep$tie_end_matrix[j, ], drop = FALSE]
     correction <-
-      prep$correction_cache$values[(j - 1) * n + seq_len(n), , drop = FALSE]
+      prep$correction_cache[(j - 1) * n + seq_len(n), , drop = FALSE]
     process <-
       scale_factor * (empirical - score_block %*% t(correction)) / sqrt(n)
     ks <- pmax(ks, apply(abs(process), 1, max))

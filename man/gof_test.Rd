@@ -264,9 +264,6 @@ model or bootstrap are ignored.
 \describe{
   \item{\code{progress_bar}}{\code{TRUE} shows the bootstrap progress
   (default \code{FALSE}). All models.}
-  \item{\code{fast_multiplier_cache_corrections}}{\code{"auto"} (default)
-  follows the route default; \code{TRUE} or \code{FALSE} requests or
-  disables caching where possible. Fast bootstrap.}
   \item{\code{derivative_method}}{\code{"auto"} (default),
   \code{"score_mc"} or \code{"quadrature"}. Fast bootstrap of
   \code{"mvnormal"}, \code{"logistic_gaussian"}, \code{"vmf"} and

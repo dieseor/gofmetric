@@ -276,9 +276,6 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #' \describe{
 #'   \item{\code{progress_bar}}{\code{TRUE} shows the bootstrap progress
 #'   (default \code{FALSE}). All models.}
-#'   \item{\code{fast_multiplier_cache_corrections}}{\code{"auto"} (default)
-#'   follows the route default; \code{TRUE} or \code{FALSE} requests or
-#'   disables caching where possible. Fast bootstrap.}
 #'   \item{\code{derivative_method}}{\code{"auto"} (default),
 #'   \code{"score_mc"} or \code{"quadrature"}. Fast bootstrap of
 #'   \code{"mvnormal"}, \code{"logistic_gaussian"}, \code{"vmf"} and
@@ -594,7 +591,6 @@ gof_test_control_names <- function() {
     "derivative_mc_seed",
     "derivative_mc_size",
     "derivative_method",
-    "fast_multiplier_cache_corrections",
     "gaussian_quadrature_abs_tol",
     "optim_control",
     "profile_l_max",
@@ -616,11 +612,6 @@ check_gof_control <- function(control, h0) {
   if (!is.null(control$progress_bar) && !isTRUE(control$progress_bar) &&
       !isFALSE(control$progress_bar)) {
     error("progress_bar", "must be TRUE or FALSE.")
-  }
-  cache <- control$fast_multiplier_cache_corrections
-  if (!is.null(cache) && !isTRUE(cache) && !isFALSE(cache) &&
-      !identical(cache, "auto")) {
-    error("fast_multiplier_cache_corrections", "must be TRUE, FALSE or 'auto'.")
   }
   if (!is.null(control$derivative_method)) {
     check_selector(control$derivative_method, "control$derivative_method",
