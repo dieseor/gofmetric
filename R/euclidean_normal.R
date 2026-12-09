@@ -133,7 +133,7 @@ prep_normal_fast <- function(
 
   sample_fn <- function(n_aux, par) {
     theta <- state_from_par(par)
-    stats::rnorm(n_aux, mean = theta$mu, sd = theta$sigma)
+    rnorm(n_aux, mean = theta$mu, sd = theta$sigma)
   }
 
   prep_fast_score_model(

@@ -12,7 +12,7 @@ profile_deriv_interpolate_columns <- function(grid, cumulative, xout) {
   cumulative <- as.matrix(cumulative)
   xout <- as.numeric(xout)
   values <- vapply(seq_len(ncol(cumulative)), function(j) {
-    stats::approx(
+    approx(
       x = grid,
       y = cumulative[, j],
       xout = xout,

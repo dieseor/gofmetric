@@ -17,7 +17,8 @@
 #' \emph{arXiv:2609.38158}. \doi{10.48550/arXiv.2609.38158}
 #' @name gofmetric-package
 #' @aliases gofmetric
-#' @import stats utils
+#' @import stats
+#' @importFrom utils combn modifyList setTxtProgressBar tail txtProgressBar
 #' @importFrom Rcpp evalCpp
 #' @useDynLib gofmetric, .registration = TRUE
 "_PACKAGE"

@@ -191,7 +191,7 @@ restricted_spiked_normal_profile_maximize <- function(
   ))
   refined <- lapply(candidate_idx, function(index) {
     if (index %in% c(1L, n_grid)) return(profile_grid[[index]])
-    optimum <- stats::optimize(
+    optimum <- optimize(
       f = function(tau) -restricted_spiked_normal_profile_at_tau(tau, xbar, S)$value,
       interval = c(tau_grid[[index - 1L]], tau_grid[[index + 1L]]),
       tol = tol

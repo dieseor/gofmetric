@@ -17,7 +17,7 @@ prep_uniform_beta_mixture_fast <- function(
   score_matrix_fn <- function(sample, par) {
     z <- pmin(pmax(as.numeric(sample %*% mu), -1), 1)
     y <- rotational_clamp_unit_interval((z + 1) / 2, eps = 1e-12)
-    log_b <- stats::dbeta(y, alpha, beta, log = TRUE)
+    log_b <- dbeta(y, alpha, beta, log = TRUE)
     log_m <- rotational_logsumexp2(log(weight), log1p(-weight) + log_b)
     r_beta <- exp(log1p(-weight) + log_b - log_m)
     r_uniform <- 1 - r_beta
@@ -36,7 +36,7 @@ prep_uniform_beta_mixture_fast <- function(
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
-    par0 = c(0, 0, stats::qlogis(weight), log(alpha), log(beta)),
+    par0 = c(0, 0, qlogis(weight), log(alpha), log(beta)),
     score_matrix_fn = score_matrix_fn,
     sample_fn = function(n_aux, par) {
       normalize_uniform_beta_mixture_data(r_sph_uniform_beta_mixture(
@@ -244,7 +244,7 @@ uniform_beta_mixture_density_y <- function(
   y <- rotational_clamp_unit_interval(as.numeric(y), eps = eps)
   log_density <- rotational_logsumexp2(
     log(weight_uniform),
-    log1p(-weight_uniform) + stats::dbeta(y, shape1 = alpha, shape2 = beta,
+    log1p(-weight_uniform) + dbeta(y, shape1 = alpha, shape2 = beta,
                                           log = TRUE)
   )
   if (log) log_density else exp(log_density)
@@ -342,7 +342,7 @@ uniform_beta_mixture_pack_par <- function(theta) {
                                      theta$alpha, theta$beta)
   list(
     par = c(
-      stats::qlogis(theta$weight_uniform),
+      qlogis(theta$weight_uniform),
       log(theta$alpha),
       log(theta$beta),
       theta$mu
@@ -420,7 +420,7 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
 
   fits <- lapply(candidate_thetas, function(theta0) {
     par0 <- uniform_beta_mixture_pack_par(theta0)$par
-    try(stats::optim(
+    try(optim(
       par = par0,
       fn = objective,
       method = optim_method,
@@ -462,7 +462,7 @@ r_sph_uniform_beta_mixture <- function(
   theta <- uniform_beta_mixture_pars(mu, weight_uniform, alpha, beta)
 
   x <- matrix(0, nrow = n, ncol = 3L)
-  component_uniform <- stats::runif(n) <= theta$weight_uniform
+  component_uniform <- runif(n) <= theta$weight_uniform
   n_uniform <- sum(component_uniform)
   n_beta <- n - n_uniform
 
@@ -470,9 +470,9 @@ r_sph_uniform_beta_mixture <- function(
     x[component_uniform, ] <- jp_uniform_sphere(n = n_uniform, ambient_dim = 3L)
   }
   if (n_beta > 0L) {
-    y <- stats::rbeta(n_beta, shape1 = theta$alpha, shape2 = theta$beta)
+    y <- rbeta(n_beta, shape1 = theta$alpha, shape2 = theta$beta)
     z <- pmin(pmax(2 * y - 1, -1), 1)
-    phi <- stats::runif(n_beta, min = 0, max = 2 * pi)
+    phi <- runif(n_beta, min = 0, max = 2 * pi)
     basis <- jp_orthonormal_complement(theta$mu)
     tangent <- tcrossprod(cos(phi), basis[, 1L]) + tcrossprod(sin(phi),
                                                               basis[, 2L])

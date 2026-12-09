@@ -192,7 +192,7 @@ p_proj_car_gamma <- function(x, rho, k, p, mu, gamma) {
 p_proj_unif <- function(x, p) {
   p <- as.integer(p)
   a <- (p - 1) / 2
-  cdf <- stats::pbeta((as.numeric(x) + 1) / 2, a, a)
+  cdf <- pbeta((as.numeric(x) + 1) / 2, a, a)
   if (p <= 5L) cdf[is.na(cdf)] <- 0 # sphunif's low-dimensional edge case
   matrix(cdf, ncol = 1L)
 }
@@ -545,7 +545,7 @@ uniform_beta_mixture_cdf_y <- function(
   }
 
   out[active] <- weight_uniform * y[active] +
-    (1 - weight_uniform) * stats::pbeta(
+    (1 - weight_uniform) * pbeta(
       y[active], shape1 = alpha, shape2 = beta)
   pmin(pmax(out, 0), 1)
 }

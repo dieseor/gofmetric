@@ -249,7 +249,7 @@ small_circle_canonicalize_theta <- function(mu, nu, tol = 1e-12) {
   list(mu = mu, nu = nu)
 }
 small_circle_erf <- function(x) {
-  2 * stats::pnorm(sqrt(2) * as.numeric(x)) - 1
+  2 * pnorm(sqrt(2) * as.numeric(x)) - 1
 }
 # Scalar kappa; nu may be a vector of axial offsets
 small_circle_log_norm_constant <- function(kappa, nu) {
@@ -270,15 +270,15 @@ r_sph_small_circle <- function(n, mu, kappa, nu) {
   }
 
   sigma <- 1 / sqrt(2 * kappa)
-  lower_prob <- stats::pnorm((-1 - nu) / sigma)
-  upper_prob <- stats::pnorm((1 - nu) / sigma)
-  uniforms <- stats::runif(n)
+  lower_prob <- pnorm((-1 - nu) / sigma)
+  upper_prob <- pnorm((1 - nu) / sigma)
+  uniforms <- runif(n)
   z <-
     nu +
-      sigma * stats::qnorm(lower_prob + uniforms * (upper_prob - lower_prob))
+      sigma * qnorm(lower_prob + uniforms * (upper_prob - lower_prob))
   z <- pmin(pmax(z, -1), 1)
 
-  phi <- stats::runif(n, min = 0, max = 2 * pi)
+  phi <- runif(n, min = 0, max = 2 * pi)
   basis <- jp_orthonormal_complement(mu)
   tangent <- tcrossprod(cos(phi), basis[, 1L]) + tcrossprod(sin(phi),
                                                             basis[, 2L])
@@ -399,7 +399,7 @@ small_circle_mle_s2_weighted <- function(
 
   optim_control <- control[["optim"]] %||% list(maxit = 500L, reltol = 1e-10)
   # kappa = softplus(par[1]) and nu = logistic(par[2]) * (1 - nu_eps)
-  opt <- stats::optim(
+  opt <- optim(
     par = c(
       log(expm1(theta_start$kappa)),
       small_circle_inverse_logistic_bounded(theta_start$nu, upper = 1 - nu_eps),
@@ -430,5 +430,5 @@ small_circle_logistic_bounded <- function(x, upper = 1 - 1e-6) {
 }
 small_circle_inverse_logistic_bounded <- function(y, upper = 1 - 1e-6) {
   y <- min(max(y, 1e-8), upper - 1e-8)
-  stats::qlogis(y / upper)
+  qlogis(y / upper)
 }

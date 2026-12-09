@@ -19,7 +19,7 @@ rotational_clamp_unit_interval <- function(x, eps = 1e-12) {
   pmin(pmax(as.numeric(x), eps), 1 - eps)
 }
 rotational_bounded_weight <- function(eta, weight_eps = 1e-6) {
-  pmin(pmax(stats::plogis(eta), weight_eps), 1 - weight_eps)
+  pmin(pmax(plogis(eta), weight_eps), 1 - weight_eps)
 }
 rotational_positive_parameter <- function(log_value,
                                           lower = 1e-6,

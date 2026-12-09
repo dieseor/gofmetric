@@ -139,7 +139,7 @@ jp_normalize_unit_matrix <- function(
   x
 }
 jp_uniform_sphere <- function(n, ambient_dim) {
-  z <- matrix(stats::rnorm(n * ambient_dim), nrow = n, ncol = ambient_dim)
+  z <- matrix(rnorm(n * ambient_dim), nrow = n, ncol = ambient_dim)
   z / sqrt(rowSums(z^2))
 }
 jp_orthonormal_complement <- function(mu) {

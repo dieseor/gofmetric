@@ -229,7 +229,7 @@ hvmf_kappa_from_mean_resultant_ratio <- function(q, ratio) {
       stop("Could not bracket the HvMF concentration MLE.")
     }
   }
-  stats::uniroot(objective, lower = lower, upper = upper, tol = 1e-10)$root
+  uniroot(objective, lower = lower, upper = upper, tol = 1e-10)$root
 }
 hvmf_mle_hq <- function(data, weights = NULL) {
   x <- data
@@ -330,7 +330,7 @@ hvmf_radial_cdf <- function(
   finite_positive <- is.finite(u) & u > 0
   if (any(finite_positive)) {
     output[finite_positive] <- vapply(u[finite_positive], function(upper_bound) {
-      integral <- stats::integrate(
+      integral <- integrate(
         hvmf_radial_density,
         lower = 0,
         upper = upper_bound,
@@ -389,7 +389,7 @@ hvmf_build_radial_quantile_table <- function(q,
     if (probability == 0) {
       return(0)
     }
-    stats::uniroot(
+    uniroot(
       function(u) cdf_u(u) - probability,
       lower = 0,
       upper = effective_upper,
@@ -442,8 +442,8 @@ rhvmf_polar <- local({
       assign(cache_key, quantile_table, envir = quantile_cache)
     }
 
-    radial_probability <- stats::runif(n, min = 0, max = p_max)
-    u <- stats::approx(
+    radial_probability <- runif(n, min = 0, max = p_max)
+    u <- approx(
       x = quantile_table$base,
       y = quantile_table$quantile_values,
       xout = radial_probability,
@@ -455,7 +455,7 @@ rhvmf_polar <- local({
 
     if (any(zero_lambda)) {
       if (q == 2L) {
-        uniform_angles <- stats::runif(sum(zero_lambda), min = -pi, max = pi)
+        uniform_angles <- runif(sum(zero_lambda), min = -pi, max = pi)
         angular_part[zero_lambda, ] <- cbind(cos(uniform_angles),
                                              sin(uniform_angles))
       } else {

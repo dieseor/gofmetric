@@ -51,7 +51,7 @@ resolve_multiplier_spec <- function(multipliers = NULL) {
   if (is.null(multipliers)) {
     return(list(
       name = "Exp(1)",
-      generator = function(n) stats::rexp(n, rate = 1),
+      generator = function(n) rexp(n, rate = 1),
       mean = 1,
       sd = 1
     ))
@@ -529,7 +529,7 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
       !is.null(psock) &&
     RNGkind()[[2L]] != "user-supplied"
   if (progress) {
-    pb <- utils::txtProgressBar(min = 0, max = sum(sizes), style = 3,
+    pb <- txtProgressBar(min = 0, max = sum(sizes), style = 3,
                                 file = stderr())
     on.exit(close(pb), add = TRUE)
     cat(sprintf("\n[%s] ", progress_label), file = stderr())
@@ -551,7 +551,7 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
     results[[i]] <<- item$value
     if (progress) {
       completed <<- completed + sizes[[i]]
-      utils::setTxtProgressBar(pb, completed)
+      setTxtProgressBar(pb, completed)
     }
   }
 

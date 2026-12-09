@@ -173,7 +173,7 @@ inference_summary <- function(
     stat_obs <- observed_statistics[[stat_name]]
     stat_boot <- bootstrap_statistics[[stat_name]]
 
-    critical_value <- as.numeric(stats::quantile(
+    critical_value <- as.numeric(quantile(
       stat_boot,
       probs = 1 - alpha,
       names = FALSE,

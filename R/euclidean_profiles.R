@@ -169,9 +169,9 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
     upper <- (omega + t_values[finite_positive] - mu) / sd_value
     lower <- (omega - t_values[finite_positive] - mu) / sd_value
     gradient_mu[finite_positive] <-
-      (stats::dnorm(lower) - stats::dnorm(upper)) / sd_value
-    gradient_sigma[finite_positive] <- (lower * stats::dnorm(lower) -
-      upper * stats::dnorm(upper)) / (2 * variance)
+      (dnorm(lower) - dnorm(upper)) / sd_value
+    gradient_sigma[finite_positive] <- (lower * dnorm(lower) -
+      upper * dnorm(upper)) / (2 * variance)
     return(list(F = profile_normal(omega, mu, sd_value, t_values),
                 derivative = cbind(gradient_mu, gradient_sigma)))
   }
@@ -211,7 +211,7 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
     scale <- max(lambda)
     a <- lambda / scale
     y <- t_values[rows]^2 / scale
-    pairs <- utils::combn(q, 2L)
+    pairs <- combn(q, 2L)
     nt <- length(y)
     np <- ncol(pairs)
     amplification_A <- pmax(abs(nu / lambda), 1 / lambda)
@@ -346,14 +346,14 @@ mvnormal_quadform_mc_cdf <- function(q, canonical, settings) {
     draws <- numeric(batch)
     for (j in seq_along(canonical$lambda)) {
       draws <- draws + canonical$lambda[[j]] *
-        stats::rchisq(batch, df = canonical$h[[j]], ncp = canonical$delta[[j]])
+        rchisq(batch, df = canonical$h[[j]], ncp = canonical$delta[[j]])
     }
     successes <- successes + findInterval(q, sort(draws))
     n_total <- n_total + batch
     lower <- ifelse(successes == 0L, 0,
-                    stats::qbeta(alpha / 2, successes, n_total - successes + 1))
+                    qbeta(alpha / 2, successes, n_total - successes + 1))
     upper <- ifelse(successes == n_total, 1,
-                    stats::qbeta(1 - alpha / 2, successes + 1, n_total - successes))
+                    qbeta(1 - alpha / 2, successes + 1, n_total - successes))
     if (all((upper - lower) / 2 <= settings$mc_abs_error)) break
   }
   successes / n_total
@@ -392,7 +392,7 @@ mvnormal_quadform_cdf <- function(q, lambda, h = rep(1, length(lambda)),
     if (threshold <= 0) {
       0
     } else if (length(canonical$lambda) == 1L) {
-      stats::pchisq(threshold / canonical$lambda, df = canonical$h,
+      pchisq(threshold / canonical$lambda, df = canonical$h,
                     ncp = canonical$delta)
     } else {
       mvnormal_quadform_one_auto(threshold, canonical, settings)

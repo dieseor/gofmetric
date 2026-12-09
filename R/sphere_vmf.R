@@ -92,7 +92,7 @@ solve_vmf_kappa_from_rbar <- function(
     return(max_kappa)
   }
 
-  stats::uniroot(objective, interval = c(0, upper), tol = tol)$root
+  uniroot(objective, interval = c(0, upper), tol = tol)$root
 }
 fit_vmf_theta <- function(data, weights = NULL, null,
                           control = list()) {

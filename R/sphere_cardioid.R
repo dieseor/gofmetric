@@ -170,7 +170,7 @@ mle_sph_car_weighted <- function(
   }
 
   optim_control <- control[["optim"]] %||% list()
-  opt <- stats::optim(
+  opt <- optim(
     par = c(rho0, mu0),
     fn = objective,
     method = "L-BFGS-B",
@@ -451,5 +451,5 @@ Gegen_polyn <- function(theta, k, p) {
 r_proj_unif <- function(n, p) {
   if (length(p) != 1L || !is.finite(p) || p < 2) stop("p must be >= 2.")
   # Affine transform of the symmetric beta law
-  2 * stats::rbeta(n, (p - 1) / 2, (p - 1) / 2) - 1
+  2 * rbeta(n, (p - 1) / 2, (p - 1) / 2) - 1
 }
