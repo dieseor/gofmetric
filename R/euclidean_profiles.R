@@ -1,80 +1,27 @@
-gaussian_quadrature_settings <- function(control = list()) {
-  positive_scalar <- function(name, default) {
-    value <- control[[name]] %||% default
-    if (!is_finite_numeric_scalar(value) || value <= 0) {
-      stop(sprintf("control$%s must be positive and finite.", name))
-    }
-    value
-  }
-  positive_integer <- function(name, default) {
-    value <- control[[name]] %||% default
-    check_integer_argument(value, paste0("control$", name))
-    as.integer(value)
-  }
-  list(
-    algorithm = "joint_gil_pelaez_contrasts_nested_infinite_rule",
-    abs_tol = positive_scalar("gaussian_quadrature_abs_tol", 1e-5),
-    initial_upper = positive_scalar("gaussian_quadrature_initial_upper", 8),
-    max_upper = positive_scalar("gaussian_quadrature_max_upper", 8192),
-    max_intervals = positive_integer(
-      "gaussian_quadrature_max_intervals",
-      1000000L
-    ),
-    max_terms = positive_integer(
-      "gaussian_quadrature_max_intervals",
-      1000000L
-    ),
-    tail_consecutive = positive_integer(
-      "gaussian_quadrature_tail_consecutive",
-      3L
-    ),
-    eigen_rel_tol = positive_scalar("gaussian_quadrature_eigen_rel_tol", 1e-12),
-    clip_tol = positive_scalar("gaussian_quadrature_clip_tol", 1e-9)
-  )
-}
-gaussian_joint_contrast_integrand <- function(
-  u,
-  y,
-  a,
-  delta,
-  pairs,
-  compute_derivative = TRUE,
-  include_base = TRUE
-) {
+# Gil-Pelaez integrand of the contrasts A, B and C of the noncentral quadratic
+# form (scaled eigenvalues a, noncentralities delta) at frequency u
+gaussian_joint_contrast_integrand <- function(u, y, a, delta, pairs) {
   q <- length(a)
-  first_moment <- sum(a * (1 + delta))
   if (u == 0) {
-    base <- (y - first_moment) / pi
-    if (!compute_derivative) return(base)
     A <- matrix(rep(-2 * a / pi, each = length(y)), nrow = length(y))
     B <- matrix(0, length(y), q)
     C <- matrix(0, length(y), ncol(pairs))
-    return(c(if (include_base) base else numeric(), A, B, C))
+    return(c(A, B, C))
   }
   denominator <- 1 - 2i * u * a
   log_phi <- sum(-0.5 * log(denominator) + 1i * u * a * delta / denominator)
   z <- exp(-1i * u * y + log_phi)
   d <- 1 / denominator - 1
-  base <- -Im(z) / (pi * u)
-  if (!compute_derivative) return(base)
   A <- -Im(outer(z, d)) / (pi * u)
   B <- -Im(outer(z, d^2)) / (pi * u)
   C <- if (ncol(pairs)) {
     factors <- d[pairs[1L, ]] * d[pairs[2L, ]]
     -Im(outer(z, factors)) / (pi * u)
   } else matrix(0, length(y), 0L)
-  c(if (include_base) base else numeric(), A, B, C)
+  c(A, B, C)
 }
-gaussian_joint_contrast_trapezoid <- function(
-  upper,
-  step,
-  y,
-  a,
-  delta,
-  pairs,
-  compute_derivative = TRUE,
-  include_base = TRUE
-) {
+# Trapezoid rule of the same integrand on [0, upper], vectorized over the nodes
+gaussian_joint_contrast_trapezoid <- function(upper, step, y, a, delta, pairs) {
   number_steps <- as.integer(ceiling(upper / step))
   step <- upper / number_steps
   u <- seq.int(0, number_steps) * step
@@ -88,12 +35,6 @@ gaussian_joint_contrast_trapezoid <- function(
                        denominator)
   z <- exp(-1i * outer(up, y) + log_phi)
   weighted_z <- z * (weights[positive] / (pi * up))
-  first_moment <- sum(a * (1 + delta))
-  base <- weights[[1L]] * (y - first_moment) / pi - colSums(Im(weighted_z))
-  if (!compute_derivative) {
-    return(list(value = base, nodes = number_steps + 1L,
-                step = step, upper = upper))
-  }
   d <- 1 / denominator - 1
   q <- length(a)
   nt <- length(y)
@@ -107,12 +48,7 @@ gaussian_joint_contrast_trapezoid <- function(
   if (ncol(pairs)) for (k in seq_len(ncol(pairs))) {
     C[, k] <- -colSums(Im(weighted_z * d[, pairs[1L, k]] * d[, pairs[2L, k]]))
   }
-  list(
-    value = c(if (include_base) base else numeric(), A, B, C),
-    nodes = number_steps + 1L,
-    step = step,
-    upper = upper
-  )
+  c(A, B, C)
 }
 tanh_sinh_rule <- function() {
   # Start with the full grid, then add only the odd points at each refinement.
@@ -125,6 +61,7 @@ tanh_sinh_rule <- function() {
        weights = lapply(t, function(t)
          pi / 2 * cosh(t) / cosh(pi / 2 * sinh(t))^2))
 }
+# Nested tanh-sinh rule on [0, Inf) after u = z / (1 - z)
 gaussian_joint_contrast_quadinf <- function(fun, target) {
   rule <- tanh_sinh_rule()
   transformed <- function(node) {
@@ -141,9 +78,7 @@ gaussian_joint_contrast_quadinf <- function(fun, target) {
   }
   h <- 0.5
   value <- h * value
-  evaluations <- 13L
   error <- rep(Inf, length(value))
-  iteration <- 1L
   for (k in 2:7) {
     nodes <- rule$nodes[[k]]
     weights <- rule$weights[[k]]
@@ -156,8 +91,6 @@ gaussian_joint_contrast_quadinf <- function(fun, target) {
     refined <- h * increment + value / 2
     error <- abs(refined - value)
     value <- refined
-    evaluations <- evaluations + 2L * length(weights)
-    iteration <- k
     if (max(error / target) <= 1) break
   }
   if (max(error / target) > 1) {
@@ -166,92 +99,49 @@ gaussian_joint_contrast_quadinf <- function(fun, target) {
       max(error / target)
     ))
   }
-  list(value = value, error = error, evaluations = evaluations,
-       iterations = iteration)
+  value
 }
+# Shared trapezoid on [0, upper]: halve the step while the Richardson estimate
+# is too large and double upper while the truncation estimate is
 gaussian_joint_contrast_trapezoid_refine <- function(y, a, delta, pairs,
-                                                      target, settings,
-                                                      compute_derivative) {
+                                                      target) {
+  max_upper <- 8192
+  max_nodes <- 1000000L
   frequency <- max(c(abs(y), sum(a * (1 + delta)), 1))
   step <- min(0.05, pi / (8 * frequency))
-  upper <- settings$initial_upper
-  evaluations <- 0L
+  upper <- 8
   repeat {
-    if (ceiling(upper / step) + 1L > settings$max_intervals) {
+    if (ceiling(upper / step) + 1L > max_nodes) {
       stop(sprintf(
         "Joint Gaussian quadrature requires more than %d shared nodes.",
-        settings$max_intervals
+        max_nodes
       ))
     }
-    fine <- gaussian_joint_contrast_trapezoid(
-      upper,
-      step,
-      y,
-      a,
-      delta,
-      pairs,
-      compute_derivative,
-      include_base = FALSE
-    )
-    coarse <- gaussian_joint_contrast_trapezoid(
-      upper,
-      2 * step,
-      y,
-      a,
-      delta,
-      pairs,
-      compute_derivative,
-      include_base = FALSE
-    )
-    half_domain <- gaussian_joint_contrast_trapezoid(
-      upper / 2, step, y, a, delta, pairs, compute_derivative,
-      include_base = FALSE
-    )
-    discretization <- abs(fine$value - coarse$value) / 3
-    truncation <- 2 * abs(fine$value - half_domain$value)
+    fine <- gaussian_joint_contrast_trapezoid(upper, step, y, a, delta, pairs)
+    coarse <- gaussian_joint_contrast_trapezoid(upper, 2 * step, y, a, delta,
+                                                pairs)
+    half_domain <- gaussian_joint_contrast_trapezoid(upper / 2, step, y, a,
+                                                     delta, pairs)
+    discretization <- abs(fine - coarse) / 3
+    truncation <- 2 * abs(fine - half_domain)
     error <- discretization + truncation
-    evaluations <- evaluations + fine$nodes + coarse$nodes + half_domain$nodes
     if (max(error / target) <= 1) break
     if (max(discretization / target) > 0.5) step <- step / 2
     if (max(truncation / target) > 0.5) upper <- 2 * upper
-    if (upper > settings$max_upper) {
+    if (upper > max_upper) {
       stop(sprintf(
         "Joint Gaussian quadrature did not attain tolerance by u=%g (scaled estimate %.3g).",
-        settings$max_upper, max(error / target)
+        max_upper, max(error / target)
       ))
     }
   }
-  list(value = fine$value, error = error, evaluations = evaluations,
-       iterations = NA_integer_, nodes = fine$nodes, upper = upper,
-       step = fine$step,
-       estimator = "Richardson_plus_successive_truncation_difference")
+  fine
 }
-gaussian_univariate_ball_profile <- function(omega, mu, variance, t_values) {
-  sd_value <- sqrt(variance)
-  finite_positive <- is.finite(t_values) & t_values > 0
-  F_value <- gradient_mu <- gradient_sigma <- numeric(length(t_values))
-  F_value[is.infinite(t_values) & t_values > 0] <- 1
-  if (any(finite_positive)) {
-    upper <- (omega + t_values[finite_positive] - mu) / sd_value
-    lower <- (omega - t_values[finite_positive] - mu) / sd_value
-    phi_upper <- stats::dnorm(upper)
-    phi_lower <- stats::dnorm(lower)
-    F_value[finite_positive] <- stats::pnorm(upper) - stats::pnorm(lower)
-    gradient_mu[finite_positive] <- (phi_lower - phi_upper) / sd_value
-    gradient_sigma[finite_positive] <-
-      (lower * phi_lower - upper * phi_upper) / (2 * variance)
-  }
-  list(
-    F = F_value,
-    derivative = cbind(gradient_mu, gradient_sigma),
-    gradient_mu = matrix(gradient_mu, ncol = 1L),
-    gradient_vech_sigma = matrix(gradient_sigma, ncol = 1L),
-    hessian_nu = array(2 * gradient_sigma, c(1L, 1L, length(t_values)))
-  )
-}
+# Ball probability F(t) = P(||X - omega|| <= t), X ~ N(mu, Sigma), and its
+# derivative in (mu, vech(Sigma)), with absolute tolerance
+# control$gaussian_quadrature_abs_tol
 gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
-                                             control = list(), spectral = NULL,
-                                             compute_derivative = TRUE) {
+                                             control = list(), spectral = NULL) {
   omega <- as.numeric(omega)
   mu <- as.numeric(mu)
   Sigma <- 0.5 * (as.matrix(Sigma) + t(as.matrix(Sigma)))
@@ -261,47 +151,48 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
       any(!is.finite(c(omega, mu, Sigma))) || any(is.na(t_values))) {
     stop("Invalid input to Gaussian quadrature.")
   }
-  settings <- gaussian_quadrature_settings(control)
+  abs_tol <- control$gaussian_quadrature_abs_tol %||% 1e-5
   spectral <- spectral %||% eigen(Sigma, symmetric = TRUE)
   lambda <- as.numeric(spectral$values)
   U <- as.matrix(spectral$vectors)
-  if (max(lambda) <= 0 || min(lambda) <= settings$eigen_rel_tol * max(lambda)) {
+  if (max(lambda) <= 0 || min(lambda) <= 1e-12 * max(lambda)) {
     stop("Gaussian quadrature requires a positive-definite covariance above ",
          "the relative eigenvalue floor.")
   }
-  nu <- drop(crossprod(U, mu - omega))
-  delta <- nu^2 / lambda
+  finite_positive <- is.finite(t_values) & t_values > 0
+
+  # One dimension: closed-form derivatives of Phi(upper) - Phi(lower)
   if (q == 1L) {
-    answer <- gaussian_univariate_ball_profile(omega, mu, Sigma[[1L]], t_values)
-    answer$nu <- nu
-    answer$lambda <- lambda
-    answer$eigenvectors <- U
-    answer$delta <- delta
-    answer$diagnostics <- list(
-      algorithm = "univariate_closed_form", abs_tol = settings$abs_tol,
-      residual_error_estimate = 0, propagated_error_estimate = 0,
-      terms_used = 0L,
-      evaluations = 0L, upper_limit = Inf,
-      condition_number = 1, eigen_rel_tol = settings$eigen_rel_tol,
-      clip_tol = settings$clip_tol
-    )
-    answer$coefficient_table <- NULL
-    return(answer)
+    variance <- Sigma[[1L]]
+    sd_value <- sqrt(variance)
+    gradient_mu <- gradient_sigma <- numeric(length(t_values))
+    upper <- (omega + t_values[finite_positive] - mu) / sd_value
+    lower <- (omega - t_values[finite_positive] - mu) / sd_value
+    gradient_mu[finite_positive] <-
+      (stats::dnorm(lower) - stats::dnorm(upper)) / sd_value
+    gradient_sigma[finite_positive] <- (lower * stats::dnorm(lower) -
+      upper * stats::dnorm(upper)) / (2 * variance)
+    return(list(F = profile_normal(omega, mu, sd_value, t_values),
+                derivative = cbind(gradient_mu, gradient_sigma)))
   }
 
-  finite_positive <- is.finite(t_values) & t_values > 0
+  nu <- drop(crossprod(U, mu - omega))
+  delta <- nu^2 / lambda
   n_t <- length(t_values)
   F_value <- numeric(n_t)
   F_value[is.infinite(t_values) & t_values > 0] <- 1
+  if (any(finite_positive)) {
+    F_value[finite_positive] <- mvnormal_quadform_cdf(
+      t_values[finite_positive]^2, lambda, rep.int(1, q), delta, control)
+  }
+
+  # The derivative is negligible (below abs_tol / 4) on balls whose probability
+  # bound times the score bound is that small
   gradient_mu <- matrix(0, n_t, q)
   gradient_sigma <- matrix(0, n_t, q * (q + 1L) / 2L)
-  hessian_nu <- array(0, c(q, q, n_t))
-  diagnostics <- list(algorithm = settings$algorithm,
-                      abs_tol = settings$abs_tol, residual_error_estimate = 0,
-                      propagated_error_estimate = 0, terms_used = 0L,
-                      evaluations = 0L, upper_limit = 0)
-  if (any(finite_positive)) {
-    radii <- t_values[finite_positive]
+  rows <- which(finite_positive)
+  if (length(rows)) {
+    radii <- t_values[rows]
     density_bound <- (2 * pi)^(-q / 2) / sqrt(prod(lambda))
     probability_bound <- pi^(q / 2) / gamma(q / 2 + 1) *
       radii^q * density_bound
@@ -312,108 +203,45 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
       (displacement^2 + sqrt(sum(Sigma^2)))
     output_bound <- probability_bound *
       pmax(1, score_mu_bound, score_sigma_bound)
-    negligible_local <- output_bound <= settings$abs_tol / 4
-    negligible <- which(finite_positive)[negligible_local]
-    finite_positive[negligible] <- FALSE
-    diagnostics$small_ball_analytic_bound <- if (length(negligible)) {
-      max(output_bound[negligible_local])
-    } else 0
+    rows <- rows[!(output_bound <= abs_tol / 4)]
   }
-  if (any(finite_positive)) {
+  if (length(rows)) {
+    # Contrasts A, B and C on the scale max(lambda), each with its target
+    # tolerance divided by its amplification in the derivative
     scale <- max(lambda)
     a <- lambda / scale
-    y <- t_values[finite_positive]^2 / scale
-    F_value[finite_positive] <- mvnormal_quadform_cdf(
-      q = t_values[finite_positive]^2,
-      lambda = lambda,
-      h = rep.int(1, q),
-      delta = delta,
-      control = control
-    )
-    diagnostics$profile_cdf_algorithm <- "mvnormal_quadform_cdf"
-    if (!compute_derivative) {
-      diagnostics$condition_number <- max(lambda) / min(lambda)
-      diagnostics$eigen_rel_tol <- settings$eigen_rel_tol
-      diagnostics$clip_tol <- settings$clip_tol
-      return(list(
-        F = F_value,
-        derivative = cbind(gradient_mu, gradient_sigma),
-        gradient_mu = gradient_mu,
-        gradient_vech_sigma = gradient_sigma,
-        hessian_nu = hessian_nu,
-        nu = nu,
-        lambda = lambda,
-        eigenvectors = U,
-        delta = delta,
-        diagnostics = diagnostics,
-        coefficient_table = NULL
-      ))
-    }
-    pairs <- if (q >= 2L) utils::combn(q, 2L) else matrix(integer(), 2L, 0L)
+    y <- t_values[rows]^2 / scale
+    pairs <- utils::combn(q, 2L)
     nt <- length(y)
     np <- ncol(pairs)
-    if (compute_derivative) {
-      amplification_A <- pmax(abs(nu / lambda), 1 / lambda)
-      amplification_B <- pmax(1, nu^2 / lambda^2)
-      amplification_C <- if (np) abs(nu[pairs[1L, ]] * nu[pairs[2L, ]] /
-                                        (lambda[pairs[1L, ]] * lambda[pairs[2L, ]])) else numeric()
-      amplification <- c(rep(amplification_A, each = nt),
-                         rep(amplification_B, each = nt),
-                         rep(pmax(1, amplification_C), each = nt))
-    } else {
-      amplification <- rep(1, nt)
-    }
-    target <- settings$abs_tol / pmax(1, amplification)
+    amplification_A <- pmax(abs(nu / lambda), 1 / lambda)
+    amplification_B <- pmax(1, nu^2 / lambda^2)
+    amplification_C <- abs(nu[pairs[1L, ]] * nu[pairs[2L, ]] /
+                             (lambda[pairs[1L, ]] * lambda[pairs[2L, ]]))
+    amplification <- c(rep(amplification_A, each = nt),
+                       rep(amplification_B, each = nt),
+                       rep(pmax(1, amplification_C), each = nt))
+    target <- abs_tol / pmax(1, amplification)
     integrand <- function(u) gaussian_joint_contrast_integrand(
-      u, y, a, delta, pairs, compute_derivative, include_base = FALSE
+      u, y, a, delta, pairs
     )
-    infinite_attempt <- tryCatch(
+    # The nested infinite rule is cheap but often misses the tolerance; the
+    # shared trapezoid then refines until it does
+    total <- tryCatch(
       gaussian_joint_contrast_quadinf(integrand, target),
-      error = function(error) error
-    )
-    if (inherits(infinite_attempt, "error")) {
-      integral <- gaussian_joint_contrast_trapezoid_refine(
-        y, a, delta, pairs, target, settings, compute_derivative
+      error = function(error) gaussian_joint_contrast_trapezoid_refine(
+        y, a, delta, pairs, target
       )
-      diagnostics$algorithm <-
-        "joint_gil_pelaez_contrasts_shared_trapezoid"
-      diagnostics$primary_attempt_error <- conditionMessage(infinite_attempt)
-    } else {
-      integral <- infinite_attempt
-      integral$nodes <- integral$evaluations
-      integral$upper <- Inf
-      integral$step <- NA_real_
-      integral$estimator <- "successive_nested_infinite_rule_difference"
-    }
-    total <- integral$value
-    total_error <- integral$error
-    diagnostics$evaluations <- integral$evaluations
-    diagnostics$terms_used <- integral$evaluations
-    diagnostics$residual_error_estimate <- max(total_error)
-    diagnostics$propagated_error_estimate <-
-      max(total_error * amplification)
-    diagnostics$upper_limit <- integral$upper
-    diagnostics$step <- integral$step
-    diagnostics$iterations <- integral$iterations
-    diagnostics$error_estimator <- integral$estimator
-    diagnostics$infinite_interval_transform <- if (is.infinite(integral$upper)) {
-      "u=z/(1-z)"
-    } else NA_character_
-    offset <- 0L
-    take <- function(number) {
-      index <- offset + seq_len(number)
-      offset <<- offset + number
-      total[index]
-    }
-    A <- matrix(take(nt * q), nt, q)
-    B <- matrix(take(nt * q), nt, q)
-    C <- if (np) matrix(take(nt * np), nt, np) else matrix(0, nt, 0L)
-    rows <- which(finite_positive)
-    if (compute_derivative) for (r in seq_len(nt)) {
+    )
+    A <- matrix(total[seq_len(nt * q)], nt, q)
+    B <- matrix(total[nt * q + seq_len(nt * q)], nt, q)
+    C <- matrix(total[2L * nt * q + seq_len(nt * np)], nt, np)
+    # Gradient in mu and heat identity dF/dSigma = (1/2) d^2F/dmu^2
+    for (r in seq_len(nt)) {
       g <- (nu / lambda) * A[r, ]
       H <- matrix(0, q, q)
       diag(H) <- A[r, ] / lambda + (nu^2 / lambda^2) * B[r, ]
-      if (np) for (k in seq_len(np)) {
+      for (k in seq_len(np)) {
         i <- pairs[1L, k]
         j <- pairs[2L, k]
         H[i, j] <- H[j, i] <-
@@ -422,25 +250,9 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
       gradient_mu[rows[[r]], ] <- drop(U %*% g)
       K <- 0.5 * U %*% H %*% t(U)
       gradient_sigma[rows[[r]], ] <- sym_score_to_vech(K)
-      hessian_nu[, , rows[[r]]] <- H
     }
   }
-  diagnostics$condition_number <- max(lambda) / min(lambda)
-  diagnostics$eigen_rel_tol <- settings$eigen_rel_tol
-  diagnostics$clip_tol <- settings$clip_tol
-  list(
-    F = F_value,
-    derivative = cbind(gradient_mu, gradient_sigma),
-    gradient_mu = gradient_mu,
-    gradient_vech_sigma = gradient_sigma,
-    hessian_nu = hessian_nu,
-    nu = nu,
-    lambda = lambda,
-    eigenvectors = U,
-    delta = delta,
-    diagnostics = diagnostics,
-    coefficient_table = NULL
-  )
+  list(F = F_value, derivative = cbind(gradient_mu, gradient_sigma))
 }
 sym_score_to_vech <- function(mat) {
   mat <- as.matrix(mat)

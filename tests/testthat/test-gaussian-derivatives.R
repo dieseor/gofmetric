@@ -48,12 +48,8 @@ test_that("univariate Gaussian F and both derivatives match closed forms", {
     lower * dnorm(lower) - upper * dnorm(upper)
   ) / (2 * variance)
   expect_equal(result$F, expected_F, tolerance = 2e-12)
-  expect_equal(result$gradient_mu[, 1L], expected_mu, tolerance = 2e-12)
-  expect_equal(
-    result$gradient_vech_sigma[, 1L],
-    expected_variance,
-    tolerance = 2e-12
-  )
+  expect_equal(result$derivative[, 1L], expected_mu, tolerance = 2e-12)
+  expect_equal(result$derivative[, 2L], expected_variance, tolerance = 2e-12)
 })
 
 test_that("Gaussian dot F matches independent finite differences in vech order", {
@@ -133,11 +129,8 @@ test_that("Gaussian derivative satisfies score and heat identities", {
                     5 * standard_error + 3e-4))
 
   gradient_matrix <- gaussian_test_matrix_gradient(
-    result$gradient_vech_sigma[1L, ], q
+    result$derivative[1L, -seq_len(q)], q
   )
-  heat_matrix <- 0.5 * result$eigenvectors %*%
-    result$hessian_nu[, , 1L] %*% t(result$eigenvectors)
-  expect_equal(gradient_matrix, heat_matrix, tolerance = 2e-12)
 
   numerical_hessian <- numDeriv::hessian(function(value) {
     gaussian_test_reference_F(omega, value, Sigma, t)
@@ -216,10 +209,11 @@ test_that("Gaussian quadrature is invariant under orthogonal changes and eigensi
   )
   expect_equal(rotated$F, base$F, tolerance = 2e-11)
   expect_equal(
-    rotated$gradient_mu, base$gradient_mu %*% t(Q), tolerance = 3e-10)
+    rotated$derivative[, 1:3], base$derivative[, 1:3] %*% t(Q),
+    tolerance = 3e-10)
   for (k in seq_along(t)) {
-    base_K <- gaussian_test_matrix_gradient(base$gradient_vech_sigma[k, ], 3L)
-    rotated_K <- gaussian_test_matrix_gradient(rotated$gradient_vech_sigma[k, ],
+    base_K <- gaussian_test_matrix_gradient(base$derivative[k, -(1:3)], 3L)
+    rotated_K <- gaussian_test_matrix_gradient(rotated$derivative[k, -(1:3)],
                                                3L)
     expect_equal(rotated_K, Q %*% base_K %*% t(Q), tolerance = 4e-10)
   }

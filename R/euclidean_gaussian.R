@@ -236,24 +236,10 @@ make_gaussian_spec <- function(name, label,
                                fit_theta, gauss, coords, point,
                                distance_matrix, normalize_data, n_obs,
                                observation_at, fast_prepare, extras = list()) {
-  # The fast quadrature correction also evaluates the profiles by quadrature
-  use_quadrature <- function(control) {
-    identical(control$derivative_method, "quadrature")
-  }
-  spectral <- function(g) list(values = g$eigenvalues_full,
-                               vectors = g$eigenvectors_full)
   # Profiles at the rows of `z`, with one row of thresholds per center.
   profile_rows <- function(z, t_matrix, g, control, what) {
     shift_matrix <-
       matrix(rep(g$mu, each = nrow(z)), nrow = nrow(z), ncol = length(g$mu)) - z
-    if (use_quadrature(control)) {
-      return(t(vapply(seq_len(nrow(z)), function(i) {
-        gaussian_ball_profile_quadrature(
-          omega = z[i, ], mu = g$mu, Sigma = g$Sigma, t_values = t_matrix[i, ],
-          control = control, spectral = spectral(g), compute_derivative = FALSE
-        )$F
-      }, numeric(ncol(t_matrix)))))
-    }
     evaluate_mvnorm_profile_matrix(
       shift_matrix = shift_matrix, t_matrix = t_matrix,
       eigenvalues_full = g$eigenvalues_full,
@@ -267,12 +253,6 @@ make_gaussian_spec <- function(name, label,
     profile_eval = function(omega, t, theta, control = list()) {
       omega <- point(omega, theta, control)
       g <- gauss(theta)
-      if (use_quadrature(control)) {
-        return(gaussian_ball_profile_quadrature(
-          omega = omega, mu = g$mu, Sigma = g$Sigma, t_values = as.numeric(t),
-          control = control, spectral = spectral(g), compute_derivative = FALSE
-        )$F)
-      }
       evaluate_mvnorm_profile(
         shift = g$mu - omega, t_values = as.numeric(t),
         eigenvalues_full = g$eigenvalues_full, eigenvectors_full = g$eigenvectors_full,
