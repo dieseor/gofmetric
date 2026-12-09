@@ -1,4 +1,9 @@
 hvmf_hq_test_mu <- function(q) c(sqrt(2), 1, rep.int(0, q - 1L))
+# mu = (sqrt(1 + |eta|^2), eta) and kappa = exp(log kappa)
+hvmf_hq_theta_from_coordinates <- function(par, q) {
+  eta <- par[seq_len(q)]
+  list(mu = c(sqrt(1 + sum(eta^2)), eta), kappa = exp(par[[q + 1L]]))
+}
 
 hvmf_hq_spatial_rotation <- function(q) {
   Q <- diag(q)

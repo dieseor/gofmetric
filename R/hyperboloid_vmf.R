@@ -50,11 +50,6 @@ fit_hvmf_theta <- function(data, weights = NULL, null,
     control = control
   )
 }
-# mu = (sqrt(1 + |eta|^2), eta) and kappa = exp(log kappa)
-hvmf_hq_theta_from_coordinates <- function(par, q) {
-  eta <- par[seq_len(q)]
-  list(mu = c(sqrt(1 + sum(eta^2)), eta), kappa = exp(par[[q + 1L]]))
-}
 prep_hvmf_hq_fast <- function(
   spec,
   data,
@@ -63,43 +58,31 @@ prep_hvmf_hq_fast <- function(
   cvm_prep = NULL,
   control = list()
 ) {
-  x <- data
   q <- theta_hat$q
-  eta_hat <- theta_hat$mu[-1L]
-  par0 <- c(eta_hat, log(theta_hat$kappa))
+  mu <- theta_hat$mu
+  kappa <- theta_hat$kappa
+  eta <- mu[-1L]
 
-  state_from_par <- function(par) {
-    hvmf_hq_theta_from_coordinates(par, q = q)
-  }
+  # Scores in (eta, log kappa), with mu = (sqrt(1 + |eta|^2), eta)
   score_matrix_fn <- function(sample, par) {
-    theta_state <- state_from_par(par)
-    eta <- theta_state$mu[-1L]
-    mu0 <- theta_state$mu[[1L]]
-    kappa <- theta_state$kappa
-    minkowski_mu <- -sample[, 1L] * mu0 +
+    minkowski_mu <- -sample[, 1L] * mu[[1L]] +
       rowSums(sample[, -1L, drop = FALSE] * rep(eta, each = nrow(sample)))
     location_score <- kappa * (
-      sample[, -1L, drop = FALSE] - tcrossprod(sample[, 1L], eta / mu0)
+      sample[, -1L, drop = FALSE] - tcrossprod(sample[, 1L], eta / mu[[1L]])
     )
-    kappa_score <- kappa * (
-      hvmf_mean_resultant_ratio(q, kappa) + minkowski_mu
-    )
+    kappa_score <- kappa * (hvmf_mean_resultant_ratio(q, kappa) + minkowski_mu)
     cbind(location_score, kappa_score)
-  }
-  sample_fn <- function(n_aux, par) {
-    theta_state <- state_from_par(par)
-    rhvmf_polar(n_aux, mu = theta_state$mu, kappa = theta_state$kappa)
   }
 
   prep_fast_score_model(
     spec = spec,
-    data = x,
+    data = data,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
-    par0 = par0,
+    par0 = c(eta, log(kappa)),
     score_matrix_fn = score_matrix_fn,
-    sample_fn = sample_fn
+    sample_fn = function(n_aux, par) rhvmf_polar(n_aux, mu = mu, kappa = kappa)
   )
 }
 prep_hvmf_quadrature_fast <- function(data, theta_hat, ks_prep = NULL,

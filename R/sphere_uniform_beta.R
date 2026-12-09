@@ -6,83 +6,43 @@ prep_uniform_beta_mixture_fast <- function(
   cvm_prep = NULL,
   control = list()
 ) {
-  x <- data
-  chart <- sphere_chart(theta_hat$mu)
-  par0 <- c(
-    0,
-    0,
-    stats::qlogis(theta_hat$weight_uniform),
-    log(theta_hat$alpha),
-    log(theta_hat$beta)
-  )
-  weight_eps <- 0.01
-  shape_lower <- 0.05
-  shape_upper <- 1e3
-  y_eps <- 1e-12
+  mu <- theta_hat$mu
+  weight <- theta_hat$weight_uniform
+  alpha <- theta_hat$alpha
+  beta <- theta_hat$beta
+  basis <- jp_orthonormal_complement(mu)
 
-  state_from_par <- function(par) {
-    list(
-      mu = sphere_chart_map(chart, par[1:2])$mu,
-      weight_uniform = rotational_bounded_weight(par[[3L]],
-                                                 weight_eps = weight_eps),
-      alpha = rotational_positive_parameter(par[[4L]], lower = shape_lower,
-                                            upper = shape_upper),
-      beta = rotational_positive_parameter(par[[5L]], lower = shape_lower,
-                                           upper = shape_upper)
-    )
-  }
-
+  # Scores in the tangent coordinates of mu and in (logit weight, log alpha,
+  # log beta)
   score_matrix_fn <- function(sample, par) {
-    theta_state <- state_from_par(par)
-    jac_mu <- sphere_chart_jacobian(chart, par[1:2])
-    z <- pmin(pmax(as.numeric(sample %*% theta_state$mu), -1), 1)
-    y <- rotational_clamp_unit_interval((z + 1) / 2, eps = y_eps)
-    log_b <- stats::dbeta(y, theta_state$alpha, theta_state$beta, log = TRUE)
-    log_m <- rotational_logsumexp2(
-      log(theta_state$weight_uniform),
-      log1p(-theta_state$weight_uniform) + log_b
-    )
-    r_beta <- exp(log1p(-theta_state$weight_uniform) + log_b - log_m)
+    z <- pmin(pmax(as.numeric(sample %*% mu), -1), 1)
+    y <- rotational_clamp_unit_interval((z + 1) / 2, eps = 1e-12)
+    log_b <- stats::dbeta(y, alpha, beta, log = TRUE)
+    log_m <- rotational_logsumexp2(log(weight), log1p(-weight) + log_b)
+    r_beta <- exp(log1p(-weight) + log_b - log_m)
     r_uniform <- 1 - r_beta
-
-    g_beta <- (theta_state$alpha - 1) / y - (theta_state$beta - 1) / (1 - y)
-    coeff_mu <- 0.5 * r_beta * g_beta
-    score_mu <- sphere_direction_score(sample, jac_mu, coeff_mu)
-
+    g_beta <- (alpha - 1) / y - (beta - 1) / (1 - y)
     cbind(
-      score_mu,
-      r_uniform - theta_state$weight_uniform,
-      theta_state$alpha * r_beta * (
-        log(y) - digamma(theta_state$alpha) +
-          digamma(theta_state$alpha + theta_state$beta)
-      ),
-      theta_state$beta * r_beta * (
-        log1p(-y) - digamma(theta_state$beta) +
-          digamma(theta_state$alpha + theta_state$beta)
-      )
+      (sample %*% basis) * (0.5 * r_beta * g_beta),
+      r_uniform - weight,
+      alpha * r_beta * (log(y) - digamma(alpha) + digamma(alpha + beta)),
+      beta * r_beta * (log1p(-y) - digamma(beta) + digamma(alpha + beta))
     )
-  }
-
-  sample_fn <- function(n_aux, par) {
-    theta_state <- state_from_par(par)
-    normalize_uniform_beta_mixture_data(r_sph_uniform_beta_mixture(
-      n = n_aux,
-      mu = theta_state$mu,
-      weight_uniform = theta_state$weight_uniform,
-      alpha = theta_state$alpha,
-      beta = theta_state$beta
-    ), control)
   }
 
   prep_fast_score_model(
     spec = spec,
-    data = x,
+    data = data,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
-    par0 = par0,
+    par0 = c(0, 0, stats::qlogis(weight), log(alpha), log(beta)),
     score_matrix_fn = score_matrix_fn,
-    sample_fn = sample_fn
+    sample_fn = function(n_aux, par) {
+      normalize_uniform_beta_mixture_data(r_sph_uniform_beta_mixture(
+        n = n_aux, mu = mu, weight_uniform = weight, alpha = alpha, beta = beta
+      ), control)
+    }
   )
 }
 normalize_uniform_beta_mixture_data <- function(data, control = list(), common_radius = FALSE,

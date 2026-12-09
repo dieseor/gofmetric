@@ -233,58 +233,36 @@ prep_cardioid_fast <- function(
   control = list(),
   k
 ) {
-  x <- data
-  chart <- sphere_chart(theta_hat$mu)
-  par0 <- c(
-    0,
-    0,
-    theta_hat$rho
-  )
+  mu <- theta_hat$mu
+  basis <- jp_orthonormal_complement(mu)
+  # Scores and draws use rho in the interior of its range
   rho_bounds <- cardioid_rho_bounds(k)
-  rho_lower_interior <- rho_bounds[["lower"]] +
-    if (rho_bounds[["lower"]] < 0) 1e-10 else 0
-  rho_upper_interior <- rho_bounds[["upper"]] - 1e-10
+  rho <- min(max(theta_hat$rho,
+                 rho_bounds[["lower"]] + if (rho_bounds[["lower"]] < 0) 1e-10 else 0),
+             rho_bounds[["upper"]] - 1e-10)
 
-  state_from_par <- function(par) {
-    list(
-      mu = sphere_chart_map(chart, par[1:2])$mu,
-      rho = min(max(par[[3L]], rho_lower_interior), rho_upper_interior),
-      k = k
-    )
-  }
-
+  # Scores in the tangent coordinates of mu and in rho
   score_matrix_fn <- function(sample, par) {
-    theta_state <- state_from_par(par)
-    jac_mu <- sphere_chart_jacobian(chart, par[1:2])
-    angle <- acos(clip_cardioid_dot_products(as.numeric(sample %*% theta_state$mu)))
+    angle <- acos(clip_cardioid_dot_products(as.numeric(sample %*% mu)))
     # On S^2, q_k = P_k = C_k^{1/2} and P_k' = C_{k-1}^{3/2}
     qk <- drop(Gegen_polyn(theta = angle, k = k, p = 3))
     qk_prime <- drop(Gegen_polyn(theta = angle, k = k - 1L, p = 5))
-    denom <- 1 + theta_state$rho * qk
-    coeff_mu <- theta_state$rho * qk_prime / denom
-    score_mu <- sphere_direction_score(sample, jac_mu, coeff_mu)
-    cbind(score_mu, qk / denom)
-  }
-
-  sample_fn <- function(n_aux, par) {
-    theta_state <- state_from_par(par)
-    normalize_cardioid_data(r_sph_car(
-      n = n_aux,
-      mu = theta_state$mu,
-      rho = theta_state$rho,
-      k = theta_state$k
-    ), control)
+    denom <- 1 + rho * qk
+    cbind((sample %*% basis) * (rho * qk_prime / denom), qk / denom)
   }
 
   prep_fast_score_model(
     spec = spec,
-    data = x,
+    data = data,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
-    par0 = par0,
+    par0 = c(0, 0, theta_hat$rho),
     score_matrix_fn = score_matrix_fn,
-    sample_fn = sample_fn
+    sample_fn = function(n_aux, par) {
+      normalize_cardioid_data(r_sph_car(n = n_aux, mu = mu, rho = rho, k = k),
+                              control)
+    }
   )
 }
 make_cardioid_spec <- function(

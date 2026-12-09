@@ -581,37 +581,25 @@ test_that("HvMF score_mc uses the same Cartesian scores in H² and higher dimens
       )
     )
 
-    par0 <- c(theta_hat$mu[-1L], log(theta_hat$kappa))
-    state_from_par <- function(par) {
-      hvmf_hq_theta_from_coordinates(par, q = q)
-    }
-    historical_score <- function(sample, par) {
-      state <- state_from_par(par)
-      eta <- state$mu[-1L]
-      mu0 <- state$mu[[1L]]
-      minkowski_mu <- -sample[, 1L] * mu0 +
+    # Scores in (eta, log kappa) at theta_hat
+    mu_hat <- theta_hat$mu
+    kappa_hat <- theta_hat$kappa
+    eta <- mu_hat[-1L]
+    expected_score <- function(sample) {
+      minkowski_mu <- -sample[, 1L] * mu_hat[[1L]] +
         rowSums(sample[, -1L, drop = FALSE] * rep(eta, each = nrow(sample)))
       cbind(
-        state$kappa * (
-          sample[, -1L, drop = FALSE] -
-            tcrossprod(sample[, 1L], eta / mu0)
+        kappa_hat * (
+          sample[, -1L, drop = FALSE] - tcrossprod(sample[, 1L], eta / mu_hat[[1L]])
         ),
-        state$kappa * (
-          hvmf_mean_resultant_ratio(q, state$kappa) +
-            minkowski_mu
-        )
+        kappa_hat * (hvmf_mean_resultant_ratio(q, kappa_hat) + minkowski_mu)
       )
     }
     set.seed(derivative_seed)
-    state <- state_from_par(par0)
-    auxiliary <- rhvmf_polar(
-      80L,
-      mu = state$mu,
-      kappa = state$kappa
-    )
+    auxiliary <- rhvmf_polar(80L, mu = mu_hat, kappa = kappa_hat)
 
-    expected_observed_score <- historical_score(data, par0)
-    expected_auxiliary_score <- historical_score(auxiliary, par0)
+    expected_observed_score <- expected_score(data)
+    expected_auxiliary_score <- expected_score(auxiliary)
     expect_identical(
       unname(prep$S_obs),
       unname(expected_observed_score)

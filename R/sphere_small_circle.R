@@ -100,53 +100,31 @@ prep_small_circle_fast <- function(
   cvm_prep = NULL,
   control = list()
 ) {
-  x <- data
-  chart <- sphere_chart(theta_hat$mu)
-  par0 <- c(
-    0,
-    0,
-    theta_hat$kappa,
-    theta_hat$nu
-  )
+  mu <- theta_hat$mu
+  kappa <- theta_hat$kappa
+  nu <- theta_hat$nu
+  basis <- jp_orthonormal_complement(mu)
 
-  state_from_par <- function(par) {
-    list(mu = sphere_chart_map(chart, par[1:2])$mu, kappa = par[[3L]],
-         nu = par[[4L]])
-  }
-
+  # Scores in the tangent coordinates of mu and in (kappa, nu)
   score_matrix_fn <- function(sample, par) {
-    theta_state <- state_from_par(par)
-    jac_mu <- sphere_chart_jacobian(chart, par[1:2])
-    z <- pmin(pmax(as.numeric(sample %*% theta_state$mu), -1), 1)
-    coeff_mu <- -2 * theta_state$kappa * (z - theta_state$nu)
-    score_mu <- sphere_direction_score(sample, jac_mu, coeff_mu)
-    score_scalar <- small_circle_component_scores(
-      s = z,
-      kappa = theta_state$kappa,
-      nu = theta_state$nu
-    )
-    cbind(score_mu, score_scalar)
-  }
-
-  sample_fn <- function(n_aux, par) {
-    theta_state <- state_from_par(par)
-    normalize_small_circle_data(r_sph_small_circle(
-      n = n_aux,
-      mu = theta_state$mu,
-      kappa = theta_state$kappa,
-      nu = theta_state$nu
-    ), control)
+    z <- pmin(pmax(as.numeric(sample %*% mu), -1), 1)
+    cbind((sample %*% basis) * (-2 * kappa * (z - nu)),
+          small_circle_component_scores(s = z, kappa = kappa, nu = nu))
   }
 
   prep_fast_score_model(
     spec = spec,
-    data = x,
+    data = data,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
-    par0 = par0,
+    par0 = c(0, 0, kappa, nu),
     score_matrix_fn = score_matrix_fn,
-    sample_fn = sample_fn
+    sample_fn = function(n_aux, par) {
+      normalize_small_circle_data(r_sph_small_circle(n = n_aux, mu = mu,
+                                                     kappa = kappa, nu = nu),
+                                  control)
+    }
   )
 }
 make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {

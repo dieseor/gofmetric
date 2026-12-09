@@ -428,10 +428,11 @@ test_that("cardioid fast score matches finite differences of the log density", {
   for (k in 1:6) {
     for (rho in if (k %% 2L == 0L) c(-0.45, 0.45) else 0.45) {
       prep <- prep_cardioid_fast(NULL, x, list(mu = mu, rho = rho), k = k)
-      chart <- sphere_chart(mu)
+      # mu moves along the tangent basis and is projected back to the sphere
+      basis <- jp_orthonormal_complement(mu)
       loglik <- function(par) {
-        d_sph_car(x, sphere_chart_map(chart, par[1:2])$mu, par[[3L]], k,
-                  log = TRUE)
+        u <- mu + drop(basis %*% par[1:2])
+        d_sph_car(x, u / sqrt(sum(u^2)), par[[3L]], k, log = TRUE)
       }
       h <- 1e-6
       numeric_score <- sapply(1:3, function(j) {

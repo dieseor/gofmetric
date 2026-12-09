@@ -1,36 +1,3 @@
-sphere_chart <- function(mu) {
-  mu <- jp_normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
-  list(
-    mu0 = mu,
-    basis = jp_orthonormal_complement(mu),
-    ambient_dim = length(mu)
-  )
-}
-sphere_chart_map <- function(chart, a) {
-  u <- chart$mu0 + drop(chart$basis %*% a)
-  norm_u <- sqrt(sum(u^2))
-  list(
-    mu = u / norm_u,
-    u = u,
-    norm_u = norm_u
-  )
-}
-sphere_chart_jacobian <- function(
-  chart,
-  a
-) {
-  mapped <- sphere_chart_map(chart, a)
-  mu <- mapped$mu
-  projector <- diag(length(mu)) - tcrossprod(mu)
-  (projector %*% chart$basis) / mapped$norm_u
-}
-
-sphere_direction_score <- function(sample, jacobian, coefficient) {
-  t(vapply(seq_len(nrow(sample)), function(i) {
-    drop(t(jacobian) %*% (coefficient[[i]] * sample[i, ]))
-  }, numeric(2L)))
-}
-
 # Mathematical and numerical helpers: directional.
 
 normalize_hvmf_hq_data <- function(data, common_scale = FALSE,
