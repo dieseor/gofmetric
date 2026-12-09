@@ -548,7 +548,7 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
   h_default_prep <- prep_hvmf_fast(
     spec = make_hvmf_spec(),
     data = h_data,
-    theta_hat = normalize_hvmf_theta(hvmf_mle_h2(h_data)),
+    theta_hat = normalize_hvmf_theta(hvmf_mle_hq(h_data)),
     control = list()
   )
   expect_identical(h_default_prep$derivative_method, "quadrature")

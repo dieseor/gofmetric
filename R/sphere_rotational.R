@@ -1,28 +1,12 @@
-# Mutable caches and numerical constants from utils.R.
-small_circle_gauss_legendre_cache <- new.env(parent = emptyenv())
-
-small_circle_gauss_legendre <- function(n) {
-  n <- as.integer(n)
-  if (length(n) != 1L || !is.finite(n) || n < 2L) {
-    stop("n must be an integer >= 2.")
-  }
-
+# Gauss-Legendre rules are the Gauss-Jacobi rules with alpha = beta = 0. They
+# are cached because the profiles reuse a few orders many times.
+gauss_legendre_cache <- new.env(parent = emptyenv())
+gauss_legendre <- function(n) {
   key <- as.character(n)
-  if (exists(key, envir = small_circle_gauss_legendre_cache, inherits = FALSE)) {
-    return(get(key, envir = small_circle_gauss_legendre_cache, inherits = FALSE))
+  if (is.null(gauss_legendre_cache[[key]])) {
+    gauss_legendre_cache[[key]] <- beta_mixture2_gauss_jacobi(n, 0, 0)
   }
-
-  beta <- seq_len(n - 1L) / sqrt(4 * seq_len(n - 1L)^2 - 1)
-  jacobi <- matrix(0, nrow = n, ncol = n)
-  jacobi[cbind(seq_len(n - 1L), seq_len(n - 1L) + 1L)] <- beta
-  jacobi[cbind(seq_len(n - 1L) + 1L, seq_len(n - 1L))] <- beta
-  eig <- eigen(jacobi, symmetric = TRUE)
-  order_idx <- order(eig$values)
-  nodes <- eig$values[order_idx]
-  weights <- 2 * (eig$vectors[1L, order_idx]^2)
-  out <- list(nodes = nodes, weights = weights)
-  assign(key, out, envir = small_circle_gauss_legendre_cache)
-  out
+  gauss_legendre_cache[[key]]
 }
 rotational_logsumexp2 <- function(log_x, log_y) {
   m <- pmax(log_x, log_y)

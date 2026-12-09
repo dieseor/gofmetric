@@ -240,7 +240,7 @@ make_gaussian_spec <- function(name, label,
   profile_rows <- function(z, t_matrix, g, control, what) {
     shift_matrix <-
       matrix(rep(g$mu, each = nrow(z)), nrow = nrow(z), ncol = length(g$mu)) - z
-    evaluate_mvnorm_profile_matrix(
+    evaluate_mvnorm_profile(
       shift_matrix = shift_matrix, t_matrix = t_matrix,
       eigenvalues_full = g$eigenvalues_full,
       eigenvectors_full = g$eigenvectors_full, positive_idx = g$positive_idx,
@@ -253,13 +253,14 @@ make_gaussian_spec <- function(name, label,
     profile_eval = function(omega, t, theta, control = list()) {
       omega <- point(omega, theta, control)
       g <- gauss(theta)
-      evaluate_mvnorm_profile(
-        shift = g$mu - omega, t_values = as.numeric(t),
+      drop(evaluate_mvnorm_profile(
+        shift_matrix = matrix(g$mu - omega, nrow = 1L),
+        t_matrix = matrix(as.numeric(t), nrow = 1L),
         eigenvalues_full = g$eigenvalues_full, eigenvectors_full = g$eigenvectors_full,
         positive_idx = g$positive_idx,
         control = mvnormal_quadform_with_label(control,
                                                paste(label, "distance profile"))
-      )
+      ))
     },
     normalize_data = normalize_data,
     n_obs = n_obs,

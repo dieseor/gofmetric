@@ -115,14 +115,14 @@ test_that("vMF S2 uses the same integral in the free and fixed concentration mod
   }
 })
 
-test_that("HvMF H2 uses the established integral evaluator", {
+test_that("HvMF H2 uses the general integral evaluator", {
   omega <- integral_profile_hpoint(0.5, -0.2)
   theta <- normalize_hvmf_theta(list(mu = integral_profile_hpoint(0.7, 0.1), kappa = 4))
   radii <- c(0.2, 0.7, 1.2)
   spec <- make_hvmf_spec()
 
   expect_identical(spec$profile_eval(omega, radii, theta),
-                   profile_hvmf(omega, theta$mu, theta$kappa, radii))
+                   hvmf_profile_hq_integral(omega, theta$mu, theta$kappa, radii))
   expect_null(spec$sample_profile_matrix_eval)
 })
 

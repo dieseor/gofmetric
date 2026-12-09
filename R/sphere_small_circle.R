@@ -152,8 +152,7 @@ prep_small_circle_fast <- function(
 make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
   distance_type <- match.arg(distance_type)
 
-  profile_eval <- function(omega, t, theta, control = list(),
-                           get_coefficients = NULL) {
+  profile_eval <- function(omega, t, theta, control = list()) {
     profile_small_circle(
       omega = omega,
       t_values = as.numeric(t),
@@ -163,8 +162,7 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
       distance_type = distance_type,
       l_max = as.integer(control$profile_l_max %||% 200L),
       quad_n = as.integer(control$profile_quad_n %||% 400L),
-      tol = 1e-10,
-      get_coefficients = get_coefficients
+      tol = 1e-10
     )
   }
 
@@ -198,36 +196,8 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
         theta,
         control = list()
       ) {
-        if (!identical(distance_type, "geodesic")) {
-          coefficients <- NULL
-          get_coefficients <- function(kappa, nu, l_max, quad_n, tol) {
-            if (is.null(coefficients)) {
-              coefficients <<- small_circle_legendre_coefs(
-                kappa,
-                nu,
-                l_max,
-                quad_n,
-                tol
-              )$coefficients
-            }
-            coefficients
-          }
-
-          n <- nrow(distance_matrix)
-          output <- matrix(
-            0,
-            nrow = n,
-            ncol = n
-          )
-          for (i in seq_len(n)) {
-            omega_i <- data[i, , drop = TRUE]
-            output[i, ] <- as.numeric(profile_eval(
-              omega_i, distance_matrix[i, ], theta, control, get_coefficients
-            ))
-          }
-          return(output)
-        }
-
+        # Both distances are decreasing in x'y, so the profile at the sample
+        # depends only on the Gram matrix
         profile_small_circle_cvm_grid(
           X = data,
           mu = theta$mu,

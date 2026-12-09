@@ -128,8 +128,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
                                                              "geodesic")) {
   distance_type <- match.arg(distance_type)
 
-  profile_eval <- function(omega, t, theta, control = list(),
-                           get_coefficients = NULL) {
+  profile_eval <- function(omega, t, theta, control = list()) {
     profile_uniform_beta_mixture(
       omega = omega,
       t_values = as.numeric(t),
@@ -140,8 +139,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
       distance_type = distance_type,
       l_max = as.integer(control$profile_l_max %||% 150L),
       quad_n = as.integer(control$profile_quad_n %||% 100L),
-      tol = 1e-6,
-      get_coefficients = get_coefficients
+      tol = 1e-6
     )
   }
 
@@ -183,43 +181,14 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
         theta,
         control = list()
       ) {
-        if (!identical(distance_type, "geodesic")) {
-          # All centers in this matrix share the coefficients of the same fit.
-          coefficients <- NULL
-          get_coefficients <- function(theta, l_max, quad_n, tol) {
-            if (is.null(coefficients)) {
-              coefficients <<- uniform_beta_mixture_legendre_coefs(
-                theta = theta,
-                l_max = l_max,
-                quad_n = quad_n,
-                tol = tol
-              )$coefficients
-            }
-            coefficients
-          }
-
-          n <- nrow(distance_matrix)
-          output <- matrix(
-            0,
-            nrow = n,
-            ncol = n
-          )
-          for (i in seq_len(n)) {
-            omega_i <- observation_at(data, i)
-            output[i, ] <- as.numeric(profile_eval(
-              omega_i, distance_matrix[i, ], theta, control, get_coefficients
-            ))
-          }
-          return(output)
-        }
-
+        # Both distances are decreasing in x'y, so the profile at the sample
+        # depends only on the Gram matrix
         profile_uniform_beta_mixture_cvm_grid(
           X = data,
           mu = theta$mu,
           weight_uniform = theta$weight_uniform,
           alpha = theta$alpha,
           beta = theta$beta,
-          distance_matrix = distance_matrix,
           l_max = as.integer(control$profile_l_max %||% 150L),
           quad_n = as.integer(control$profile_quad_n %||% 100L),
           tol = 1e-6

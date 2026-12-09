@@ -405,37 +405,11 @@ mvnormal_quadform_cdf <- function(q, lambda, h = rep(1, length(lambda)),
   }
   probability
 }
-evaluate_mvnorm_profile <- function(shift, t_values, eigenvalues_full,
-                                    eigenvectors_full, positive_idx,
-                                    control = list()) {
-  shift <- as.numeric(shift)
-  t_values <- as.numeric(t_values)
-  if (any(!is.finite(shift)) || any(!is.finite(t_values))) {
-    stop("shift and t_values must be finite.")
-  }
-  nu <- as.vector(crossprod(eigenvectors_full, shift))
-  null_const <- sum(nu[!positive_idx]^2)
-  threshold_sq <- t_values^2 - null_const
-  output <- numeric(length(t_values))
-  # Rounding tolerance relative to the scale of t^2 (point mass when rank 0)
-  positive <- threshold_sq >= -sqrt(.Machine$double.eps) * t_values^2
-  if (!any(positive_idx)) {
-    output[positive] <- 1
-    return(output)
-  }
-  threshold_sq[threshold_sq < 0] <- 0
-  if (any(positive)) {
-    lambda <- as.numeric(eigenvalues_full[positive_idx])
-    delta <- nu[positive_idx]^2 / lambda
-    output[positive] <- mvnormal_quadform_cdf(threshold_sq[positive], lambda,
-                                              rep.int(1, length(lambda)), delta,
-                                              control)
-  }
-  pmin(pmax(output, 0), 1)
-}
-evaluate_mvnorm_profile_matrix <- function(shift_matrix, t_matrix,
-                                           eigenvalues_full, eigenvectors_full,
-                                           positive_idx, control = list()) {
+# Profiles at the centers given by the rows of shift_matrix (mean minus
+# center), one row of thresholds per center
+evaluate_mvnorm_profile <- function(shift_matrix, t_matrix,
+                                    eigenvalues_full, eigenvectors_full,
+                                    positive_idx, control = list()) {
   shift_matrix <- as.matrix(shift_matrix)
   t_matrix <- as.matrix(t_matrix)
   if (nrow(shift_matrix) == 0L || ncol(shift_matrix) == 0L ||

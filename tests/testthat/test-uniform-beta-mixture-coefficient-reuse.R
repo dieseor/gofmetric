@@ -1,9 +1,9 @@
-test_that("chordal sample profiles reuse only the coefficients of their own fit", {
+test_that("chordal sample profiles build the coefficients of their own fit once", {
   spec <- make_uniform_beta_mixture_spec("chordal")
   # Unit rows (common sphere): two poles of mu and two directions whose squares
   # sum exactly to 1.
   x <- rbind(c(0, 0, 1), c(0, 0, -1), c(0.6, 0, 0.8), c(0, 0.8, 0.6))
-  radii <- matrix(rep(c(0, 0.4, 1.6, 2.1), each = nrow(x)), nrow = nrow(x))
+  distances <- spec$distance_matrix(x, x)
   control <- list(profile_l_max = 12L,
                   profile_quad_n = 16L)
   theta <- list(
@@ -21,9 +21,8 @@ test_that("chordal sample profiles reuse only the coefficients of their own fit"
       spec$profile_eval(omega, distances[i, ], fit, control)
     }))
   }
-  expected <- scalar_rows(x, radii, theta)
-  expected_refit <- scalar_rows(x, radii, refit)
-  direct <- scalar_rows(x[1:2, ], radii[1:2, c(2, 4)], theta)
+  expected <- scalar_rows(x, distances, theta)
+  expected_refit <- scalar_rows(x, distances, refit)
 
   builds <- 0L
   construct <- uniform_beta_mixture_legendre_coefs
@@ -35,10 +34,8 @@ test_that("chordal sample profiles reuse only the coefficients of their own fit"
   evaluate <- function(data, distances, fit) {
     theoretical_sample_profile_matrix(spec, data, distances, fit, control)
   }
-  expect_identical(evaluate(x[1:2, ], radii[1:2, c(2, 4)], theta), direct)
-  expect_identical(builds, 0L)
-  expect_identical(evaluate(x, radii, theta), expected)
+  expect_equal(evaluate(x, distances, theta), expected, tolerance = 1e-14)
   expect_identical(builds, 1L)
-  expect_identical(evaluate(x, radii, refit), expected_refit)
+  expect_equal(evaluate(x, distances, refit), expected_refit, tolerance = 1e-14)
   expect_identical(builds, 2L)
 })

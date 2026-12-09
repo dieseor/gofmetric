@@ -341,10 +341,9 @@ spherical_time_temporal_quadrature <- function(beta, n_nodes = 64L) {
 spherical_time_conditional_legendre_coefs <- function(gamma, time_nodes, l_max = 100L,
                                           quad_n = 400L) {
   time_nodes <- as.numeric(time_nodes)
-  quadrature <- small_circle_gauss_legendre(as.integer(quad_n))
+  quadrature <- gauss_legendre(as.integer(quad_n))
   z_nodes <- quadrature$nodes
-  legendre <- cpp_dp_legendre_matrix(pmin(pmax(as.numeric(z_nodes), -1), 1),
-                                     as.integer(l_max))
+  legendre <- cpp_dp_legendre_matrix(z_nodes, as.integer(l_max))
   nu <- spherical_time_spatial_nu(time_nodes, gamma)
   log_norm <- log(2) + small_circle_log_norm_constant(gamma$kappa, nu)
   north_log_density <- sweep(

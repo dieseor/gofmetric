@@ -14,7 +14,7 @@ test_that("HvMF H^2 MLE matches the closed-form unweighted formula", {
     hyperboloid_point(0.8, 0.9)
   )
 
-  fit <- hvmf_mle_h2(data)
+  fit <- hvmf_mle_hq(data)
 
   S <- colSums(data)
   R <- sqrt(-hvmf_minkowski_inner_product(S, S))
@@ -28,6 +28,9 @@ test_that("HvMF H^2 MLE matches the closed-form unweighted formula", {
   expect_equal(fit$W, nrow(data), tolerance = 1e-12)
   expect_equal(fit$xi_inner, -1, tolerance = 1e-10)
   expect_true(fit$xi[1] > 0)
+  # It solves the general likelihood equation K_{3/2}/K_{1/2} = R/W
+  expect_equal(hvmf_mean_resultant_ratio(2, fit$kappa), fit$R / fit$W,
+               tolerance = 1e-12)
 })
 
 test_that("HvMF H^2 weighted MLE matches the closed-form weighted formula", {
@@ -39,7 +42,7 @@ test_that("HvMF H^2 weighted MLE matches the closed-form weighted formula", {
   )
   weights <- c(0.5, 2, 1.5, 3)
 
-  fit <- hvmf_mle_h2(data, weights = weights)
+  fit <- hvmf_mle_hq(data, weights = weights)
 
   W <- sum(weights)
   S_w <- colSums(data * weights)
@@ -53,7 +56,7 @@ test_that("HvMF H^2 weighted MLE matches the closed-form weighted formula", {
   expect_equal(fit$W, W, tolerance = 1e-12)
   expect_equal(fit$xi_inner, -1, tolerance = 1e-10)
 
-  fit_rescaled <- hvmf_mle_h2(data, weights = 10 * weights)
+  fit_rescaled <- hvmf_mle_hq(data, weights = 10 * weights)
   expect_equal(fit_rescaled$xi, fit$xi, tolerance = 1e-12)
   expect_equal(
     fit_rescaled$kappa,
@@ -67,7 +70,7 @@ test_that("HvMF H^2 MLE rejects degenerate data", {
   degenerate_data <- rbind(x, x, x)
 
   expect_error(
-    hvmf_mle_h2(degenerate_data),
+    hvmf_mle_hq(degenerate_data),
     "Degenerate or near-degenerate HvMF MLE"
   )
 })
@@ -95,7 +98,7 @@ test_that("HvMF normalization and closed-form weighted fit are consistent", {
     weights = weights,
     null = list(type = "composite")
   )
-  manual <- hvmf_mle_h2(data, weights = weights)
+  manual <- hvmf_mle_hq(data, weights = weights)
 
   expect_equal(fit$mu, manual$mu, tolerance = 1e-12)
   expect_equal(fit$kappa, manual$kappa, tolerance = 1e-12)

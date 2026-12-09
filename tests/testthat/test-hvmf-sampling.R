@@ -15,7 +15,7 @@ test_that("polar HvMF sampler returns the requested H2 sample", {
 test_that("polar HvMF samples yield finite MLEs", {
   set.seed(1006)
   x <- rhvmf_polar(100, mu = hvmf_polar_test_mu, kappa = 5)
-  fit <- hvmf_mle_h2(x)
+  fit <- hvmf_mle_hq(x)
 
   expect_true(all(is.finite(fit$mu)))
   expect_true(is.finite(fit$kappa) && fit$kappa > 0)

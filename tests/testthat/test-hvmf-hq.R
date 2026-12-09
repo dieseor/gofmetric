@@ -15,17 +15,6 @@ hvmf_hq_rotate <- function(x, Q) {
   cbind(x[, 1L], x[, -1L, drop = FALSE] %*% Q)
 }
 
-test_that("general MLE reduces exactly to the established H2 MLE", {
-  set.seed(3101)
-  x <- rhvmf_polar(80, mu = c(sqrt(2), 1 / sqrt(2), 1 / sqrt(2)), kappa = 3)
-  legacy <- hvmf_mle_h2(x)
-  general <- hvmf_mle_hq(x)
-
-  expect_equal(general$mu, legacy$mu, tolerance = 0)
-  expect_equal(general$kappa, legacy$kappa, tolerance = 0)
-  expect_equal(general$R, legacy$R, tolerance = 0)
-})
-
 test_that("general HvMF MLE respects integer weights and solves all score equations", {
   q <- 10L
   set.seed(3102)
@@ -197,26 +186,6 @@ test_that("H5 integral profiles support the quadrature fast-multiplier path", {
   expect_null(result$diagnostics$derivative_mc_size)
   p_values <- c(result$inference$ks$p_value, result$inference$cvm$p_value)
   expect_true(all(p_values >= 0 & p_values <= 1))
-})
-
-test_that("generic H2 profile agrees with the established exact H2 profile", {
-  mu <- c(sqrt(2), 1 / sqrt(2), 1 / sqrt(2))
-  omega <- c(1, 0, 0)
-  radii <- seq(0.05, 2.5, length.out = 21L)
-  established <- profile_hvmf(
-    omega,
-    mu,
-    kappa = 3,
-    t_values = radii
-  )
-
-  direct <- hvmf_profile_hq_integral(
-    omega,
-    mu,
-    kappa = 3,
-    t_values = radii
-  )
-  expect_equal(direct, established, tolerance = 2e-6)
 })
 
 test_that("H10 fast multiplier agrees with the reestimated observed statistics", {

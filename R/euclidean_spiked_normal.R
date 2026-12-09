@@ -299,15 +299,15 @@ make_restricted_spiked_normal_spec <- function() {
     },
     profile_eval = function(omega, t, theta, control = list()) {
       spectral <- eigen(theta$Sigma, symmetric = TRUE)
-      evaluate_mvnorm_profile(
-        shift = theta$theta - as.numeric(omega),
-        t_values = as.numeric(t),
+      drop(evaluate_mvnorm_profile(
+        shift_matrix = matrix(theta$theta - as.numeric(omega), nrow = 1L),
+        t_matrix = matrix(as.numeric(t), nrow = 1L),
         eigenvalues_full = spectral$values,
         eigenvectors_full = spectral$vectors,
         positive_idx = rep(TRUE, theta$ambient_dim),
         control = mvnormal_quadform_with_label(
           control, "restricted-spiked normal distance profile")
-      )
+      ))
     },
     normalize_data = normalize_mvnormal_data,
     n_obs = nrow,
@@ -334,7 +334,7 @@ make_restricted_spiked_normal_spec <- function() {
           nrow = nrow(omega_matrix),
           ncol = length(t_grid)
         )
-        evaluate_mvnorm_profile_matrix(
+        evaluate_mvnorm_profile(
           shift_matrix = shift_matrix,
           t_matrix = t_matrix,
           eigenvalues_full = spectral$values,
@@ -357,7 +357,7 @@ make_restricted_spiked_normal_spec <- function() {
           nrow = nrow(data),
           ncol = theta$ambient_dim
         ) - data
-        evaluate_mvnorm_profile_matrix(
+        evaluate_mvnorm_profile(
           shift_matrix = shift_matrix,
           t_matrix = as.matrix(distance_matrix),
           eigenvalues_full = spectral$values,

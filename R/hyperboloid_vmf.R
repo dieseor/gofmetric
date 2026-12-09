@@ -198,14 +198,6 @@ make_hvmf_spec <- function() {
       t(hvmf_distance_matrix_normalized(omega, data))
     },
     profile_eval = function(omega, t, theta, control = list()) {
-      if (theta$q == 2L) {
-        return(profile_hvmf(
-          omega = omega,
-          mu = theta$mu,
-          kappa = theta$kappa,
-          t_values = as.numeric(t)
-        ))
-      }
       hvmf_profile_hq_integral(
         omega = omega,
         mu = theta$mu,
@@ -253,56 +245,6 @@ hvmf_log_normalizing_constant <- function(q, kappa) {
 
   kappa - log(2) - order * log(2 * pi / kappa) - log(scaled_bessel_k)
 }
-hvmf_mle_h2 <- function(data, weights = NULL) {
-  n <- nrow(data)
-
-  if (is.null(weights)) {
-    weights <- rep.int(1, n)
-  }
-
-  weights <- as.numeric(weights)
-  W <- sum(weights)
-
-  S <- colSums(data * weights)
-  S_inner <- hvmf_minkowski_inner_product(S, S)
-  R_sq <- -S_inner
-  if (!is.finite(R_sq) || R_sq <= 0) {
-    stop("The weighted resultant has non-positive or non-finite hyperbolic ",
-         "norm.")
-  }
-
-  R <- sqrt(R_sq)
-  if (!is.finite(R)) {
-    stop("The weighted resultant has non-finite hyperbolic length.")
-  }
-  if (R / W <= 1 + 1e-10) {
-    stop("Degenerate or near-degenerate HvMF MLE: R/W must be greater than 1.")
-  }
-
-  xi_hat <- S / R
-  xi_inner <- hvmf_minkowski_inner_product(xi_hat, xi_hat)
-
-  kappa_hat <- W / (R - W)
-
-  sinh_chi_hat <- sqrt(sum(xi_hat[-1L]^2))
-  chi_hat <- asinh(sinh_chi_hat)
-  theta_hat <- atan2(xi_hat[[3L]], xi_hat[[2L]])
-  theta_hat_deg <- (theta_hat * 180 / pi) %% 360
-
-  list(
-    xi = xi_hat,
-    mu = xi_hat,
-    kappa = kappa_hat,
-    chi = chi_hat,
-    sinh_chi = sinh_chi_hat,
-    theta = theta_hat,
-    theta_deg = theta_hat_deg,
-    R = R,
-    W = W,
-    xi_inner = xi_inner,
-    resultant = S
-  )
-}
 hvmf_mean_resultant_ratio <- function(q, kappa) {
   nu <- (q - 1) / 2
   numerator <- besselK(kappa, nu = nu + 1, expon.scaled = TRUE)
@@ -334,7 +276,6 @@ hvmf_kappa_from_mean_resultant_ratio <- function(q, ratio) {
 hvmf_mle_hq <- function(data, weights = NULL) {
   x <- data
   q <- ncol(x) - 1L
-  if (q == 2L) return(hvmf_mle_h2(x, weights = weights))
 
   n <- nrow(x)
   if (is.null(weights)) weights <- rep.int(1, n)
@@ -354,7 +295,13 @@ hvmf_mle_hq <- function(data, weights = NULL) {
          "one.")
   }
   mu <- resultant / R
-  kappa <- hvmf_kappa_from_mean_resultant_ratio(q, ratio)
+  # The likelihood equation is K_{(q+1)/2}(kappa) / K_{(q-1)/2}(kappa) = R/W;
+  # for q = 2 the ratio is 1 + 1/kappa, so kappa = W/(R - W)
+  kappa <- if (q == 2L) {
+    W / (R - W)
+  } else {
+    hvmf_kappa_from_mean_resultant_ratio(q, ratio)
+  }
   list(
     xi = mu,
     mu = mu,
@@ -591,24 +538,5 @@ hvmf_profile_hq_integral <- function(
     chi = chi,
     rel.tol = rel.tol,
     abs.tol = abs.tol
-  )
-}
-profile_hvmf <- function(
-  omega,
-  mu,
-  kappa,
-  t_values
-) {
-  omega <- as.numeric(omega)
-  mu <- as.numeric(mu)
-
-  chi <- acosh(pmax(-hvmf_minkowski_inner_product(mu, omega), 1))
-  hvmf_radial_cdf(
-    t_values,
-    q = 2L,
-    kappa = kappa,
-    chi = chi,
-    rel.tol = 1e-6,
-    abs.tol = 1e-8
   )
 }

@@ -81,7 +81,7 @@ vmf_s1_deriv_table_xi <- function(omega, xi, grid_size) {
   grid <- mode + sinh(seq(asinh(-scale * mode), asinh(scale * (pi - mode)),
                          length.out = grid_size)) / scale
   grid[c(1L, grid_size)] <- c(0, pi)
-  rule <- small_circle_gauss_legendre(8L)
+  rule <- gauss_legendre(8L)
   integrate_panels <- function(lower, upper) {
     width <- (upper - lower) / 2
     u <- rep(lower + width, each = 8L) + as.vector(outer(rule$nodes, width))
