@@ -361,7 +361,8 @@ prep_logistic_gaussian_ar1_fast <- function(spec, data, theta_hat, ks_prep = NUL
     score_matrix_fn = score_matrix_fn,
     sample_fn = sample_fn,
     Vhat = fisher_hat,
-    vhat_method = "logistic_gaussian_ar1_analytic_fisher"
+    vhat_method = "logistic_gaussian_ar1_analytic_fisher",
+    default_mc_size = 10000L
   )
 }
 make_logistic_gaussian_ar1_spec <- function() {

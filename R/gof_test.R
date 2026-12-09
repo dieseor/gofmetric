@@ -276,66 +276,67 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   \code{"vmf"}, \code{"vmf_fixed_kappa"}, \code{"cardioid"},
 #'   \code{"small_circle"} and \code{"uniform_beta_mixture"}, choose
 #'   \code{"chordal"} (the default) or \code{"geodesic"}.}
-#'   \item{\code{control}}{named list of applicable numerical and execution
-#'   options (default \code{NULL}). Rescue options apply if the corresponding
-#'   rescue is used. See \sQuote{Control options}.}
+#'   \item{\code{control}}{named list of numerical and execution options
+#'   (default \code{NULL}). See \sQuote{Control options}.}
 #' }
 #'
 #' The package uses numerical integration for vMF and HvMF profiles, and
 #' Legendre expansions for Small Circle and uniform--beta profiles.
 #' @section Control options:
+#' Unknown names are rejected. Options that do not apply to the selected
+#' model or bootstrap are ignored.
 #' \describe{
-#'   \item{\code{progress_bar}, \code{bootstrap_chunk_size}}{
-#'   \code{progress_bar} shows bootstrap progress (default \code{FALSE}).
-#'   \code{bootstrap_chunk_size} is a positive integer giving replicates
-#'   per block (default chosen by the bootstrap method).}
-#'   \item{\code{fast_multiplier_cache_corrections}}{
-#'   \code{"auto"} follows the route default, and \code{TRUE} or \code{FALSE}
-#'   requests or disables caching where possible.}
-#'   \item{\code{derivative_method}, \code{derivative_mc_size},
-#'   \code{derivative_mc_seed}, \code{derivative_grid_size}}{
-#'   In the fast bootstrap, \code{derivative_method} accepts \code{"auto"}
-#'   (default), \code{"score_mc"} or \code{"quadrature"} for MVN,
-#'   logistic Gaussian, free vMF and HvMF. The default is quadrature for
-#'   vMF and HvMF and score Monte Carlo for MVN and logistic Gaussian.
-#'   Fixed-concentration vMF uses quadrature.
-#'   For score Monte Carlo, \code{derivative_mc_size} is a positive integer.
-#'   It defaults to 10,000 for MVN, both logistic Gaussian families and the
-#'   isotropic normal, and 1,000 elsewhere. The integer
-#'   \code{derivative_mc_seed} defaults to \code{NULL} (bootstrap RNG stream).
-#'   For directional quadrature, \code{derivative_grid_size} defaults to
-#'   4097, with an odd minimum of 17 for vMF (33 with fixed concentration)
-#'   and a minimum of 3 for HvMF.}
-#'   \item{\code{gaussian_quadrature_abs_tol}}{
-#'   Positive absolute tolerance (default \code{1e-5}) for fast MVN and
-#'   logistic Gaussian tests with \code{derivative_method = "quadrature"}
+#'   \item{\code{progress_bar}}{\code{TRUE} shows the bootstrap progress
+#'   (default \code{FALSE}). All models.}
+#'   \item{\code{fast_multiplier_cache_corrections}}{\code{"auto"} (default)
+#'   follows the route default; \code{TRUE} or \code{FALSE} requests or
+#'   disables caching where possible. Fast bootstrap.}
+#'   \item{\code{derivative_method}}{\code{"auto"} (default),
+#'   \code{"score_mc"} or \code{"quadrature"}. Fast bootstrap of
+#'   \code{"mvnormal"}, \code{"logistic_gaussian"}, \code{"vmf"} and
+#'   \code{"hvmf"}. \code{"auto"} is score Monte Carlo for the Gaussian
+#'   families and quadrature for vMF and HvMF. The other models use score
+#'   Monte Carlo, except \code{"vmf_fixed_kappa"}, which uses quadrature.}
+#'   \item{\code{derivative_mc_size}, \code{derivative_mc_seed}}{Number of
+#'   score Monte Carlo draws, a positive integer (default 10,000 for
+#'   \code{"mvnormal"}, both logistic Gaussian families and
+#'   \code{"normal_sigma_Id"}, and 1,000 otherwise), and their integer seed
+#'   (default \code{NULL}: the bootstrap RNG stream). Fast bootstrap with score
+#'   Monte Carlo.}
+#'   \item{\code{derivative_grid_size}}{Grid size of the derivative quadrature
+#'   (default 4097), odd and at least 17 for \code{"vmf"}, odd and at least 33
+#'   for \code{"vmf_fixed_kappa"}, and at least 3 for \code{"hvmf"}. Fast
+#'   bootstrap with quadrature.}
+#'   \item{\code{gaussian_quadrature_abs_tol}}{Positive absolute tolerance of
+#'   the Gaussian quadrature (default \code{1e-5}). Fast \code{"mvnormal"} and
+#'   \code{"logistic_gaussian"} with \code{derivative_method = "quadrature"}
 #'   and at least two Gaussian coordinates.}
-#'   \item{\code{profile_l_max}, \code{profile_quad_n}, \code{time_quad_n}}{
-#'   Legendre degree and quadrature order default to 200 and 400 for
-#'   Small Circle, 150 and 100 for uniform--beta, and 100 and 400 for the
-#'   spatial part of the spherical time mixture. The degree is nonnegative
-#'   and the order is positive, both integers.
-#'   The spherical time mixture uses \code{time_quad_n = 64L} temporal nodes
-#'   by default, with a minimum of two.}
-#'   \item{\code{theta_start}, \code{optim_control}}{
-#'   Optional starting parameters and optimizer settings for a composite
-#'   cardioid, Small Circle, uniform--beta or spherical time mixture (spatial
-#'   fit). \code{theta_start} applies to the observed fit. Set
-#'   \code{optim_control$observed} or \code{optim_control$refit} to lists
-#'   of \code{optim} options. Available refits can be configured separately
-#'   and accept \code{theta_start} for cardioid and Small Circle.
-#'   Uniform--beta refits start from the observed estimate with
-#'   \code{maxit = 80L} and \code{reltol = 1e-6} by default.
-#'   \code{maxit} is a nonnegative integer. Cardioid uses L-BFGS-B
-#'   (\code{factr}, \code{pgtol}). The other fits use BFGS
-#'   (\code{reltol}, \code{abstol}).}
-#'   \item{\code{quadform_control}}{
-#'   Monte Carlo rescue options for Gaussian quadratic-form profiles.
-#'   They apply if rescue is needed and are unavailable for the isotropic
-#'   normal and one-coordinate Gaussian profiles. \code{mc_abs_error}
-#'   (default \code{1e-4}) is the positive target interval half-width.
-#'   \code{mc_batch_size} (default \code{1000000L}) is the positive integer
-#'   number of draws per batch.}
+#'   \item{\code{profile_l_max}, \code{profile_quad_n}}{Legendre degree, a
+#'   nonnegative integer, and quadrature order, a positive integer, of the
+#'   profiles. Defaults: 200 and 400 for \code{"small_circle"}, 150 and 100 for
+#'   \code{"uniform_beta_mixture"}, and 100 and 400 for the spatial part of
+#'   \code{"spherical_time_mixture"}.}
+#'   \item{\code{time_quad_n}}{Number of temporal quadrature nodes, at least 2
+#'   (default 64). \code{"spherical_time_mixture"}.}
+#'   \item{\code{theta_start}}{Starting parameters of the observed fit.
+#'   Composite \code{"cardioid"}, \code{"small_circle"},
+#'   \code{"uniform_beta_mixture"} and \code{"spherical_time_mixture"}
+#'   (spatial fit).}
+#'   \item{\code{optim_control}}{List with \code{observed}, the \code{optim}
+#'   options of the observed fit, and \code{refit}, a list with the
+#'   \code{optim} options and \code{theta_start} of the re-estimated bootstrap
+#'   refits. Same models as \code{theta_start}. \code{maxit} is a nonnegative
+#'   integer. Cardioid uses L-BFGS-B (\code{factr}, \code{pgtol}); the other
+#'   fits use BFGS (\code{reltol}, \code{abstol}). Uniform--beta refits start
+#'   from the observed estimate with \code{maxit = 80L} and
+#'   \code{reltol = 1e-6} by default.}
+#'   \item{\code{quadform_control}}{Monte Carlo rescue of Gaussian
+#'   quadratic-form profiles, used only if the deterministic methods fail.
+#'   \code{mc_abs_error} (default \code{1e-4}) is the positive target interval
+#'   half-width and \code{mc_batch_size} (default \code{1000000L}) the positive
+#'   integer number of draws per batch. \code{"mvnormal"},
+#'   \code{"restricted_spiked_normal"} and both logistic Gaussian families,
+#'   with at least two Gaussian coordinates.}
 #' }
 #' @author Diego Serrano
 #' @references
@@ -404,6 +405,7 @@ gof_test <- function(data,
     }
     check_gof_argument_names(control, gof_test_control_names(),
                              "control options")
+    check_gof_control(control, h0)
   }
   # Bootstrap size, workers, level and seed
   check_integer_argument(B, "B")
@@ -429,9 +431,9 @@ gof_test <- function(data,
              "scalar.", call. = FALSE)
       }
     }
-    # The bootstrap process is scaled by mean / sd
-    scale <- multipliers$mean / multipliers$sd
-    if (!is.finite(scale) || scale <= 0) {
+    # The bootstrap process is scaled by mean / sd, which must not overflow
+    ratio <- multipliers$mean / multipliers$sd
+    if (!is.finite(ratio) || ratio <= 0) {
       stop("multipliers$mean / multipliers$sd must be positive and finite.",
            call. = FALSE)
     }
@@ -506,10 +508,6 @@ gof_test <- function(data,
            " or use bootstrap = \"reestimated\""
          }, ".", call. = FALSE)
   }
-  # Defaults of control for this model, null and bootstrap
-  extra$control <- resolve_gof_control(control, h0, null, bootstrap, statistics,
-                                       ks_grid, data)
-
   # Outputs to keep
   keep_defaults <- list(observed_profiles = FALSE, bootstrap_statistics = TRUE,
                         bootstrap_thetas = FALSE)
@@ -524,23 +522,13 @@ gof_test <- function(data,
     }
     keep_defaults[names(keep)] <- keep
   }
-  # Derivative of the distance profile, by model
-  control <- extra$control
-  method <- control$derivative_method
-  score_mc_only <- c("logistic_gaussian_ar1", "normal_sigma_Id",
-                     "restricted_spiked_normal")
-  if (h0 %in% score_mc_only ||
-      (h0 %in% c("mvnormal", "logistic_gaussian") &&
-       (is.null(method) || method == "auto"))) {
-    control$derivative_method <- "score_mc"
-  }
-  if (h0 %in% c("mvnormal", "logistic_gaussian", "logistic_gaussian_ar1",
-                "normal_sigma_Id")) {
-    control$derivative_mc_size <- control$derivative_mc_size %||% 10000L
-  }
   if (h0 == "vmf_fixed_kappa") {
     kappa <- vmf_fixed_kappa_validate(extra$kappa)
-    control$derivative_method <- "quadrature"
+  }
+  # The quadratic-form rescue reads its settings under internal names
+  quadform <- control$quadform_control
+  if (length(quadform)) {
+    control[paste0("mvnormal_quadform_", names(quadform))] <- quadform
   }
 
   ## Model and bootstrap
@@ -565,7 +553,7 @@ gof_test <- function(data,
     data = data, spec = spec, null = null, statistics = statistics,
     ks_grid = ks_grid, B = B, alpha = alpha, multipliers = multipliers,
     n_cores = n_cores, seed = seed, bootstrap_method = bootstrap,
-    keep = keep_defaults, control = control
+    keep = keep_defaults, control = control %||% list()
   )
 
   ## Result
@@ -614,7 +602,6 @@ print.gofmetric_test <- function(x, ...) {
 
 gof_test_control_names <- function() {
   c(
-    "bootstrap_chunk_size",
     "derivative_grid_size",
     "derivative_mc_seed",
     "derivative_mc_size",
@@ -631,227 +618,91 @@ gof_test_control_names <- function() {
   )
 }
 
-gof_control_error <- function(name, reason) {
-  stop("control$", name, " ", reason, call. = FALSE)
-}
-
-resolve_gof_fit_control <- function(control, h0, null, fast) {
-  start <- control$theta_start
-  optim <- control$optim_control
-  allowed <- c("cardioid", "small_circle", "uniform_beta_mixture",
-               "spherical_time_mixture")
-  for (name in c("theta_start", "optim_control")) {
-    if (!is.null(control[[name]])) {
-      if (null$type == "simple") {
-        gof_control_error(name, "requires a composite null.")
-      }
-      if (!h0 %in% allowed) {
-        gof_control_error(name, paste0("does not apply to ", h0, "."))
-      }
-    }
-  }
-
-  # The observed fit reads theta_start and optim; the refits read refit.
-  result <- list()
-  result$theta_start <- start
-  if (!is.null(optim)) {
-    if (!is.list(optim) || is.data.frame(optim)) {
-      gof_control_error("optim_control",
-                        "must be a list with 'observed' and/or 'refit'.")
-    }
-    check_gof_argument_names(optim, c("observed", "refit"),
-                             "control$optim_control fields")
-    method <- if (h0 == "cardioid") "L-BFGS-B" else "BFGS"
-    check_optim_options <- function(options, name) {
-      if (!is.list(options) || is.data.frame(options)) {
-        gof_control_error(name, "must be a named list of optim options.")
-      }
-      check_gof_argument_names(options, names(options),
-                               paste0("control$", name))
-      if ("maxit" %in% names(options)) {
-        check_integer_argument(options[["maxit"]],
-                               paste0("control$", name, "$maxit"), lower = 0L)
-      }
-      unused <- if (method == "L-BFGS-B") c("reltol", "abstol") else c("factr",
-                                                                       "pgtol")
-      invalid <- intersect(names(options), unused)
-      if (length(invalid)) {
-        gof_control_error(paste0(name, "$", invalid[[1L]]),
-                          paste0("is not used by ", method, "."))
-      }
-    }
-    if (!is.null(optim$observed)) {
-      check_optim_options(optim$observed, "optim_control$observed")
-      result$optim <- optim$observed
-    }
-    if (!is.null(optim$refit)) {
-      if (h0 == "spherical_time_mixture" || (fast && h0 == "small_circle")) {
-        gof_control_error("optim_control$refit",
-                          "requires a route that can re-estimate the model.")
-      }
-      if (!is.list(optim$refit) || is.data.frame(optim$refit)) {
-        gof_control_error("optim_control$refit", "must be a named list.")
-      }
-      fields <- c("optim", if (h0 != "uniform_beta_mixture") "theta_start")
-      check_gof_argument_names(optim$refit, fields,
-                               "control$optim_control$refit fields")
-      refit_optim <- optim$refit$optim
-      if (!is.null(refit_optim)) {
-        check_optim_options(refit_optim, "optim_control$refit$optim")
-      }
-      result$refit <- optim$refit
-    }
-  }
-  result
-}
-
-resolve_gof_quadform_control <- function(control, available) {
-  options <- control$quadform_control
-  if (is.null(options)) return(list())
-  if (!available) {
-    gof_control_error("quadform_control",
-                      "requires a Gaussian quadratic-form profile.")
-  }
-  if (!is.list(options) || is.data.frame(options)) {
-    gof_control_error("quadform_control", "must be a named list.")
-  }
-  check_gof_argument_names(options, c("mc_abs_error", "mc_batch_size"),
-                           "control$quadform_control fields")
-  if (length(options)) {
-    names(options) <- paste0("mvnormal_quadform_", names(options))
-  }
-  mvnormal_quadform_settings(options)
-  options
-}
-
-resolve_gof_control <- function(control, h0, null, bootstrap, statistics,
-                                ks_grid, data) {
-  if (is.null(control)) return(list())
+# Type and range of the control options. Each model reads the options that
+# apply to it, with its own defaults, and ignores the others.
+check_gof_control <- function(control, h0) {
   control <- Filter(Negate(is.null), control)
-  fast <- bootstrap == "fast"
-  gaussian <- h0 %in% c("mvnormal", "logistic_gaussian")
-  angular <- h0 %in% c("vmf", "vmf_fixed_kappa")
-  directional <- angular || h0 == "hvmf"
-  rotational <- h0 %in% c("small_circle", "uniform_beta_mixture")
-  spherical_time <- h0 == "spherical_time_mixture"
-  want_ks <- "ks" %in% statistics
-  want_cvm <- "cvm" %in% statistics
-
-  applicable <- function(keys, ok, reason) {
-    invalid <- intersect(keys, names(control))
-    if (!ok && length(invalid)) gof_control_error(invalid[[1L]], reason)
+  error <- function(name, reason) {
+    stop("control$", name, " ", reason, call. = FALSE)
   }
-  replacement <-
-    if (gaussian) "score_mc" else if (h0 %in% c("vmf", "hvmf")) "quadrature"
-  check_deriv_selector(control$derivative_method, replacement)
-  applicable(
-    "derivative_method", fast, "requires the fast composite bootstrap.")
-  applicable("derivative_method", gaussian || h0 %in% c("vmf", "hvmf"),
-             paste0("is not configurable for ", h0, ". Omit it."))
-  derivative <- tolower(control$derivative_method %||% "auto")
-  if (derivative == "auto") {
-    derivative <- if (directional) "quadrature" else "score_mc"
+  if (!is.null(control$progress_bar) && !isTRUE(control$progress_bar) &&
+      !isFALSE(control$progress_bar)) {
+    error("progress_bar", "must be TRUE or FALSE.")
   }
-  applicable(c("derivative_mc_size", "derivative_mc_seed"),
-             fast && derivative == "score_mc",
-             "requires a fast 'score_mc' correction.")
-  applicable("derivative_grid_size",
-             fast && directional && derivative == "quadrature",
-             "requires directional quadrature in the fast bootstrap.")
-
-  gaussian_quadrature <- gaussian && fast && derivative == "quadrature"
-  applicable("gaussian_quadrature_abs_tol", gaussian_quadrature,
-             "requires the Gaussian quadrature preparation.")
-  applicable(c("profile_l_max", "profile_quad_n"), rotational || spherical_time,
-             "requires a Legendre profile in this family.")
-  applicable("time_quad_n", spherical_time,
-             "applies only to spherical time mixture profiles.")
-  compositional <- h0 %in% c("logistic_gaussian", "logistic_gaussian_ar1")
-  applicable("fast_multiplier_cache_corrections",
-             fast, "requires the fast bootstrap.")
-  progress <- control$progress_bar
-  if (!is.null(progress) && (!is.logical(progress) || length(progress) != 1L ||
-                            !is.null(dim(progress)) || is.na(progress))) {
-    gof_control_error("progress_bar", "must be TRUE or FALSE.")
+  cache <- control$fast_multiplier_cache_corrections
+  if (!is.null(cache) && !isTRUE(cache) && !isFALSE(cache) &&
+      !identical(cache, "auto")) {
+    error("fast_multiplier_cache_corrections", "must be TRUE, FALSE or 'auto'.")
   }
-  for (name in intersect(names(control), c("bootstrap_chunk_size",
-                                           "derivative_mc_size",
-                                           "derivative_mc_seed",
-                                           "derivative_grid_size",
-                                           "profile_l_max", "profile_quad_n",
-                                           "time_quad_n"))) {
-    lower <-
-      switch(name, derivative_mc_seed = -.Machine$integer.max, profile_l_max = 0L, time_quad_n = 2L,
-                    derivative_grid_size = if (h0 == "hvmf") 3L else if (h0 == "vmf_fixed_kappa") 33L else 17L,
-                    1L)
+  if (!is.null(control$derivative_method)) {
+    check_selector(control$derivative_method, "control$derivative_method",
+                   c("auto", "score_mc", "quadrature"))
+  }
+  # Integer options and their lower bounds
+  lower <- c(derivative_mc_size = 1L,
+             derivative_mc_seed = -.Machine$integer.max,
+             derivative_grid_size = switch(h0, hvmf = 3L,
+                                           vmf_fixed_kappa = 33L, 17L),
+             profile_l_max = 0L, profile_quad_n = 1L, time_quad_n = 2L)
+  for (name in intersect(names(control), names(lower))) {
     check_integer_argument(control[[name]], paste0("control$", name),
-                           lower = lower)
-    if (name == "derivative_grid_size" && angular && control[[name]] %%
-      2L != 1L) {
-      gof_control_error(name, "must be odd for vMF.")
-    }
+                           lower = lower[[name]])
+  }
+  # The vMF derivative quadrature needs an odd grid
+  if (h0 %in% c("vmf", "vmf_fixed_kappa") &&
+      !is.null(control$derivative_grid_size) &&
+      control$derivative_grid_size %% 2L != 1L) {
+    error("derivative_grid_size", "must be odd for vMF.")
   }
   value <- control$gaussian_quadrature_abs_tol
   if (!is.null(value) && (!is_finite_numeric_scalar(value) || value <= 0)) {
-    gof_control_error("gaussian_quadrature_abs_tol", "must be positive and finite.")
+    error("gaussian_quadrature_abs_tol", "must be positive and finite.")
   }
-
-  quadform_keys <- "quadform_control"
-  quadform <- gaussian || h0 %in% c("logistic_gaussian_ar1",
-                                    "restricted_spiked_normal")
-  if (quadform &&
-      any(c(quadform_keys, "gaussian_quadrature_abs_tol") %in%
-          names(control))) {
-    n_coordinates <- ncol(data)
-    if (compositional) {
-      if (!is.matrix(data) && !is.data.frame(data)) {
-        n_coordinates <- ncol(coerce_logistic_gaussian_simplex_matrix(data))
+  # optim options of the observed fit and of the refits
+  optim <- control$optim_control
+  if (!is.null(optim)) {
+    if (!is.list(optim) || is.data.frame(optim)) {
+      error("optim_control", "must be a list with 'observed' and/or 'refit'.")
+    }
+    check_gof_argument_names(optim, c("observed", "refit"),
+                             "control$optim_control fields")
+    if (!is.null(optim$refit)) {
+      if (!is.list(optim$refit) || is.data.frame(optim$refit)) {
+        error("optim_control$refit", "must be a named list.")
       }
-      n_coordinates <- n_coordinates - 1L
-    } else if (is.vector(data)) {
-      n_coordinates <- length(data)
-    } else if (!is.null(data) && !is.matrix(data) && !is.data.frame(data)) {
-      n_coordinates <- ncol(as.matrix(data))
+      check_gof_argument_names(optim$refit, c("optim", "theta_start"),
+                               "control$optim_control$refit fields")
     }
-    one_coordinate <- isTRUE(n_coordinates == 1L)
-    applicable("gaussian_quadrature_abs_tol", !one_coordinate,
-               "requires at least two Gaussian coordinates; the univariate profile is analytic.")
-    applicable(quadform_keys, !one_coordinate ||
-               (h0 == "logistic_gaussian_ar1" && null$type != "simple"),
-               "does not apply to a one-coordinate Gaussian profile, which is analytic.")
-  }
-  applicable(
-    quadform_keys, h0 != "normal_sigma_Id",
-    "does not apply to an isotropic normal profile, which is analytic.")
-  out <- c(resolve_gof_fit_control(control, h0, null, fast),
-           resolve_gof_quadform_control(control, quadform))
-  same <- intersect(names(control), c("derivative_grid_size",
-                                      "profile_l_max", "profile_quad_n",
-                                      "derivative_mc_seed",
-                                      "derivative_mc_size",
-                                      "gaussian_quadrature_abs_tol",
-                                      "progress_bar", "time_quad_n"))
-  out[same] <- control[same]
-  if (!is.null(control$derivative_method)) {
-    out$derivative_method <- tolower(control$derivative_method)
-  }
-  if (gaussian_quadrature) {
-    out$.gof_gaussian_profile_quadrature <- TRUE
-  }
-  if (!is.null(control$bootstrap_chunk_size)) {
-    out$fast_bootstrap_chunk_size <- control$bootstrap_chunk_size
-    out$reestimated_bootstrap_chunk_size <- control$bootstrap_chunk_size
-  }
-  cache <- control$fast_multiplier_cache_corrections
-  if (!is.null(cache)) {
-    if (!isTRUE(cache) && !isFALSE(cache)) {
-      check_selector(cache, "control$fast_multiplier_cache_corrections",
-                     c("auto", "true", "false"))
-    }
-    out$fast_multiplier_cache_corrections <- tolower(as.character(cache))
-    if (out$fast_multiplier_cache_corrections != "auto") {
-      out$.gof_explicit_cache <- TRUE
+    options <- list(observed = optim$observed,
+                    "refit$optim" = optim$refit$optim)
+    for (name in names(options)) {
+      label <- paste0("optim_control$", name)
+      value <- options[[name]]
+      if (is.null(value)) next
+      if (!is.list(value) || is.data.frame(value)) {
+        error(label, "must be a named list of optim options.")
+      }
+      check_gof_argument_names(value, names(value), paste0("control$", label))
+      if (!is.null(value$maxit)) {
+        check_integer_argument(value$maxit, paste0("control$", label, "$maxit"),
+                               lower = 0L)
+      }
     }
   }
-  out
+  quadform <- control$quadform_control
+  if (!is.null(quadform)) {
+    if (!is.list(quadform) || is.data.frame(quadform)) {
+      error("quadform_control", "must be a named list.")
+    }
+    check_gof_argument_names(quadform, c("mc_abs_error", "mc_batch_size"),
+                             "control$quadform_control fields")
+    value <- quadform$mc_abs_error
+    if (!is.null(value) && (!is_finite_numeric_scalar(value) || value <= 0)) {
+      error("quadform_control$mc_abs_error", "must be positive and finite.")
+    }
+    if (!is.null(quadform$mc_batch_size)) {
+      check_integer_argument(quadform$mc_batch_size,
+                             "control$quadform_control$mc_batch_size")
+    }
+  }
 }

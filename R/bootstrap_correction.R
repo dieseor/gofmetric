@@ -629,15 +629,11 @@ prep_fast_score_model <- function(
   score_matrix_fn,
   sample_fn,
   Vhat = NULL,
-  vhat_method = "score_outer_product"
+  vhat_method = "score_outer_product",
+  default_mc_size = 1000L
 ) {
-  derivative_control <- fast_parse_deriv_control(control)
-  if (!identical(derivative_control$derivative_method, "score_mc")) {
-    stop(sprintf(
-      "Model '%s' does not implement deterministic profile derivatives.",
-      spec$name
-    ))
-  }
+  derivative_control <- fast_parse_deriv_control(
+    control, default_mc_size = default_mc_size)
   data_normalized <- spec_admitted_data(spec, data, control)
   par0 <- as.numeric(par0)
 
@@ -695,7 +691,7 @@ prep_fast_score_model <- function(
     Psi_aux = Psi_aux,
     vhat_method = vhat_method,
     vhat_diagnostics = vhat_diagnostics,
-    derivative_method = derivative_control$derivative_method,
+    derivative_method = "score_mc",
     derivative_mc_size = derivative_control$derivative_mc_size,
     derivative_mc_seed = if (is.null(derivative_control$derivative_mc_seed)) NA_integer_ else derivative_control$derivative_mc_seed,
     D_ks = D_ks,

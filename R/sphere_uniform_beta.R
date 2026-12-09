@@ -183,6 +183,8 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
     n_obs = function(data, control = list()) nrow(data),
     observation_at = observation_at,
     extras = list(
+      # Refits start from the observed estimate unless a refit start is given
+      refit_from_estimate = TRUE,
       normalize_centers = function(omega, control, reference_scale) {
         normalize_uniform_beta_mixture_data(omega, control, reference_scale = reference_scale)
       },
@@ -395,14 +397,10 @@ uniform_beta_mixture_start_thetas_s2 <- function(x, weights = NULL, control = li
     normalize_probability_weights(weights)
   }
 
-  warm_start <- control$theta_start
   out <- list()
-  if (!is.null(warm_start)) {
-    warm_start <- normalize_uniform_beta_mixture_theta(warm_start, ambient_dim = 3L)
-    out[[length(out) + 1L]] <- warm_start
-    if (isTRUE(control$uniform_beta_mixture_warm_start_only %||% FALSE)) {
-      return(list(warm_start))
-    }
+  if (!is.null(control$theta_start)) {
+    out[[1L]] <- normalize_uniform_beta_mixture_theta(control$theta_start,
+                                                      ambient_dim = 3L)
   }
 
   resultant <- colSums(x * prob_weights)
@@ -491,8 +489,13 @@ uniform_beta_mixture_unpack_par <- function(
                                          upper = shape_upper)
   ))
 }
+# A refit with a start (the observed estimate) first runs a short
+# optimization from that start alone, and the multistart led by it only if
+# this does not converge.
 uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = list(),
-                                data_normalized = FALSE) {
+                                data_normalized = FALSE,
+                                warm_start = !is.null(weights) &&
+                                  !is.null(control$theta_start)) {
   if (!data_normalized) {
     x <- jp_normalize_unit_matrix(x, arg_name = "x", min_ncol = 3L)
   }
@@ -502,15 +505,19 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
     normalize_probability_weights(weights)
   }
 
-  candidate_thetas <- uniform_beta_mixture_start_thetas_s2(
-    x = x,
-    weights = prob_weights,
-    control = control,
-    data_normalized = data_normalized
-  )
-  candidate_thetas <- candidate_thetas[seq_len(min(
-    length(candidate_thetas),
-    as.integer(control$uniform_beta_mixture_n_starts %||% 12L)))]
+  candidate_thetas <- if (warm_start) {
+    list(normalize_uniform_beta_mixture_theta(control$theta_start,
+                                              ambient_dim = 3L))
+  } else {
+    uniform_beta_mixture_start_thetas_s2(
+      x = x,
+      weights = prob_weights,
+      control = control,
+      data_normalized = data_normalized
+    )
+  }
+  candidate_thetas <- candidate_thetas[seq_len(min(length(candidate_thetas),
+                                                   12L))]
 
   objective <- function(par) {
     theta <- uniform_beta_mixture_unpack_par(par, control = control)
@@ -532,7 +539,11 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
   }
 
   optim_method <- "BFGS"
-  optim_control <- control$optim %||% list(maxit = 400L, reltol = 1e-9)
+  optim_control <- control[["optim"]] %||% if (warm_start) {
+    list(maxit = 80L, reltol = 1e-6)
+  } else {
+    list(maxit = 400L, reltol = 1e-9)
+  }
 
   fits <- lapply(candidate_thetas, function(theta0) {
     par0 <- uniform_beta_mixture_pack_par(theta0, control = control)$par
@@ -552,17 +563,14 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
     )
   }
 
-  if ((is.null(best) || isTRUE(best$opt$convergence != 0L)) &&
-      isTRUE(control$uniform_beta_mixture_warm_start_only %||% FALSE)) {
-    fallback_control <- control
-    fallback_control$uniform_beta_mixture_warm_start_only <- FALSE
-    # The warm start then leads the default multistart of up to 12 candidates.
-    fallback_control$uniform_beta_mixture_n_starts <- NULL
+  if (warm_start && (is.null(best) || isTRUE(best$opt$convergence != 0L))) {
+    control$optim <- optim_control
     return(uniform_beta_mixture_mle_s2_weighted(
       x = x,
       weights = prob_weights,
-      control = fallback_control,
-      data_normalized = data_normalized
+      control = control,
+      data_normalized = data_normalized,
+      warm_start = FALSE
     ))
   }
 

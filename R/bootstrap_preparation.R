@@ -1,6 +1,6 @@
 
 normalize_requested_statistics <- function(statistics) {
-  statistics <- unique(tolower(as.character(statistics)))
+  statistics <- unique(as.character(statistics))
   valid_statistics <- c("ks", "cvm")
 
   if (length(statistics) == 0) {
@@ -14,26 +14,9 @@ normalize_requested_statistics <- function(statistics) {
 }
 check_selector <- function(value, name, choices) {
   if (!is.character(value) || length(value) != 1L || !is.null(dim(value)) ||
-      is.na(value) || !tolower(value) %in% choices) {
+      !value %in% choices) {
     stop(name, " must be one of: ", paste(choices, collapse = ", "), ".",
          call. = FALSE)
-  }
-}
-
-check_deriv_selector <- function(value, replacement = NULL) {
-  if (is.character(value) && length(value) == 1L &&
-      identical(tolower(value), "deterministic")) {
-    advice <- if (is.null(replacement)) {
-      "Omit control$derivative_method to use the model default."
-    } else {
-      paste0("Use '", replacement, "'.")
-    }
-    stop("Invalid value 'deterministic' for control$derivative_method. ",
-         advice, call. = FALSE)
-  }
-  if (!is.null(value)) {
-    check_selector(value, "control$derivative_method",
-                   c("auto", "score_mc", "quadrature"))
   }
 }
 
@@ -56,8 +39,8 @@ validate_null_object <- function(null) {
     stop("null must be a list with a field type.", call. = FALSE)
   }
 
-  null$type <- tolower(as.character(null[["type"]]))
-  if (length(null$type) != 1L || !null$type %in% c("simple", "composite")) {
+  if (!is.character(null$type) || length(null$type) != 1L ||
+      !null$type %in% c("simple", "composite")) {
     stop("null$type must be either simple or composite.", call. = FALSE)
   }
   if (identical(null$type, "simple") && is.null(null[["theta"]])) {

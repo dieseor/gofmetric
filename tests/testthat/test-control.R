@@ -34,65 +34,41 @@ test_that("fixed-concentration vMF requires public kappa and checks copies", {
                    run(kappa = 2, theta = mu)$inference)
 })
 
-test_that("optimizer options are checked for the method and fitting phase", {
+test_that("optimizer options are checked for each fitting phase", {
   run <- function(h0, optim, ...) {
     gof_test(NULL, h0, ..., B = 2L, bootstrap = "reestimated",
              control = list(optim_control = optim))
   }
-  expect_error(run("cardioid", list(observed = list(reltol = 1e-8)), k = 2L),
-               "observed\\$reltol.*L-BFGS-B")
-  expect_error(
-    run("cardioid", list(refit = list(optim = list(abstol = 1e-8))), k = 2L),
-    "refit\\$optim\\$abstol.*L-BFGS-B")
   expect_error(run("cardioid", list(observed = list(maxit = 1.5)), k = 2L),
                "observed\\$maxit.*integer")
-  expect_error(run("small_circle", list(observed = list(factr = 10))),
-               "observed\\$factr.*BFGS")
-  expect_error(
-    run("uniform_beta_mixture", list(refit = list(optim = list(pgtol = 1e-8)))),
-    "refit\\$optim\\$pgtol.*BFGS")
   expect_error(
     run("small_circle", list(refit = list(optim = list(maxit = -1L)))),
     "refit\\$optim\\$maxit.*integer")
 })
 
-test_that("Gaussian numerical controls apply only where the corresponding route can use them", {
+test_that("Gaussian numerical controls are ignored where they do not apply", {
   x <- c(-2, -1, .3, 1, 1.8)
-  simplex <- cbind(plogis(x), plogis(-x))
   mc <- list(quadform_control = list(mc_batch_size = 16L))
   quad <- list(derivative_method = "quadrature",
                gaussian_quadrature_abs_tol = 1e-7)
-  expect_error(gof_test(cbind(x, x^2), "normal_sigma_Id", control = mc),
-               "isotropic")
-  expect_error(gof_test(matrix(x), "mvnormal", control = mc), "one-coordinate")
-  expect_error(gof_test(matrix(x), "restricted_spiked_normal", control = mc),
-               "one-coordinate")
-  simplex_rows <- lapply(seq_len(nrow(simplex)), function(i) simplex[i, ])
-  expect_error(gof_test(simplex_rows, "logistic_gaussian", control = mc),
-               "one-coordinate")
-  expect_error(gof_test(simplex, "logistic_gaussian_ar1", control = mc,
-                        theta = list(mu_ilr = 0, rho = .4)), "one-coordinate")
-  expect_error(gof_test(matrix(x), "mvnormal", control = quad),
-               "at least two Gaussian coordinates")
-  expect_error(gof_test(simplex, "logistic_gaussian", control = quad),
-               "at least two Gaussian coordinates")
-  expect_error(gof_test(cbind(x, x^2), "mvnormal",
-                        control = quad["gaussian_quadrature_abs_tol"],
-                        theta = list(mu = c(0, 0), Sigma = diag(2))),
-               "gaussian_quadrature_abs_tol requires")
   expect_silent(gof_test(cbind(x, x^2), "mvnormal", control = c(mc, quad),
                          B = 2L, seed = 41L))
   expect_silent(gof_test(matrix(x), "mvnormal", control = quad["derivative_method"],
                          B = 2L, seed = 41L))
+  run <- function(control = NULL) {
+    gof_test(cbind(x, x^2), "mvnormal", bootstrap = "reestimated", B = 2L,
+             seed = 41L, control = control)
+  }
+  ignored <- run(c(quad, list(time_quad_n = 3L, derivative_mc_size = 5L,
+                              theta_start = list(mu = 1))))
+  expect_identical(ignored[c("inference", "bootstrap")],
+                   run()[c("inference", "bootstrap")])
 })
 
 test_that("time quadrature and the HvMF distance report their actual limits", {
   expect_error(
     gof_test(NULL, "spherical_time_mixture", control = list(time_quad_n = 1L)),
     "time_quad_n.*between 2")
-  expect_identical(resolve_gof_control(list(time_quad_n = 2L), "spherical_time_mixture",
-                                     list(type = "composite"), "fast", "ks", NULL, NULL)$time_quad_n,
-                   2L)
   uv <- cbind(c(-.3, -.1, .2, .27), c(-.15, .22, .11, .08))
   x <- cbind(sqrt(1 + rowSums(uv^2)), uv)
   x[1L, 1L] <- x[1L, 1L] + 1e-8
@@ -137,28 +113,20 @@ test_that("Gauss-Jacobi integrates beta moments at a removable singularity", {
                .4 * (.4 * 1.4 / 2) + .6 * (2 * 3 / (3 * 4)), tolerance = 2e-14)
 })
 
-test_that("public controls reject incompatible phases, families and modes", {
+test_that("public controls reject unknown names and invalid values", {
   x <- c(-2, -1, 0, 1, 2)
   run <- function(...) gof_test(x, "normal", B = 2L, seed = 41L, ...)
-  expect_error(
-    run(bootstrap = "reestimated", control = list(derivative_mc_seed = 12L)),
-    "requires a fast 'score_mc'")
   for (statistics in list("ks", "cvm", c("ks", "cvm"))) {
     expect_error(run(statistics = statistics,
                      control = list(fast_multiplier_cvm_block_size = 1L)),
                  "Unknown name fast_multiplier_cvm_block_size", fixed = TRUE)
   }
   expect_error(run(control = list(quadform_control = list(mc_seed = 21L))),
-               "quadratic-form")
+               "Unknown name mc_seed")
   expect_error(run(control = list(progress_bar = 1L)), "TRUE or FALSE")
   expect_error(run(statistics = "ks", ks_grid = list(
     omega_grid = 0, t_grid = .3),
                    control = list(fast_multiplier_backend = "cpp")), "Unknown name")
-  expect_error(gof_test(NULL, "vmf_fixed_kappa", kappa = 3,
-                        control = list(derivative_method = "score_mc")),
-               "is not configurable.*vmf_fixed_kappa")
-  expect_error(gof_test(NULL, "hvmf", control = list(derivative_mc_size = 42L)),
-               "requires a fast 'score_mc'")
   expect_error(
     gof_test(NULL, "vmf", control = list(derivative_grid_size = 32L)), "odd")
   expect_error(gof_test(
@@ -168,8 +136,8 @@ test_that("public controls reject incompatible phases, families and modes", {
 })
 
 test_that("public rescue controls preserve internal defaults", {
-  expert <- resolve_gof_quadform_control(list(quadform_control = list(
-    mc_abs_error = .001, mc_batch_size = 100L)), TRUE)
+  expert <- list(mvnormal_quadform_mc_abs_error = .001,
+                 mvnormal_quadform_mc_batch_size = 100L)
   settings <- mvnormal_quadform_settings(expert)
   defaults <- mvnormal_quadform_settings(list())
   expect_identical(settings[c("mc_abs_error", "mc_batch_size")],
@@ -179,40 +147,11 @@ test_that("public rescue controls preserve internal defaults", {
     defaults[setdiff(names(settings), c("mc_abs_error", "mc_batch_size"))])
 })
 
-test_that("gof_test rejects selectors for profiles and corrections with a single method", {
-  # `vmf_fixed_kappa` needs its known concentration before the selectors are
-  # checked.
-  call_family <- function(family, control) {
-    args <- list(NULL, family, control = control)
-    if (family == "vmf_fixed_kappa") args$kappa <- 3
-    do.call(gof_test, args)
-  }
-  for (family in c(
-    "normal", "vmf_fixed_kappa", "cardioid", "normal_sigma_Id")) {
-    expect_error(call_family(family, list(derivative_method = "auto")),
-                 "derivative_method.*is not configurable")
-  }
+test_that("gof_test rejects removed profile and tolerance options", {
   for (name in c("profile_method", "profile_normalization_tol",
                  "logistic_gaussian_simplex_tol")) {
     expect_error(
       gof_test(NULL, "logistic_gaussian", control = setNames(list(1e-8), name)),
       paste0("Unknown name ", name, ""), fixed = TRUE)
   }
-})
-
-test_that("optimizer phases and refit starts are independent", {
-  null <- list(type = "composite")
-  options <- list(observed = list(maxit = 351L),
-                  refit = list(optim = list(maxit = 81L)))
-  ub <- resolve_gof_fit_control(list(optim_control = options),
-                                "uniform_beta_mixture", null, FALSE)
-  expect_identical(ub$optim, options$observed)
-  expect_identical(ub$refit$optim, options$refit$optim)
-  start <- list(mu = c(1, 0, 0), rho = .2)
-  cardioid <- resolve_gof_fit_control(
-    list(
-      theta_start = start, optim_control = list(observed = options$observed)),
-    "cardioid", null, FALSE)
-  expect_identical(cardioid$theta_start, start)
-  expect_null(cardioid$refit)
 })

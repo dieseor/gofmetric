@@ -346,9 +346,7 @@ test_that("uniform-beta keeps the best valid candidate, retries failed warm star
 
   calls <- 0L
   converged_call <- 0L
-  warm <- list(theta_start = weighted,
-               uniform_beta_mixture_warm_start_only = TRUE,
-               uniform_beta_mixture_n_starts = 1L)
+  warm <- list(theta_start = weighted)
   n_fallback <- min(12L, length(uniform_beta_mixture_start_thetas_s2(
     x, weights, control = list(theta_start = weighted))))
   refit <- uniform_beta_mixture_mle_s2_weighted(x, weights, control = warm)

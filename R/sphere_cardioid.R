@@ -192,7 +192,7 @@ mle_sph_car_weighted <- function(
     -sum(scaled_weights * logdens)
   }
 
-  optim_control <- control$optim %||% list()
+  optim_control <- control[["optim"]] %||% list()
   opt <- stats::optim(
     par = c(rho0, mu0),
     fn = objective,

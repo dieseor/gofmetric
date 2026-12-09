@@ -251,9 +251,8 @@ are rejected.
   \code{"vmf"}, \code{"vmf_fixed_kappa"}, \code{"cardioid"},
   \code{"small_circle"} and \code{"uniform_beta_mixture"}, choose
   \code{"chordal"} (the default) or \code{"geodesic"}.}
-  \item{\code{control}}{named list of applicable numerical and execution
-  options (default \code{NULL}). Rescue options apply if the corresponding
-  rescue is used. See \sQuote{Control options}.}
+  \item{\code{control}}{named list of numerical and execution options
+  (default \code{NULL}). See \sQuote{Control options}.}
 }
 
 The package uses numerical integration for vMF and HvMF profiles, and
@@ -262,58 +261,60 @@ Legendre expansions for Small Circle and uniform--beta profiles.
 
 \section{Control options}{
 
+Unknown names are rejected. Options that do not apply to the selected
+model or bootstrap are ignored.
 \describe{
-  \item{\code{progress_bar}, \code{bootstrap_chunk_size}}{
-  \code{progress_bar} shows bootstrap progress (default \code{FALSE}).
-  \code{bootstrap_chunk_size} is a positive integer giving replicates
-  per block (default chosen by the bootstrap method).}
-  \item{\code{fast_multiplier_cache_corrections}}{
-  \code{"auto"} follows the route default, and \code{TRUE} or \code{FALSE}
-  requests or disables caching where possible.}
-  \item{\code{derivative_method}, \code{derivative_mc_size},
-  \code{derivative_mc_seed}, \code{derivative_grid_size}}{
-  In the fast bootstrap, \code{derivative_method} accepts \code{"auto"}
-  (default), \code{"score_mc"} or \code{"quadrature"} for MVN,
-  logistic Gaussian, free vMF and HvMF. The default is quadrature for
-  vMF and HvMF and score Monte Carlo for MVN and logistic Gaussian.
-  Fixed-concentration vMF uses quadrature.
-  For score Monte Carlo, \code{derivative_mc_size} is a positive integer.
-  It defaults to 10,000 for MVN, both logistic Gaussian families and the
-  isotropic normal, and 1,000 elsewhere. The integer
-  \code{derivative_mc_seed} defaults to \code{NULL} (bootstrap RNG stream).
-  For directional quadrature, \code{derivative_grid_size} defaults to
-  4097, with an odd minimum of 17 for vMF (33 with fixed concentration)
-  and a minimum of 3 for HvMF.}
-  \item{\code{gaussian_quadrature_abs_tol}}{
-  Positive absolute tolerance (default \code{1e-5}) for fast MVN and
-  logistic Gaussian tests with \code{derivative_method = "quadrature"}
+  \item{\code{progress_bar}}{\code{TRUE} shows the bootstrap progress
+  (default \code{FALSE}). All models.}
+  \item{\code{fast_multiplier_cache_corrections}}{\code{"auto"} (default)
+  follows the route default; \code{TRUE} or \code{FALSE} requests or
+  disables caching where possible. Fast bootstrap.}
+  \item{\code{derivative_method}}{\code{"auto"} (default),
+  \code{"score_mc"} or \code{"quadrature"}. Fast bootstrap of
+  \code{"mvnormal"}, \code{"logistic_gaussian"}, \code{"vmf"} and
+  \code{"hvmf"}. \code{"auto"} is score Monte Carlo for the Gaussian
+  families and quadrature for vMF and HvMF. The other models use score
+  Monte Carlo, except \code{"vmf_fixed_kappa"}, which uses quadrature.}
+  \item{\code{derivative_mc_size}, \code{derivative_mc_seed}}{Number of
+  score Monte Carlo draws, a positive integer (default 10,000 for
+  \code{"mvnormal"}, both logistic Gaussian families and
+  \code{"normal_sigma_Id"}, and 1,000 otherwise), and their integer seed
+  (default \code{NULL}: the bootstrap RNG stream). Fast bootstrap with score
+  Monte Carlo.}
+  \item{\code{derivative_grid_size}}{Grid size of the derivative quadrature
+  (default 4097), odd and at least 17 for \code{"vmf"}, odd and at least 33
+  for \code{"vmf_fixed_kappa"}, and at least 3 for \code{"hvmf"}. Fast
+  bootstrap with quadrature.}
+  \item{\code{gaussian_quadrature_abs_tol}}{Positive absolute tolerance of
+  the Gaussian quadrature (default \code{1e-5}). Fast \code{"mvnormal"} and
+  \code{"logistic_gaussian"} with \code{derivative_method = "quadrature"}
   and at least two Gaussian coordinates.}
-  \item{\code{profile_l_max}, \code{profile_quad_n}, \code{time_quad_n}}{
-  Legendre degree and quadrature order default to 200 and 400 for
-  Small Circle, 150 and 100 for uniform--beta, and 100 and 400 for the
-  spatial part of the spherical time mixture. The degree is nonnegative
-  and the order is positive, both integers.
-  The spherical time mixture uses \code{time_quad_n = 64L} temporal nodes
-  by default, with a minimum of two.}
-  \item{\code{theta_start}, \code{optim_control}}{
-  Optional starting parameters and optimizer settings for a composite
-  cardioid, Small Circle, uniform--beta or spherical time mixture (spatial
-  fit). \code{theta_start} applies to the observed fit. Set
-  \code{optim_control$observed} or \code{optim_control$refit} to lists
-  of \code{optim} options. Available refits can be configured separately
-  and accept \code{theta_start} for cardioid and Small Circle.
-  Uniform--beta refits start from the observed estimate with
-  \code{maxit = 80L} and \code{reltol = 1e-6} by default.
-  \code{maxit} is a nonnegative integer. Cardioid uses L-BFGS-B
-  (\code{factr}, \code{pgtol}). The other fits use BFGS
-  (\code{reltol}, \code{abstol}).}
-  \item{\code{quadform_control}}{
-  Monte Carlo rescue options for Gaussian quadratic-form profiles.
-  They apply if rescue is needed and are unavailable for the isotropic
-  normal and one-coordinate Gaussian profiles. \code{mc_abs_error}
-  (default \code{1e-4}) is the positive target interval half-width.
-  \code{mc_batch_size} (default \code{1000000L}) is the positive integer
-  number of draws per batch.}
+  \item{\code{profile_l_max}, \code{profile_quad_n}}{Legendre degree, a
+  nonnegative integer, and quadrature order, a positive integer, of the
+  profiles. Defaults: 200 and 400 for \code{"small_circle"}, 150 and 100 for
+  \code{"uniform_beta_mixture"}, and 100 and 400 for the spatial part of
+  \code{"spherical_time_mixture"}.}
+  \item{\code{time_quad_n}}{Number of temporal quadrature nodes, at least 2
+  (default 64). \code{"spherical_time_mixture"}.}
+  \item{\code{theta_start}}{Starting parameters of the observed fit.
+  Composite \code{"cardioid"}, \code{"small_circle"},
+  \code{"uniform_beta_mixture"} and \code{"spherical_time_mixture"}
+  (spatial fit).}
+  \item{\code{optim_control}}{List with \code{observed}, the \code{optim}
+  options of the observed fit, and \code{refit}, a list with the
+  \code{optim} options and \code{theta_start} of the re-estimated bootstrap
+  refits. Same models as \code{theta_start}. \code{maxit} is a nonnegative
+  integer. Cardioid uses L-BFGS-B (\code{factr}, \code{pgtol}); the other
+  fits use BFGS (\code{reltol}, \code{abstol}). Uniform--beta refits start
+  from the observed estimate with \code{maxit = 80L} and
+  \code{reltol = 1e-6} by default.}
+  \item{\code{quadform_control}}{Monte Carlo rescue of Gaussian
+  quadratic-form profiles, used only if the deterministic methods fail.
+  \code{mc_abs_error} (default \code{1e-4}) is the positive target interval
+  half-width and \code{mc_batch_size} (default \code{1000000L}) the positive
+  integer number of draws per batch. \code{"mvnormal"},
+  \code{"restricted_spiked_normal"} and both logistic Gaussian families,
+  with at least two Gaussian coordinates.}
 }
 }
 

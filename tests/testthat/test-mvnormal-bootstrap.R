@@ -176,6 +176,8 @@ test_that("mvnormal fast preparation uses Gaussian MLE influence correction", {
 })
 
 test_that("mvnormal fast multiplier supports the sample-based KS grid", {
+  op <- options(gofmetric.chunk_size = 2L)
+  on.exit(options(op), add = TRUE)
   kernel <- fast_sample_ks_cvm_stats_cpp
   cache_used <- logical()
   local_mocked_bindings(
@@ -208,8 +210,7 @@ test_that("mvnormal fast multiplier supports the sample-based KS grid", {
   result <- gof_test(x, "mvnormal", B = 4, seed = 1206,
                      keep = list(bootstrap_statistics = TRUE),
                      control = list(derivative_mc_size = 250L,
-                                    derivative_mc_seed = 1207L,
-                                    bootstrap_chunk_size = 2L))
+                                    derivative_mc_seed = 1207L))
 
   expect_true(result$inference$ks$p_value >= 0 &&
               result$inference$ks$p_value <= 1)
@@ -221,6 +222,8 @@ test_that("mvnormal fast multiplier supports the sample-based KS grid", {
   expect_identical(cache_used, c(TRUE, TRUE))
 })
 test_that("mvnormal fast bootstrap is unchanged by correction caching and workers", {
+  op <- options(gofmetric.chunk_size = 4L)
+  on.exit(options(op), add = TRUE)
   for (d in c(2L, 10L)) {
     set.seed(1300L + d)
     x <- mvtnorm::rmvnorm(n = 18L, mean = rep(0, d), sigma = diag(d))
@@ -229,7 +232,6 @@ test_that("mvnormal fast bootstrap is unchanged by correction caching and worker
                keep = list(bootstrap_statistics = TRUE),
                control = list(derivative_mc_size = 120L,
                               derivative_mc_seed = 1500L + d,
-                              bootstrap_chunk_size = 4L,
                               fast_multiplier_cache_corrections = cache))
     }
     cached <- run(TRUE)

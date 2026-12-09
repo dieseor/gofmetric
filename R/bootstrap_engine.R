@@ -24,6 +24,12 @@ multiplier_bootstrap_gof <- function(data,
   keep_profiles <- keep$observed_profiles
   B <- as.integer(B)
   n_cores <- as.integer(n_cores)
+  # The derivative method concerns only the fast correction
+  if (bootstrap_method != "fast") control$derivative_method <- NULL
+  # optim options of the observed fit; run_bootstrap_chunk sets the refit ones.
+  # Fits read control[["optim"]], as control$optim partially matches
+  # optim_control.
+  control$optim <- control$optim_control$observed
   want_ks <- "ks" %in% statistics
   want_cvm <- "cvm" %in% statistics
 

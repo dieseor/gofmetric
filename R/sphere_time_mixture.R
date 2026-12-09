@@ -470,7 +470,7 @@ fit_spherical_time_spatial_mixture <- function(x, u, control = list(),
   nu_eps <- 1e-6
   c_min <- 1e-8
   c_max <- 1e6
-  optim_control <- control$optim %||% list(maxit = 500L, reltol = 1e-10)
+  optim_control <- control[["optim"]] %||% list(maxit = 500L, reltol = 1e-10)
   base_start <- control$theta_start %||%
     spherical_time_spatial_initial_theta(x = x, u = u, nu_eps = nu_eps)
   base_start <- spherical_time_spatial_shared_theta(base_start, nu_eps = nu_eps,

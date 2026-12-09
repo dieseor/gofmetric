@@ -29,11 +29,12 @@ test_that("fixed-kappa vMF tangent score has the stated Fisher information", {
 })
 
 test_that("fixed-kappa vMF composite test takes the fast route with quadrature", {
+  op <- options(gofmetric.chunk_size = 5L)
+  on.exit(options(op), add = TRUE)
   set.seed(1402)
   x <- rotasym::r_vMF(18L, mu = c(1, 0, 0), kappa = 1)
   fit <- gof_test(h0 = "vmf_fixed_kappa", data = x, kappa = 1, B = 7L,
-                  seed = 1403L, distance_type = "geodesic",
-                  control = list(bootstrap_chunk_size = 5L))
+                  seed = 1403L, distance_type = "geodesic")
   expect_identical(fit$bootstrap$used, "fast")
   expect_null(fit$diagnostics$derivative_mc_size)
   expect_true(all(is.finite(unlist(fit$bootstrap$statistics))))

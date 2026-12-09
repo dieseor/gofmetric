@@ -305,7 +305,7 @@ test_that("valid partial estimation and consistent restrictions are preserved", 
     for (unknown in c("mu", "sigma")) {
       fixed <- args[if (unknown == "mu") 3L else 2L]
       fit <- gof_test(args$data, family, bootstrap = "reestimated",
-                      null = list(type = "COMPOSITE", fixed = fixed), B = 2L,
+                      null = list(type = "composite", fixed = fixed), B = 2L,
                       seed = 7L)
       expect_identical(fit$observed$theta_hat[names(fixed)], fixed)
     }
@@ -357,19 +357,19 @@ test_that("gof_test reports which bootstrap was used", {
 })
 
 test_that("actual fallbacks retain the ordered bootstrap refits when requested", {
+  op <- options(gofmetric.chunk_size = 2L)
+  on.exit(options(op), add = TRUE)
   set.seed(1)
   cases <- list(
     cardioid = list(
       data = rbind(diag(3), -diag(3)),
       k = 1L,
-      statistics = c("ks", "cvm"),
-      control = list(bootstrap_chunk_size = 2L)
+      statistics = c("ks", "cvm")
     ),
     uniform_beta_mixture = list(
       data = r_sph_uniform_beta_mixture(16L, c(0, 0, 1), .2, 8, .65),
       distance_type = "geodesic", statistics = "cvm",
-      control = list(profile_l_max = 24L, profile_quad_n = 24L,
-                     bootstrap_chunk_size = 2L)
+      control = list(profile_l_max = 24L, profile_quad_n = 24L)
     )
   )
   reasons <- c(cardioid = "cardioid_rho_zero_nonidentification",
@@ -428,13 +428,15 @@ test_that("fast runs and simple nulls have no bootstrap refits to retain", {
 })
 
 test_that("parallel reestimated bootstrap reports chunk progress", {
+  op <- options(gofmetric.chunk_size = 1L)
+  on.exit(options(op), add = TRUE)
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
   progress <- capture.output(
     fit <- gof_test(
       x, "normal", theta = list(mu = 0, sigma = 1),
       bootstrap = "reestimated", statistics = "ks", B = 4,
       n_cores = 2, seed = 23,
-      control = list(progress_bar = TRUE, bootstrap_chunk_size = 1L)
+      control = list(progress_bar = TRUE)
     ),
     type = "message"
   )
@@ -444,12 +446,14 @@ test_that("parallel reestimated bootstrap reports chunk progress", {
 })
 
 test_that("fast bootstrap reports chunk progress", {
+  op <- options(gofmetric.chunk_size = 1L)
+  on.exit(options(op), add = TRUE)
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
   progress <- capture.output(
     fit <- gof_test(
       x, "normal", bootstrap = "fast", statistics = "ks", B = 2,
       seed = 24,
-      control = list(progress_bar = TRUE, bootstrap_chunk_size = 1L)
+      control = list(progress_bar = TRUE)
     ),
     type = "message"
   )

@@ -71,18 +71,13 @@ run_bootstrap_chunk <- function(
     if (composite_null && zero_multiplier[b]) {
       theta_star <- theta_start
     } else if (composite_null) {
-      # Refits do not inherit the start and optim options of the observed fit
+      # Refits read their start and optim options from optim_control$refit.
+      # Some models start them from the observed estimate by default.
       bootstrap_control <- control
-      bootstrap_control$theta_start <- control$refit$theta_start
-      bootstrap_control$optim <- control$refit$optim
-      # Start the uniform-beta refit from the observed mixture estimate.
-      if (!is.null(theta_start) && grepl("^uniform_beta_mixture_", spec$name)) {
-        bootstrap_control$theta_start <- theta_start
-        bootstrap_control$uniform_beta_mixture_warm_start_only <- TRUE
-        bootstrap_control$uniform_beta_mixture_n_starts <- 1L
-        bootstrap_control$optim <- bootstrap_control$optim %||%
-          list(maxit = 80L, reltol = 1e-6)
-      }
+      bootstrap_control$theta_start <-
+        control$optim_control$refit$theta_start %||%
+          if (isTRUE(spec$refit_from_estimate)) theta_start
+      bootstrap_control$optim <- control$optim_control$refit$optim
       theta_star <- withCallingHandlers({
         fit <- spec$fit_theta(data = data, weights = normalized_weights,
                               null = null, control = bootstrap_control)

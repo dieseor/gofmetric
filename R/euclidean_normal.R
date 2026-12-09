@@ -341,7 +341,8 @@ prep_normal_sigma_Id_fast <- function(spec, data, theta_hat, ks_prep = NULL,
     score_matrix_fn = score_matrix_fn,
     sample_fn = sample_fn,
     Vhat = fisher_hat,
-    vhat_method = "normal_sigma_Id_analytic_fisher"
+    vhat_method = "normal_sigma_Id_analytic_fisher",
+    default_mc_size = 10000L
   )
 }
 make_normal_sigma_Id_spec <- function() {

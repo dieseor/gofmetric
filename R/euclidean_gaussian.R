@@ -266,11 +266,9 @@ make_gaussian_spec <- function(name, label,
                                fit_theta, normalize_theta, gauss, coords, point,
                                distance_matrix, normalize_data, n_obs,
                                observation_at, fast_prepare, extras = list()) {
+  # The fast quadrature correction also evaluates the profiles by quadrature
   use_quadrature <- function(control) {
-    derivative_method <-
-      tolower(as.character(control$derivative_method %||% ""))
-    isTRUE(control$.gof_gaussian_profile_quadrature) ||
-      derivative_method %in% c("quadrature", "auto")
+    identical(control$derivative_method, "quadrature")
   }
   spectral <- function(g) list(values = g$eigenvalues_full,
                                vectors = g$eigenvectors_full)

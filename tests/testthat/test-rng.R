@@ -71,9 +71,11 @@ test_that("the auxiliary seed is local and the bootstrap seed retains the legacy
 })
 
 test_that("the two bootstrap methods agree across worker counts", {
+  op <- options(gofmetric.chunk_size = 2L)
+  on.exit(options(op), add = TRUE)
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
   run <- function(method, n_cores) {
-    control <- list(bootstrap_chunk_size = 2L)
+    control <- list()
     if (method == "fast") control$derivative_mc_size <- 80L
     gof_test(x, "normal", bootstrap = method, B = 6L, seed = 41L,
              n_cores = n_cores, control = control)

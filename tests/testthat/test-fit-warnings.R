@@ -33,7 +33,17 @@ test_that("observed optimizer warnings are distinct from reestimated refit warni
     expect_true(all(grepl("^optim convergence code 1: iteration limit reached",
                           refits$message)))
 
-    # A simple null rejects optimizer controls; the profile options still apply.
+    # Options of the observed fit do not reach the refits
+    args$control$optim_control <- maxit["observed"]
+    warnings <- character()
+    result <- withCallingHandlers(do.call(gof_test, args), warning = function(w) {
+      warnings <<- c(warnings, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
+    expect_length(warnings, 1L)
+    expect_null(result$diagnostics$bootstrap_fit_warnings)
+
+    # A simple null has nothing to fit
     args$theta <- result$observed$theta_hat
     args$control$optim_control <- NULL
     expect_no_warning(do.call(gof_test, args))
@@ -85,10 +95,12 @@ incident_run <- function(action, cores = 1L, fallback = FALSE) {
   spec$fast_multiplier_fallback <- function(...) "test fallback"
   draws <- list(1:4, 4:1, rep(1, 4), c(1, 2, 2, 1))
   i <- 0L
+  op <- options(gofmetric.chunk_size = 2L)
+  on.exit(options(op), add = TRUE)
   multiplier_bootstrap_gof(
     c(-2, -1, 0, 2), spec, list(type = "composite"), B = 4L,
     bootstrap_method = if (fallback) "fast" else "reestimated",
-    n_cores = cores, control = list(reestimated_bootstrap_chunk_size = 2L),
+    n_cores = cores,
     multipliers = list(mean = 1, sd = 1, generator = function(n) {
       i <<- i + 1L
       draws[[i]]

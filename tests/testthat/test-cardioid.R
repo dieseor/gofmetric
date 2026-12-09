@@ -210,7 +210,7 @@ test_that("cardioid composite bootstrap stores varying theta stars", {
       bootstrap_statistics = TRUE,
       bootstrap_thetas = TRUE
     ),
-    control = list(optim = list(maxit = 1000))
+    control = list(optim_control = list(observed = list(maxit = 1000)))
   )
 
   theta_star <- result$bootstrap$theta_star

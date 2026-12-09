@@ -470,7 +470,7 @@ small_circle_mle_s2_weighted <- function(
     value
   }
 
-  optim_control <- control$optim %||% list(maxit = 500L, reltol = 1e-10)
+  optim_control <- control[["optim"]] %||% list(maxit = 500L, reltol = 1e-10)
   if (identical(nu_optim, "logistic")) {
     opt <- stats::optim(
       par = c(

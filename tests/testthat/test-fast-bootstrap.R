@@ -1,10 +1,12 @@
 test_that("fast and reestimated bootstraps share the observed statistics", {
+  op <- options(gofmetric.chunk_size = 2L)
+  on.exit(options(op), add = TRUE)
   set.seed(2328)
   x <- normalize_vmf_data(rotasym::r_vMF(24, mu = c(0, 0, 1), kappa = 2.5))
   run <- function(bootstrap, control) {
     gof_test(x, "vmf", B = 4L, seed = 2329L, distance_type = "geodesic",
              bootstrap = bootstrap,
-             control = c(list(bootstrap_chunk_size = 2L), control))
+             control = control)
   }
   fast <- run("fast", list(derivative_method = "quadrature"))
   slow <- run("reestimated", list())
@@ -144,14 +146,13 @@ test_that("fast bootstrap chunking preserves fast multiplier results", {
                           control = list(derivative_method = "quadrature"),
                           bootstrap = "fast")
 
+  op <- options(gofmetric.chunk_size = 5L)
+  on.exit(options(op), add = TRUE)
   result_chunked <- gof_test(
     h0 = "vmf", data = x, null = list(type = "composite"),
     statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 12, seed = 81,
     n_cores = 1,
-    control = list(
-      derivative_method = "quadrature",
-      bootstrap_chunk_size = 5L
-    ),
+    control = list(derivative_method = "quadrature"),
     bootstrap = "fast")
 
   expect_equal(

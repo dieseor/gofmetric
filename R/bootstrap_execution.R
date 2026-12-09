@@ -44,7 +44,7 @@ run_fast_bootstrap <- function(
       fast_prep$D_cvm, stat = "cvm", control = control
     )
   }
-  if (isTRUE(control$.gof_explicit_cache) &&
+  if (fast_options$cache_corrections != "auto" &&
       is.null(stream_prep$correction_cache) ==
         (fast_options$cache_corrections == "true")) {
     stop("control$fast_multiplier_cache_corrections cannot be honored on ",
@@ -54,12 +54,10 @@ run_fast_bootstrap <- function(
   n_reps <- nrow(weight_matrix)
   ks_values <- if (want_ks) rep(NA_real_, n_reps) else NULL
   cvm_values <- if (want_cvm) rep(NA_real_, n_reps) else NULL
-  chunk_size <- control$fast_bootstrap_chunk_size %||% NULL
+  # Option gofmetric.chunk_size: lets the tests force several blocks
+  chunk_size <- getOption("gofmetric.chunk_size")
   if (is.null(chunk_size) && !is.null(stream_prep)) {
     chunk_size <- 100L
-  }
-  if (!is.null(chunk_size)) {
-    chunk_size <- as.integer(chunk_size)
   }
   n_cores <- max(1L, as.integer(n_cores))
   replicate_blocks <- if (is.null(chunk_size)) {
@@ -157,7 +155,7 @@ run_reestimated_bootstrap_chunks <- function(
   n_cores_effective <- min(max(1L, as.integer(n_cores)), n_reps)
   show_progress <- isTRUE(control$progress_bar %||% FALSE)
   progress_label <- "bootstrap"
-  chunk_size <- control$reestimated_bootstrap_chunk_size %||% NULL
+  chunk_size <- getOption("gofmetric.chunk_size")
   if (is.null(chunk_size)) {
     if (show_progress) {
       target_chunks <- max(n_cores_effective, 8L * n_cores_effective)

@@ -1,11 +1,3 @@
-test_that("simple hypotheses reject explicit fitting options", {
-  x <- c(-2, -1, 0, 1, 2)
-  theta <- list(mu = 0, sigma = 1)
-  expect_error(
-    gof_test(x, "normal", theta, control = list(optim_control = list())),
-    "optim_control.*composite")
-})
-
 test_that("numeric controls and selectors reject malformed explicit values", {
   x <- c(-2, -1, 0, 1, 2)
   expect_error(
@@ -26,22 +18,6 @@ test_that("numeric controls and selectors reject malformed explicit values", {
   expect_error(
     mvnormal_quadform_settings(list(mvnormal_quadform_mc_abs_error = -1)),
     "mvnormal_quadform_mc_abs_error")
-})
-
-test_that("an invalid derivative selector gives model-specific advice", {
-  for (family in c("mvnormal", "logistic_gaussian")) {
-    expect_error(gof_test(NULL, family,
-                          control = list(derivative_method = "Deterministic")),
-                 "deterministic.*Use 'score_mc'")
-  }
-  for (family in c("vmf", "hvmf")) {
-    expect_error(gof_test(NULL, family,
-                          control = list(derivative_method = "deterministic")),
-                 "deterministic.*Use 'quadrature'")
-  }
-  expect_error(gof_test(NULL, "normal",
-                        control = list(derivative_method = "deterministic")),
-               "deterministic.*Omit control\\$derivative_method")
 })
 
 test_that("multiplier generators validate vector type and scale before coercion", {

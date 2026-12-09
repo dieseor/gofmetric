@@ -54,6 +54,8 @@ test_that("the fast kernel centers zero multiplier rows", {
 })
 
 test_that("reestimation reuses theta_hat in the zero row and keeps replicate order", {
+  op <- options(gofmetric.chunk_size = 1L)
+  on.exit(options(op), add = TRUE)
   run <- function(keep_thetas, n_cores = 1L) {
     gof_test(
       zero_row_sample,
@@ -64,8 +66,7 @@ test_that("reestimation reuses theta_hat in the zero row and keeps replicate ord
       n_cores = n_cores,
       seed = 17L,
       keep = list(bootstrap_thetas = keep_thetas),
-      multipliers = scripted_zero_row_multipliers(zero_row_draws),
-      control = list(bootstrap_chunk_size = 1L)
+      multipliers = scripted_zero_row_multipliers(zero_row_draws)
     )
   }
   fit <- run(TRUE)
