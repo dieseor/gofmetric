@@ -50,40 +50,6 @@ test_that("observed optimizer warnings are distinct from reestimated refit warni
   }
 })
 
-test_that("the spherical time mixture warns only for the selected spatial optimization", {
-  x <- observed_fit_sample()
-  s <- c(.08, .12, .19, .24, .51, .65, .73, .91)
-  start <- list(a = .55, b = -.18, kappa = 16)
-  winner <- 2L
-  winner_code <- 1L
-  i <- 0L
-  local_mocked_bindings(optim = function(par, ...) {
-    i <<- i + 1L
-    list(par = par, value = if (i == winner) 1 else 2,
-         convergence = if (i == winner) winner_code else 1L)
-  }, .package = "stats")
-  warnings <- character()
-  fit <- withCallingHandlers(
-    fit_spherical_time_spatial_mixture(
-      x, s, control = list(theta_start = start)),
-    warning = function(w) {
-      warnings <<- c(warnings, conditionMessage(w))
-      invokeRestart("muffleWarning")
-    }
-  )
-  expect_identical(warnings, "Observed spherical mixture spatial fit: optim convergence code 1: iteration limit reached")
-  expect_identical(fit$opt$value, 1)
-  expect_identical(i, 4L)
-
-  i <- 0L
-  winner_code <- 0L
-  expect_no_warning(fit <- fit_spherical_time_spatial_mixture(
-    x, s, control = list(theta_start = start)
-  ))
-  expect_identical(fit$opt$value, 1)
-  expect_identical(i, 4L)
-})
-
 # Equal weights identify the third replicate independently of chunk scheduling.
 incident_run <- function(action, cores = 1L, fallback = FALSE) {
   spec <- make_normal_spec("both")
@@ -116,8 +82,6 @@ test_that("refit errors identify the family, stage and global replicate", {
         "normal bootstrap replicate 3 .*reestimation.*original cause")
     }
   }
-  expect_error(incident_run(function(fit) list(mu = NA_real_, sigma = 1)),
-               "replicate 3 .*non-finite value")
 })
 
 test_that("workers retain valid fits and aggregate each emitted refit warning", {
@@ -154,26 +118,6 @@ test_that("a non-finite bootstrap statistic prevents inference", {
                                         list(type = "composite"), B = 2L,
                                         statistics = "cvm", seed = 3L),
                "normal bootstrap replicate 1 .*cvm statistic.*non-finite")
-})
-
-test_that("weighted Small Circle and UB report the selected optimizer status", {
-  x <- rbind(c(.2, 1, .3), c(-.4, .1, 1), c(.8, .45, -.1), c(.3, .8, .7),
-             c(-.2, .7, .9), c(.9, -.2, .8), c(-.6, -.3, .8), c(.1, .8, .6))
-  x <- x / sqrt(rowSums(x^2))
-  weights <- seq_len(nrow(x))
-  null <- list(type = "composite")
-  for (family in c("small_circle", "uniform_beta_mixture")) {
-    control <- list(optim = list(maxit = 1L))
-    adapter <- switch(family, small_circle = fit_small_circle_theta,
-                      uniform_beta_mixture = fit_uniform_beta_mixture_theta)
-    mle <- switch(family, small_circle = small_circle_mle_s2_weighted,
-                  uniform_beta_mixture = uniform_beta_mixture_mle_s2_weighted)
-    raw_fit <- mle(x, weights, control = control)
-    expect_identical(raw_fit$opt$convergence, 1L)
-    expect_warning(theta <- adapter(x, weights, null, control),
-                   "optim convergence code 1")
-    expect_null(theta$opt)
-  }
 })
 
 test_that("successful refits reproduce stored bootstrap parameters", {

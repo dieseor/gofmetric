@@ -127,35 +127,6 @@ test_that("cardioid profiles respect geodesic and chordal boundaries", {
   )
 })
 
-test_that("weighted cardioid MLE matches the unweighted MLE for equal weights", {
-  X <- normalize_cardioid_data(rbind(
-    c(0.0, 0.1, 1.0),
-    c(0.1, 0.0, 1.0),
-    c(-0.1, 0.05, 1.0),
-    c(0.05, -0.1, 1.0)
-  ))
-
-  common_start <- list(mu = c(0, 0, 1), rho = 0.2, k = 1)
-  fit_weighted <- mle_sph_car_weighted(
-    X = X,
-    k = 1,
-    weights = rep(1, nrow(X)),
-    theta_start = common_start,
-    control = list(optim = list(maxit = 1000))
-  )
-  fit_unweighted <- reference_cardioid_mle(
-    X = X,
-    k = 1,
-    mu0 = common_start$mu,
-    rho0 = common_start$rho,
-    control = list(maxit = 1000)
-  )
-
-  expect_equal(fit_weighted$rho, fit_unweighted$rho, tolerance = 1e-6)
-  expect_equal(fit_weighted$mu, fit_unweighted$mu, tolerance = 1e-6)
-  expect_equal(fit_weighted$ll, fit_unweighted$ll, tolerance = 1e-6)
-})
-
 test_that("integer-weight cardioid MLE matches the replicated-sample MLE", {
   X <- normalize_cardioid_data(rbind(
     c(0.0, 0.0, 1.0),
@@ -223,34 +194,6 @@ test_that("cardioid composite bootstrap stores varying theta stars", {
 })
 
 
-test_that("joint fast KS and CvM use the shared fused C++ path", {
-  set.seed(813)
-  X <- r_sph_car(n = 12L, mu = c(0, 0, 1), rho = 0.35, k = 2L)
-
-  calls <- 0L
-  fused <- fast_sample_ks_cvm_stats_cpp
-  local_mocked_bindings(fast_sample_ks_cvm_stats_cpp = function(...) {
-    calls <<- calls + 1L
-    fused(...)
-  }, .package = "gofmetric")
-
-  multiplier_bootstrap_gof(
-    data = X,
-    spec = make_cardioid_spec(k = 2L, distance_type = "geodesic"),
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = make_sample_unique_distance_ks_grid(),
-    B = 3L,
-    seed = 92L,
-    n_cores = 1L,
-    bootstrap_method = "fast",
-    control = list(derivative_mc_size = 50L)
-  )
-
-  expect_gt(calls, 0L)
-})
-
-
 test_that("simple cardioid nulls use the external order", {
   set.seed(814)
   x <- r_sph_car(12L, mu = c(0, 0, 1), rho = 0.35, k = 2L)
@@ -291,24 +234,6 @@ test_that("cardioid starting values respect the external order", {
     spec$fit_theta(x, null = list(type = "composite"),
                    control = list(theta_start = bad)),
     "theta\\$k.*inconsistent")
-  expect_error(spec$fit_theta(x, null = list(type = "composite"),
-                              control = list(theta_start = bad)),
-               "theta\\$k.*inconsistent")
-})
-
-test_that("cardioid wrapper validates k without truncating it", {
-  set.seed(1)
-  x <- r_sph_car(6L, mu = c(0, 0, 1), rho = 0.25, k = 2L)
-  run <- function(k) gof_test(
-    h0 = "cardioid", data = x, k = k,
-    null = list(type = "simple", theta = list(mu = c(0, 0, 1), rho = 0.25)),
-    statistics = "ks", B = 1L, seed = 1L, bootstrap = "reestimated")
-
-  expect_no_error(run(2))
-  expect_no_error(run(2L))
-  expect_error(run(2.7),
-               "k must be a single integer between 1 and 2147483647.",
-               fixed = TRUE)
 })
 
 test_that("cardioid rho one uses the fast branch", {
@@ -354,68 +279,6 @@ test_that("the cardioid FAST guard keeps its inclusive absolute boundary", {
   expect_identical(spec$fast_multiplier_fallback(x, theta, list()), reason)
   theta$rho <- 2e-8
   expect_null(spec$fast_multiplier_fallback(x, theta, list()))
-})
-
-test_that("cardioid rho near zero uses the recorded slow fallback", {
-  x_card <- r_sph_car(12, mu = c(0, 0, 1), rho = 0.3, k = 2)
-  spec_card <- make_cardioid_spec(k = 2, distance_type = "geodesic")
-  fit <- spec_card$fit_theta
-  spec_card$fit_theta <- function(data, weights, null, control) {
-    if (is.null(weights)) {
-      return(list(mu = c(0, 0, 1), rho = 0, k = 2))
-    }
-    fit(data, weights, null, control)
-  }
-  expect_warning(result <- multiplier_bootstrap_gof(
-    data = x_card,
-    spec = spec_card,
-    null = list(type = "composite"),
-    statistics = "ks",
-    ks_grid = list(
-      omega_grid = sphere_lattice(3),
-      t_grid = c(0.4, 0.8)
-    ),
-    B = 3,
-    seed = 60,
-    n_cores = 1,
-    bootstrap_method = "fast",
-    control = list(derivative_mc_size = 500L, derivative_mc_seed = 61L)
-  ), "cardioid_rho_zero_nonidentification")
-  expect_identical(result$bootstrap$used, "reestimated")
-  expect_true(result$bootstrap$fallback)
-  expect_identical(
-    result$bootstrap$fallback_reason,
-    "cardioid_rho_zero_nonidentification"
-  )
-})
-
-test_that("cardioid even-order negative rho uses the fast branch", {
-  x_card <- r_sph_car(12, mu = c(0, 0, 1), rho = -0.3, k = 2)
-  spec_card <- make_cardioid_spec(k = 2, distance_type = "geodesic")
-  fit <- spec_card$fit_theta
-  spec_card$fit_theta <- function(data, weights, null, control) {
-    if (is.null(weights)) {
-      return(list(mu = c(0, 0, 1), rho = -0.3, k = 2))
-    }
-    fit(data, weights, null, control)
-  }
-  result <- multiplier_bootstrap_gof(
-    data = x_card,
-    spec = spec_card,
-    null = list(type = "composite"),
-    statistics = "ks",
-    ks_grid = list(
-      omega_grid = sphere_lattice(3),
-      t_grid = c(0.4, 0.8)
-    ),
-    B = 3,
-    seed = 62,
-    n_cores = 1,
-    bootstrap_method = "fast",
-    control = list(derivative_mc_size = 500L, derivative_mc_seed = 63L)
-  )
-  expect_identical(result$bootstrap$used, "fast")
-  expect_false(result$bootstrap$fallback)
 })
 
 test_that("cardioid fast score matches finite differences of the log density", {

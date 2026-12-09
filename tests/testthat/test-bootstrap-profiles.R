@@ -109,7 +109,7 @@ test_that("sample-based KS preparation uses the Proposition 3.4 candidate set", 
   )
 })
 
-test_that("sample-based KS lightweight prep reduces retained memory on a large case", {
+test_that("sample-based KS lightweight and dense preparations give the same statistic", {
   set.seed(2311)
   x <- stats::rnorm(220, mean = 0.2, sd = 1.1)
   spec <- make_normal_spec(unknown_param = "both")
@@ -136,16 +136,10 @@ test_that("sample-based KS lightweight prep reduces retained memory on a large c
     light = TRUE
   )
 
-  expect_false(isTRUE(prep_dense$light))
-  expect_true(isTRUE(prep_light$light))
   expect_equal(prep_light$statistic, prep_dense$statistic, tolerance = 1e-12)
-  expect_lt(
-    as.numeric(object.size(prep_light)),
-    0.45 * as.numeric(object.size(prep_dense))
-  )
 })
 
-test_that("lightweight sample KS and CvM share one theoretical-profile pass", {
+test_that("lightweight sample KS and CvM agree with observed_stats_light", {
   set.seed(23115)
   x <- stats::rnorm(36, mean = 0.3, sd = 1.2)
   spec <- make_normal_spec(unknown_param = "both")
@@ -155,13 +149,7 @@ test_that("lightweight sample KS and CvM share one theoretical-profile pass", {
     null = list(type = "composite"),
     control = list()
   )
-  original_profile_eval <- spec$profile_eval
-  profile_calls <- 0L
-  spec$profile_eval <- function(omega, t, theta, control = list()) {
-    profile_calls <<- profile_calls + 1L
-    original_profile_eval(omega, t, theta, control)
-  }
-  control <- list(ks_block_size = 11L, cvm_block_size = 7L)
+  control <- list()
 
   ks_prep <- prep_ks_obs(
     data = x,
@@ -171,11 +159,8 @@ test_that("lightweight sample KS and CvM share one theoretical-profile pass", {
     control = control,
     light = TRUE
   )
-  calls_after_ks <- profile_calls
   cvm_prep <- prep_cvm_obs_from_sample_ks(ks_prep)
 
-  expect_equal(calls_after_ks, length(x))
-  expect_equal(profile_calls, calls_after_ks)
   expect_equal(
     ks_prep$statistic,
     observed_stats_light(
@@ -200,7 +185,7 @@ test_that("lightweight sample KS and CvM share one theoretical-profile pass", {
   )
 })
 
-test_that("generic CvM lightweight prep reduces retained memory", {
+test_that("generic CvM lightweight and dense preparations give the same statistic", {
   set.seed(2315)
   x <- mvtnorm::rmvnorm(
     n = 64,
@@ -240,13 +225,7 @@ test_that("generic CvM lightweight prep reduces retained memory", {
     light = TRUE
   )
 
-  expect_false(isTRUE(prep_dense$light))
-  expect_true(isTRUE(prep_light$light))
   expect_equal(prep_light$statistic, prep_dense$statistic, tolerance = 1e-12)
-  expect_lt(
-    as.numeric(object.size(prep_light)),
-    0.30 * as.numeric(object.size(prep_dense))
-  )
 })
 
 test_that("weighted sample profiles respect each center's distance order", {

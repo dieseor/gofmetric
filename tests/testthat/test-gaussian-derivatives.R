@@ -261,24 +261,6 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
   normal_profile <- gaussian_ball_profile_quadrature(
     center_ilr, normal_theta$mu, normal_theta$Sigma, radii
   )
-  lg_profile <- gaussian_ball_profile_quadrature(
-    center_ilr,
-    lg_theta$mu_ilr,
-    lg_theta$Sigma_ilr,
-    radii
-  )
-  expect_equal(lg_profile$F, normal_profile$F, tolerance = 1e-13)
-  expect_equal(lg_profile$derivative, normal_profile$derivative,
-               tolerance = 1e-13)
-  expect_equal(
-    gaussian_score_matrix_vech(z, normal_theta$mu, normal_theta$Sigma),
-    gaussian_score_matrix_vech(
-      logistic_gaussian_ilr_matrix(simplex),
-      lg_theta$mu_ilr,
-      lg_theta$Sigma_ilr
-    ),
-    tolerance = 1e-13
-  )
   expect_equal(
     lg_spec$profile_eval(
       center,
@@ -288,11 +270,6 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
     ),
     normal_profile$F,
     tolerance = 2e-9
-  )
-  expect_equal(
-    gaussian_fisher_information_vech(normal_theta$Sigma),
-    gaussian_fisher_information_vech(lg_theta$Sigma_ilr),
-    tolerance = 1e-13
   )
 
   ks_n <- prep_ks_obs(

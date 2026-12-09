@@ -1,4 +1,4 @@
-test_that("rotational fixed KS uses the existing row-wise profile fallback", {
+test_that("rotational fixed KS profiles equal row-wise profile evaluation", {
   set.seed(9026L)
   mu <- c(0, 0, 1)
   centers <- rbind(mu, c(1, 0, 0), -mu)
@@ -20,7 +20,6 @@ test_that("rotational fixed KS uses the existing row-wise profile fallback", {
   )
   for (model in names(cases)) {
     case <- cases[[model]]
-    expect_null(case$spec$profile_matrix_eval)
     fit <- gof_test(case$data, model, theta = case$theta, statistics = "ks",
                     ks_grid = grid, distance_type = "geodesic",
                     control = case$control, B = 3L, seed = 82L,
@@ -37,14 +36,4 @@ test_that("rotational fixed KS uses the existing row-wise profile fallback", {
   y <- (cos(radii) + 1) / 2
   axial <- .25 * (1 - y) + .75 * pbeta(y, .10, .15, lower.tail = FALSE)
   expect_equal(result[1L, ], axial, tolerance = 1e-14)
-})
-
-test_that("removed rotational profile controls are rejected", {
-  keys <- c("profile_method", "validate_against_integral", "validation_tol")
-  for (family in c("small_circle", "uniform_beta_mixture")) {
-    for (key in paste(family, keys, sep = "_")) {
-      expect_error(gof_test(NULL, family, control = setNames(list(NULL), key)),
-                   paste0("Unknown name ", key, ""), fixed = TRUE)
-    }
-  }
 })

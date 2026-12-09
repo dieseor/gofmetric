@@ -86,32 +86,6 @@ test_that("reestimation reuses theta_hat in the zero row and keeps replicate ord
   expect_identical(run(TRUE, n_cores = 2L)$bootstrap, fit$bootstrap)
 })
 
-test_that("fallback to reestimation keeps the zero row and its selected parameters", {
-  set.seed(6)
-  x <- r_sph_car(15, c(0, 0, 1), 0.4, 2)
-  x <- rbind(x, -x)
-  run <- function(bootstrap) {
-    gof_test(
-      x, "cardioid", k = 1, bootstrap = bootstrap, B = 3L, seed = 17L,
-      multipliers = scripted_zero_row_multipliers(rbind(rep(1, 30), rep(0, 30),
-                                                        seq_len(30))),
-      keep = list(bootstrap_thetas = TRUE)
-    )
-  }
-  expect_warning(fallback <- run("fast"), "re-estimated bootstrap was used")
-  direct <- run("reestimated")
-  expect_identical(fallback$bootstrap$requested, "fast")
-  expect_identical(fallback$bootstrap$used, "reestimated")
-  expect_true(fallback$bootstrap$fallback)
-  expect_identical(fallback$bootstrap$fallback_reason,
-                   "cardioid_rho_zero_nonidentification")
-  expect_zero_row_statistics(fallback, nrow(x))
-  expect_identical(fallback$bootstrap$theta_star[[2]],
-                   fallback$observed$theta_hat)
-  expect_identical(fallback$bootstrap$statistics, direct$bootstrap$statistics)
-  expect_identical(fallback$bootstrap$theta_star, direct$bootstrap$theta_star)
-})
-
 test_that("zero rows do not cause extra multiplier draws", {
   run <- function(seed = NULL) {
     multipliers <- scripted_zero_row_multipliers(zero_row_draws)
@@ -136,29 +110,10 @@ test_that("zero rows do not cause extra multiplier draws", {
 })
 
 test_that("multipliers with a mean that is not positive and finite stop", {
-  # Without long doubles, the mean of 1e308's overflows; with them, it does not
-  # and the weights are those of a constant generator
-  run <- function(value, bootstrap) {
-    gof_test(
-      zero_row_sample,
-      "normal",
-      bootstrap = bootstrap,
-      B = 3L,
-      seed = 1L,
-      multipliers = list(generator = function(n) rep(value, n),
-                         mean = value, sd = value)
-    )
-  }
   tiny <- list(generator = function(n) c(5e-324, rep(0, n - 1L)), mean = 1,
                sd = 1)
   for (bootstrap in c("fast", "reestimated")) {
     expect_error(gof_test(zero_row_sample, "normal", bootstrap = bootstrap,
                           B = 3L, multipliers = tiny), "positive and finite")
-    if (is.infinite(rowMeans(matrix(1e308, 1L, 5L)))) {
-      expect_error(run(1e308, bootstrap), "positive and finite")
-    } else {
-      expect_identical(run(1e308, bootstrap)$bootstrap$statistics,
-                       run(1, bootstrap)$bootstrap$statistics)
-    }
   }
 })

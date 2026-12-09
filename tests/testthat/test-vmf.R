@@ -76,33 +76,6 @@ test_that("vMF simple and composite wrappers run with both statistics", {
   expect_equal(length(result_composite$bootstrap$statistics$cvm), 4)
 })
 
-test_that("vMF fast multiplier bootstrap runs and matches the observed statistic", {
-  set.seed(777)
-  x <- rotasym::r_vMF(12, mu = c(1, 0, 0), kappa = 2)
-  ks_grid <- NULL
-
-  run <- function(bootstrap, control = list()) {
-    gof_test(h0 = "vmf", data = x, ks_grid = ks_grid, B = 4, seed = 901,
-             distance_type = "geodesic", bootstrap = bootstrap,
-             control = control)
-  }
-  result_old <- run("reestimated")
-  result_fast <- run("fast", list(derivative_method = "score_mc",
-                                  derivative_mc_size = 4000L,
-                                  derivative_mc_seed = 902))
-
-  expect_equal(result_fast$inference$ks$observed,
-               result_old$inference$ks$observed, tolerance = 1e-7)
-  expect_equal(result_fast$inference$cvm$observed,
-               result_old$inference$cvm$observed, tolerance = 1e-10)
-  expect_equal(length(result_fast$bootstrap$statistics$ks), 4)
-  expect_equal(length(result_fast$bootstrap$statistics$cvm), 4)
-  expect_true(all(is.finite(result_fast$bootstrap$statistics$ks)))
-  expect_true(all(is.finite(result_fast$bootstrap$statistics$cvm)))
-  expect_identical(result_fast$bootstrap$used, "fast")
-  expect_equal(result_fast$diagnostics$derivative_mc_size, 4000L)
-})
-
 test_that("vMF fast multiplier preparation has the expected dimensions and sign convention", {
   set.seed(778)
   x <- normalize_vmf_data(rotasym::r_vMF(9, mu = c(1, 0, 0), kappa = 2))

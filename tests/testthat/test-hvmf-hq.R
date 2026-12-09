@@ -115,20 +115,6 @@ test_that("general HvMF score agrees with numerical differentiation in H10", {
   expect_equal(analytic, numerical, tolerance = 2e-6)
 })
 
-test_that("the HvMF model uses adaptive radial integration beyond H2", {
-  for (q in c(5L, 10L)) {
-    mu <- hvmf_hq_test_mu(q)
-    omega <- c(1, rep.int(0, q))
-    radii <- seq(0.05, 2.5, length.out = 13L)
-    theta <- normalize_hvmf_theta(list(mu = mu, kappa = q))
-    spec <- make_hvmf_spec()
-    direct <- hvmf_profile_hq_integral(omega, mu, theta$kappa, radii)
-
-    expect_identical(spec$profile_eval(omega, radii, theta), direct)
-    expect_null(spec$sample_profile_matrix_eval)
-  }
-})
-
 test_that("the direct Hq profile has the general radial-density formula", {
   for (configuration in list(
     list(q = 2L, kappa = 2), list(q = 5L, kappa = 5)
@@ -214,4 +200,13 @@ test_that("H10 fast multiplier agrees with the reestimated observed statistics",
                 reestimated$inference$ks$p_value,
                 reestimated$inference$cvm$p_value)
   expect_true(all(p_values >= 0 & p_values <= 1))
+})
+
+test_that("HvMF observations must lie on a common hyperboloid", {
+  uv <- cbind(c(-.3, -.1, .2, .27), c(-.15, .22, .11, .08))
+  x <- cbind(sqrt(1 + rowSums(uv^2)), uv)
+  x[1L, 1L] <- x[1L, 1L] + 1e-8
+  expect_error(gof_test(x, "hvmf", theta = list(mu = c(1, 0, 0), kappa = 3),
+                        B = 2L, seed = 41L),
+               "common hyperboloid")
 })

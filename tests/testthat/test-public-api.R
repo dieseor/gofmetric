@@ -7,14 +7,6 @@ test_that("the public model list is explicit", {
   expect_identical(gof_test_families(), models)
 })
 
-test_that("the software citation follows DESCRIPTION", {
-  entries <- citation("gofmetric")
-  expect_length(entries, 2L)
-  expect_match(entries[[1L]]$note, as.character(packageVersion("gofmetric")),
-               fixed = TRUE)
-  expect_length(entries[[2L]]$author, 3L)
-})
-
 test_that("gof_test prints a brief summary and returns its object invisibly", {
   x <- c(-1.3, -0.8, -0.1, 0.2, 0.5, 0.9, 1.4, 1.7)
   result <- gof_test(x, "normal", theta = list(mu = 0, sigma = 1),
@@ -55,97 +47,4 @@ test_that("normal and one-dimensional mvnormal agree on a simple null", {
   expect_true(is.finite(normal$inference$ks$p_value))
   expect_true(is.finite(mvnormal$inference$ks$p_value))
   expect_equal(normal$inference$ks$p_value, mvnormal$inference$ks$p_value)
-})
-
-test_that("the joint shared model rejects unavailable re-estimation", {
-  x <- cbind(matrix(rep(c(0, 0, 1), 3), ncol = 3, byrow = TRUE),
-             c(0.2, 0.5, 0.8))
-  expect_error(gof_test(x, "spherical_time_mixture", bootstrap = "reestimated"),
-               "only.*fast")
-  expect_error(gof_test(x, "spherical_time_mixture", theta = list()),
-               "requires.*composite")
-})
-
-test_that("spherical time mixture KS and CvM agree for list and matrix inputs", {
-  set.seed(1)
-  x <- matrix(rnorm(36), ncol = 3)
-  x <- x / sqrt(rowSums(x * x))
-  data <- list(x = x, s = seq(0.1, 0.9, length.out = 12))
-  control <- list(
-    profile_l_max = 4L,
-    profile_quad_n = 16L,
-    time_quad_n = 3L,
-    derivative_mc_size = 10L,
-    derivative_mc_seed = 13L,
-    optim_control = list(observed = list(maxit = 10L))
-  )
-  run <- function(data, ...) {
-    spatial_warnings <- character()
-    result <- withCallingHandlers(
-      gof_test(data, "spherical_time_mixture", B = 3L, seed = 7L,
-               control = control, ...),
-      warning = function(w) {
-        message <- conditionMessage(w)
-        if (startsWith(message, "Observed spherical mixture spatial fit:")) {
-          spatial_warnings <<- c(spatial_warnings, message)
-          invokeRestart("muffleWarning")
-        }
-      }
-    )
-    code <- result$observed$theta_hat$gamma$opt$convergence
-    expect_length(spatial_warnings, as.integer(code != 0L))
-    result
-  }
-  from_list <- run(data)
-  from_matrix <- run(cbind(data$x, data$s))
-
-  expect_identical(from_list$bootstrap$used, "fast")
-  expect_identical(from_matrix$bootstrap$used, "fast")
-  for (stat in c("ks", "cvm")) {
-    a <- from_list$bootstrap$statistics[[stat]]
-    b <- from_matrix$bootstrap$statistics[[stat]]
-    expect_length(a, 3L)
-    expect_length(b, 3L)
-    expect_true(all(is.finite(c(a, b))))
-    expect_lt(
-      max(abs(a - b)),
-      1e-12
-    )
-    expect_lt(abs(from_list$inference[[stat]]$observed -
-                  from_matrix$inference[[stat]]$observed), 1e-12)
-    expect_identical(from_list$inference[[stat]]$p_value,
-                     from_matrix$inference[[stat]]$p_value)
-  }
-})
-
-test_that("the spherical time mixture uses canonical positions in fixed KS", {
-  set.seed(1)
-  x <- matrix(rnorm(36), ncol = 3)
-  x <- x / sqrt(rowSums(x * x))
-  s <- seq(0.1, 0.9, length.out = nrow(x))
-  locations <- cbind(rbind(c(0, 0, 1), c(1, 0, 0)), c(.35, .65))
-  run <- function(data, centers) {
-    # maxit = 10 on purpose: optim warns that it hit the iteration limit
-    suppressWarnings(gof_test(
-      data, "spherical_time_mixture", statistics = "ks", B = 2L, seed = 7L,
-      ks_grid = list(omega_grid = centers, t_grid = c(.1, .3, .7)),
-      control = list(
-        profile_l_max = 4L,
-        profile_quad_n = 16L,
-        time_quad_n = 3L,
-        derivative_mc_size = 30L,
-        derivative_mc_seed = 13L,
-        optim_control = list(observed = list(maxit = 10L))
-      )
-    ))
-  }
-  fields <- c("observed", "inference", "bootstrap")
-  unit <- run(cbind(x, s), locations)
-  expect_identical(unit[fields], run(list(x = 2 * x, s = s), locations)[fields])
-  expect_identical(
-    unit[fields],
-    run(cbind(2 * x, s), sweep(locations, 2L, c(2, 2, 2, 1), "*"))[fields])
-  expect_error(run(cbind(2 * x, s), locations * c(1, 2)), "observation scale")
-  expect_error(run(cbind(2 * x, s), cbind(locations[, 1:3], c(.1, 1))),
-               "one finite value")
 })

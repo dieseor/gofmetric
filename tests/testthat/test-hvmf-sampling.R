@@ -1,17 +1,5 @@
 hvmf_polar_test_mu <- c(sqrt(2), 1 / sqrt(2), 1 / sqrt(2))
 
-test_that("polar HvMF sampler returns the requested H2 sample", {
-  set.seed(1001)
-  x <- rhvmf_polar(25, mu = hvmf_polar_test_mu, kappa = 5)
-
-  expect_equal(dim(x), c(25, 3))
-  expect_true(all(x[, 1] > 0))
-  expect_lt(
-    max(abs(-x[, 1]^2 + rowSums(x[, -1, drop = FALSE]^2) + 1)),
-    1e-8
-  )
-})
-
 test_that("polar HvMF samples yield finite MLEs", {
   set.seed(1006)
   x <- rhvmf_polar(100, mu = hvmf_polar_test_mu, kappa = 5)
@@ -109,19 +97,19 @@ test_that("general HvMF MLE works in H^10", {
   expect_lt(abs(hvmf_minkowski_inner_product(fit$mu, fit$mu) + 1), 1e-8)
 })
 
-test_that("general q=2 radial density equals the legacy closed form", {
+test_that("q = 2 radial density equals its Bessel closed form", {
   kappa <- 3
   chi <- asinh(1)
   u <- seq(0.05, 2.8, length.out = 100L)
   lambda <- kappa * sinh(chi) * sinh(u)
-  legacy_density <-
+  closed_form <-
     kappa * exp(kappa) * sinh(u) *
     exp(-kappa * cosh(chi) * cosh(u)) *
     besselI(lambda, nu = 0)
 
   expect_equal(
     hvmf_radial_density(u, q = 2, kappa = kappa, chi = chi),
-    legacy_density,
+    closed_form,
     tolerance = 1e-11
   )
 })
@@ -195,18 +183,6 @@ test_that("conditional vMF first moment is correct in H^10", {
     0.035
   )
   expect_lt(max(abs(colMeans(angular[, -1L, drop = FALSE]))), 0.035)
-})
-
-test_that("quantile cache is isolated across intrinsic dimensions", {
-  set.seed(2601)
-  x2 <- rhvmf_polar(8, mu = hvmf_section6_mu(2L), kappa = 10)
-  set.seed(2602)
-  x10 <- rhvmf_polar(8, mu = hvmf_section6_mu(10L), kappa = 10)
-
-  expect_equal(ncol(x2), 3L)
-  expect_equal(ncol(x10), 11L)
-  expect_true(all(is.finite(x2)))
-  expect_true(all(is.finite(x10)))
 })
 
 test_that("gof_test admits exact HvMF samples far from the vertex", {

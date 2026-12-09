@@ -173,28 +173,28 @@ test_that("AR(1) cubic roots contain the profile-likelihood maximizer", {
         weights
       )
 
-      legacy <- ar1_rho_by_optimize(centered, weights)
+      optimize_fit <- ar1_rho_by_optimize(centered, weights)
 
-      # Global candidate evaluation cannot be worse than the legacy
-      # one-dimensional optimizer on the same interval.
+      # Global candidate evaluation cannot be worse than a
+      # one-dimensional optimize() search on the same interval.
       moments <- logistic_gaussian_ar1_profile_moments(centered, weights)
 
-      legacy_exact <-
+      optimize_loglik <-
         logistic_gaussian_ar1_profile_loglik_from_moments(
-          legacy$rho,
+          optimize_fit$rho,
           moments
         )
 
       expect_gte(
         global$objective + 1e-11,
-        legacy_exact
+        optimize_loglik
       )
 
       # In ordinary interior cases both approaches should agree closely.
       if (!global$at_boundary) {
         expect_equal(
           global$rho,
-          legacy$rho,
+          optimize_fit$rho,
           tolerance = 1e-6
         )
       }

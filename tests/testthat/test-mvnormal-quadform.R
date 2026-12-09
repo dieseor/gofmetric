@@ -1,4 +1,4 @@
-test_that("the shared evaluator is used by both MVN and logistic-Gaussian adapters", {
+test_that("MVN and logistic-Gaussian profiles reduce to chi-squared CDFs at the centre", {
   mvn_theta <- normalize_mvnormal_theta(list(mu = c(0, 0), Sigma = diag(2)))
   mvn_probability <- make_mvnormal_spec()$profile_eval(
     omega = c(0, 0), t = 1,

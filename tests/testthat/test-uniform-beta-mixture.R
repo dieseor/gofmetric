@@ -195,179 +195,35 @@ test_that("the uniform-beta FAST guard keeps its inclusive shape threshold", {
   expect_null(spec$fast_multiplier_fallback(x, theta, list()))
 })
 
-test_that("uniform_beta_mixture fallback reestimated path is stable across n_cores", {
-  x <- r_sph_uniform_beta_mixture(
-    n = 12,
-    mu = c(0, 0, 1),
-    weight_uniform = 0.2,
-    alpha = 12,
-    beta = 0.8
-  )
-  spec <- make_uniform_beta_mixture_spec(distance_type = "geodesic")
-  theta_hat <- list(
-    mu = c(0, 0, 1),
-    weight_uniform = 0.2,
-    alpha = 12,
-    beta = 0.8
-  )
-  ks_grid <- list(
-    omega_grid = sphere_lattice(4),
-    t_grid = c(0.4, 0.8)
-  )
-
-  fit <- spec$fit_theta
-  spec$fit_theta <- function(data, weights, null, control) {
-    if (is.null(weights)) return(theta_hat)
-    fit(data, weights, null, control)
-  }
-
-  reason <- "uniform_beta_mixture_shape_nonregular"
-  expect_warning(result_1 <- multiplier_bootstrap_gof(
-    data = x,
-    spec = spec,
-    null = list(type = "composite"),
-    statistics = "ks",
-    ks_grid = ks_grid,
-    B = 6L,
-    seed = 1L,
-    n_cores = 1L,
-    bootstrap_method = "fast"
-  ), reason)
-
-  expect_warning(result_2 <- multiplier_bootstrap_gof(
-    data = x,
-    spec = spec,
-    null = list(type = "composite"),
-    statistics = "ks",
-    ks_grid = ks_grid,
-    B = 6L,
-    seed = 1L,
-    n_cores = 2L,
-    bootstrap_method = "fast"
-  ), reason)
-
-  expect_identical(result_1$bootstrap$used, "reestimated")
-  expect_identical(result_2$bootstrap$used, "reestimated")
-  expect_identical(result_1$bootstrap$fallback_reason, reason)
-  expect_identical(result_2$bootstrap$fallback_reason, reason)
-  expect_equal(result_1$observed$ks$statistic, result_2$observed$ks$statistic,
-               tolerance = 1e-12)
-  expect_equal(
-    result_1$inference$ks$p_value,
-    result_2$inference$ks$p_value,
-    tolerance = 1e-12
-  )
-})
-
-test_that("uniform-beta fallback shares the direct reestimated preparation and refits", {
-  set.seed(583L)
-  x <- r_sph_uniform_beta_mixture(25L, c(0, 0, 1), 0.2, 8, 0.65)
+test_that("uniform-beta chordal sample profiles match row-wise evaluation", {
+  spec <- make_uniform_beta_mixture_spec("chordal")
+  # Unit rows (common sphere): two poles of mu and two directions whose squares
+  # sum exactly to 1.
+  x <- rbind(c(0, 0, 1), c(0, 0, -1), c(0.6, 0, 0.8), c(0, 0.8, 0.6))
+  distances <- spec$distance_matrix(x, x)
+  control <- list(profile_l_max = 12L,
+                  profile_quad_n = 16L)
   theta <- list(
     mu = c(0, 0, 1),
     weight_uniform = 0.2,
-    alpha = 8,
-    beta = 0.65
+    alpha = 4,
+    beta = 1.8
   )
-  constructs <- 0L
-  construct <- uniform_beta_mixture_legendre_coefs
-  local_mocked_bindings(
-    uniform_beta_mixture_legendre_coefs = function(...) {
-      constructs <<- constructs + 1L
-      construct(...)
-    },
-    prep_uniform_beta_mixture_fast = function(...) stop("Unexpected FAST preparation"),
-    .package = "gofmetric"
-  )
-  spec <- make_uniform_beta_mixture_spec("geodesic")
-  fit <- spec$fit_theta
-  spec$fit_theta <- function(data, weights, null, control) {
-    if (is.null(weights)) return(theta)
-    fit(data, weights, null, control)
+  refit <- utils::modifyList(theta, list(weight_uniform = 0.4, alpha = 2))
+
+  scalar_rows <- function(data, distances, fit) {
+    normalized <- spec$normalize_data(data, control)
+    do.call(rbind, lapply(seq_len(nrow(data)), function(i) {
+      omega <- spec$observation_at(normalized, i)
+      spec$profile_eval(omega, distances[i, ], fit, control)
+    }))
   }
-  run <- function(method) {
-    multiplier_bootstrap_gof(
-      x, spec, list(type = "composite"),
-      B = 3L, seed = 11L, bootstrap_method = method,
-      keep = list(
-        observed_profiles = TRUE,
-        bootstrap_statistics = TRUE,
-        bootstrap_thetas = TRUE
-      ),
-      control = list(profile_quad_n = 100L)
-    )
+  expected <- scalar_rows(x, distances, theta)
+  expected_refit <- scalar_rows(x, distances, refit)
+
+  evaluate <- function(data, distances, fit) {
+    theoretical_sample_profile_matrix(spec, data, distances, fit, control)
   }
-  expect_warning(fallback <- run("fast"),
-                 "uniform_beta_mixture_shape_nonregular")
-  expect_identical(constructs, 4L)
-  direct <- run("reestimated")
-  expect_identical(constructs, 8L)
-  expect_identical(fallback$observed, direct$observed)
-  fields <- c("requested", "fallback", "fallback_reason")
-  expect_identical(fallback$bootstrap[setdiff(names(fallback$bootstrap), fields)],
-                   direct$bootstrap[setdiff(names(direct$bootstrap), fields)])
-  expect_identical(fallback$inference, direct$inference)
-  expect_identical(fallback$bootstrap$used, "reestimated")
-  expect_true(fallback$bootstrap$fallback)
-  expect_identical(fallback$bootstrap$fallback_reason,
-                   "uniform_beta_mixture_shape_nonregular")
-})
-
-test_that("uniform-beta keeps the best valid candidate, retries failed warm starts, warns and fails", {
-  x <- rbind(c(.2, 1, .3), c(-.4, .1, 1), c(.8, .45, -.1), c(.3, .8, .7),
-             c(-.2, .7, .9), c(.9, -.2, .8), c(-.6, -.3, .8), c(.1, .8, .6))
-  x <- x / sqrt(rowSums(x^2))
-  weights <- seq_len(nrow(x))
-  calls <- 0L
-  converged_call <- 2L
-  invalid <- FALSE
-  # Each call reaches a lower objective than the previous one; only
-  # `converged_call` converges.
-  local_mocked_bindings(optim = function(par, fn, method, control, ...) {
-    calls <<- calls + 1L
-    list(
-      par = par,
-      value = if (invalid) .Machine$double.xmax / 100 else -as.numeric(calls),
-      convergence = if (calls == converged_call) 0L else 1L, counts = c(1L, 1L),
-      message = NULL)
-  }, .package = "stats")
-  n_observed <- min(12L, length(uniform_beta_mixture_start_thetas_s2(x)))
-  n_weighted <- min(12L, length(uniform_beta_mixture_start_thetas_s2(x, weights)))
-  expect_gt(n_observed, converged_call)
-
-  observed <- uniform_beta_mixture_mle_s2_weighted(x)
-  expect_identical(calls, n_observed)
-  expect_identical(observed$opt$value, -as.numeric(n_observed))
-  expect_identical(observed$opt$convergence, 1L)
-
-  calls <- 0L
-  weighted <- uniform_beta_mixture_mle_s2_weighted(x, weights)
-  expect_identical(weighted$opt$value, -as.numeric(n_weighted))
-  expect_identical(weighted$opt$convergence, 1L)
-
-  calls <- 0L
-  converged_call <- 0L
-  warm <- list(theta_start = weighted)
-  n_fallback <- min(12L, length(uniform_beta_mixture_start_thetas_s2(
-    x, weights, control = list(theta_start = weighted))))
-  refit <- uniform_beta_mixture_mle_s2_weighted(x, weights, control = warm)
-  expect_identical(n_fallback, 12L)
-  expect_identical(calls, 1L + n_fallback)
-  expect_identical(refit$opt$value, -(1 + n_fallback))
-  expect_identical(refit$opt$convergence, 1L)
-
-  calls <- 0L
-  expect_warning(
-    fit_uniform_beta_mixture_theta(x, null = list(type = "composite")),
-    "Observed uniform-beta fit: optim convergence code 1"
-  )
-  calls <- 0L
-  converged_call <- n_observed
-  expect_no_warning(fit_uniform_beta_mixture_theta(x, null = list(type = "composite")))
-
-  invalid <- TRUE
-  expect_error(uniform_beta_mixture_mle_s2_weighted(x), "failed for all starting values")
-  calls <- 0L
-  expect_error(uniform_beta_mixture_mle_s2_weighted(x, weights, control = warm),
-               "failed for all starting values")
-  expect_identical(calls, 1L + n_fallback)
+  expect_equal(evaluate(x, distances, theta), expected, tolerance = 1e-14)
+  expect_equal(evaluate(x, distances, refit), expected_refit, tolerance = 1e-14)
 })

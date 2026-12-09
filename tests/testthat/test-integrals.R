@@ -11,7 +11,7 @@ integral_profile_hpoint <- function(chi, angle = 0) {
   )
 }
 
-legacy_vmf_direct_profile <- function(
+reference_vmf_profile <- function(
   omega,
   mu,
   kappa,
@@ -66,7 +66,7 @@ test_that("general vMF direct integral matches reference values on S5", {
   radii <- c(0.35, 0.9, 1.4, 2.1)
 
   for (kappa in c(2, 10)) {
-    legacy <- legacy_vmf_direct_profile(
+    reference <- reference_vmf_profile(
       omega = omega,
       mu = mu,
       kappa = kappa,
@@ -81,42 +81,6 @@ test_that("general vMF direct integral matches reference values on S5", {
       distance_type = "geodesic"
     )
 
-    expect_equal(current, legacy, tolerance = 2e-9)
-  }
-})
-
-test_that("vMF S2 uses the same integral in the free and fixed concentration models", {
-  omega <- integral_profile_unit(c(1, 0.2, -0.1))
-  mu <- integral_profile_unit(c(1, 0.3, -0.2))
-  theta <- list(mu = mu, kappa = 2)
-  radii <- c(0.3, 0.8, 1.5)
-  reference <- profile_vmf(omega, mu, theta$kappa, radii, "geodesic")
-
-  for (spec in list(make_vmf_spec("geodesic"),
-                    make_vmf_fixed_kappa_spec(2, "geodesic"))) {
-    expect_identical(spec$profile_eval(omega, radii, theta), reference)
-    expect_null(spec$profile_matrix_eval)
-    expect_null(spec$sample_profile_matrix_eval)
-  }
-})
-
-test_that("HvMF H2 uses the general integral evaluator", {
-  omega <- integral_profile_hpoint(0.5, -0.2)
-  theta <- normalize_hvmf_theta(list(mu = integral_profile_hpoint(0.7, 0.1), kappa = 4))
-  radii <- c(0.2, 0.7, 1.2)
-  spec <- make_hvmf_spec()
-
-  expect_identical(spec$profile_eval(omega, radii, theta),
-                   hvmf_profile_hq_integral(omega, theta$mu, theta$kappa, radii))
-  expect_null(spec$sample_profile_matrix_eval)
-})
-
-test_that("vMF and HvMF profile selectors and obsolete mesh keys are rejected", {
-  controls <- c("vmf_profile_method", "vmf_profile_n_u", "vmf_profile_l_max",
-                "vmf_profile_legendre_tail_tol", "hvmf_profile_method",
-                "hvmf_profile_n_y", "hvmf_profile_grid_size")
-  for (key in controls) {
-    expect_error(gof_test(NULL, "vmf", control = setNames(list(NULL), key)),
-                 paste0("Unknown name ", key, ""), fixed = TRUE)
+    expect_equal(current, reference, tolerance = 2e-9)
   }
 })

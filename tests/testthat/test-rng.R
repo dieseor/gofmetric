@@ -30,7 +30,7 @@ test_that("seeded contrasts restore the RNG even when a multiplier generator fai
   }, finally = assign(".Random.seed", before, envir = .GlobalEnv))
 })
 
-test_that("the auxiliary seed is local and the bootstrap seed retains the legacy stream", {
+test_that("the auxiliary seed is local and seed = s reproduces the set.seed(s) stream", {
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
   run <- function(seed = NULL, derivative_seed = NULL) {
     gof_test(x, "normal", B = 6L, seed = seed,
@@ -39,14 +39,14 @@ test_that("the auxiliary seed is local and the bootstrap seed retains the legacy
   }
 
   set.seed(41L)
-  legacy <- run()
+  unseeded <- run()
   set.seed(82L)
   before <- .Random.seed
   seeded <- run(seed = 41L)
   expect_identical(.Random.seed, before)
-  expect_identical(seeded$observed, legacy$observed)
-  expect_identical(seeded$bootstrap$statistics, legacy$bootstrap$statistics)
-  expect_identical(seeded$inference, legacy$inference)
+  expect_identical(seeded$observed, unseeded$observed)
+  expect_identical(seeded$bootstrap$statistics, unseeded$bootstrap$statistics)
+  expect_identical(seeded$inference, unseeded$inference)
 
   rexp(6L * length(x))
   after_weights <- .Random.seed

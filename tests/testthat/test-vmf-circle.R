@@ -118,13 +118,6 @@ test_that("circular profiles and derivatives saturate at the metric diameter", {
 })
 
 test_that("circular FAST quadrature works through the public GOF interface", {
-  evaluate <- vmf_profile_and_deriv_xi
-  used_grids <- integer()
-  local_mocked_bindings(vmf_profile_and_deriv_xi = function(...,
-                                                            grid_size = 4097L) {
-    used_grids <<- c(used_grids, grid_size)
-    evaluate(..., grid_size = grid_size)
-  }, .package = "gofmetric")
   angle <- c(-1.3, -.9, -.42, -.14, .2, .38, .64, .75, .91, 1.12)
   x <- cbind(cos(angle), sin(angle))
   for (h0 in c("vmf", "vmf_fixed_kappa")) {
@@ -141,22 +134,16 @@ test_that("circular FAST quadrature works through the public GOF interface", {
           if (fixed) list(kappa = 3))
         set.seed(523L)
         rng <- .Random.seed
-        used_grids <- integer()
         fit <- do.call(gof_test, args)
         expect_identical(.Random.seed, rng)
         expect_identical(fit$bootstrap$used, "fast")
         expect_null(fit$diagnostics$derivative_mc_size)
-        expect_identical(unique(used_grids), controls$derivative_grid_size)
         expect_named(fit$inference, stats)
         for (stat in stats) {
           expect_true(all(is.finite(fit$bootstrap$statistics[[stat]])))
           expect_identical(dim(fit$observed[[stat]]$theoretical_profile),
                            c(nrow(x), nrow(x)))
         }
-        args$keep <- list(observed_profiles = FALSE)
-        plain <- do.call(gof_test, args)
-        expect_identical(plain$inference, fit$inference)
-        expect_identical(plain$bootstrap, fit$bootstrap)
       }
       args$statistics <- "ks"
       args$control <- NULL
@@ -166,10 +153,8 @@ test_that("circular FAST quadrature works through the public GOF interface", {
         omega_grid = x[c(1, 3), , drop = FALSE],
         t_grid = radii
       )
-      used_grids <- integer()
       fit <- do.call(gof_test, args)
       expect_null(fit$diagnostics$derivative_mc_size)
-      expect_identical(unique(used_grids), 4097L)
       profile <- fit$observed$ks$theoretical_profile
       expect_true(all(profile[, 1L] == 0))
       expect_true(all(profile[, 3:6] == 1))

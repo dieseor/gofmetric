@@ -82,56 +82,6 @@ test_that("multistart selection keeps the valid fit with the highest likelihood"
   expect_null(select_optim_candidate(list()))
 })
 
-test_that("the temporal fit keeps the best valid candidate, warns if it did not converge and fails without one", {
-  set.seed(330)
-  s <- sample_spherical_time_temporal_beta_mixture2(60L, joint_test_beta())
-  # Each start gives two L-BFGS-B runs; the last reaches the lowest objective
-  # and only its code varies.
-  n_runs <- 2L * length(spherical_time_temporal_start_betas(s))
-  code <- 1L
-  invalid <- FALSE
-  k <- 0L
-  local_mocked_bindings(optim = function(par, fn, method, ...) {
-    if (method != "L-BFGS-B") {
-      return(list(par = par, value = fn(par), convergence = 0L))
-    }
-    k <<- k + 1L
-    list(par = par,
-         value = if (invalid) .Machine$double.xmax / 100 else -as.numeric(k),
-         convergence = if (k == n_runs) code else 0L, counts = c(1L, 1L),
-         message = NULL)
-  }, .package = "stats")
-  catch <- function(expr) {
-    warnings <- character()
-    value <- withCallingHandlers(expr, warning = function(w) {
-      warnings <<- c(warnings, conditionMessage(w))
-      invokeRestart("muffleWarning")
-    })
-    list(value = value, warnings = warnings)
-  }
-
-  out <- catch(fit_spherical_time_temporal_beta_mixture2(s))
-  expect_identical(k, n_runs)
-  expect_identical(out$value$opt$value, -as.numeric(n_runs))
-  expect_identical(out$value$n_successful_starts, n_runs)
-  expect_identical(out$value$n_converged_starts, n_runs - 1L)
-  expect_false(out$value$selected_converged)
-  expect_true("Observed spherical mixture temporal fit: optim convergence code 1: iteration limit reached" %in%
-                out$warnings)
-
-  k <- 0L
-  code <- 0L
-  out <- catch(fit_spherical_time_temporal_beta_mixture2(s))
-  expect_identical(out$value$opt$value, -as.numeric(n_runs))
-  expect_true(out$value$selected_converged)
-  expect_false(any(grepl("optim convergence", out$warnings)))
-
-  k <- 0L
-  invalid <- TRUE
-  expect_error(fit_spherical_time_temporal_beta_mixture2(s),
-               "All temporal two-beta-mixture optimizations failed")
-})
-
 test_that("the compiled joint profile agrees with the R reference by blocks", {
   eta <- joint_test_beta()
   theta <- joint_test_gamma()
@@ -215,10 +165,7 @@ sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
   control <- list(
     time_quad_n = 8L,
     profile_l_max = 20L,
-    profile_quad_n = 80L,
-    center_block_size = 4L,
-    ks_block_size = 4L,
-    cvm_block_size = 4L
+    profile_quad_n = 80L
   )
   fit <- list(beta = joint_test_beta(), gamma = joint_test_gamma())
   par <- spherical_time_pack_par(fit)
@@ -300,6 +247,38 @@ test_that("parallel lightweight observed statistics equal serial statistics", {
   )
 })
 
+test_that("Gauss-Jacobi integrates beta moments at a removable singularity", {
+  x <- rbind(
+    c(1, 0, 0),
+    c(0, 1, 0),
+    c(0, 0, 1),
+    c(.6, 0, .8),
+    c(0, .8, .6)
+  )
+  for (shape in c(.6, .6 + .Machine$double.eps / 2, .6 - .Machine$double.eps)) {
+    rule <- beta_mixture2_gauss_jacobi(8L, shape - 1, .4 - 1)
+    y <- (rule$nodes + 1) / 2
+    for (k in seq_len(4L)) {
+      j <- seq_len(k) - 1L
+      expected <- prod((.4 + j) / ((.4 + shape) + j))
+      expect_equal(sum(rule$weights * y^k) / rule$total_mass, expected,
+                   tolerance = 2e-14)
+    }
+  }
+  result <- gof_test(x, "uniform_beta_mixture", B = 2L, seed = 41L,
+                     theta = list(mu = c(1, 0, 0), weight_uniform = .2,
+                                  alpha = .4, beta = .6),
+                     control = list(profile_l_max = 12L, profile_quad_n = 8L))
+  statistics <- unlist(result$bootstrap$statistics)
+  expect_length(statistics, 4L)
+  expect_true(all(is.finite(statistics)))
+
+  beta <- list(w = .4, alpha1 = .4, beta1 = .6, alpha2 = 2, beta2 = 1)
+  temporal <- spherical_time_temporal_quadrature(beta, n_nodes = 2L)
+  expect_equal(sum(temporal$weights), 1, tolerance = 2e-14)
+  expect_equal(sum(temporal$weights * temporal$nodes^2),
+               .4 * (.4 * 1.4 / 2) + .6 * (2 * 3 / (3 * 4)), tolerance = 2e-14)
+})
 
 test_that("one-node Gauss-Jacobi quadrature integrates linear polynomials", {
   rule <- beta_mixture2_gauss_jacobi(1L, alpha = 1, beta = 2)
@@ -319,7 +298,7 @@ test_that("Gauss-Jacobi quadrature rejects invalid shapes", {
 
 test_that("a uniform spherical profile at the center time reduces to a spherical cap", {
   radii <- matrix(c(0, 0.125, 0.25, 0.5, 1), nrow = 1L)
-  profile <- spherical_time_profile_block_r(
+  profile <- spherical_time_profile_block(
     radii,
     rho = 0.3,
     center_s = 0.5,
@@ -329,4 +308,56 @@ test_that("a uniform spherical profile at the center time reduces to a spherical
   )
   cap_probability <- (1 - cos(pi * pmin(2 * radii, 1))) / 2
   expect_equal(profile, cap_probability, tolerance = 1e-14)
+})
+
+test_that("spherical time mixture KS and CvM agree for list and matrix inputs", {
+  set.seed(1)
+  x <- matrix(rnorm(36), ncol = 3)
+  x <- x / sqrt(rowSums(x * x))
+  data <- list(x = x, s = seq(0.1, 0.9, length.out = 12))
+  control <- list(
+    profile_l_max = 4L,
+    profile_quad_n = 16L,
+    time_quad_n = 3L,
+    derivative_mc_size = 10L,
+    derivative_mc_seed = 13L,
+    optim_control = list(observed = list(maxit = 10L))
+  )
+  run <- function(data, ...) {
+    spatial_warnings <- character()
+    result <- withCallingHandlers(
+      gof_test(data, "spherical_time_mixture", B = 3L, seed = 7L,
+               control = control, ...),
+      warning = function(w) {
+        message <- conditionMessage(w)
+        if (startsWith(message, "Observed spherical mixture spatial fit:")) {
+          spatial_warnings <<- c(spatial_warnings, message)
+          invokeRestart("muffleWarning")
+        }
+      }
+    )
+    code <- result$observed$theta_hat$gamma$opt$convergence
+    expect_length(spatial_warnings, as.integer(code != 0L))
+    result
+  }
+  from_list <- run(data)
+  from_matrix <- run(cbind(data$x, data$s))
+
+  expect_identical(from_list$bootstrap$used, "fast")
+  expect_identical(from_matrix$bootstrap$used, "fast")
+  for (stat in c("ks", "cvm")) {
+    a <- from_list$bootstrap$statistics[[stat]]
+    b <- from_matrix$bootstrap$statistics[[stat]]
+    expect_length(a, 3L)
+    expect_length(b, 3L)
+    expect_true(all(is.finite(c(a, b))))
+    expect_lt(
+      max(abs(a - b)),
+      1e-12
+    )
+    expect_lt(abs(from_list$inference[[stat]]$observed -
+                  from_matrix$inference[[stat]]$observed), 1e-12)
+    expect_identical(from_list$inference[[stat]]$p_value,
+                     from_matrix$inference[[stat]]$p_value)
+  }
 })

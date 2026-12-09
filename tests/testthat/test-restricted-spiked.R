@@ -191,8 +191,7 @@ test_that("restricted-spiked fast preparation uses its own score and Fisher info
   prep <- spec$fast_multiplier_prepare(
     x, theta_hat, ks_prep, cvm_prep,
     control = list(derivative_method = "score_mc", derivative_mc_size = 400L,
-                   derivative_mc_seed = 4109L,
-                   fast_multiplier_cvm_block_size = 10L)
+                   derivative_mc_seed = 4109L)
   )
   expected_score <- restricted_spiked_normal_score_matrix(x, theta_hat)
   expected_fisher <- restricted_spiked_normal_fisher_information(theta_hat)

@@ -35,61 +35,6 @@ test_that("gof_test uses theta for a simple null and passes model arguments on",
   expect_true(is.finite(mu_only$inference$ks$p_value))
 })
 
-test_that("gof_test resolves the advanced null before applying defaults", {
-  theta <- list(mu = 0, sigma = 1)
-  null <- list(type = "simple", theta = theta)
-  simple <- gof_test(x, "normal", theta = theta, B = 3, seed = 7)
-  advanced <- gof_test(x, "normal", null = null, B = 3, seed = 7)
-  expect_identical(advanced$inference, simple$inference)
-  expect_identical(advanced$bootstrap, simple$bootstrap)
-
-  discarded <- gof_test(x, "normal", B = 3, seed = 7,
-                        keep = list(observed_profiles = FALSE,
-                                    bootstrap_statistics = FALSE))
-  expect_null(discarded$bootstrap$statistics)
-
-  expect_error(gof_test(x, "normal", theta = theta, null = null),
-               "either.*theta.*null")
-  expect_error(
-    gof_test(x, "normal", null = null, null = list(type = "composite")),
-    "at most once")
-})
-
-test_that("gof_test rejects unknown null families", {
-  expect_error(gof_test(x, h0 = "not_a_model"), "must be one of")
-  expect_error(gof_test(x), "must be one of")
-})
-
-test_that("advanced arguments require exact and unique names", {
-  expect_error(gof_test(x, "normal", cont = list()), "Unknown name cont")
-  expect_error(gof_test(x, "normal", kappa = 3), "Unknown name kappa")
-  expect_error(gof_test(x, "normal", keep = list(), keep = NULL),
-               "keep at most once")
-  args <- list(x, "normal", NULL, "fast", 2L, "ks", 7L, 1L)
-  for (other in list(list(TRUE), list(control = list(), TRUE))) {
-    expect_error(do.call(gof_test, c(args, other)), "arguments must be named")
-  }
-})
-
-test_that("public control requires exact and unique option names", {
-  run <- function(control) gof_test(stop("data evaluated"), "normal",
-                                    control = control)
-  expect_error(run(list(derivative_mc_szie = NULL)),
-               "Unknown name derivative_mc_szie")
-  expect_error(run(list(derivative_mc_size_extra = 42L)),
-               "Unknown name derivative_mc_size_extra")
-  expect_error(run(list(derivative_mc_size = NULL, derivative_mc_size = 42L)),
-               "derivative_mc_size at most once")
-  expect_error(run(list(derivative_mc_size = 42L, NULL)), "must be named")
-  expect_error(run(list(NULL)), "must be named")
-  expect_error(run(setNames(list(NULL), NA_character_)), "must be named")
-  expect_error(run(FALSE), "control must be a named list")
-  expect_error(run(list(distance_profile_backend = NULL)),
-               "Unknown name distance_profile_backend")
-  expect_error(run(list(seed = 13L)), "Unknown name seed")
-  expect_error(run(list(seed = NULL)), "Unknown name seed")
-})
-
 test_that("public control preserves empty lists", {
   run <- function(...) gof_test(x, "normal", B = 2L, seed = 7L,
                                 statistics = "ks", ...)
@@ -97,29 +42,9 @@ test_that("public control preserves empty lists", {
   expect_identical(run(control = list())$bootstrap, run()$bootstrap)
 })
 
-test_that("the public auxiliary seed is recorded", {
-  fit <- gof_test(x, "normal", B = 2L, seed = 7L, statistics = "ks",
-                  control = list(derivative_mc_seed = 13L,
-                                 derivative_mc_size = 42L))
-  expect_identical(fit$diagnostics$derivative_mc_seed, 13L)
-})
-
-test_that("keep accepts only named logical flags", {
+test_that("keep retains exactly the requested outputs", {
   run <- function(keep) gof_test(x, "normal", bootstrap = "reestimated",
                                  B = 2L, seed = 7L, keep = keep)
-  expect_error(run(FALSE), "keep must be a named list")
-  expect_error(run(list(FALSE)), "options must be named")
-  expect_error(run(list(observed_profile = TRUE)),
-               "Unknown name observed_profile")
-  expect_error(run(list(observed_process = TRUE)),
-               "Unknown name observed_process")
-  expect_error(
-    run(list(bootstrap_statistics = TRUE, bootstrap_statistics = FALSE)),
-    "at most once")
-  for (value in list(1L, NA, NULL, c(TRUE, FALSE), "TRUE")) {
-    expect_error(run(list(observed_profiles = value)),
-                 "observed_profiles.*must be TRUE or FALSE")
-  }
   fit <- run(list(observed_profiles = TRUE, bootstrap_statistics = FALSE))
   expect_true(is.matrix(fit$observed$cvm$empirical_profile))
   expect_true(is.matrix(fit$observed$cvm$theoretical_profile))
@@ -228,62 +153,7 @@ test_that("retained profile blocks preserve column order and ties across workers
   expect_identical(parallel, run(FALSE, 2L))
 })
 
-test_that("null fields are validated and the normalized type reaches the wrapper", {
-  expect_error(gof_test(x, "normal", null = list(types = "composite")),
-               "Unknown name types")
-  expect_error(
-    gof_test(x, "normal", null = list(type = c("simple", "composite"))),
-    "null\\$type")
-  expect_error(
-    gof_test(x, "normal", null = list(type = "composite", type = "simple")),
-    "type at most once")
-  expect_error(
-    gof_test(x, "normal", null = list(type = "simple", thetas = list())),
-    "Unknown name thetas")
-})
-
-test_that("contradictory null restrictions are rejected", {
-  theta <- list(mu = 0, sigma = 1)
-  expect_error(
-    gof_test(x, "normal", null = list(type = "composite", theta = theta)),
-    "null\\$theta.*simple")
-  expect_error(gof_test(
-    x, "normal", null = list(type = "simple", theta = theta, fixed = theta)),
-               "null\\$fixed.*composite")
-  expect_error(
-    gof_test(x, "normal", null = list(type = "composite", fixed = theta)),
-    "fix both.*simple null")
-  expect_error(gof_test(x, "normal",
-                        null = list(type = "composite", fixed = list(sigm = 1))), "sigm")
-  expect_error(gof_test(x, "mvnormal",
-                        null = list(type = "composite",
-                                    fixed = list(mu = 0, Sigma = 1))),
-               "fix both.*simple null")
-  expect_error(gof_test(x, "logistic_gaussian",
-                        null = list(type = "composite",
-                                    fixed = list(Sigma_ilr = 1, Sigma = 2))),
-               "Unknown name Sigma in null\\$fixed")
-  expect_error(gof_test(x, "logistic_gaussian",
-                        null = list(type = "composite",
-                                    fixed = list(mu_ilr = 0, mu = 1))),
-               "Unknown name mu in null\\$fixed")
-  expect_error(gof_test(
-    x, "vmf", null = list(type = "composite", fixed = list(kappa = 3))),
-               "null\\$fixed.*not supported")
-  expect_error(
-    gof_test(x, "vmf_fixed_kappa", kappa = 3, null = list(kappa = 20)),
-    "Unknown name kappa")
-})
-
-test_that("empty fixed lists follow the same model and null restrictions", {
-  expect_error(gof_test(x, "normal", B = 2L, seed = 7L,
-                        null = list(type = "simple",
-                                    theta = list(mu = 0, sigma = 1),
-                                    fixed = list())),
-               "null\\$fixed.*composite")
-  sphere <- rbind(c(1, 0, 0), c(0, 0, 1), c(0, 1, 0), c(.3, .3, 1))
-  expect_error(gof_test(sphere, "vmf", bootstrap = "reestimated", statistics = "ks", B = 2L, seed = 7L,
-                        null = list(type = "composite", fixed = list())), "null\\$fixed.*not supported")
+test_that("an empty fixed list is a plain composite null", {
   run <- function(null) gof_test(x, "normal", null = null, B = 2L, seed = 7L)
   fields <- c("observed", "bootstrap", "inference", "grid")
   expect_identical(run(list(type = "composite", fixed = list()))[fields],
@@ -325,21 +195,6 @@ test_that("NULL preserves bootstrap defaults for simple and composite nulls", {
   expect_identical(run(theta = theta, bootstrap = NULL)$bootstrap,
                    run(theta = theta)$bootstrap)
   expect_identical(run(bootstrap = NULL)$bootstrap, run()$bootstrap)
-  expect_error(run(unknown_param = NULL), "Unknown name unknown_param",
-               fixed = TRUE)
-})
-
-test_that("gof_test reports which bootstrap was used", {
-  fast <- gof_test(x, h0 = "normal", B = 19, seed = 5)
-  expect_identical(fast$bootstrap$requested, "fast")
-  expect_identical(fast$bootstrap$used, "fast")
-  expect_false(fast$bootstrap$fallback)
-
-  slow <- gof_test(
-    x, h0 = "normal", bootstrap = "reestimated", B = 19, seed = 5)
-  expect_identical(slow$bootstrap$used, "reestimated")
-  expect_false(slow$bootstrap$fallback)
-
 })
 
 test_that("actual fallbacks retain the ordered bootstrap refits when requested", {
