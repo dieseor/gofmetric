@@ -4,6 +4,7 @@
 ^README.*$
 ^logo$
 ^cran-comments\.md$
+^codecov\.yml$
 ^CRAN-SUBMISSION$
 ^LICENSE\.md$
 ^\.git$
@@ -13,11 +14,5 @@
 ^\.claude$
 ^CLAUDE\.md$
 ^Rplots\.pdf$
-^\.vscode$
-^\.migration-local$
-^local_diagnostics$
-^TRUE(/|$)
-(^|/)__pycache__(/|$)
-^coverage\.xml$
 ^.*\.Rcheck$
 ^gofmetric_.*\.tar\.gz$

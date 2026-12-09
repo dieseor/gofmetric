@@ -1,22 +1,15 @@
-# Local development and build outputs
+# R and build outputs
 .Rhistory
 .RData
 .Ruserdata
 .Renviron
 .Rproj.user/
 .DS_Store
-.vscode/
-__pycache__/
-*.pyc
 *.so
 *.dll
 src/*.o
 *.Rcheck/
 *.tar.gz
-coverage.xml
-/local_diagnostics/
-/.migration-local/
-/TRUE/
 *.gcno
 *.gcda
 .claude

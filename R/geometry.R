@@ -1,4 +1,4 @@
-# Mathematical and numerical helpers: directional.
+# Hyperboloid and sphere coordinates and distances.
 
 normalize_hvmf_hq_data <- function(data, common_scale = FALSE,
                                    reference_scale = NULL, keep_scale = FALSE) {
@@ -148,7 +148,7 @@ jp_orthonormal_complement <- function(mu) {
   q_complete[, -1L, drop = FALSE]
 }
 
-# Mathematical and numerical helpers: geometry.
+# Arcs of the circle within a chordal distance of a point.
 
 s1_chordal_half_width <- function(t) {
   t <- pmin(pmax(t, 0), 2)
@@ -167,8 +167,6 @@ s1_event_segments_chordal <- function(omega, t, tol = 1e-12) {
   delta <- s1_chordal_half_width(t)
   s1_interval_to_segments(theta - delta, theta + delta, tol = tol)
 }
-
-# Mathematical and numerical helpers: numerics.
 
 wrap_angle_2pi <- function(theta) theta %% (2 * pi)
 circle_angle_from_point <- function(omega) {

@@ -423,8 +423,6 @@ small_circle_mle_s2_weighted <- function(
   )
 }
 
-# Mathematical and numerical helpers: simplex.
-
 small_circle_logistic_bounded <- function(x, upper = 1 - 1e-6) {
   upper / (1 + exp(-x))
 }

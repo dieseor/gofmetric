@@ -54,4 +54,4 @@ jobs:
           args: 'c("--as-cran", "--no-manual")'
           upload-snapshots: true
           upload-results: always
-          build_args: 'c("--no-manual","--compact-vignettes=gs+qpdf")'
+          build_args: 'c("--no-manual")'

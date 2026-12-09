@@ -288,9 +288,7 @@ prep_normal_sigma_Id_fast <- function(spec, data, theta_hat, ks_prep = NULL,
   )
 }
 make_normal_sigma_Id_spec <- function() {
-  # The general-Gaussian adapter already owns the Euclidean distance and the
-  # noncentral-chi-square distance-profile evaluation.  Reusing it avoids any
-  # second implementation of the same profile formula.
+  # N(mu, sigma^2 I) is a multivariate normal: reuse its distance and profiles
   spec <- make_mvnormal_spec(unknown_param = "both")
   spec$name <- "normal_sigma_Id_euclidean"
   spec$fit_theta <- function(data, weights = NULL, null, control = list()) {

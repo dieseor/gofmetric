@@ -443,8 +443,6 @@ evaluate_mvnorm_profile <- function(shift_matrix, t_matrix,
   pmin(pmax(output, 0), 1)
 }
 
-# Mathematical and numerical helpers: normal.
-
 profile_normal <- function(omega, mu, sigma, t_values) {
   n <- max(length(omega), length(t_values))
   omega <- rep(omega, length.out = n)
