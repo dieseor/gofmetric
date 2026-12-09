@@ -560,6 +560,15 @@ gof_test <- function(data,
     function(value) length(value) > 0L && !all(is.na(value)),
     diagnostics[intersect(fields, names(diagnostics))]
   )
+  # Parameters without the spectral and basis fields used internally
+  internal <- c("eigenvalues_full", "eigenvectors_full", "positive_idx", "rank",
+                "basis", "dSigma_drho")
+  public_theta <- function(theta) theta[setdiff(names(theta), internal)]
+  result$observed$theta_hat <- public_theta(result$observed$theta_hat)
+  if (!is.null(result$bootstrap$theta_star)) {
+    result$bootstrap$theta_star <- lapply(result$bootstrap$theta_star,
+                                          public_theta)
+  }
   class(result) <- c("gofmetric_test", class(result))
   result
 }

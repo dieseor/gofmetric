@@ -243,7 +243,7 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic")) {
     },
     distance_matrix = function(data, omega, control = list()) {
       if (ncol(data) != ncol(omega)) {
-        stop("data and omega have incompatible ambient dimensions.")
+        stop("ks_grid$omega_grid and the data have incompatible ambient dimensions.")
       }
 
       sphere_distance_matrix_normalized(data, omega, distance_type)

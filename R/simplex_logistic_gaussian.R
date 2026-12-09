@@ -119,7 +119,7 @@ rlogistic_gaussian_simplex <- function(n, mu_ilr, Sigma_ilr) {
   z <- mvtnorm::rmvnorm(n = n, mean = mu_ilr, sigma = Sigma_ilr)
   logistic_gaussian_ilr_to_simplex(z)
 }
-normalize_logistic_gaussian_theta <- function(theta, ambient_dim = NULL, control = list()) {
+normalize_logistic_gaussian_theta <- function(theta, ambient_dim = NULL) {
   if (!is.list(theta)) {
     stop("Logistic Gaussian theta must be a list.")
   }
@@ -134,7 +134,7 @@ normalize_logistic_gaussian_theta <- function(theta, ambient_dim = NULL, control
   # In ilr coordinates the model is the multivariate normal
   ilr <- normalize_mvnormal_theta(
     list(mu = mu_ilr, Sigma = theta[["Sigma_ilr"]]),
-    ambient_dim = ambient_dim - 1L, control = control,
+    ambient_dim = ambient_dim - 1L,
     label = "Logistic Gaussian")
   lg_theta_from_mvnormal(ilr, basis = theta$basis)
 }
@@ -151,8 +151,7 @@ fit_logistic_gaussian_theta <- function(data, weights = NULL, null, unknown_para
   if (null$type == "simple") {
     return(normalize_logistic_gaussian_theta(
       null$theta,
-      ambient_dim = data$ambient_dim,
-      control = control
+      ambient_dim = data$ambient_dim
     ))
   }
 

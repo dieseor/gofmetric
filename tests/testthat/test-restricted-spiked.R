@@ -63,14 +63,15 @@ test_that("restricted-spiked custom MLE attains the grid-checked profile maximum
   set.seed(4104)
   x <- rrestricted_spiked_normal(80L, c(0.8, -0.25, 0.5), 2)
   fitted <- fit_restricted_spiked_normal_theta(
-    x, null = list(type = "composite"),
-    control = list(restricted_spiked_profile_grid_size = 801L)
+    x, null = list(type = "composite")
   )
   xbar <- colMeans(x)
   S <- crossprod(sweep(x, 2L, xbar, FUN = "-")) / nrow(x)
   diagnostic <- restricted_spiked_normal_profile_maximize(xbar, S, grid_size = 10001L)
-  expect_equal(fitted$fit_diagnostics$profile_value, diagnostic$best$value,
-               tolerance = 2e-7)
+  grid_best <- spiked_theta(theta = diagnostic$best$r * diagnostic$best$u,
+                            lambda = diagnostic$best$lambda)
+  expect_equal(restricted_spiked_normal_loglik(x, fitted),
+               restricted_spiked_normal_loglik(x, grid_best), tolerance = 2e-7)
   expect_equal(fitted$lambda, diagnostic$best$lambda, tolerance = 2e-5)
 })
 

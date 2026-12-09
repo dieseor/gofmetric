@@ -117,7 +117,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
     },
     distance_matrix = function(data, omega, control = list()) {
       if (ncol(data) != ncol(omega)) {
-        stop("data and omega have incompatible ambient dimensions.")
+        stop("ks_grid$omega_grid and the data have incompatible ambient dimensions.")
       }
 
       sphere_distance_matrix_normalized(data, omega, distance_type)
@@ -337,7 +337,7 @@ uniform_beta_mixture_start_thetas_s2 <- function(x, weights = NULL, control = li
 
   out
 }
-uniform_beta_mixture_pack_par <- function(theta, control = list()) {
+uniform_beta_mixture_pack_par <- function(theta) {
   theta <- uniform_beta_mixture_pars(theta$mu, theta$weight_uniform,
                                      theta$alpha, theta$beta)
   list(
@@ -351,8 +351,7 @@ uniform_beta_mixture_pack_par <- function(theta, control = list()) {
   )
 }
 uniform_beta_mixture_unpack_par <- function(
-  par,
-  control = list()
+  par
 ) {
   shape_lower <- 0.05
   shape_upper <- 1e3
@@ -395,7 +394,7 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
                                                    12L))]
 
   objective <- function(par) {
-    theta <- uniform_beta_mixture_unpack_par(par, control = control)
+    theta <- uniform_beta_mixture_unpack_par(par)
     value <- -uniform_beta_mixture_weighted_loglik_s2(
       mu = theta$mu,
       weight_uniform = theta$weight_uniform,
@@ -420,7 +419,7 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
   }
 
   fits <- lapply(candidate_thetas, function(theta0) {
-    par0 <- uniform_beta_mixture_pack_par(theta0, control = control)$par
+    par0 <- uniform_beta_mixture_pack_par(theta0)$par
     try(stats::optim(
       par = par0,
       fn = objective,
@@ -431,9 +430,8 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
   selection <- select_optim_candidate(fits)
   best <- if (!is.null(selection)) {
     list(
-      theta = uniform_beta_mixture_unpack_par(selection$fit$par, control = control),
-      opt = selection$fit,
-      start_theta = candidate_thetas[[selection$index]]
+      theta = uniform_beta_mixture_unpack_par(selection$fit$par),
+      opt = selection$fit
     )
   }
 
@@ -451,14 +449,7 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
     stop("Uniform-beta-mixture weighted MLE failed for all starting values.")
   }
 
-  c(
-    best$theta,
-    list(
-      loglik = -best$opt$value,
-      opt = best$opt,
-      start_theta = best$start_theta
-    )
-  )
+  c(best$theta, list(opt = best$opt))
 }
 r_sph_uniform_beta_mixture <- function(
   n,

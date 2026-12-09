@@ -11,7 +11,7 @@ logistic_gaussian_ar1_covariance_deriv <- function(ilr_dim, rho) {
   out[nz] <- lag[nz] * rho ^ (lag[nz] - 1)
   out
 }
-normalize_logistic_gaussian_ar1_theta <- function(theta, ambient_dim = NULL, control = list()) {
+normalize_logistic_gaussian_ar1_theta <- function(theta, ambient_dim = NULL) {
   if (!is.list(theta)) {
     stop("Logistic-Gaussian AR(1) theta must contain mu_ilr and rho.")
   }
@@ -39,8 +39,7 @@ normalize_logistic_gaussian_ar1_theta <- function(theta, ambient_dim = NULL, con
 
   base <- normalize_logistic_gaussian_theta(
     list(mu_ilr = mu_ilr, Sigma_ilr = Sigma_ilr),
-    ambient_dim = ambient_dim,
-    control = control
+    ambient_dim = ambient_dim
   )
 
   c(base, list(
@@ -54,26 +53,6 @@ rlogistic_gaussian_ar1 <- function(n, mu_ilr, rho) {
     mu_ilr = mu_ilr,
     Sigma_ilr = logistic_gaussian_ar1_covariance(length(mu_ilr), rho)
   )
-}
-logistic_gaussian_ar1_loglik <- function(data, theta, weights = NULL) {
-  z <- data$ilr
-
-  probability_weights <- if (is.null(weights)) {
-    rep.int(1 / nrow(z), nrow(z))
-  } else {
-    normalize_probability_weights(weights)
-  }
-
-  centered <- sweep(z, 2L, theta$mu_ilr, FUN = "-")
-  Sigma_inv <- solve(theta$Sigma_ilr)
-  quadratic <- rowSums((centered %*% Sigma_inv) * centered)
-  logdet <- as.numeric(determinant(theta$Sigma_ilr, logarithm = TRUE)$modulus)
-
-  sum(probability_weights * (
-    -0.5 * theta$ilr_dim * log(2 * pi) -
-      0.5 * logdet -
-      0.5 * quadratic
-  ))
 }
 # The score takes simplex rows (observed or auxiliary sample)
 logistic_gaussian_ar1_score_matrix <- function(data, theta) {
@@ -227,8 +206,7 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
 
   if (null$type == "simple") {
     return(normalize_logistic_gaussian_ar1_theta(null$theta,
-                                ambient_dim = data$ambient_dim,
-                                control = control))
+                                ambient_dim = data$ambient_dim))
   }
 
   if (data$ilr_dim < 2L) {
@@ -249,27 +227,10 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
   rho_fit <- fit_logistic_gaussian_ar1_rho_global(centered = centered,
                                  probability_weights = probability_weights)
 
-  rho_hat <- rho_fit$rho
-
-  fit <- normalize_logistic_gaussian_ar1_theta(
-    list(mu_ilr = mu_hat, rho = rho_hat),
-    ambient_dim = data$ambient_dim,
-    control = control
+  normalize_logistic_gaussian_ar1_theta(
+    list(mu_ilr = mu_hat, rho = rho_fit$rho),
+    ambient_dim = data$ambient_dim
   )
-
-  fit$loglik <- logistic_gaussian_ar1_loglik(data, fit, probability_weights)
-
-  fit$fit_diagnostics <- list(
-    weighted = !is.null(weights),
-    optimizer = rho_fit$method,
-    covariance_shape = "AR1",
-    rho_bound = 0.995,
-    rho_at_boundary = rho_fit$at_boundary,
-    rho_stationary_roots = rho_fit$stationary_roots,
-    rho_candidate_objectives = rho_fit$candidate_objectives
-  )
-
-  fit
 }
 prep_logistic_gaussian_ar1_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                            cvm_prep = NULL, control = list()) {

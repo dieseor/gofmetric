@@ -3,7 +3,7 @@ restricted_spiked_normal_radius_tolerance <- function(x) {
   # Floating-point threshold; a fitted radius below it stops the fit.
   sqrt(.Machine$double.eps) * max(1, sqrt(mean(rowSums(x^2))))
 }
-normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL, control = list()) {
+normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL) {
   if (!is.list(theta)) {
     stop("Restricted-spiked normal theta must be a list containing theta ",
          "and lambda.")
@@ -44,11 +44,10 @@ normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL, 
     ambient_dim = ambient_dim
   )
 }
-rrestricted_spiked_normal <- function(n, theta, lambda, control = list()) {
+rrestricted_spiked_normal <- function(n, theta, lambda) {
   n <- as.integer(n)
   normalized <- normalize_restricted_spiked_normal_theta(
-    list(theta = theta, lambda = lambda),
-    control = control
+    list(theta = theta, lambda = lambda)
   )
   mvtnorm::rmvnorm(n, mean = normalized$theta, sigma = normalized$Sigma)
 }
@@ -221,8 +220,7 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, contr
   if (null$type == "simple") {
     return(normalize_restricted_spiked_normal_theta(
       null$theta,
-      ambient_dim = ncol(x),
-      control = control
+      ambient_dim = ncol(x)
     ))
   }
   prob_weights <- if (is.null(weights)) {
@@ -261,32 +259,15 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, contr
     ))
   }
   theta_hat <- profile$best$r * profile$best$u
-  fitted <- normalize_restricted_spiked_normal_theta(
+  normalize_restricted_spiked_normal_theta(
     list(
       theta = theta_hat,
       lambda = profile$best$lambda,
       allow_boundary_lambda_zero =
         allow_boundary_lambda_zero && profile$best$lambda == 0
     ),
-    ambient_dim = ncol(x), control = control
+    ambient_dim = ncol(x)
   )
-  fitted$loglik <- restricted_spiked_normal_loglik(x, fitted, prob_weights)
-  fitted$fit_diagnostics <- list(
-    optimizer = "profile_grid_local_refinement",
-    profile_tau = profile$best$tau,
-    profile_value = profile$best$value,
-    profile_grid_size = profile$grid_size,
-    profile_tolerance = profile$tol,
-    profile_tau_upper = profile$tau_upper,
-    profile_tail_bound_constant = profile$tail_bound_constant,
-    profile_boundary_value = profile$q0,
-    profile_local_candidate_indices = profile$local_candidate_indices,
-    profile_candidate_values = profile$candidate_values,
-    profiled_radius = profile$best$r,
-    radius_tolerance = radius_tolerance,
-    weighted = !is.null(weights)
-  )
-  fitted
 }
 make_restricted_spiked_normal_spec <- function() {
   make_gaussian_spec(

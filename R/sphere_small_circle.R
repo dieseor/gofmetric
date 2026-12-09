@@ -152,7 +152,7 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
     },
     distance_matrix = function(data, omega, control = list()) {
       if (ncol(data) != ncol(omega)) {
-        stop("data and omega have incompatible ambient dimensions.")
+        stop("ks_grid$omega_grid and the data have incompatible ambient dimensions.")
       }
 
       sphere_distance_matrix_normalized(data, omega, distance_type)
@@ -351,10 +351,6 @@ small_circle_mle_s2_weighted <- function(
   nu_eps <- 1e-6
   kappa_min <- 1e-8
   kappa_max <- 1e6
-  nu_optim <- match.arg(
-    "logistic",
-    choices = c("logistic", "box")
-  )
   theta_start <- control$theta_start
 
   if (is.null(theta_start)) {
@@ -378,13 +374,8 @@ small_circle_mle_s2_weighted <- function(
   }
 
   objective <- function(par) {
-    if (identical(nu_optim, "logistic")) {
-      kappa_value <- min(max(log1p(exp(par[[1L]])), kappa_min), kappa_max)
-      nu_value <- small_circle_logistic_bounded(par[[2L]], upper = 1 - nu_eps)
-    } else {
-      kappa_value <- min(max(par[[1L]], kappa_min), kappa_max)
-      nu_value <- min(max(par[[2L]], 0), 1 - nu_eps)
-    }
+    kappa_value <- min(max(log1p(exp(par[[1L]])), kappa_min), kappa_max)
+    nu_value <- small_circle_logistic_bounded(par[[2L]], upper = 1 - nu_eps)
 
     mu_raw <- par[3:5]
     mu_norm <- sqrt(sum(mu_raw^2))
@@ -407,47 +398,19 @@ small_circle_mle_s2_weighted <- function(
   }
 
   optim_control <- control[["optim"]] %||% list(maxit = 500L, reltol = 1e-10)
-  if (identical(nu_optim, "logistic")) {
-    opt <- stats::optim(
-      par = c(
-        log(expm1(theta_start$kappa)),
-        small_circle_inverse_logistic_bounded(theta_start$nu, upper = 1 - nu_eps),
-        theta_start$mu
-      ),
-      fn = objective,
-      method = "BFGS",
-      control = optim_control
-    )
-    kappa_hat <- min(max(log1p(exp(opt$par[[1L]])), kappa_min), kappa_max)
-    nu_hat <- small_circle_logistic_bounded(opt$par[[2L]], upper = 1 - nu_eps)
-  } else {
-    optim_method_box <- "L-BFGS-B"
-    if (identical(optim_method_box, "L-BFGS-B") &&
-        !is.null(optim_control$reltol)) {
-      reltol_value <- as.numeric(optim_control$reltol)
-      if (length(reltol_value) == 1L && is.finite(reltol_value) &&
-          reltol_value > 0) {
-        optim_control$factr <- reltol_value / .Machine$double.eps
-      }
-      optim_control$reltol <- NULL
-    }
-    lower_bounds <- c(kappa_min, 0, rep(-Inf, 3L))
-    upper_bounds <- c(kappa_max, 1 - nu_eps, rep(Inf, 3L))
-    opt <- stats::optim(
-      par = c(
-        theta_start$kappa,
-        theta_start$nu,
-        theta_start$mu
-      ),
-      fn = objective,
-      method = optim_method_box,
-      lower = lower_bounds,
-      upper = upper_bounds,
-      control = optim_control
-    )
-    kappa_hat <- min(max(opt$par[[1L]], kappa_min), kappa_max)
-    nu_hat <- min(max(opt$par[[2L]], 0), 1 - nu_eps)
-  }
+  # kappa = softplus(par[1]) and nu = logistic(par[2]) * (1 - nu_eps)
+  opt <- stats::optim(
+    par = c(
+      log(expm1(theta_start$kappa)),
+      small_circle_inverse_logistic_bounded(theta_start$nu, upper = 1 - nu_eps),
+      theta_start$mu
+    ),
+    fn = objective,
+    method = "BFGS",
+    control = optim_control
+  )
+  kappa_hat <- min(max(log1p(exp(opt$par[[1L]])), kappa_min), kappa_max)
+  nu_hat <- small_circle_logistic_bounded(opt$par[[2L]], upper = 1 - nu_eps)
 
   mu_hat <- opt$par[3:5] / sqrt(sum(opt$par[3:5]^2))
   canonical <- small_circle_canonicalize_theta(mu_hat, nu_hat)
@@ -456,10 +419,7 @@ small_circle_mle_s2_weighted <- function(
     mu = canonical$mu,
     kappa = kappa_hat,
     nu = canonical$nu,
-    loglik = -opt$value,
-    opt = opt,
-    start_theta = theta_start,
-    nu_optim = nu_optim
+    opt = opt
   )
 }
 

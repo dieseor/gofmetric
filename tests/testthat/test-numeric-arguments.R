@@ -58,8 +58,8 @@ test_that("invalid KS grids name the offending component", {
   expect_error(gof_test(
     cbind(c(-1, 0, 1), c(1, 1, 1)), "mvnormal", statistics = "ks", B = 1L,
     ks_grid = list(omega_grid = matrix(0, 1, 3), t_grid = 0)
-  ), paste0("Could not compute distances for the fixed KS grid: ",
-            "data and omega have incompatible ambient dimensions."), fixed = TRUE)
+  ), "ks_grid$omega_grid and the data have incompatible ambient dimensions.",
+  fixed = TRUE)
 })
 
 test_that("integer-valued doubles and valid KS grid boundaries retain their meaning", {

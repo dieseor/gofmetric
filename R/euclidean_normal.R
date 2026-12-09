@@ -185,7 +185,7 @@ make_normal_spec <- function(unknown_param = NULL) {
   )
 }
 
-normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL, control = list()) {
+normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL) {
   if (!is.list(theta)) {
     stop("Normal-sigma-Id theta must be a list containing mu and sigma.")
   }
@@ -205,8 +205,7 @@ normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL, control =
   }
   base <- normalize_mvnormal_theta(
     list(mu = mu, Sigma = diag(sigma^2, ambient_dim)),
-    ambient_dim = ambient_dim,
-    control = control
+    ambient_dim = ambient_dim
   )
   c(base, list(sigma = sigma, sigma2 = sigma^2))
 }
@@ -242,8 +241,7 @@ fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list
   if (null$type == "simple") {
     return(normalize_normal_sigma_Id_theta(
       null$theta,
-      ambient_dim = ncol(x),
-      control = control
+      ambient_dim = ncol(x)
     ))
   }
   probability_weights <- if (is.null(weights)) {
@@ -254,15 +252,10 @@ fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list
   mu_hat <- colSums(x * probability_weights)
   z <- sweep(x, 2L, mu_hat, FUN = "-")
   sigma2_hat <- sum(probability_weights * rowSums(z^2)) / ncol(x)
-  fit <- normalize_normal_sigma_Id_theta(
+  normalize_normal_sigma_Id_theta(
     list(mu = mu_hat, sigma = sqrt(sigma2_hat)),
-    ambient_dim = ncol(x),
-    control = control
+    ambient_dim = ncol(x)
   )
-  fit$loglik <- normal_sigma_Id_loglik(x, fit, probability_weights)
-  fit$fit_diagnostics <- list(weighted = !is.null(weights),
-                              optimizer = "closed_form_mle")
-  fit
 }
 prep_normal_sigma_Id_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                           cvm_prep = NULL, control = list()) {

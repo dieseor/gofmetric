@@ -103,8 +103,6 @@ mle_sph_car_weighted <- function(
   X,
   k,
   weights = NULL,
-  mu0 = NULL,
-  rho0 = NULL,
   theta_start = NULL,
   control = list()
 ) {
@@ -113,17 +111,13 @@ mle_sph_car_weighted <- function(
   rho_bounds <- cardioid_rho_bounds(k)
   scaled_weights <- normalize_cardioid_mle_weights(weights, n_expected = n)
 
+  # Start: theta_start, the moment estimator for k = 2, or the resultant below
+  mu0 <- rho0 <- NULL
   if (!is.null(theta_start)) {
     theta_start <- normalize_cardioid_theta(theta_start, k = k, ambient_dim = p)
-    if (is.null(mu0)) {
-      mu0 <- theta_start$mu
-    }
-    if (is.null(rho0)) {
-      rho0 <- theta_start$rho
-    }
-  }
-
-  if (is.null(mu0) && is.null(rho0) && as.integer(k) == 2L) {
+    mu0 <- theta_start$mu
+    rho0 <- theta_start$rho
+  } else if (as.integer(k) == 2L) {
     moment_start <- weighted_cardioid_k2_moment_start(X, scaled_weights)
     mu0 <- moment_start$mu
     rho0 <- moment_start$rho
@@ -286,7 +280,7 @@ make_cardioid_spec <- function(
     },
     distance_matrix = function(data, omega, control = list()) {
       if (ncol(data) != ncol(omega)) {
-        stop("data and omega have incompatible ambient dimensions.")
+        stop("ks_grid$omega_grid and the data have incompatible ambient dimensions.")
       }
 
       sphere_distance_matrix_normalized(data, omega, distance_type)

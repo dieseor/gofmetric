@@ -25,7 +25,6 @@ normalize_mvnormal_data <- function(data, control = list()) {
   data
 }
 normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
-                                     control = list(),
                                      label = "Multivariate normal") {
   if (!is.list(theta)) {
     stop(label, " theta must be a list containing mu and Sigma.")
@@ -97,7 +96,6 @@ fit_mvnormal_theta <- function(
     return(normalize_mvnormal_theta(
       null$theta,
       ambient_dim = ncol(x),
-      control = control,
       label = label
     ))
   }
@@ -115,7 +113,7 @@ fit_mvnormal_theta <- function(
   if (unknown_param == "mu") {
     theta <- normalize_mvnormal_theta(
       list(mu = weighted_mean, Sigma = fixed$Sigma),
-      ambient_dim = ncol(x), control = control, label = label
+      ambient_dim = ncol(x), label = label
     )
     # The composite null needs a nonsingular Sigma (score and information)
     if (theta$rank < ncol(x)) {
@@ -135,15 +133,14 @@ fit_mvnormal_theta <- function(
       mu = fixed_mu,
       Sigma = mvnormal_weighted_covariance(x, prob_weights, fixed_mu)
     )
-    return(normalize_mvnormal_theta(theta_out, ambient_dim = ncol(x),
-                                    control = control, label = label))
+    return(normalize_mvnormal_theta(theta_out, ambient_dim = ncol(x), label = label))
   }
 
   theta_out <- list(
     mu = weighted_mean,
     Sigma = mvnormal_weighted_covariance(x, prob_weights, weighted_mean)
   )
-  normalize_mvnormal_theta(theta_out, ambient_dim = ncol(x), control = control,
+  normalize_mvnormal_theta(theta_out, ambient_dim = ncol(x),
                            label = label)
 }
 prep_mvnormal_fast <- function(spec, data, theta_hat, ks_prep = NULL,

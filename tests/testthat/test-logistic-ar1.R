@@ -217,7 +217,7 @@ test_that("AR(1) global MLE satisfies the rho score equation when interior", {
       null = list(type = "composite")
     )
 
-    expect_false(fit$fit_diagnostics$rho_at_boundary)
+    expect_lt(abs(fit$rho), 0.995 - 1e-12)
 
     score <- logistic_gaussian_ar1_score_matrix(x, fit)
 

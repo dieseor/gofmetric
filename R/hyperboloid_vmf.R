@@ -1,4 +1,4 @@
-normalize_hvmf_theta <- function(theta, control = list()) {
+normalize_hvmf_theta <- function(theta) {
   if (!is.list(theta)) {
     stop("HvMF theta must be a list containing mu and kappa.")
   }
@@ -15,39 +15,18 @@ normalize_hvmf_theta <- function(theta, control = list()) {
     stop("HvMF theta requires a strictly positive finite scalar kappa.")
   }
 
-  sinh_chi <- sqrt(sum(mu[-1L]^2))
-  chi <- asinh(sinh_chi)
-  output <- list(
-    xi = kappa * mu,
-    mu = mu,
-    kappa = kappa,
-    chi = chi,
-    sinh_chi = sinh_chi,
-    spatial_direction = if (sinh_chi > sqrt(.Machine$double.eps)) {
-      mu[-1L] / sinh_chi
-    } else {
-      c(1, rep.int(0, q - 1L))
-    },
-    q = q
-  )
-  if (q == 2L) {
-    theta_angle <- atan2(mu[[3L]], mu[[2L]])
-    output$theta <- theta_angle
-    output$theta_deg <- (theta_angle * 180 / pi) %% 360
-  }
-  output
+  list(xi = kappa * mu, mu = mu, kappa = kappa, q = q)
 }
 fit_hvmf_theta <- function(data, weights = NULL, null,
                            control = list()) {
   if (null$type == "simple") {
-    return(normalize_hvmf_theta(null$theta, control = control))
+    return(normalize_hvmf_theta(null$theta))
   }
 
   fit <- hvmf_mle_hq(data, weights = weights)
 
   normalize_hvmf_theta(
-    list(mu = fit$mu, kappa = fit$kappa),
-    control = control
+    list(mu = fit$mu, kappa = fit$kappa)
   )
 }
 prep_hvmf_hq_fast <- function(
@@ -171,7 +150,7 @@ make_hvmf_spec <- function() {
     },
     distance_matrix = function(data, omega, control = list()) {
       if (ncol(data) != ncol(omega)) {
-        stop("data and omega have incompatible ambient dimensions.")
+        stop("ks_grid$omega_grid and the data have incompatible ambient dimensions.")
       }
 
       t(hvmf_distance_matrix_normalized(omega, data))
