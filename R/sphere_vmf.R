@@ -172,11 +172,7 @@ prep_vmf_fast <- function(
     )
     D_ks <- tables$D_ks
     D_cvm <- tables$D_cvm
-    vhat_diagnostics <- fast_deterministic_vhat_diagnostics(
-      S_obs = S_obs,
-      Vhat = Vhat,
-      par0 = theta_hat$xi
-    )
+    vhat_diagnostics <- fast_vhat_diagnostics(Vhat, theta_hat$xi)
 
     return(list(
       S_obs = S_obs,
@@ -184,8 +180,7 @@ prep_vmf_fast <- function(
       Psi_aux = matrix(numeric(0), nrow = 0L, ncol = p),
       vhat_method = "analytic_fisher_information",
       vhat_diagnostics = vhat_diagnostics,
-      correction_representation = "score",
-      derivative_method = "quadrature",
+        derivative_method = "quadrature",
       derivative_mc_size = NA_integer_,
       derivative_mc_seed = NA_integer_,
       derivative_grid_size = grid_size,
@@ -194,15 +189,10 @@ prep_vmf_fast <- function(
     ))
   }
 
-  if (!is.null(derivative_control$derivative_mc_seed)) {
-    restore_rng <- save_rng_state()
-    on.exit(restore_rng(), add = TRUE)
-    set.seed(derivative_control$derivative_mc_seed)
-  }
-  aux_sample <- rotasym::r_vMF(
-    derivative_control$derivative_mc_size,
-    mu = theta_hat$mu,
-    kappa = theta_hat$kappa
+  aux_sample <- draw_derivative_sample(
+    derivative_control$derivative_mc_seed,
+    function() rotasym::r_vMF(derivative_control$derivative_mc_size,
+                              mu = theta_hat$mu, kappa = theta_hat$kappa)
   )
   aux_sample <- normalize_vmf_data(aux_sample, control)
   Psi_aux <- t(vapply(seq_len(nrow(aux_sample)), function(i) {
@@ -231,7 +221,6 @@ prep_vmf_fast <- function(
     S_obs = S_obs,
     Vhat = Vhat,
     Psi_aux = Psi_aux,
-    correction_representation = "score",
     derivative_method = derivative_control$derivative_method,
     derivative_mc_size = derivative_control$derivative_mc_size,
     derivative_mc_seed = if (is.null(derivative_control$derivative_mc_seed)) NA_integer_ else derivative_control$derivative_mc_seed,
@@ -454,12 +443,7 @@ prep_vmf_fixed_kappa_fast <- function(data, theta_hat, ks_prep = NULL,
     Vhat = Vhat,
     Psi_aux = matrix(numeric(0), nrow = 0L, ncol = ncol(S_obs)),
     vhat_method = "analytic_fixed_kappa_fisher_information",
-    vhat_diagnostics = fast_deterministic_vhat_diagnostics(
-      S_obs = S_obs,
-      Vhat = Vhat,
-      par0 = theta_hat$mu
-    ),
-    correction_representation = "score",
+    vhat_diagnostics = fast_vhat_diagnostics(Vhat, theta_hat$mu),
     derivative_method = "quadrature",
     derivative_mc_size = NA_integer_,
     derivative_mc_seed = NA_integer_,
@@ -513,48 +497,6 @@ make_vmf_fixed_kappa_spec <- function(kappa,
 vmf_full_profile_radius <- function(t, distance_type) {
   t >= if (identical(distance_type, "geodesic")) pi else 2
 }
-vmf_log_normalizing_constant_intrinsic <- function(q, kappa) {
-  q <- as.integer(q)
-  kappa <- as.numeric(kappa)
-
-  if (length(q) != 1L || !is.finite(q) || q < 1L ||
-      length(kappa) == 0L || any(!is.finite(kappa)) || any(kappa < 0)) {
-    stop("Invalid vMF dimension or concentration.")
-  }
-
-  output <- numeric(length(kappa))
-  zero <- kappa == 0
-
-  if (any(zero)) {
-    output[zero] <-
-      lgamma((q + 1) / 2) -
-      log(2) -
-      ((q + 1) / 2) * log(pi)
-  }
-
-  positive <- !zero
-  if (any(positive)) {
-    nu <- (q - 1) / 2
-    scaled_bessel <- besselI(
-      kappa[positive],
-      nu = nu,
-      expon.scaled = TRUE
-    )
-
-    if (any(!is.finite(scaled_bessel)) || any(scaled_bessel <= 0)) {
-      stop("Could not evaluate the scaled Bessel function for the vMF ",
-           "normalising constant.")
-    }
-
-    output[positive] <-
-      nu * log(kappa[positive]) -
-      ((q + 1) / 2) * log(2 * pi) -
-      log(scaled_bessel) -
-      kappa[positive]
-  }
-
-  output
-}
 vmf_projected_density_canonical_state <- function(xi, omega) {
   xi <- as.numeric(xi)
   omega <- as.numeric(omega)
@@ -575,8 +517,7 @@ vmf_projected_density_canonical_state <- function(xi, omega) {
     omega = omega,
     kappa = kappa,
     q = q,
-    log_normalizing_constant =
-      vmf_log_normalizing_constant_intrinsic(q, kappa)
+    log_normalizing_constant = rotasym::c_vMF(q + 1L, kappa, log = TRUE)
   )
 }
 vmf_projected_density_canonical <- function(
@@ -606,10 +547,7 @@ vmf_projected_density_canonical <- function(
 
     log_density[interior_or_q2] <-
       state$log_normalizing_constant -
-      vmf_log_normalizing_constant_intrinsic(
-        q = q - 1L,
-        kappa = u[interior_or_q2]
-      ) +
+      rotasym::c_vMF(q, u[interior_or_q2], log = TRUE) +
       state$a * s[interior_or_q2] +
       power_term
   }

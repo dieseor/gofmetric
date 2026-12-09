@@ -126,11 +126,7 @@ prep_hvmf_quadrature_fast <- function(data, theta_hat, ks_prep = NULL,
   D_ks <- tables$D_ks
   D_cvm <- tables$D_cvm
   Vhat <- hvmf_canonical_information(xi_hat)
-  vhat_diagnostics <- fast_deterministic_vhat_diagnostics(
-    S_obs = S_obs,
-    Vhat = Vhat,
-    par0 = xi_hat
-  )
+  vhat_diagnostics <- fast_vhat_diagnostics(Vhat, xi_hat)
   fast_validate_vhat(
     Vhat = Vhat,
     diagnostics = vhat_diagnostics,

@@ -124,17 +124,6 @@ profile_vmf <- function(
   profile
 }
 
-cardioid_distance_threshold <- function(
-  t_values, distance_type = c("geodesic", "chordal")) {
-  distance_type <- match.arg(distance_type)
-  t_values <- as.numeric(t_values)
-
-  if (identical(distance_type, "geodesic")) {
-    return(cos(t_values))
-  }
-
-  1 - (t_values^2) / 2
-}
 profile_cardioid <- function(
   omega,
   mu,
@@ -163,9 +152,8 @@ profile_cardioid <- function(
     return(output)
   }
 
-  thresholds <- cardioid_distance_threshold(t_values[active],
-                                            distance_type = distance_type)
-  thresholds <- clip_cardioid_dot_products(thresholds)
+  thresholds <- sphere_distance_to_dot_threshold(t_values[active],
+                                                 distance_type = distance_type)
 
   output[active] <- 1 - p_proj_car_gamma(
     x = thresholds,

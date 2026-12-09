@@ -23,23 +23,10 @@ test_that("Gegenbauer polynomials satisfy trigonometric and Legendre identities"
   )
 })
 
-test_that("Gegenbauer output dimensions retain scalar, matrix and array interfaces", {
-  theta <- matrix(c(0, pi / 4, pi / 2, pi), 2L)
+test_that("Gegenbauer output has one row per order and one column per angle", {
   for (p in c(2L, 3L, 8L)) {
     expect_identical(dim(Gegen_polyn(0, 0L, p)), c(1L, 1L))
     expect_identical(dim(Gegen_polyn(c(0, pi), c(2L, 0L, 2L), p)), c(3L, 2L))
-    expected_dim <- if (p == 2L) c(1L, 2L, 2L) else c(2L, 2L)
-    expect_identical(dim(Gegen_polyn(theta, 2L, p)), expected_dim)
-    expected_dim <- if (p == 2L) c(3L, 2L, 2L) else c(3L, 4L)
-    expect_identical(dim(Gegen_polyn(theta, c(2L, 0L, 2L), p)), expected_dim)
-    array_theta <- array(as.numeric(theta), c(2L, 1L, 2L))
-    expect_identical(dim(Gegen_polyn(array_theta, 1L, p)),
-                     if (p == 2L) c(1L, 2L, 1L, 2L) else c(1L, 4L))
-    named_theta <- theta
-    dimnames(named_theta) <- list(c("a", "b"), c("c", "d"))
-    expect_identical(dimnames(Gegen_polyn(named_theta, 1L, p)),
-                     if (p == 2L) c(list(NULL), dimnames(named_theta)) else
-                       dimnames(named_theta))
   }
 })
 

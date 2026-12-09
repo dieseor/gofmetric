@@ -289,96 +289,36 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, contr
   fitted
 }
 make_restricted_spiked_normal_spec <- function() {
-  new_model_spec(
+  make_gaussian_spec(
     name = "restricted_spiked_normal_euclidean",
+    label = "restricted-spiked normal",
     fit_theta = function(data, weights = NULL, null, control = list()) {
       fit_restricted_spiked_normal_theta(data, weights, null, control)
     },
+    gauss = function(theta) {
+      spectral <- eigen(theta$Sigma, symmetric = TRUE)
+      list(mu = theta$theta, eigenvalues_full = spectral$values,
+           eigenvectors_full = spectral$vectors,
+           positive_idx = rep(TRUE, theta$ambient_dim))
+    },
+    coords = normalize_mvnormal_data,
+    point = function(omega, theta, control) as.numeric(omega),
     distance_matrix = function(data, omega, control = list()) {
       cpp_euclidean_distance_matrix(data, normalize_mvnormal_data(omega, control))
-    },
-    profile_eval = function(omega, t, theta, control = list()) {
-      spectral <- eigen(theta$Sigma, symmetric = TRUE)
-      drop(evaluate_mvnorm_profile(
-        shift_matrix = matrix(theta$theta - as.numeric(omega), nrow = 1L),
-        t_matrix = matrix(as.numeric(t), nrow = 1L),
-        eigenvalues_full = spectral$values,
-        eigenvectors_full = spectral$vectors,
-        positive_idx = rep(TRUE, theta$ambient_dim),
-        control = mvnormal_quadform_with_label(
-          control, "restricted-spiked normal distance profile")
-      ))
     },
     normalize_data = normalize_mvnormal_data,
     n_obs = nrow,
     observation_at = function(data, idx) data[idx, , drop = TRUE],
-    extras = list(
-      profile_matrix_eval = function(
-        omega_grid,
-        t_grid,
-        theta,
-        control = list()
-      ) {
-        omega_matrix <- normalize_mvnormal_data(omega_grid, control)
-        if (ncol(omega_matrix) != theta$ambient_dim) {
-          stop("omega_grid has incompatible ambient dimension.")
-        }
-        spectral <- eigen(theta$Sigma, symmetric = TRUE)
-        shift_matrix <- matrix(
-          rep(theta$theta, each = nrow(omega_matrix)),
-          nrow = nrow(omega_matrix),
-          ncol = theta$ambient_dim
-        ) - omega_matrix
-        t_matrix <- matrix(
-          rep(as.numeric(t_grid), each = nrow(omega_matrix)),
-          nrow = nrow(omega_matrix),
-          ncol = length(t_grid)
-        )
-        evaluate_mvnorm_profile(
-          shift_matrix = shift_matrix,
-          t_matrix = t_matrix,
-          eigenvalues_full = spectral$values,
-          eigenvectors_full = spectral$vectors,
-          positive_idx = rep(TRUE, theta$ambient_dim),
-          control = mvnormal_quadform_with_label(
-            control, "restricted-spiked normal distance-profile grid"
-          )
-        )
-      },
-      sample_profile_matrix_eval = function(
-        data,
-        distance_matrix,
-        theta,
-        control = list()
-      ) {
-        spectral <- eigen(theta$Sigma, symmetric = TRUE)
-        shift_matrix <- matrix(
-          rep(theta$theta, each = nrow(data)),
-          nrow = nrow(data),
-          ncol = theta$ambient_dim
-        ) - data
-        evaluate_mvnorm_profile(
-          shift_matrix = shift_matrix,
-          t_matrix = as.matrix(distance_matrix),
-          eigenvalues_full = spectral$values,
-          eigenvectors_full = spectral$vectors,
-          positive_idx = rep(TRUE, theta$ambient_dim),
-          control = mvnormal_quadform_with_label(
-            control, "restricted-spiked normal sample distance-profile grid"
-          )
-        )
-      },
-      fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
-                                         cvm_prep = NULL, control = list()) {
-        prep_restricted_spiked_normal_fast(
-          spec = make_restricted_spiked_normal_spec(),
-          data = data,
-          theta_hat = theta_hat,
-          ks_prep = ks_prep,
-          cvm_prep = cvm_prep,
-          control = control
-        )
-      }
-    )
+    fast_prepare = function(data, theta_hat, ks_prep = NULL, cvm_prep = NULL,
+                            control = list()) {
+      prep_restricted_spiked_normal_fast(
+        spec = make_restricted_spiked_normal_spec(),
+        data = data,
+        theta_hat = theta_hat,
+        ks_prep = ks_prep,
+        cvm_prep = cvm_prep,
+        control = control
+      )
+    }
   )
 }

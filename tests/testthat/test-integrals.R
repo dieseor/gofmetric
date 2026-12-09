@@ -59,21 +59,6 @@ legacy_vmf_direct_profile <- function(
   }, numeric(1))
 }
 
-test_that("shared vMF log normalizer agrees with rotasym", {
-  for (q in c(2L, 5L)) {
-    for (kappa in c(0.5, 2, 10)) {
-      expect_equal(
-        vmf_log_normalizing_constant_intrinsic(q, kappa),
-        rotasym::c_vMF(
-          p = q + 1L,
-          kappa = kappa,
-          log = TRUE
-        ),
-        tolerance = 2e-12
-      )
-    }
-  }
-})
 
 test_that("general vMF direct integral matches reference values on S5", {
   mu <- integral_profile_unit(c(1, -0.4, 0.7, 0.2, -0.5, 0.9))

@@ -162,8 +162,7 @@ gaussian_fast_prep <- function(
       data_centers = as.matrix(z),
       evaluator = evaluator
     )
-    vhat_diagnostics <- fast_deterministic_vhat_diagnostics(S_obs = S_obs, Vhat = Vhat,
-                                                     par0 = par0)
+    vhat_diagnostics <- fast_vhat_diagnostics(Vhat, par0)
     return(list(
       S_obs = S_obs,
       Vhat = Vhat,
@@ -178,22 +177,15 @@ gaussian_fast_prep <- function(
     ))
   }
 
-  if (!is.null(derivative_control$derivative_mc_seed)) {
-    restore_rng <- save_rng_state()
-    on.exit(restore_rng(), add = TRUE)
-    set.seed(derivative_control$derivative_mc_seed)
-  }
-  aux <- sample_aux(derivative_control$derivative_mc_size)
+  aux <- draw_derivative_sample(
+    derivative_control$derivative_mc_seed,
+    function() sample_aux(derivative_control$derivative_mc_size)
+  )
   aux_sample <- aux$sample
   # Auxiliary scores estimate the profile derivative.
   Psi_aux <- gaussian_score_matrix_vech(aux$z, theta_hat$mu, theta_hat$Sigma,
                                         unknown_param = unknown_param)
-  vhat_diagnostics <- fast_vhat_diagnostics(
-    S_obs = S_obs,
-    Psi_aux = Psi_aux,
-    Vhat = Vhat,
-    par0 = par0
-  )
+  vhat_diagnostics <- fast_vhat_diagnostics(Vhat, par0, Psi_aux)
 
   D_ks <- fast_D_ks(
     spec = spec,

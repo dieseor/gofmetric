@@ -396,32 +396,6 @@ profile_deriv_stack_centers <- function(
     evaluator(centers[i, ], thresholds[i, ])
   }))
 }
-fast_deterministic_vhat_diagnostics <- function(
-  S_obs,
-  Vhat,
-  par0
-) {
-  S_obs <- as.matrix(S_obs)
-  Vhat <- as.matrix(Vhat)
-  eigenvalues <- eigen(
-    (Vhat + t(Vhat)) / 2,
-    symmetric = TRUE,
-    only.values = TRUE
-  )$values
-  rcond_value <- rcond(Vhat)
-  list(
-    S_obs_dim = dim(S_obs),
-    Psi_aux_dim = c(0L, ncol(S_obs)),
-    Vhat_dim = dim(Vhat),
-    score_mean_aux = rep.int(0, ncol(S_obs)),
-    score_mean_aux_norm = 0,
-    Vhat_eigenvalues = as.numeric(eigenvalues),
-    Vhat_rcond = as.numeric(rcond_value),
-    Vhat_condition_number = if (rcond_value > 0) 1 / rcond_value else Inf,
-    par0 = as.numeric(par0)
-  )
-}
-
 fast_parse_deriv_control <- function(control = list(),
                                      default_method = "score_mc",
                                      default_mc_size = 1000L) {
@@ -435,43 +409,38 @@ fast_parse_deriv_control <- function(control = list(),
     derivative_mc_seed = if (is.null(seed)) NULL else as.integer(seed)
   )
 }
-fast_vhat_diagnostics <- function(
-  S_obs,
-  Psi_aux,
-  Vhat,
-  par0
-) {
-  S_obs <- as.matrix(S_obs)
-  Psi_aux <- as.matrix(Psi_aux)
+# Diagnostics of Vhat read by fast_validate_vhat(); Psi_aux holds the
+# auxiliary scores of score-MC and is NULL for an analytic Vhat
+fast_vhat_diagnostics <- function(Vhat, par0, Psi_aux = NULL) {
   Vhat <- as.matrix(Vhat)
-  score_mean_aux <- colMeans(Psi_aux)
   # eigen() and rcond() only fail on non-finite entries, which fast_validate_vhat() reports
   finite <- all(is.finite(Vhat))
   eigenvalues <- if (finite) {
-    eigen(
-      (Vhat + t(Vhat)) / 2,
-      symmetric = TRUE,
-      only.values = TRUE
-    )$values
+    eigen((Vhat + t(Vhat)) / 2, symmetric = TRUE, only.values = TRUE)$values
   } else rep.int(NA_real_, ncol(Vhat))
   rcond_value <- if (finite) rcond(Vhat) else NA_real_
-  condition_number <- if (is.finite(rcond_value) && rcond_value > 0) {
-    1 / rcond_value
-  } else {
-    Inf
-  }
-
   list(
-    S_obs_dim = dim(S_obs),
-    Psi_aux_dim = dim(Psi_aux),
-    Vhat_dim = dim(Vhat),
-    score_mean_aux = score_mean_aux,
-    score_mean_aux_norm = sqrt(sum(score_mean_aux^2)),
+    score_mean_aux_norm = if (is.null(Psi_aux)) 0 else
+      sqrt(sum(colMeans(as.matrix(Psi_aux))^2)),
     Vhat_eigenvalues = as.numeric(eigenvalues),
     Vhat_rcond = as.numeric(rcond_value),
-    Vhat_condition_number = as.numeric(condition_number),
+    Vhat_condition_number = if (is.finite(rcond_value) && rcond_value > 0) {
+      1 / rcond_value
+    } else {
+      Inf
+    },
     par0 = as.numeric(par0)
   )
+}
+# Draw the auxiliary sample of score-MC, with control$derivative_mc_seed if
+# given; the caller's RNG state is restored afterwards
+draw_derivative_sample <- function(seed, draw) {
+  if (!is.null(seed)) {
+    restore_rng <- save_rng_state()
+    on.exit(restore_rng(), add = TRUE)
+    set.seed(seed)
+  }
+  draw()
 }
 fast_validate_vhat <- function(
   Vhat,
@@ -635,14 +604,12 @@ prep_fast_score_model <- function(
 
   S_obs <- as.matrix(score_matrix_fn(data, par0))
 
-  if (!is.null(derivative_control$derivative_mc_seed)) {
-    restore_rng <- save_rng_state()
-    on.exit(restore_rng(), add = TRUE)
-    set.seed(derivative_control$derivative_mc_seed)
-  }
   # The profile derivative is E[1{d(omega, X) <= t} psi(X)] under the fitted
   # model. The auxiliary sample also estimates E[psi psi'] when needed.
-  aux_sample <- sample_fn(derivative_control$derivative_mc_size, par0)
+  aux_sample <- draw_derivative_sample(
+    derivative_control$derivative_mc_seed,
+    function() sample_fn(derivative_control$derivative_mc_size, par0)
+  )
   Psi_aux <- as.matrix(score_matrix_fn(aux_sample, par0))
 
   Vhat <- if (is.null(Vhat)) {
@@ -651,12 +618,7 @@ prep_fast_score_model <- function(
     as.matrix(Vhat)
   }
 
-  vhat_diagnostics <- fast_vhat_diagnostics(
-    S_obs = S_obs,
-    Psi_aux = Psi_aux,
-    Vhat = Vhat,
-    par0 = par0
-  )
+  vhat_diagnostics <- fast_vhat_diagnostics(Vhat, par0, Psi_aux)
   fast_validate_vhat(
     Vhat = Vhat,
     diagnostics = vhat_diagnostics,
