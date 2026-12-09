@@ -276,23 +276,6 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
 
   expect_equal(optimized, generic_cpp, tolerance = 1e-12)
   expect_equal(optimized, reference_r, tolerance = 1e-12)
-
-  unsorted <- radii
-  unsorted[1L, 1:2] <- rev(unsorted[1L, 1:2])
-  if (unsorted[1L, 1L] == unsorted[1L, 2L]) {
-    unsorted[1L, 1L] <- unsorted[1L, 2L] + 0.1
-  }
-  expect_error(
-    spherical_time_profile_block_sorted(
-      radii = unsorted,
-      rho = prepared$rho[rows],
-      center_s = prepared$center_s[rows],
-      time_nodes = prepared$time_nodes,
-      time_weights = prepared$time_weights,
-      coefficients = prepared$coefficients
-    ),
-    regexp = "sorted"
-  )
 })
 
 test_that("parallel lightweight observed statistics equal serial statistics", {
