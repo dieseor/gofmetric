@@ -1,5 +1,15 @@
-normalize_spherical_time_spec_data <- function(data, control = list(), common_radius = FALSE,
-                               reference_scale = NULL, keep_scale = FALSE) {
+# Margins of the open constraints of the spherical time mixture: nu(u) in
+# (0, 1), kappa > 0, the beta-mixture weight in (0, 1) and positive shapes
+stm_nu_eps <- 1e-6
+stm_kappa_min <- 1e-8
+stm_kappa_max <- 1e6
+stm_weight_eps <- 0.01
+stm_shape_lower <- 1e-6
+stm_shape_upper <- 1e3
+
+normalize_spherical_time_spec_data <- function(data, common_radius = FALSE,
+                                               reference_scale = NULL,
+                                               keep_scale = FALSE) {
   if (is.list(data) && !is.null(data$x) && !is.null(data$s)) {
     return(spherical_time_validate_data(data$x, data$s, common_radius,
                                         reference_scale, keep_scale))
@@ -62,12 +72,11 @@ spherical_time_spec_profile_eval <- function(omega, t, theta, control = list()) 
 
   t <- as.numeric(t)
   quadrature <- spherical_time_temporal_quadrature(
-    fit$eta_hat,
-    n_nodes = as.integer(control$time_quad_n %||% 64L),
-    control = control
+    fit$beta,
+    n_nodes = as.integer(control$time_quad_n %||% 64L)
   )
   coefficients <- spherical_time_conditional_legendre_coefs(
-    fit$theta_hat,
+    fit$gamma,
     quadrature$nodes,
     l_max = as.integer(control$profile_l_max %||% 100L),
     quad_n = as.integer(control$profile_quad_n %||% 400L)
@@ -127,12 +136,11 @@ spherical_time_spec_sample_profile_sorted_prepare <- function(
   n <- nrow(normalized$x)
 
   quadrature <- spherical_time_temporal_quadrature(
-    fit$eta_hat,
-    n_nodes = as.integer(control$time_quad_n %||% 64L),
-    control = control
+    fit$beta,
+    n_nodes = as.integer(control$time_quad_n %||% 64L)
   )
   coefficients <- spherical_time_conditional_legendre_coefs(
-    fit$theta_hat,
+    fit$gamma,
     quadrature$nodes,
     l_max = as.integer(control$profile_l_max %||% 100L),
     quad_n = as.integer(control$profile_quad_n %||% 400L)
@@ -182,36 +190,17 @@ prep_spherical_time_fast <- function(
   cvm_prep = NULL,
   control = list()
 ) {
-  normalized <- data
-
-  boundary_flags <- theta_hat$eta_hat$boundary_flags %||% list()
-  if (isTRUE(boundary_flags$weight) ||
-      isTRUE(boundary_flags$shape_lower) ||
-      isTRUE(boundary_flags$shape_upper)) {
-    stop(
-      paste(
-        "Temporal beta-mixture MLE is on an admissible boundary;",
-        "fast multiplier preparation is invalid for the joint model."
-      ),
-      call. = FALSE
-    )
-  }
-
-  par0 <- spherical_time_pack_par(theta_hat, control = control)
-
+  # Scores in the optimizer coordinates of both fits
   prep_fast_score_model(
     spec = spec,
-    data = normalized,
+    data = data,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
-    par0 = par0,
-    score_matrix_fn = function(data, par) {
-      spherical_time_score_matrix(data, par, control = control)
-    },
+    par0 = spherical_time_pack_par(theta_hat),
+    score_matrix_fn = spherical_time_score_matrix,
     sample_fn = function(n_aux, par) {
-      normalize_spherical_time_spec_data(sample_spherical_time_mixture(n_aux, par, control = control),
-                                         control)
+      normalize_spherical_time_spec_data(sample_spherical_time_mixture(n_aux, par))
     }
   )
 }
@@ -225,16 +214,16 @@ make_spherical_time_mixture_spec <- function() {
     distance_matrix = spherical_time_spec_distance_matrix,
     profile_eval = spherical_time_spec_profile_eval,
     normalize_data = function(data, control = list(), keep_scale = FALSE) {
-      normalize_spherical_time_spec_data(data, control, common_radius = TRUE,
-                         keep_scale = keep_scale)
+      normalize_spherical_time_spec_data(data, common_radius = TRUE,
+                                         keep_scale = keep_scale)
     },
     n_obs = function(data, control = list()) nrow(data$x),
     observation_at = function(data, idx, control = list()) spherical_time_spec_obs_row(
       data, idx),
     extras = list(
       normalize_centers = function(omega, control, reference_scale) {
-        centers <- normalize_spherical_time_spec_data(omega, control,
-                                      reference_scale = reference_scale)
+        centers <- normalize_spherical_time_spec_data(
+          omega, reference_scale = reference_scale)
         cbind(centers$x, centers$s)
       },
       sample_profile_matrix_eval = spherical_time_spec_sample_profile_matrix_eval,
@@ -257,25 +246,29 @@ make_spherical_time_mixture_spec <- function() {
   )
 }
 
-# Fitting, sampling and profiles for the spherical time mixture.
+# Fitting, sampling and profiles for the spherical time mixture. In the
+# notation of the paper, the time U has the two-beta mixture density with
+# beta = (w, alpha1, beta1, alpha2, beta2) and, given U = u,
+#   X ~ 1/2 SC(e3, kappa, nu(u)) + 1/2 SC(e3, kappa, -nu(u)),  nu(u) = a + b u,
+# with gamma = (a, b, kappa), b < 0 and nu(u) in (0, 1) on [0, 1]. The code
+# writes the second component as SC(-e3, kappa, nu(u)), which is the same law:
+# both densities are proportional to exp(-kappa (x3 + nu)^2).
 
 fit_spherical_time_mixture <- function(x, s, control = list()) {
-  data <- list(x = x, s = s)
-  eta_hat <- fit_spherical_time_temporal_beta_mixture2(data$s, control)
-  theta_hat <- fit_spherical_time_spatial_mixture(data$x, data$s,
-                                                  control = control)
-  temporal_loglik <- sum(spherical_time_temporal_log_density(data$s, eta_hat, control))
-  conditional_loglik <- spherical_time_spatial_loglik(data$x, data$s, theta_hat)
-  n_parameters <- 5L + theta_hat$n_parameters
+  beta <- fit_spherical_time_temporal_beta_mixture2(s)
+  gamma <- fit_spherical_time_spatial_mixture(x, s, control = control)
+  temporal_loglik <- sum(spherical_time_temporal_log_density(s, beta))
+  conditional_loglik <- spherical_time_spatial_loglik(x, s, gamma)
+  n_parameters <- 8L
   list(
-    eta_hat = eta_hat,
-    theta_hat = theta_hat,
+    beta = beta,
+    gamma = gamma,
     temporal_loglik = temporal_loglik,
     conditional_loglik = conditional_loglik,
     loglik = temporal_loglik + conditional_loglik,
     n_parameters = n_parameters,
     aic = 2 * n_parameters - 2 * (temporal_loglik + conditional_loglik),
-    bic = n_parameters * log(nrow(data$x)) -
+    bic = n_parameters * log(nrow(x)) -
       2 * (temporal_loglik + conditional_loglik)
   )
 }
@@ -299,52 +292,44 @@ spherical_time_validate_data <- function(x, s, common_radius = FALSE,
   }
   data
 }
-spherical_time_pack_par <- function(fit, control = list()) {
-  c(
-    spherical_time_temporal_pack_eta(fit$eta_hat, control),
-    spherical_time_spatial_pack_theta(
-      fit$theta_hat,
-      nu_eps = 1e-6,
-      c_min = 1e-8,
-      c_max = 1e6
-    )
-  )
+spherical_time_pack_par <- function(fit) {
+  c(spherical_time_temporal_pack_beta(fit$beta),
+    spherical_time_spatial_pack_gamma(fit$gamma))
 }
-spherical_time_score_matrix <- function(data, par, control = list()) {
-  state <- spherical_time_state_from_par(par, control)
+spherical_time_score_matrix <- function(data, par) {
   cbind(
-    spherical_time_temporal_score_matrix(data$s, state$eta_par, control),
-    spherical_time_spatial_score_matrix(list(x = data$x, u = data$s), state$theta_par,
-                             control)
+    spherical_time_temporal_score_matrix(data$s, par[1:5]),
+    spherical_time_spatial_score_matrix(data$x, data$s, par[6:8])
   )
 }
-sample_spherical_time_mixture <- function(n, par, control = list()) {
+sample_spherical_time_mixture <- function(n, par) {
   n <- as.integer(n)
-  state <- spherical_time_state_from_par(par, control)
-  s <- sample_spherical_time_temporal_beta_mixture2(n, state$eta, control)
-  nu <- spherical_time_spatial_nu(s, state$theta)
+  s <- sample_spherical_time_temporal_beta_mixture2(
+    n, spherical_time_temporal_unpack_beta(par[1:5]))
+  gamma <- spherical_time_spatial_unpack_par(par[6:8])
+  nu <- spherical_time_spatial_nu(s, gamma)
   north <- stats::runif(n) <= 0.5
   x <- matrix(0, nrow = n, ncol = 3L)
   for (i in seq_len(n)) {
     x[i, ] <- r_sph_small_circle(n = 1L, mu = if (north[[i]]) c(0, 0, 1) else c(0, 0, -1),
-                       kappa = state$theta$c,
-                       nu = if (north[[i]]) nu$north[[i]] else nu$south[[i]])
+                       kappa = gamma$kappa, nu = nu[[i]])
   }
   list(x = x, s = s)
 }
-spherical_time_temporal_quadrature <- function(eta, n_nodes = 64L, control = list()) {
+spherical_time_temporal_quadrature <- function(beta, n_nodes = 64L) {
   n_nodes <- as.integer(n_nodes)
-  eta <- spherical_time_temporal_canonicalize_eta(eta, control)
-  component_rule <- function(alpha, beta, mixture_weight) {
-    rule <- beta_mixture2_gauss_jacobi(n_nodes, alpha = beta - 1,
-                                       beta = alpha - 1)
+  beta <- spherical_time_temporal_canonicalize_beta(beta)
+  # Gauss-Jacobi rule of a Beta(shape1, shape2) component, mapped to (0, 1)
+  component_rule <- function(shape1, shape2, weight) {
+    rule <- beta_mixture2_gauss_jacobi(n_nodes, alpha = shape2 - 1,
+                                       beta = shape1 - 1)
     list(
       nodes = (rule$nodes + 1) / 2,
-      weights = mixture_weight * rule$weights / rule$total_mass
+      weights = weight * rule$weights / rule$total_mass
     )
   }
-  first <- component_rule(eta$alpha1, eta$beta1, eta$weight1)
-  second <- component_rule(eta$alpha2, eta$beta2, 1 - eta$weight1)
+  first <- component_rule(beta$alpha1, beta$beta1, beta$w)
+  second <- component_rule(beta$alpha2, beta$beta2, 1 - beta$w)
   order_index <- order(c(first$nodes, second$nodes))
   list(
     nodes = c(first$nodes, second$nodes)[order_index],
@@ -353,21 +338,20 @@ spherical_time_temporal_quadrature <- function(eta, n_nodes = 64L, control = lis
     mass_error = abs(sum(c(first$weights, second$weights)) - 1)
   )
 }
-spherical_time_conditional_legendre_coefs <- function(theta, time_nodes, l_max = 100L,
+spherical_time_conditional_legendre_coefs <- function(gamma, time_nodes, l_max = 100L,
                                           quad_n = 400L) {
   time_nodes <- as.numeric(time_nodes)
   quadrature <- small_circle_gauss_legendre(as.integer(quad_n))
   z_nodes <- quadrature$nodes
   legendre <- cpp_dp_legendre_matrix(pmin(pmax(as.numeric(z_nodes), -1), 1),
                                      as.integer(l_max))
-  nu <- spherical_time_spatial_nu(time_nodes, theta)
+  nu <- spherical_time_spatial_nu(time_nodes, gamma)
+  log_norm <- log(2) + small_circle_log_norm_constant(gamma$kappa, nu)
   north_log_density <- sweep(
-    -theta$c * outer(z_nodes, nu$north, FUN = "-")^2,
-    2L, log(2) + small_circle_log_norm_constant(theta$c, nu$north), FUN = "-"
+    -gamma$kappa * outer(z_nodes, nu, FUN = "-")^2, 2L, log_norm, FUN = "-"
   )
   south_log_density <- sweep(
-    -theta$c * outer(-z_nodes, nu$south, FUN = "-")^2,
-    2L, log(2) + small_circle_log_norm_constant(theta$c, nu$south), FUN = "-"
+    -gamma$kappa * outer(-z_nodes, nu, FUN = "-")^2, 2L, log_norm, FUN = "-"
   )
   rotational_density <- exp(north_log_density) + exp(south_log_density)
   ell <- 0:as.integer(l_max)
@@ -392,25 +376,23 @@ spherical_time_profile_block_sorted <- function(radii, rho, center_s, time_nodes
                                           as.numeric(time_weights),
                                           as.matrix(coefficients))
 }
-fit_spherical_time_temporal_beta_mixture2 <- function(s, control = list()) {
+fit_spherical_time_temporal_beta_mixture2 <- function(s) {
   s <- as.numeric(s)
   if (length(s) < 4L || any(!is.finite(s)) || any(s <= 0 | s >= 1)) {
     stop("s must contain at least four values in (0, 1).")
   }
-  starts <- spherical_time_temporal_start_etas(s, control)
+  starts <- spherical_time_temporal_start_betas(s)
   nelder_mead_control <- list(maxit = 4000L, reltol = 1e-10)
   lbfgsb_control <- list(maxit = 1500L, factr = 1e7, pgtol = 1e-8)
-  bounds <- spherical_time_temporal_control(control)
-  lower <- c(stats::qlogis(bounds$weight_eps), rep(log(bounds$shape_lower), 4L))
-  upper <- c(stats::qlogis(1 - bounds$weight_eps),
-             rep(log(bounds$shape_upper), 4L))
+  lower <- c(stats::qlogis(stm_weight_eps), rep(log(stm_shape_lower), 4L))
+  upper <- c(stats::qlogis(1 - stm_weight_eps), rep(log(stm_shape_upper), 4L))
   objective <- function(par) {
-    eta <- spherical_time_temporal_unpack_eta(par, control)
-    value <- -sum(spherical_time_temporal_log_density(s, eta, control))
+    beta <- spherical_time_temporal_unpack_beta(par)
+    value <- -sum(spherical_time_temporal_log_density(s, beta))
     if (is.finite(value)) value else .Machine$double.xmax / 100
   }
   fits <- unlist(lapply(starts, function(start) {
-    par0 <- pmin(pmax(spherical_time_temporal_pack_eta(start, control), lower), upper)
+    par0 <- pmin(pmax(spherical_time_temporal_pack_beta(start), lower), upper)
     exploratory <- try(stats::optim(
       par0, objective, method = "Nelder-Mead", control = nelder_mead_control
     ), silent = TRUE)
@@ -436,69 +418,56 @@ fit_spherical_time_temporal_beta_mixture2 <- function(s, control = list()) {
   }
   best <- selection$fit
   warn_bootstrap_optim(best, "Observed spherical mixture temporal fit")
-  eta_hat <- spherical_time_temporal_unpack_eta(best$par, control)
-  boundary <- spherical_time_temporal_boundary_flags(eta_hat, control)
-  boundary_diagnostics <- spherical_time_temporal_parameter_boundaries(eta_hat, control)
-  if (any(unlist(boundary, use.names = FALSE))) {
-    warning("The temporal beta-mixture MLE reached an admissible boundary; ",
-            "inspect the fit before using regular asymptotics.", call. = FALSE)
+  beta <- spherical_time_temporal_unpack_beta(best$par)
+
+  # The fast correction needs an interior MLE
+  tol <- 1e-5
+  shapes <- unlist(beta[c("alpha1", "beta1", "alpha2", "beta2")], use.names = FALSE)
+  if (beta$w - stm_weight_eps <= tol || 1 - stm_weight_eps - beta$w <= tol ||
+      any(shapes - stm_shape_lower <= tol) || any(stm_shape_upper - shapes <= tol)) {
+    stop(
+      paste(
+        "Temporal beta-mixture MLE is on an admissible boundary;",
+        "fast multiplier preparation is invalid for the joint model."
+      ),
+      call. = FALSE
+    )
   }
-  c(eta_hat, list(
+  c(beta, list(
     loglik = -best$value,
     opt = best,
     n_starts = length(starts),
     n_successful_starts = selection$n_valid,
     n_converged_starts = selection$n_converged,
-    selected_converged = selection$selected_converged,
-    boundary_flags = boundary,
-    boundary_diagnostics = boundary_diagnostics
+    selected_converged = selection$selected_converged
   ))
 }
 fit_spherical_time_spatial_mixture <- function(x, u, control = list()) {
   u <- as.numeric(u)
 
-  nu_eps <- 1e-6
-  c_min <- 1e-8
-  c_max <- 1e6
   optim_control <- control[["optim"]] %||% list(maxit = 500L, reltol = 1e-10)
-  base_start <- control$theta_start %||%
-    spherical_time_spatial_initial_theta(x = x, u = u, nu_eps = nu_eps)
-  base_start <- spherical_time_spatial_shared_theta(base_start, nu_eps = nu_eps,
-                                         c_min = c_min, c_max = c_max)
-  base_start <- spherical_time_spatial_validate_theta(
-    base_start,
-    nu_eps = nu_eps,
-    c_min = c_min,
-    c_max = c_max
-  )
+  base_start <- if (is.null(control$theta_start)) {
+    spherical_time_spatial_initial_gamma(x = x, u = u)
+  } else {
+    spherical_time_spatial_validate_gamma(control$theta_start)
+  }
 
-  start_thetas <- list(
+  start_gammas <- list(
     base_start,
-    modifyList(base_start, list(c = 10)),
-    modifyList(base_start, list(c = 30)),
-    modifyList(base_start, list(c = 60))
+    modifyList(base_start, list(kappa = 10)),
+    modifyList(base_start, list(kappa = 30)),
+    modifyList(base_start, list(kappa = 60))
   )
 
   objective <- function(par) {
-    theta <- spherical_time_spatial_unpack_par(
-      par,
-      nu_eps = nu_eps,
-      c_min = c_min,
-      c_max = c_max
-    )
-    value <- -spherical_time_spatial_loglik(x = x, u = u, theta = theta)
+    gamma <- spherical_time_spatial_unpack_par(par)
+    value <- -spherical_time_spatial_loglik(x = x, u = u, gamma = gamma)
     if (is.finite(value)) value else .Machine$double.xmax / 100
   }
 
-  fits <- lapply(start_thetas, function(start_theta) {
-    par0 <- spherical_time_spatial_pack_theta(
-      start_theta,
-      nu_eps = nu_eps,
-      c_min = c_min,
-      c_max = c_max
-    )
+  fits <- lapply(start_gammas, function(start_gamma) {
     try(stats::optim(
-      par = par0,
+      par = spherical_time_spatial_pack_gamma(start_gamma),
       fn = objective,
       method = "BFGS",
       control = optim_control
@@ -507,233 +476,134 @@ fit_spherical_time_spatial_mixture <- function(x, u, control = list()) {
   selection <- select_optim_candidate(fits)
   if (is.null(selection)) stop("All time-varying mixture optimizations failed.")
   best <- selection$fit
-  theta_hat <- spherical_time_spatial_unpack_par(
-    best$par,
-    nu_eps = nu_eps,
-    c_min = c_min,
-    c_max = c_max
-  )
+  gamma <- spherical_time_spatial_unpack_par(best$par)
   warn_bootstrap_optim(best, "Observed spherical mixture spatial fit")
-  c(theta_hat, list(
+  c(gamma, list(
     loglik = -best$value,
     opt = best,
-    n_starts = length(start_thetas),
+    n_starts = length(start_gammas),
     n_successful_starts = selection$n_valid,
-    start_theta = base_start
+    gamma_start = base_start
   ))
 }
-spherical_time_temporal_log_density <- function(s, eta, control = list()) {
+spherical_time_temporal_log_density <- function(s, beta) {
   s <- as.numeric(s)
-  eta <- spherical_time_temporal_canonicalize_eta(eta, control)
-  log1 <- stats::dbeta(s, eta$alpha1, eta$beta1, log = TRUE)
-  log2 <- stats::dbeta(s, eta$alpha2, eta$beta2, log = TRUE)
-  rotational_logsumexp2(log(eta$weight1) + log1, log1p(-eta$weight1) + log2)
+  beta <- spherical_time_temporal_canonicalize_beta(beta)
+  log1 <- stats::dbeta(s, beta$alpha1, beta$beta1, log = TRUE)
+  log2 <- stats::dbeta(s, beta$alpha2, beta$beta2, log = TRUE)
+  rotational_logsumexp2(log(beta$w) + log1, log1p(-beta$w) + log2)
 }
-spherical_time_spatial_loglik <- function(x, u, theta) {
-  sum(spherical_time_spatial_log_density(x = x, u = u, theta = theta))
+spherical_time_spatial_loglik <- function(x, u, gamma) {
+  sum(spherical_time_spatial_log_density(x = x, u = u, gamma = gamma))
 }
-spherical_time_temporal_pack_eta <- function(eta, control = list()) {
-  eta <- spherical_time_temporal_canonicalize_eta(eta, control)
-  c(stats::qlogis(eta$weight1), log(eta$alpha1), log(eta$beta1),
-    log(eta$alpha2), log(eta$beta2))
+spherical_time_temporal_pack_beta <- function(beta) {
+  beta <- spherical_time_temporal_canonicalize_beta(beta)
+  c(stats::qlogis(beta$w), log(beta$alpha1), log(beta$beta1),
+    log(beta$alpha2), log(beta$beta2))
 }
-spherical_time_spatial_pack_theta <- function(theta, nu_eps = 1e-6, c_min = 1e-8,
-                                   c_max = 1e6) {
-  encode_path <- function(start, end) {
-    start_prob <- (start - nu_eps) / (1 - 2 * nu_eps)
-    end_prob <- (end - nu_eps) / (start - nu_eps)
-    c(stats::qlogis(start_prob), stats::qlogis(end_prob))
-  }
-  c(encode_path(theta$a_N, theta$nu_N_end),
-    spherical_time_spatial_inverse_softplus(theta$c))
+# Optimizer coordinates of gamma: logit of nu(0) in (nu_eps, 1 - nu_eps), logit
+# of nu(1) in (nu_eps, nu(0)), and the inverse softplus of kappa
+spherical_time_spatial_pack_gamma <- function(gamma) {
+  start_prob <- (gamma$a - stm_nu_eps) / (1 - 2 * stm_nu_eps)
+  end_prob <- (gamma$a + gamma$b - stm_nu_eps) / (gamma$a - stm_nu_eps)
+  c(stats::qlogis(start_prob), stats::qlogis(end_prob),
+    spherical_time_spatial_inverse_softplus(gamma$kappa))
 }
-spherical_time_state_from_par <- function(
-  par,
-  control = list()
-) {
-  spatial_length <- 3L
-  par <- as.numeric(par)
-  list(
-    eta = spherical_time_temporal_unpack_eta(par[seq_len(5L)], control),
-    theta = spherical_time_spatial_unpack_par(
-      par[5L + seq_len(spatial_length)],
-      nu_eps = 1e-6,
-      c_min = 1e-8,
-      c_max = 1e6
-    ),
-    eta_par = par[seq_len(5L)],
-    theta_par = par[5L + seq_len(spatial_length)]
-  )
-}
-spherical_time_temporal_score_matrix <- function(s, par, control = list()) {
+spherical_time_temporal_score_matrix <- function(s, par) {
   s <- as.numeric(s)
-  eta <- spherical_time_temporal_unpack_eta(par, control)
-  log1 <- stats::dbeta(s, eta$alpha1, eta$beta1, log = TRUE)
-  log2 <- stats::dbeta(s, eta$alpha2, eta$beta2, log = TRUE)
-  log_mix <- rotational_logsumexp2(log(eta$weight1) + log1,
-                                   log1p(-eta$weight1) + log2)
-  responsibility1 <- exp(log(eta$weight1) + log1 - log_mix)
+  beta <- spherical_time_temporal_unpack_beta(par)
+  log1 <- stats::dbeta(s, beta$alpha1, beta$beta1, log = TRUE)
+  log2 <- stats::dbeta(s, beta$alpha2, beta$beta2, log = TRUE)
+  log_mix <- rotational_logsumexp2(log(beta$w) + log1,
+                                   log1p(-beta$w) + log2)
+  responsibility1 <- exp(log(beta$w) + log1 - log_mix)
   responsibility2 <- 1 - responsibility1
   cbind(
-    responsibility1 - eta$weight1,
-    eta$alpha1 * responsibility1 *
-      (log(s) - digamma(eta$alpha1) + digamma(eta$alpha1 + eta$beta1)),
-    eta$beta1 * responsibility1 *
-      (log1p(-s) - digamma(eta$beta1) + digamma(eta$alpha1 + eta$beta1)),
-    eta$alpha2 * responsibility2 *
-      (log(s) - digamma(eta$alpha2) + digamma(eta$alpha2 + eta$beta2)),
-    eta$beta2 * responsibility2 *
-      (log1p(-s) - digamma(eta$beta2) + digamma(eta$alpha2 + eta$beta2))
+    responsibility1 - beta$w,
+    beta$alpha1 * responsibility1 *
+      (log(s) - digamma(beta$alpha1) + digamma(beta$alpha1 + beta$beta1)),
+    beta$beta1 * responsibility1 *
+      (log1p(-s) - digamma(beta$beta1) + digamma(beta$alpha1 + beta$beta1)),
+    beta$alpha2 * responsibility2 *
+      (log(s) - digamma(beta$alpha2) + digamma(beta$alpha2 + beta$beta2)),
+    beta$beta2 * responsibility2 *
+      (log1p(-s) - digamma(beta$beta2) + digamma(beta$alpha2 + beta$beta2))
   )
 }
-spherical_time_spatial_score_matrix <- function(data, par, control = list()) {
-  state <- spherical_time_spatial_state_from_par(par, control)
-  theta <- state$theta
-  north_path <- spherical_time_spatial_path_state(par[[1L]], par[[2L]], data$u,
-                                       state$nu_eps)
-  south_path <- north_path
-  z <- pmin(pmax(data$x[, 3L], -1), 1)
+spherical_time_spatial_score_matrix <- function(x, u, par) {
+  path <- spherical_time_spatial_path_state(par[[1L]], par[[2L]], u)
+  kappa <- spherical_time_spatial_unpack_par(par)$kappa
+  nu <- path$nu
+  z <- pmin(pmax(x[, 3L], -1), 1)
 
-  log_north <- spherical_time_spatial_component_log_axis_density(z, theta$c, north_path$nu)
-  log_south <- spherical_time_spatial_component_log_axis_density(
-    -z, theta$c, south_path$nu)
+  log_north <- spherical_time_spatial_component_log_axis_density(z, kappa, nu)
+  log_south <- spherical_time_spatial_component_log_axis_density(-z, kappa, nu)
   log_mix <- rotational_logsumexp2(log(0.5) + log_north, log(0.5) + log_south)
   responsibility_north <- exp(log(0.5) + log_north - log_mix)
   responsibility_south <- 1 - responsibility_north
 
-  score_north <- small_circle_component_scores(s = z, kappa = theta$c,
-                                                  nu = north_path$nu)
-  score_south <- small_circle_component_scores(
-    s = -z,
-    kappa = theta$c,
-    nu = south_path$nu
-  )
-  c_derivative <-
-    stats::plogis(par[[3L]])
-
-  score_c <- (responsibility_north * score_north[, 1L] +
-    responsibility_south * score_south[, 1L]) * c_derivative
-  cbind(
-    (responsibility_north * score_north[, 2L] + responsibility_south * score_south[, 2L]) *
-      north_path$d_start_raw,
-    (responsibility_north * score_north[, 2L] + responsibility_south * score_south[, 2L]) *
-      north_path$d_end_raw,
-    score_c
-  )
+  score_north <- small_circle_component_scores(s = z, kappa = kappa, nu = nu)
+  score_south <- small_circle_component_scores(s = -z, kappa = kappa, nu = nu)
+  score_nu <- responsibility_north * score_north[, 2L] +
+    responsibility_south * score_south[, 2L]
+  score_kappa <- (responsibility_north * score_north[, 1L] +
+    responsibility_south * score_south[, 1L]) * stats::plogis(par[[3L]])
+  cbind(score_nu * path$d_start_raw, score_nu * path$d_end_raw, score_kappa)
 }
-sample_spherical_time_temporal_beta_mixture2 <- function(n, eta, control = list()) {
+sample_spherical_time_temporal_beta_mixture2 <- function(n, beta) {
   n <- as.integer(n)
-  eta <- spherical_time_temporal_canonicalize_eta(eta, control)
-  component1 <- stats::runif(n) <= eta$weight1
+  beta <- spherical_time_temporal_canonicalize_beta(beta)
+  component1 <- stats::runif(n) <= beta$w
   out <- numeric(n)
-  out[component1] <- stats::rbeta(sum(component1), eta$alpha1, eta$beta1)
-  out[!component1] <- stats::rbeta(sum(!component1), eta$alpha2, eta$beta2)
+  out[component1] <- stats::rbeta(sum(component1), beta$alpha1, beta$beta1)
+  out[!component1] <- stats::rbeta(sum(!component1), beta$alpha2, beta$beta2)
   rotational_clamp_unit_interval(out, eps = .Machine$double.eps)
 }
-spherical_time_spatial_nu <- function(u, theta) {
-  u <- as.numeric(u)
-  list(
-    north = theta$a_N + theta$b_N * u,
-    south = theta$a_S + theta$b_S * u
-  )
+spherical_time_spatial_nu <- function(u, gamma) {
+  gamma$a + gamma$b * as.numeric(u)
 }
-spherical_time_temporal_canonicalize_eta <- function(eta, control = list()) {
-  eta <- c(lapply(eta[c("weight1", "alpha1", "beta1", "alpha2", "beta2")],
-                  as.numeric), list(n_parameters = 5L))
-  mean1 <- eta$alpha1 / (eta$alpha1 + eta$beta1)
-  mean2 <- eta$alpha2 / (eta$alpha2 + eta$beta2)
+# Label the components so that the first has the smaller mean
+spherical_time_temporal_canonicalize_beta <- function(beta) {
+  beta <- lapply(beta[c("w", "alpha1", "beta1", "alpha2", "beta2")], as.numeric)
+  mean1 <- beta$alpha1 / (beta$alpha1 + beta$beta1)
+  mean2 <- beta$alpha2 / (beta$alpha2 + beta$beta2)
   if (mean1 <= mean2) {
-    return(c(
-      eta, list(mean1 = mean1, mean2 = mean2, component_swapped = FALSE)))
+    return(c(beta, list(mean1 = mean1, mean2 = mean2, component_swapped = FALSE)))
   }
-  out <- list(
-    weight1 = 1 - eta$weight1,
-    alpha1 = eta$alpha2,
-    beta1 = eta$beta2,
-    alpha2 = eta$alpha1,
-    beta2 = eta$beta1,
-    n_parameters = 5L
-  )
-  c(out, list(
-    mean1 = out$alpha1 / (out$alpha1 + out$beta1),
-    mean2 = out$alpha2 / (out$alpha2 + out$beta2),
+  list(
+    w = 1 - beta$w,
+    alpha1 = beta$alpha2,
+    beta1 = beta$beta2,
+    alpha2 = beta$alpha1,
+    beta2 = beta$beta1,
+    mean1 = mean2,
+    mean2 = mean1,
     component_swapped = TRUE
-  ))
+  )
 }
-spherical_time_spatial_validate_theta <- function(theta, nu_eps = 1e-6, c_min = 1e-8,
-                                       c_max = 1e6) {
-  if (all(c("a", "b", "c") %in% names(theta)) &&
-      !all(c("a_N", "b_N", "a_S", "b_S") %in% names(theta))) {
-    theta <- c(list(a_N = theta$a, b_N = theta$b, a_S = theta$a, b_S = theta$b),
-               theta["c"])
+# control$theta_start of the spatial fit
+spherical_time_spatial_validate_gamma <- function(gamma) {
+  if (!is.list(gamma) || !all(c("a", "b", "kappa") %in% names(gamma))) {
+    stop("theta_start must be a list with a, b and kappa.")
   }
-  required <- c("a_N", "b_N", "a_S", "b_S", "c")
-  if (!is.list(theta) || !all(required %in% names(theta))) {
-    stop("theta must contain a_N, b_N, a_S, b_S, and c.")
-  }
-
-  values <- vapply(theta[required], as.numeric, numeric(1L))
+  values <- vapply(gamma[c("a", "b", "kappa")], as.numeric, numeric(1L))
   if (any(!is.finite(values))) {
     stop("All time-varying mixture parameters must be finite scalars.")
   }
-
-  nu_N_end <- values[["a_N"]] + values[["b_N"]]
-  nu_S_end <- values[["a_S"]] + values[["b_S"]]
-  if (values[["b_N"]] >= 0 || values[["b_S"]] >= 0) {
-    stop("Both latitude regressions must be strictly decreasing: b_N < 0 and ",
-         "b_S < 0.")
+  nu_end <- values[["a"]] + values[["b"]]
+  if (values[["b"]] >= 0) {
+    stop("The latitude regression must be strictly decreasing: b < 0.")
   }
-  if (any(c(values[["a_N"]], nu_N_end, values[["a_S"]], nu_S_end) <= nu_eps) ||
-      any(c(values[["a_N"]], nu_N_end, values[["a_S"]], nu_S_end) >= 1 -
-        nu_eps)) {
-    stop("Both linear latitude paths must remain in (nu_eps, 1 - nu_eps) on ",
-         "[0, 1].")
+  if (any(c(values[["a"]], nu_end) <= stm_nu_eps) ||
+      any(c(values[["a"]], nu_end) >= 1 - stm_nu_eps)) {
+    stop("The latitude path a + b u must remain in (1e-6, 1 - 1e-6) on [0, 1].")
   }
-  if (values[["c"]] < c_min || values[["c"]] > c_max) {
-    stop("c is outside the configured admissible interval.")
+  if (values[["kappa"]] < stm_kappa_min || values[["kappa"]] > stm_kappa_max) {
+    stop("kappa must lie in [1e-8, 1e6].")
   }
-
-  c(values, list(
-    nu_N_end = nu_N_end,
-    nu_S_end = nu_S_end,
-    hemisphere_regression = "shared",
-    n_parameters = 3L
-  ))
+  as.list(values)
 }
-spherical_time_temporal_boundary_flags <- function(eta, control = list(), tol = 1e-5) {
-  diagnostics <- spherical_time_temporal_parameter_boundaries(eta, control, tol = tol)
-  list(
-    weight = diagnostics$near_any_bound[diagnostics$parameter == "weight1"],
-    shape_lower = any(diagnostics$near_lower_bound[diagnostics$parameter != "weight1"]),
-    shape_upper = any(diagnostics$near_upper_bound[diagnostics$parameter != "weight1"])
-  )
-}
-spherical_time_temporal_control <- function(control = list()) {
-  list(shape_lower = 1e-6, shape_upper = 1e3, weight_eps = 0.01)
-}
-spherical_time_temporal_parameter_boundaries <- function(eta, control = list(), tol = 1e-5) {
-  eta <- spherical_time_temporal_canonicalize_eta(eta, control)
-  bounds <- spherical_time_temporal_control(control)
-  parameter <- c("weight1", "alpha1", "beta1", "alpha2", "beta2")
-  value <- unlist(eta[parameter], use.names = FALSE)
-  lower <- c(bounds$weight_eps, rep(bounds$shape_lower, 4L))
-  upper <- c(1 - bounds$weight_eps, rep(bounds$shape_upper, 4L))
-  distance_lower <- value - lower
-  distance_upper <- upper - value
-  data.frame(
-    parameter = parameter,
-    value = value,
-    lower_bound = lower,
-    upper_bound = upper,
-    distance_to_lower = distance_lower,
-    distance_to_upper = distance_upper,
-    near_lower_bound = distance_lower <= tol,
-    near_upper_bound = distance_upper <= tol,
-    near_any_bound = distance_lower <= tol | distance_upper <= tol,
-    stringsAsFactors = FALSE
-  )
-}
-spherical_time_temporal_start_etas <- function(s, control = list()) {
+spherical_time_temporal_start_betas <- function(s) {
   s <- as.numeric(s)
   split_probs <- c(0.2, 0.35, 0.5, 0.65, 0.8)
   candidates <- list()
@@ -741,43 +611,38 @@ spherical_time_temporal_start_etas <- function(s, control = list()) {
     cutoff <- stats::quantile(s, probs = split_prob, names = FALSE)
     group1 <- s <= cutoff
     if (all(group1) || !any(group1)) next
-    comp1 <- spherical_time_temporal_moment_match(s[group1], control)
-    comp2 <- spherical_time_temporal_moment_match(s[!group1], control)
-    candidates[[length(candidates) + 1L]] <- spherical_time_temporal_canonicalize_eta(list(
-      weight1 = mean(group1), alpha1 = comp1$alpha, beta1 = comp1$beta,
+    comp1 <- spherical_time_temporal_moment_match(s[group1])
+    comp2 <- spherical_time_temporal_moment_match(s[!group1])
+    candidates[[length(candidates) + 1L]] <- spherical_time_temporal_canonicalize_beta(list(
+      w = mean(group1), alpha1 = comp1$alpha, beta1 = comp1$beta,
       alpha2 = comp2$alpha, beta2 = comp2$beta
-    ), control)
+    ))
   }
   if (length(candidates) == 0L) {
-    component <- spherical_time_temporal_moment_match(s, control)
-    candidates[[1L]] <- spherical_time_temporal_canonicalize_eta(list(
-      weight1 = 0.5, alpha1 = component$alpha, beta1 = component$beta,
+    component <- spherical_time_temporal_moment_match(s)
+    candidates[[1L]] <- spherical_time_temporal_canonicalize_beta(list(
+      w = 0.5, alpha1 = component$alpha, beta1 = component$beta,
       alpha2 = component$alpha, beta2 = component$beta
-    ), control)
+    ))
   }
   candidates
 }
-spherical_time_temporal_unpack_eta <- function(
-  par,
-  control = list()
-) {
-  bounds <- spherical_time_temporal_control(control)
-  spherical_time_temporal_canonicalize_eta(list(
-    weight1 = rotational_bounded_weight(par[[1L]],
-                                        weight_eps = bounds$weight_eps),
-    alpha1 = rotational_positive_parameter(par[[2L]],
-                                           lower = bounds$shape_lower,
-                                           upper = bounds$shape_upper),
-    beta1 = rotational_positive_parameter(par[[3L]], lower = bounds$shape_lower,
-                                          upper = bounds$shape_upper),
-    alpha2 = rotational_positive_parameter(par[[4L]],
-                                           lower = bounds$shape_lower,
-                                           upper = bounds$shape_upper),
-    beta2 = rotational_positive_parameter(par[[5L]], lower = bounds$shape_lower,
-                                          upper = bounds$shape_upper)
-  ), control)
+spherical_time_temporal_unpack_beta <- function(par) {
+  spherical_time_temporal_canonicalize_beta(list(
+    w = rotational_bounded_weight(par[[1L]], weight_eps = stm_weight_eps),
+    alpha1 = rotational_positive_parameter(par[[2L]], lower = stm_shape_lower,
+                                           upper = stm_shape_upper),
+    beta1 = rotational_positive_parameter(par[[3L]], lower = stm_shape_lower,
+                                          upper = stm_shape_upper),
+    alpha2 = rotational_positive_parameter(par[[4L]], lower = stm_shape_lower,
+                                           upper = stm_shape_upper),
+    beta2 = rotational_positive_parameter(par[[5L]], lower = stm_shape_lower,
+                                          upper = stm_shape_upper)
+  ))
 }
-spherical_time_spatial_initial_theta <- function(x, u, nu_eps = 1e-6) {
+# Starting gamma: medians of |x3| early and late in time on each hemisphere,
+# averaged over the hemispheres
+spherical_time_spatial_initial_gamma <- function(x, u) {
   z <- pmin(pmax(as.numeric(x[, 3L]), -1), 1)
   early <- u <= stats::quantile(u, probs = 1 / 3, names = FALSE)
   late <- u >= stats::quantile(u, probs = 2 / 3, names = FALSE)
@@ -788,8 +653,8 @@ spherical_time_spatial_initial_theta <- function(x, u, nu_eps = 1e-6) {
     if (!is.finite(start)) start <- fallback
     if (!is.finite(end)) end <- fallback * 0.8
     start <- min(max(start, 0.08), 0.85)
-    end <- min(max(end, nu_eps * 2), start - 0.01)
-    if (end <= nu_eps) end <- max(nu_eps * 2, start * 0.8)
+    end <- min(max(end, stm_nu_eps * 2), start - 0.01)
+    if (end <= stm_nu_eps) end <- max(stm_nu_eps * 2, start * 0.8)
     c(a = start, b = end - start)
   }
 
@@ -798,79 +663,40 @@ spherical_time_spatial_initial_theta <- function(x, u, nu_eps = 1e-6) {
   fitted_mean <- ifelse(z >= 0, north[["a"]] + north[["b"]] * u,
                         -(south[["a"]] + south[["b"]] * u))
   variance <- stats::var(z - fitted_mean)
-  c_value <- min(max(1 / (2 * max(variance, 0.01)), 1), 200)
+  kappa <- min(max(1 / (2 * max(variance, 0.01)), 1), 200)
 
-  list(a_N = north[["a"]], b_N = north[["b"]],
-       a_S = south[["a"]], b_S = south[["b"]], c = c_value)
+  list(a = mean(c(north[["a"]], south[["a"]])),
+       b = mean(c(north[["b"]], south[["b"]])),
+       kappa = kappa)
 }
-spherical_time_spatial_shared_theta <- function(theta, nu_eps = 1e-6, c_min = 1e-8,
-                                     c_max = 1e6) {
-  theta <- spherical_time_spatial_validate_theta(
-    theta,
-    nu_eps = nu_eps,
-    c_min = c_min,
-    c_max = c_max
-  )
+spherical_time_spatial_unpack_par <- function(par) {
+  # BFGS can evaluate very large finite values, for which plogis rounds to 0
+  # or 1.
+  prob_eps <- sqrt(.Machine$double.eps)
+  start_prob <- pmin(pmax(stats::plogis(par[[1L]]), prob_eps), 1 - prob_eps)
+  end_prob <- pmin(pmax(stats::plogis(par[[2L]]), prob_eps), 1 - prob_eps)
+  start <- stm_nu_eps + (1 - stm_nu_eps - stm_nu_eps) * start_prob
+  end <- stm_nu_eps + (start - stm_nu_eps) * end_prob
   list(
-    a_N = mean(c(theta$a_N, theta$a_S)),
-    b_N = mean(c(theta$b_N, theta$b_S)),
-    a_S = mean(c(theta$a_N, theta$a_S)),
-    b_S = mean(c(theta$b_N, theta$b_S)),
-    c = theta$c
+    a = start,
+    b = end - start,
+    kappa = min(max(spherical_time_spatial_softplus(par[[3L]]), stm_kappa_min),
+                stm_kappa_max)
   )
 }
-spherical_time_spatial_unpack_par <- function(
-  par,
-  nu_eps = 1e-6,
-  c_min = 1e-8,
-  c_max = 1e6
-) {
-  nu_upper <- 1 - nu_eps
-  decode_path <- function(start_raw, end_raw) {
-    # BFGS can evaluate very large finite values, for which plogis rounds to 0
-    # or 1.
-    prob_eps <- sqrt(.Machine$double.eps)
-    start_prob <- pmin(pmax(stats::plogis(start_raw), prob_eps), 1 - prob_eps)
-    end_prob <- pmin(pmax(stats::plogis(end_raw), prob_eps), 1 - prob_eps)
-    start <- nu_eps + (nu_upper - nu_eps) * start_prob
-    end <- nu_eps + (start - nu_eps) * end_prob
-    c(a = start, b = end - start)
-  }
-
-  north <- decode_path(par[[1L]], par[[2L]])
-  a <- north[["a"]]
-  b <- north[["b"]]
-  list(
-    a_N = a, b_N = b, a_S = a, b_S = b,
-    c = min(max(spherical_time_spatial_softplus(par[[3L]]), c_min), c_max),
-    nu_N_end = a + b, nu_S_end = a + b,
-    hemisphere_regression = "shared", n_parameters = 3L
-  )
-}
-spherical_time_spatial_log_density <- function(x, u, theta) {
-  u <- as.numeric(u)
-  nu <- spherical_time_spatial_nu(u, theta)
-  z <- pmin(pmax(x[, 3L], -1), 1)
-
-  log_north <- spherical_time_spatial_component_log_axis_density(z, theta$c, nu$north)
-  log_south <- spherical_time_spatial_component_log_axis_density(-z, theta$c, nu$south)
-  -log(2 * pi) + rotational_logsumexp2(log(0.5) + log_north,
-                                       log(0.5) + log_south)
-}
-spherical_time_spatial_inverse_softplus <- function(x) {
-  x <- as.numeric(x)
-  ifelse(x > 30, x, log(expm1(x)))
-}
-spherical_time_spatial_path_state <- function(start_raw, end_raw, u, nu_eps) {
+# nu(u) and its derivatives with respect to the first two optimizer
+# coordinates. The map is that of spherical_time_spatial_unpack_par, with the
+# range 1 - 2 nu_eps rounded differently in the last bit.
+spherical_time_spatial_path_state <- function(start_raw, end_raw, u) {
   prob_eps <- sqrt(.Machine$double.eps)
   p_start <- pmin(pmax(stats::plogis(start_raw), prob_eps), 1 - prob_eps)
   p_end <- pmin(pmax(stats::plogis(end_raw), prob_eps), 1 - prob_eps)
-  range_nu <- 1 - 2 * nu_eps
-  start <- nu_eps + range_nu * p_start
-  end <- nu_eps + (start - nu_eps) * p_end
+  range_nu <- 1 - 2 * stm_nu_eps
+  start <- stm_nu_eps + range_nu * p_start
+  end <- stm_nu_eps + (start - stm_nu_eps) * p_end
   d_start <- range_nu * p_start * (1 - p_start)
   d_end_start <- p_end * d_start
-  d_end_end <- (start - nu_eps) * p_end * (1 - p_end)
+  d_end_end <- (start - stm_nu_eps) * p_end * (1 - p_end)
 
   list(
     nu = (1 - u) * start + u * end,
@@ -878,47 +704,39 @@ spherical_time_spatial_path_state <- function(start_raw, end_raw, u, nu_eps) {
     d_end_raw = u * d_end_end
   )
 }
-spherical_time_spatial_state_from_par <- function(
-  par,
-  control = list()
-) {
-  nu_eps <- 1e-6
-  c_min <- 1e-8
-  c_max <- 1e6
-  theta <- spherical_time_spatial_unpack_par(
-    par,
-    nu_eps = nu_eps,
-    c_min = c_min,
-    c_max = c_max
-  )
-  list(
-    theta = theta,
-    nu_eps = nu_eps,
-    c_min = c_min,
-    c_max = c_max
-  )
+spherical_time_spatial_log_density <- function(x, u, gamma) {
+  nu <- spherical_time_spatial_nu(u, gamma)
+  z <- pmin(pmax(x[, 3L], -1), 1)
+
+  log_north <- spherical_time_spatial_component_log_axis_density(z, gamma$kappa, nu)
+  log_south <- spherical_time_spatial_component_log_axis_density(-z, gamma$kappa, nu)
+  -log(2 * pi) + rotational_logsumexp2(log(0.5) + log_north,
+                                       log(0.5) + log_south)
 }
-spherical_time_spatial_component_log_axis_density <- function(z, c_value, nu) {
+spherical_time_spatial_inverse_softplus <- function(x) {
+  x <- as.numeric(x)
+  ifelse(x > 30, x, log(expm1(x)))
+}
+spherical_time_spatial_component_log_axis_density <- function(z, kappa, nu) {
   z <- as.numeric(z)
   nu <- as.numeric(nu)
-  log_norm <- small_circle_log_norm_constant(kappa = c_value, nu = nu)
-  -log(2) - log_norm - c_value * (z - nu)^2
+  log_norm <- small_circle_log_norm_constant(kappa = kappa, nu = nu)
+  -log(2) - log_norm - kappa * (z - nu)^2
 }
-spherical_time_temporal_moment_match <- function(s, control = list()) {
-  bounds <- spherical_time_temporal_control(control)
+spherical_time_temporal_moment_match <- function(s) {
   s <- rotational_clamp_unit_interval(s, eps = 1e-10)
   mean_s <- min(max(mean(s), 1e-5), 1 - 1e-5)
   variance_s <- stats::var(s)
   max_variance <- mean_s * (1 - mean_s) * (1 - 1e-6)
   variance_s <- min(max(variance_s, 1e-6), max_variance)
   precision <- min(
-    max(mean_s * (1 - mean_s) / variance_s - 1, 2 * bounds$shape_lower),
-    bounds$shape_upper / max(mean_s, 1 - mean_s))
+    max(mean_s * (1 - mean_s) / variance_s - 1, 2 * stm_shape_lower),
+    stm_shape_upper / max(mean_s, 1 - mean_s))
   list(
     alpha = min(
-      max(mean_s * precision, bounds$shape_lower), bounds$shape_upper),
-    beta = min(max((1 - mean_s) * precision, bounds$shape_lower),
-               bounds$shape_upper)
+      max(mean_s * precision, stm_shape_lower), stm_shape_upper),
+    beta = min(max((1 - mean_s) * precision, stm_shape_lower),
+               stm_shape_upper)
   )
 }
 spherical_time_spatial_softplus <- function(x) {

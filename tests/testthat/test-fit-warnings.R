@@ -53,7 +53,7 @@ test_that("observed optimizer warnings are distinct from reestimated refit warni
 test_that("the spherical time mixture warns only for the selected spatial optimization", {
   x <- observed_fit_sample()
   s <- c(.08, .12, .19, .24, .51, .65, .73, .91)
-  start <- list(a_N = .59, b_N = -.21, a_S = .51, b_S = -.15, c = 16)
+  start <- list(a = .55, b = -.18, kappa = 16)
   winner <- 2L
   winner_code <- 1L
   i <- 0L

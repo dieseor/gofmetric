@@ -240,8 +240,6 @@ test_that("null fields are validated and the normalized type reaches the wrapper
   expect_error(
     gof_test(x, "normal", null = list(type = "simple", thetas = list())),
     "Unknown name thetas")
-  expect_error(gof_test(NULL, "spherical_time_mixture", null = list(type = "COMPOSITE"),
-                        control = list(hemisphere_regression = "asymmetric")), "Unknown name hemisphere_regression")
 })
 
 test_that("contradictory null restrictions are rejected", {

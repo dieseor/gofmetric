@@ -62,9 +62,6 @@ test_that("the joint shared model rejects unavailable re-estimation", {
              c(0.2, 0.5, 0.8))
   expect_error(gof_test(x, "spherical_time_mixture", bootstrap = "reestimated"),
                "only.*fast")
-  expect_error(gof_test(x, "spherical_time_mixture",
-                        control = list(hemisphere_regression = "asymmetric")),
-    "Unknown name hemisphere_regression")
   expect_error(gof_test(x, "spherical_time_mixture", theta = list()),
                "requires.*composite")
 })
@@ -95,7 +92,7 @@ test_that("spherical time mixture KS and CvM agree for list and matrix inputs", 
         }
       }
     )
-    code <- result$observed$theta_hat$theta_hat$opt$convergence
+    code <- result$observed$theta_hat$gamma$opt$convergence
     expect_length(spatial_warnings, as.integer(code != 0L))
     result
   }

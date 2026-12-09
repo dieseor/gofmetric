@@ -106,8 +106,8 @@ test_that("Gauss-Jacobi integrates beta moments at a removable singularity", {
   expect_length(statistics, 4L)
   expect_true(all(is.finite(statistics)))
 
-  eta <- list(weight1 = .4, alpha1 = .4, beta1 = .6, alpha2 = 2, beta2 = 1)
-  temporal <- spherical_time_temporal_quadrature(eta, n_nodes = 2L)
+  beta <- list(w = .4, alpha1 = .4, beta1 = .6, alpha2 = 2, beta2 = 1)
+  temporal <- spherical_time_temporal_quadrature(beta, n_nodes = 2L)
   expect_equal(sum(temporal$weights), 1, tolerance = 2e-14)
   expect_equal(sum(temporal$weights * temporal$nodes^2),
                .4 * (.4 * 1.4 / 2) + .6 * (2 * 3 / (3 * 4)), tolerance = 2e-14)

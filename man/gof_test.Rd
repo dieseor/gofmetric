@@ -195,6 +195,13 @@ on the canonical space.
   \item{\code{"spherical_time_mixture"}}{Joint model with a two-component
   beta mixture for time and a conditional symmetric small-circle mixture for
   position on the two-dimensional sphere, with a shared time regression.
+  Time has weight \code{w} and shapes \code{alpha1}, \code{beta1},
+  \code{alpha2}, \code{beta2}; given time \eqn{u}, the position follows
+  \eqn{\frac12 SC(e_3, \kappa, \nu(u)) + \frac12 SC(e_3, \kappa, -\nu(u))}
+  with \eqn{\nu(u) = a + bu \in (0,1)} on \eqn{[0,1]} and \eqn{b < 0}.
+  The fit is \code{list(beta = ..., gamma = ...)}, with
+  \code{beta = list(w, alpha1, beta1, alpha2, beta2)} and
+  \code{gamma = list(a, b, kappa)}.
   The metric averages geodesic distance divided by \eqn{\pi} and absolute
   time difference. Use \code{list(x = ..., s = ...)} with an
   \eqn{n \times 3} matrix of positions and \eqn{n} times in \eqn{(0,1)}, or
@@ -294,7 +301,7 @@ model or bootstrap are ignored.
   \item{\code{theta_start}}{Starting parameters of the observed fit.
   Composite \code{"cardioid"}, \code{"small_circle"},
   \code{"uniform_beta_mixture"} and \code{"spherical_time_mixture"}
-  (spatial fit).}
+  (spatial fit, \code{list(a = ..., b = ..., kappa = ...)}).}
   \item{\code{optim_control}}{List with \code{observed}, the \code{optim}
   options of the observed fit, and \code{refit}, a list with the
   \code{optim} options and \code{theta_start} of the re-estimated bootstrap

@@ -1,9 +1,9 @@
 spherical_time_temporal_density <- function(s, eta) exp(spherical_time_temporal_log_density(
   s, eta))
 
-joint_test_eta <- function() {
-  spherical_time_temporal_canonicalize_eta(list(
-    weight1 = 0.42,
+joint_test_beta <- function() {
+  spherical_time_temporal_canonicalize_beta(list(
+    w = 0.42,
     alpha1 = 3.5,
     beta1 = 8.5,
     alpha2 = 8,
@@ -11,18 +11,12 @@ joint_test_eta <- function() {
   ))
 }
 
-joint_test_theta <- function() {
-  list(
-    a_N = 0.59,
-    b_N = -0.21,
-    a_S = 0.51,
-    b_S = -0.15,
-    c = 16
-  )
+joint_test_gamma <- function() {
+  list(a = 0.59, b = -0.21, kappa = 16)
 }
 
 test_that("two-beta time law is normalized, canonically ordered, and has analytic scores", {
-  eta <- joint_test_eta()
+  eta <- joint_test_beta()
   quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 64L)
   expect_equal(sum(quadrature$weights), 1, tolerance = 1e-12)
   expect_lt(quadrature$mass_error, 1e-12)
@@ -38,7 +32,7 @@ test_that("two-beta time law is normalized, canonically ordered, and has analyti
 
   set.seed(330)
   s <- sample_spherical_time_temporal_beta_mixture2(60L, eta)
-  par <- spherical_time_temporal_pack_eta(eta)
+  par <- spherical_time_temporal_pack_beta(eta)
   analytic <- spherical_time_temporal_score_matrix(s, par)
   step <- 1e-6
   numeric <- vapply(seq_along(par), function(index) {
@@ -46,8 +40,8 @@ test_that("two-beta time law is normalized, canonically ordered, and has analyti
     minus <- par
     plus[[index]] <- plus[[index]] + step
     minus[[index]] <- minus[[index]] - step
-    (spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_eta(plus)) -
-       spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_eta(minus))) / (2 * step)
+    (spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_beta(plus)) -
+       spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_beta(minus))) / (2 * step)
   }, numeric(length(s)))
   expect_equal(
     as.numeric(analytic),
@@ -56,11 +50,7 @@ test_that("two-beta time law is normalized, canonically ordered, and has analyti
   )
 
   fit <- fit_spherical_time_temporal_beta_mixture2(
-    sample_spherical_time_temporal_beta_mixture2(120L, eta),
-    control = list(
-      time_beta_n_starts = 3L,
-      time_beta_nelder_mead_control = list(maxit = 1000L, reltol = 1e-8))
-  )
+    sample_spherical_time_temporal_beta_mixture2(120L, eta))
   expect_true(is.finite(fit$loglik))
   expect_gte(fit$n_successful_starts, 1L)
 })
@@ -94,11 +84,10 @@ test_that("multistart selection keeps the valid fit with the highest likelihood"
 
 test_that("the temporal fit keeps the best valid candidate, warns if it did not converge and fails without one", {
   set.seed(330)
-  s <- sample_spherical_time_temporal_beta_mixture2(60L, joint_test_eta())
-  control <- list()
+  s <- sample_spherical_time_temporal_beta_mixture2(60L, joint_test_beta())
   # Each start gives two L-BFGS-B runs; the last reaches the lowest objective
   # and only its code varies.
-  n_runs <- 2L * length(spherical_time_temporal_start_etas(s))
+  n_runs <- 2L * length(spherical_time_temporal_start_betas(s))
   code <- 1L
   invalid <- FALSE
   k <- 0L
@@ -121,7 +110,7 @@ test_that("the temporal fit keeps the best valid candidate, warns if it did not 
     list(value = value, warnings = warnings)
   }
 
-  out <- catch(fit_spherical_time_temporal_beta_mixture2(s, control))
+  out <- catch(fit_spherical_time_temporal_beta_mixture2(s))
   expect_identical(k, n_runs)
   expect_identical(out$value$opt$value, -as.numeric(n_runs))
   expect_identical(out$value$n_successful_starts, n_runs)
@@ -132,20 +121,20 @@ test_that("the temporal fit keeps the best valid candidate, warns if it did not 
 
   k <- 0L
   code <- 0L
-  out <- catch(fit_spherical_time_temporal_beta_mixture2(s, control))
+  out <- catch(fit_spherical_time_temporal_beta_mixture2(s))
   expect_identical(out$value$opt$value, -as.numeric(n_runs))
   expect_true(out$value$selected_converged)
   expect_false(any(grepl("optim convergence", out$warnings)))
 
   k <- 0L
   invalid <- TRUE
-  expect_error(fit_spherical_time_temporal_beta_mixture2(s, control),
+  expect_error(fit_spherical_time_temporal_beta_mixture2(s),
                "All temporal two-beta-mixture optimizations failed")
 })
 
 test_that("the compiled joint profile agrees with the R reference by blocks", {
-  eta <- joint_test_eta()
-  theta <- joint_test_theta()
+  eta <- joint_test_beta()
+  theta <- joint_test_gamma()
   quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 18L)
   coefficients <- spherical_time_conditional_legendre_coefs(
     theta,
@@ -176,8 +165,8 @@ test_that("the compiled joint profile agrees with the R reference by blocks", {
 })
 
 test_that("two-beta temporal formulas support positive shapes below one", {
-  eta <- spherical_time_temporal_canonicalize_eta(list(
-    weight1 = 0.4,
+  eta <- spherical_time_temporal_canonicalize_beta(list(
+    w = 0.4,
     alpha1 = 0.7,
     beta1 = 2.5,
     alpha2 = 3.0,
@@ -200,7 +189,7 @@ test_that("two-beta temporal formulas support positive shapes below one", {
 
   set.seed(20260806)
   s <- sample_spherical_time_temporal_beta_mixture2(80L, eta)
-  par <- spherical_time_temporal_pack_eta(eta)
+  par <- spherical_time_temporal_pack_beta(eta)
   analytic <- spherical_time_temporal_score_matrix(s, par)
 
   step <- 1e-6
@@ -210,8 +199,8 @@ test_that("two-beta temporal formulas support positive shapes below one", {
     plus[[index]] <- plus[[index]] + step
     minus[[index]] <- minus[[index]] - step
     (
-      spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_eta(plus)) -
-      spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_eta(minus))
+      spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_beta(plus)) -
+      spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_beta(minus))
     ) / (2 * step)
   }, numeric(length(s)))
 
@@ -231,29 +220,10 @@ sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
     ks_block_size = 4L,
     cvm_block_size = 4L
   )
-  eta <- spherical_time_temporal_canonicalize_eta(
-    list(
-      weight1 = 0.42,
-      alpha1 = 3.5,
-      beta1 = 8.5,
-      alpha2 = 8,
-      beta2 = 3.2
-    ),
-    control = control
-  )
-  fit <- list(
-    eta_hat = eta,
-    theta_hat = spherical_time_spatial_validate_theta(list(
-      a_N = 0.59,
-      b_N = -0.21,
-      a_S = 0.51,
-      b_S = -0.15,
-      c = 16
-    ))
-  )
-  par <- spherical_time_pack_par(fit, control = control)
+  fit <- list(beta = joint_test_beta(), gamma = joint_test_gamma())
+  par <- spherical_time_pack_par(fit)
   set.seed(seed)
-  simulated <- sample_spherical_time_mixture(n, par, control = control)
+  simulated <- sample_spherical_time_mixture(n, par)
   z <- cbind(simulated$x, simulated$s)
   spec <- make_spherical_time_mixture_spec()
   distances <- spec$distance_matrix(z, z, control)
