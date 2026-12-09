@@ -128,7 +128,7 @@ normalize_logistic_gaussian_theta <- function(theta, ambient_dim = NULL, control
   if (!is.list(theta)) {
     stop("Logistic Gaussian theta must be a list.")
   }
-  mu_ilr <- as.numeric(theta$mu_ilr %||% theta$mu)
+  mu_ilr <- as.numeric(theta[["mu_ilr"]])
   ambient_dim <-
     as.integer(ambient_dim %||% theta$ambient_dim %||% (length(mu_ilr) + 1L))
   if (length(ambient_dim) != 1L || !is.finite(ambient_dim) ||
@@ -138,7 +138,7 @@ normalize_logistic_gaussian_theta <- function(theta, ambient_dim = NULL, control
 
   # In ilr coordinates the model is the multivariate normal
   ilr <- normalize_mvnormal_theta(
-    list(mu = mu_ilr, Sigma = theta$Sigma_ilr %||% theta$Sigma),
+    list(mu = mu_ilr, Sigma = theta[["Sigma_ilr"]]),
     ambient_dim = ambient_dim - 1L, control = control,
     label = "Logistic Gaussian")
   lg_theta_from_mvnormal(ilr, basis = theta$basis)
@@ -164,8 +164,7 @@ fit_logistic_gaussian_theta <- function(data, weights = NULL, null, unknown_para
 
   # Composite null: fit the multivariate normal to the ilr coordinates
   fixed <- null$fixed %||% list()
-  null$fixed <- list(mu = fixed$mu_ilr %||% fixed$mu,
-                     Sigma = fixed$Sigma_ilr %||% fixed$Sigma)
+  null$fixed <- list(mu = fixed$mu_ilr, Sigma = fixed$Sigma_ilr)
   ilr <- fit_mvnormal_theta(normalized$ilr, weights = weights, null = null,
                             unknown_param = unknown_param, control = control,
                             label = "Logistic Gaussian")

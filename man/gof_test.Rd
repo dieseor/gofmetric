@@ -147,7 +147,7 @@ on the canonical space.
   \eqn{I + \lambda uu^\top}, where \eqn{u} is the unit vector in the
   direction of the mean. Data are a matrix of dimension \code{c(n, p)}.
   Parameters are \code{list(theta = ..., lambda = ...)}, with a nonzero mean
-  vector and \eqn{\lambda > 0}. The mean can also be named \code{mu}.}
+  vector and \eqn{\lambda > 0}.}
   \item{\code{"normal_sigma_Id"}}{Normal with covariance \eqn{\sigma^2 I}.
   Data are a matrix of dimension \code{c(n, p)}. Parameters are
   \code{list(mu = ..., sigma = ...)}, with a mean vector and a positive
@@ -221,9 +221,7 @@ are rejected.
   normal, multivariate normal and logistic Gaussian nulls, use
   \code{list(type = "composite", fixed = ...)} to fix either the mean
   (\code{mu} or \code{mu_ilr}) or dispersion (\code{sigma}, \code{Sigma} or
-  \code{Sigma_ilr}, as appropriate). The other parameter is fitted. Logistic
-  Gaussian also accepts \code{mu} and \code{Sigma} for the ilr parameters.
-  Duplicate names for the same parameter must agree.}
+  \code{Sigma_ilr}, as appropriate). The other parameter is fitted.}
   \item{\code{alpha}}{nominal significance level in \eqn{(0,1)}, defaulting
   to 0.05. The level is applied separately to each requested test.}
   \item{\code{multipliers}}{defaults to \code{NULL}, for mean-one

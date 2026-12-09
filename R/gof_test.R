@@ -30,8 +30,7 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
   parameters <- switch(h0,
     normal = list(mu = "mu", sigma = "sigma"),
     mvnormal = list(mu = "mu", sigma = "Sigma"),
-    logistic_gaussian = list(mu = c("mu_ilr", "mu"),
-                             sigma = c("Sigma_ilr", "Sigma"))
+    logistic_gaussian = list(mu = "mu_ilr", sigma = "Sigma_ilr")
   )
   if (is.null(parameters)) {
     stop(
@@ -45,15 +44,6 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
   if (fixed_mean && fixed_dispersion) {
     stop("To fix both the mean and dispersion, specify a simple null with ",
          "theta or null$theta.", call. = FALSE)
-  }
-  if (length(supplied) == 2L) {
-    canonical <- if (fixed_dispersion) function(x) unname(as.matrix(x)) else
-      as.numeric
-    values <- lapply(fixed[supplied], canonical)
-    if (!isTRUE(all.equal(values[[1L]], values[[2L]], tolerance = 0))) {
-      stop("null$fixed$", supplied[[1L]], " and null$fixed$", supplied[[2L]],
-           " must agree.", call. = FALSE)
-    }
   }
   if (fixed_mean) "sigma" else if (fixed_dispersion) "mu" else NULL
 }
@@ -175,7 +165,7 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   \eqn{I + \lambda uu^\top}, where \eqn{u} is the unit vector in the
 #'   direction of the mean. Data are a matrix of dimension \code{c(n, p)}.
 #'   Parameters are \code{list(theta = ..., lambda = ...)}, with a nonzero mean
-#'   vector and \eqn{\lambda > 0}. The mean can also be named \code{mu}.}
+#'   vector and \eqn{\lambda > 0}.}
 #'   \item{\code{"normal_sigma_Id"}}{Normal with covariance \eqn{\sigma^2 I}.
 #'   Data are a matrix of dimension \code{c(n, p)}. Parameters are
 #'   \code{list(mu = ..., sigma = ...)}, with a mean vector and a positive
@@ -246,9 +236,7 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   normal, multivariate normal and logistic Gaussian nulls, use
 #'   \code{list(type = "composite", fixed = ...)} to fix either the mean
 #'   (\code{mu} or \code{mu_ilr}) or dispersion (\code{sigma}, \code{Sigma} or
-#'   \code{Sigma_ilr}, as appropriate). The other parameter is fitted. Logistic
-#'   Gaussian also accepts \code{mu} and \code{Sigma} for the ilr parameters.
-#'   Duplicate names for the same parameter must agree.}
+#'   \code{Sigma_ilr}, as appropriate). The other parameter is fitted.}
 #'   \item{\code{alpha}}{nominal significance level in \eqn{(0,1)}, defaulting
 #'   to 0.05. The level is applied separately to each requested test.}
 #'   \item{\code{multipliers}}{defaults to \code{NULL}, for mean-one

@@ -8,7 +8,7 @@ normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL, 
     stop("Restricted-spiked normal theta must be a list containing theta ",
          "and lambda.")
   }
-  theta_vector <- as.numeric(theta$theta %||% theta$mu)
+  theta_vector <- as.numeric(theta$theta)
   lambda <- as.numeric(theta$lambda)
   allow_boundary_lambda_zero <- isTRUE(theta$allow_boundary_lambda_zero)
   if (!length(theta_vector) || any(!is.finite(theta_vector))) {

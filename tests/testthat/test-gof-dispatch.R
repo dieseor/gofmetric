@@ -264,11 +264,11 @@ test_that("contradictory null restrictions are rejected", {
   expect_error(gof_test(x, "logistic_gaussian",
                         null = list(type = "composite",
                                     fixed = list(Sigma_ilr = 1, Sigma = 2))),
-               "Sigma_ilr.*Sigma.*agree")
+               "Unknown name Sigma in null\\$fixed")
   expect_error(gof_test(x, "logistic_gaussian",
                         null = list(type = "composite",
                                     fixed = list(mu_ilr = 0, mu = 1))),
-               "mu_ilr.*mu.*agree")
+               "Unknown name mu in null\\$fixed")
   expect_error(gof_test(
     x, "vmf", null = list(type = "composite", fixed = list(kappa = 3))),
                "null\\$fixed.*not supported")
@@ -310,18 +310,6 @@ test_that("valid partial estimation and consistent restrictions are preserved", 
       expect_identical(fit$observed$theta_hat[names(fixed)], fixed)
     }
   }
-  comp <- cases$logistic_gaussian$data
-  fit <- gof_test(comp, "logistic_gaussian", bootstrap = "reestimated",
-                  null = list(type = "composite",
-                              fixed = list(Sigma_ilr = matrix(2), Sigma = 2)),
-                  B = 2L, seed = 7L)
-  expect_identical(fit$observed$theta_hat$Sigma_ilr, matrix(2))
-  fit <- gof_test(comp, "logistic_gaussian", bootstrap = "reestimated",
-                  null = list(type = "composite",
-                              fixed = list(mu_ilr = 0, mu = c(0))),
-                  B = 2L, seed = 7L)
-  expect_identical(fit$observed$theta_hat$mu_ilr, 0)
-
   sphere <- rbind(c(1, 0, 0), c(0, 0, 1), c(0, 1, 0), c(.3, .3, 1))
   sphere <- sphere / sqrt(rowSums(sphere^2))
   fit <- gof_test(sphere, "vmf_fixed_kappa", kappa = 3,

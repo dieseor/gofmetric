@@ -16,7 +16,7 @@ normalize_logistic_gaussian_ar1_theta <- function(theta, ambient_dim = NULL, con
     stop("Logistic-Gaussian AR(1) theta must contain mu_ilr and rho.")
   }
 
-  mu_ilr <- as.numeric(theta$mu_ilr %||% theta$mu)
+  mu_ilr <- as.numeric(theta[["mu_ilr"]])
   rho <- as.numeric(theta$rho)
 
   if (!length(mu_ilr) || any(!is.finite(mu_ilr))) {

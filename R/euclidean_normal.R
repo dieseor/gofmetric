@@ -21,10 +21,6 @@ normalize_normal_data <- function(data, control = list()) {
   data
 }
 normalize_normal_theta <- function(theta) {
-  if (is.numeric(theta) && length(theta) == 2L && is.null(names(theta))) {
-    theta <- list(mu = theta[[1]], sigma = theta[[2]])
-  }
-
   if (!is.list(theta)) {
     stop("Normal theta must be a list with entries mu and sigma.")
   }
@@ -203,7 +199,7 @@ normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL, control =
   if (!is.list(theta)) {
     stop("Normal-sigma-Id theta must be a list containing mu and sigma.")
   }
-  mu <- as.numeric(theta$mu %||% theta$theta)
+  mu <- as.numeric(theta$mu)
   sigma <- as.numeric(theta$sigma)
   if (!length(mu) || any(!is.finite(mu))) {
     stop("Normal-sigma-Id theta requires a finite, non-empty mu vector.")
