@@ -244,6 +244,7 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
     matrix(c(0.7, 0.1, 0.1, 0.45), 2L)
   )
   simplex <- logistic_gaussian_ilr_to_simplex(z, ambient_dim = 3L)
+  simplex_data <- normalize_logistic_gaussian_data(simplex)
   normal_spec <- make_mvnormal_spec("both")
   lg_spec <- make_logistic_gaussian_spec("both")
   normal_theta <- normal_spec$fit_theta(
@@ -253,7 +254,7 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
     list()
   )
   lg_theta <- lg_spec$fit_theta(
-    simplex,
+    simplex_data,
     NULL,
     list(type = "composite"),
     list()
@@ -306,7 +307,7 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
   )
   cvm_n <- prep_cvm_obs_from_sample_ks(ks_n)
   ks_l <- prep_ks_obs(
-    simplex, lg_spec, lg_theta, make_sample_unique_distance_ks_grid(),
+    simplex_data, lg_spec, lg_theta, make_sample_unique_distance_ks_grid(),
     control = list(derivative_method = "quadrature"), light = TRUE
   )
   cvm_l <- prep_cvm_obs_from_sample_ks(ks_l)
@@ -321,7 +322,7 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
   )
   prep_l <- prep_logistic_gaussian_fast(
     lg_spec,
-    simplex,
+    simplex_data,
     lg_theta,
     ks_l,
     cvm_l,

@@ -20,10 +20,10 @@ test_that("spherical observations and fixed KS centers use a common radius", {
     } else {
       identity
     }
-    unit <- spec_normalize_data(spec, as_model_data(x))
-    expect_identical(spec_normalize_data(spec, as_model_data(2 * x)), unit)
+    unit <- spec$normalize_data(as_model_data(x), list())
+    expect_identical(spec$normalize_data(as_model_data(2 * x), list()), unit)
     expect_identical(
-      spec_normalize_data(spec, as_model_data(x * c(1, 1 + 1e-10, 1))),
+      spec$normalize_data(as_model_data(x * c(1, 1 + 1e-10, 1)), list()),
       unit
     )
     expect_identical(
@@ -42,8 +42,8 @@ test_that("spherical observations and fixed KS centers use a common radius", {
     expect_error(test(x * c(1, 0, 1)), "positive norm")
     expect_error(test(x * c(1, 1e200, 1)), "positive norm")
   }
-  expect_error(spec_normalize_data(cases$spherical_time_mixture,
-                                   list(x = x, s = c(0.1, 1, 0.9))),
+  expect_error(cases$spherical_time_mixture$normalize_data(
+    list(x = x, s = c(0.1, 1, 0.9))),
                "one finite value")
   expect_error(cases$spherical_time_mixture$normalize_centers(
     cbind(2 * x, c(0.1, 1, 0.9)), list(), 2

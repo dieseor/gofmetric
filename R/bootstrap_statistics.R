@@ -55,7 +55,7 @@ run_bootstrap_chunk <- function(
   } else {
     NULL
   }
-  n <- spec_n_obs(spec, data, control)
+  n <- spec$n_obs(data)
 
   fit_warnings <- list()
   tryCatch(for (b in seq_len(n_reps)) {

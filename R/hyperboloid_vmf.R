@@ -1,6 +1,3 @@
-normalize_hvmf_data <- function(data, control = list()) {
-  normalize_hvmf_hq_data(data)
-}
 normalize_hvmf_theta <- function(theta, control = list()) {
   if (!is.list(theta)) {
     stop("HvMF theta must be a list containing mu and kappa.")
@@ -42,28 +39,21 @@ normalize_hvmf_theta <- function(theta, control = list()) {
 }
 fit_hvmf_theta <- function(data, weights = NULL, null,
                            control = list()) {
-  x <- normalize_hvmf_data(data, control)
-
   if (null$type == "simple") {
     return(normalize_hvmf_theta(null$theta, control = control))
   }
 
-  fit <- hvmf_mle_hq(x, weights = weights)
+  fit <- hvmf_mle_hq(data, weights = weights)
 
   normalize_hvmf_theta(
     list(mu = fit$mu, kappa = fit$kappa),
     control = control
   )
 }
-hvmf_hq_theta_from_coordinates <- function(par, q, control = list()) {
-  par <- as.numeric(par)
-  if (length(par) != q + 1L || any(!is.finite(par))) {
-    stop("General HvMF coordinates must have length q + 1.")
-  }
+# mu = (sqrt(1 + |eta|^2), eta) and kappa = exp(log kappa)
+hvmf_hq_theta_from_coordinates <- function(par, q) {
   eta <- par[seq_len(q)]
-  kappa <- exp(par[[q + 1L]])
-  mu <- c(sqrt(1 + sum(eta^2)), eta)
-  normalize_hvmf_theta(list(mu = mu, kappa = kappa), control = control)
+  list(mu = c(sqrt(1 + sum(eta^2)), eta), kappa = exp(par[[q + 1L]]))
 }
 prep_hvmf_hq_fast <- function(
   spec,
@@ -73,18 +63,16 @@ prep_hvmf_hq_fast <- function(
   cvm_prep = NULL,
   control = list()
 ) {
-  x <- normalize_hvmf_data(data, control)
-  theta_hat <- normalize_hvmf_theta(theta_hat, control = control)
+  x <- data
   q <- theta_hat$q
   eta_hat <- theta_hat$mu[-1L]
   par0 <- c(eta_hat, log(theta_hat$kappa))
 
   state_from_par <- function(par) {
-    hvmf_hq_theta_from_coordinates(par, q = q, control = control)
+    hvmf_hq_theta_from_coordinates(par, q = q)
   }
   score_matrix_fn <- function(sample, par) {
     theta_state <- state_from_par(par)
-    sample <- normalize_hvmf_data(sample, control)
     eta <- theta_state$mu[-1L]
     mu0 <- theta_state$mu[[1L]]
     kappa <- theta_state$kappa
@@ -116,9 +104,7 @@ prep_hvmf_hq_fast <- function(
 }
 prep_hvmf_quadrature_fast <- function(data, theta_hat, ks_prep = NULL,
                                       cvm_prep = NULL, control = list()) {
-
-  x <- normalize_hvmf_data(data, control)
-  theta_hat <- normalize_hvmf_theta(theta_hat, control = control)
+  x <- data
   q <- theta_hat$q
   p <- q + 1L
   xi_hat <- theta_hat$xi
@@ -135,8 +121,7 @@ prep_hvmf_quadrature_fast <- function(data, theta_hat, ks_prep = NULL,
   }
 
   tables <- stack_deterministic_profile_derivs(
-    ks_prep, cvm_prep, normalize_hvmf_data(ks_prep$omega_grid, control),
-    x, evaluate_derivative
+    ks_prep, cvm_prep, ks_prep$omega_grid, x, evaluate_derivative
   )
   D_ks <- tables$D_ks
   D_cvm <- tables$D_cvm
@@ -206,17 +191,13 @@ make_hvmf_spec <- function() {
       )
     },
     distance_matrix = function(data, omega, control = list()) {
-      x <- normalize_hvmf_data(data, control)
-      omega_matrix <- normalize_hvmf_data(omega, control)
-
-      if (ncol(x) != ncol(omega_matrix)) {
+      if (ncol(data) != ncol(omega)) {
         stop("data and omega have incompatible ambient dimensions.")
       }
 
-      t(hvmf_distance_matrix_hq(omega_matrix, x))
+      t(hvmf_distance_matrix_normalized(omega, data))
     },
     profile_eval = function(omega, t, theta, control = list()) {
-      theta <- normalize_hvmf_theta(theta, control = control)
       if (theta$q == 2L) {
         return(profile_hvmf(
           omega = omega,
@@ -236,8 +217,8 @@ make_hvmf_spec <- function() {
       normalize_hvmf_hq_data(data, common_scale = TRUE,
                              keep_scale = keep_scale)
     },
-    n_obs = function(data, control = list()) nrow(data),
-    observation_at = function(data, idx, control = list()) data[idx, , drop = TRUE],
+    n_obs = nrow,
+    observation_at = function(data, idx) data[idx, , drop = TRUE],
     extras = list(
       normalize_centers = function(omega, control, reference_scale) {
         normalize_hvmf_hq_data(omega, reference_scale = reference_scale)
@@ -262,24 +243,7 @@ make_hvmf_spec <- function() {
   )
 }
 
-hvmf_validate_dimension <- function(q) {
-  q_numeric <- as.numeric(q)
-  if (length(q_numeric) != 1L || !is.finite(q_numeric) ||
-      q_numeric < 2 || q_numeric != floor(q_numeric)) {
-    stop("q must be an integer greater than or equal to 2.")
-  }
-  as.integer(q_numeric)
-}
-hvmf_validate_kappa <- function(kappa) {
-  kappa <- as.numeric(kappa)
-  if (length(kappa) != 1L || !is.finite(kappa) || kappa <= 0) {
-    stop("kappa must be a strictly positive finite scalar.")
-  }
-  kappa
-}
 hvmf_log_normalizing_constant <- function(q, kappa) {
-  q <- hvmf_validate_dimension(q)
-  kappa <- hvmf_validate_kappa(kappa)
   order <- (q - 1) / 2
   scaled_bessel_k <- besselK(kappa, nu = order, expon.scaled = TRUE)
   if (!is.finite(scaled_bessel_k) || scaled_bessel_k <= 0) {
@@ -290,7 +254,6 @@ hvmf_log_normalizing_constant <- function(q, kappa) {
   kappa - log(2) - order * log(2 * pi / kappa) - log(scaled_bessel_k)
 }
 hvmf_mle_h2 <- function(data, weights = NULL) {
-  data <- normalize_hvmf_h2_data(data)
   n <- nrow(data)
 
   if (is.null(weights)) {
@@ -341,8 +304,6 @@ hvmf_mle_h2 <- function(data, weights = NULL) {
   )
 }
 hvmf_mean_resultant_ratio <- function(q, kappa) {
-  q <- hvmf_validate_dimension(q)
-  kappa <- hvmf_validate_kappa(kappa)
   nu <- (q - 1) / 2
   numerator <- besselK(kappa, nu = nu + 1, expon.scaled = TRUE)
   denominator <- besselK(
@@ -357,7 +318,6 @@ hvmf_mean_resultant_ratio <- function(q, kappa) {
   value
 }
 hvmf_kappa_from_mean_resultant_ratio <- function(q, ratio) {
-  q <- hvmf_validate_dimension(q)
   ratio <- as.numeric(ratio)
 
   objective <- function(kappa) hvmf_mean_resultant_ratio(q, kappa) - ratio
@@ -372,7 +332,7 @@ hvmf_kappa_from_mean_resultant_ratio <- function(q, ratio) {
   stats::uniroot(objective, lower = lower, upper = upper, tol = 1e-10)$root
 }
 hvmf_mle_hq <- function(data, weights = NULL) {
-  x <- normalize_hvmf_hq_data(data)
+  x <- data
   q <- ncol(x) - 1L
   if (q == 2L) return(hvmf_mle_h2(x, weights = weights))
 
@@ -415,8 +375,6 @@ hvmf_radial_density <- function(
   chi,
   log = FALSE
 ) {
-  q <- hvmf_validate_dimension(q)
-  kappa <- hvmf_validate_kappa(kappa)
   chi <- as.numeric(chi)
 
   u <- as.numeric(u)
@@ -459,8 +417,6 @@ hvmf_radial_cdf <- function(
   rel.tol = 1e-8,
   abs.tol = 1e-10
 ) {
-  q <- hvmf_validate_dimension(q)
-  kappa <- hvmf_validate_kappa(kappa)
   chi <- as.numeric(chi)
 
   u <- as.numeric(u)
@@ -496,8 +452,6 @@ hvmf_build_radial_quantile_table <- function(q,
                                              p_max = 0.999,
                                              probability_step = 0.01,
                                              upper = 3) {
-  q <- hvmf_validate_dimension(q)
-  kappa <- hvmf_validate_kappa(kappa)
 
   cdf_u <- function(upper_bounds) {
     hvmf_radial_cdf(
@@ -554,9 +508,7 @@ rhvmf_polar <- local({
     n <- as.integer(n)
     mu <- as.numeric(mu)
     q <- length(mu) - 1L
-    mu <-
-      as.numeric(normalize_hvmf_hq_data(mu, q = q)[1L, , drop = TRUE])
-    kappa <- hvmf_validate_kappa(kappa)
+    mu <- as.numeric(normalize_hvmf_hq_data(mu)[1L, , drop = TRUE])
     p_max <- 0.999
 
     spatial_norm <- sqrt(sum(mu[-1L]^2))
@@ -631,8 +583,6 @@ hvmf_profile_hq_integral <- function(
   omega <- as.numeric(omega)
   mu <- as.numeric(mu)
   q <- length(mu) - 1L
-  normalize_hvmf_hq_data(omega, q = q)
-  normalize_hvmf_hq_data(mu, q = q)
   chi <- acosh(pmax(-hvmf_minkowski_inner_product(mu, omega), 1))
   hvmf_radial_cdf(
     u = t_values,

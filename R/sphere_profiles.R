@@ -145,14 +145,6 @@ profile_cardioid <- function(
 ) {
   distance_type <- match.arg(distance_type)
   omega_vec <- as.numeric(omega)
-  theta <- normalize_cardioid_theta(
-    list(
-      mu = mu,
-      rho = rho,
-      k = k
-    ),
-    ambient_dim = length(omega_vec)
-  )
 
   t_values <- as.numeric(t_values)
   output <- numeric(length(t_values))
@@ -177,23 +169,16 @@ profile_cardioid <- function(
 
   output[active] <- 1 - p_proj_car_gamma(
     x = thresholds,
-    rho = theta$rho,
-    k = theta$k,
-    p = theta$p,
-    mu = theta$mu,
+    rho = rho,
+    k = k,
+    p = length(mu),
+    mu = mu,
     gamma = omega_vec
   )
 
   output
 }
 p_proj_car_gamma <- function(x, rho, k, p, mu, gamma) {
-
-  # Checks
-  stopifnot(-1 <= rho && rho <= 1)
-  stopifnot(k >= 1)
-  stopifnot(p >= 2)
-  stopifnot(length(mu) == length(gamma))
-
   gamma_mu <- max(min(sum(gamma * mu), 1), -1)
   C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
   cdf_1 <- drop(p_proj_unif(x = x, p = p))
@@ -217,7 +202,6 @@ p_proj_car_gamma <- function(x, rho, k, p, mu, gamma) {
 # The projection of uniform measure on S^(p-1) is 2 Beta(a, a) - 1,
 # a = (p - 1) / 2. Keep sphunif's column-matrix CDF and vector draws.
 p_proj_unif <- function(x, p) {
-  if (length(p) != 1L || !is.finite(p) || p < 2) stop("p must be >= 2.")
   p <- as.integer(p)
   a <- (p - 1) / 2
   cdf <- stats::pbeta((as.numeric(x) + 1) / 2, a, a)
@@ -232,20 +216,19 @@ small_circle_legendre_coefs <- function(
   quad_n = 1000L,
   tol = 1e-10
 ) {
-  params <- small_circle_validate_pars(mu = c(0, 0, 1), kappa = kappa, nu = nu)
   l_max <- as.integer(l_max)
   quad_n <- as.integer(quad_n)
   tol <- as.numeric(tol)
 
-  if (params$kappa <= 0) {
+  if (kappa <= 0) {
     coeffs <- c(1, rep(0, l_max))
     return(list(coefficients = coeffs, a0_error = 0, max_abs_nonzero = 0))
   }
 
   quad <- small_circle_gauss_legendre(quad_n)
   legendre_matrix <- small_circle_legendre_matrix(quad$nodes, l_max = l_max)
-  h_values <- exp(-params$kappa * (quad$nodes - params$nu)^2 -
-    small_circle_log_norm_constant(params$kappa, params$nu))
+  h_values <- exp(-kappa * (quad$nodes - nu)^2 -
+    small_circle_log_norm_constant(kappa, nu))
   raw_moments <- as.numeric(crossprod(legendre_matrix, quad$weights * h_values))
   ell <- 0:l_max
   coeffs <- ((2 * ell + 1) / 2) * raw_moments
@@ -382,7 +365,6 @@ profile_small_circle <- function(
   get_coefficients = NULL
 ) {
   distance_type <- match.arg(distance_type)
-  params <- small_circle_validate_pars(mu = mu, kappa = kappa, nu = nu)
   t_values <- as.numeric(t_values)
 
   omega <- as.numeric(omega)
@@ -395,7 +377,7 @@ profile_small_circle <- function(
     return(out)
   }
 
-  if (params$kappa <= 0) {
+  if (kappa <= 0) {
     out[active] <- if (identical(distance_type, "geodesic")) {
       (1 - cos(t_values[active])) / 2
     } else {
@@ -408,18 +390,18 @@ profile_small_circle <- function(
                                                  distance_type = distance_type)
   coeffs <- if (is.null(get_coefficients)) {
     small_circle_legendre_coefs(
-      kappa = params$kappa,
-      nu = params$nu,
+      kappa = kappa,
+      nu = nu,
       l_max = l_max,
       quad_n = quad_n,
       tol = tol
     )$coefficients
   } else {
-    get_coefficients(params, l_max, quad_n, tol)
+    get_coefficients(kappa, nu, l_max, quad_n, tol)
   }
   cdf_values <- small_circle_projection_cdf_legendre(
     x = thresholds,
-    r = sum(omega * params$mu),
+    r = sum(omega * mu),
     coefficients = coeffs
   )
   out[active] <- 1 - cdf_values
@@ -437,23 +419,22 @@ profile_small_circle_cvm_grid <- function(
   quad_n = 1000L,
   tol = 1e-10
 ) {
-  params <- small_circle_validate_pars(mu = mu, kappa = kappa, nu = nu)
 
-  if (params$kappa <= 0) {
+  if (kappa <= 0) {
     dot_products <- pmin(pmax(X %*% t(X), -1), 1)
     return((1 - dot_products) / 2)
   }
 
   coeffs <- small_circle_legendre_coefs(
-    kappa = params$kappa,
-    nu = params$nu,
+    kappa = kappa,
+    nu = nu,
     l_max = l_max,
     quad_n = quad_n,
     tol = tol
   )$coefficients
   small_circle_sample_profile_matrix_legendre(
     X = X,
-    mu = params$mu,
+    mu = mu,
     coeffs = coeffs,
     l_max = l_max
   )
@@ -473,8 +454,8 @@ profile_uniform_beta_mixture <- function(
   get_coefficients = NULL
 ) {
   distance_type <- match.arg(distance_type)
-  theta <- uniform_beta_mixture_validate_pars(mu = mu, weight_uniform = weight_uniform,
-                             alpha = alpha, beta = beta)
+  theta <- list(mu = mu, weight_uniform = weight_uniform, alpha = alpha,
+                beta = beta)
 
   omega <- as.numeric(omega)
   t_values <- as.numeric(t_values)
@@ -536,21 +517,14 @@ profile_uniform_beta_mixture_cvm_grid <- function(
   quad_n = 1000L,
   tol = 1e-10
 ) {
-  theta <- uniform_beta_mixture_validate_pars(
-    mu = mu,
-    weight_uniform = weight_uniform,
-    alpha = alpha,
-    beta = beta
-  )
+  theta <- list(mu = mu, weight_uniform = weight_uniform, alpha = alpha,
+                beta = beta)
 
   if (is.null(distance_matrix)) {
     dot_products <- pmin(pmax(X %*% t(X), -1), 1)
     distance_matrix <- acos(dot_products)
   } else {
     distance_matrix <- as.matrix(distance_matrix)
-    if (!all(dim(distance_matrix) == c(nrow(X), nrow(X)))) {
-      stop("distance_matrix must be an n x n matrix compatible with X.")
-    }
     dot_products <- cos(pmin(pmax(distance_matrix, 0), pi))
   }
 
@@ -596,17 +570,8 @@ profile_uniform_beta_mixture_cvm_grid <- function(
 }
 beta_mixture2_legendre_expectations_one_beta <- function(alpha, beta, l_max,
                                                          quad_n) {
-  alpha <- as.numeric(alpha)
-  beta <- as.numeric(beta)
   l_max <- as.integer(l_max)
   quad_n <- as.integer(quad_n)
-  if (length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 ||
-      length(beta) != 1L || !is.finite(beta) || beta <= 0) {
-    stop("Beta shape parameters must be finite and strictly positive.")
-  }
-  if (length(l_max) != 1L || !is.finite(l_max) || l_max < 0L) {
-    stop("l_max must be a nonnegative integer.")
-  }
 
   n_nodes <- max(quad_n, as.integer(ceiling((l_max + 1L) / 2)))
   jacobi <- beta_mixture2_gauss_jacobi(
@@ -648,17 +613,9 @@ uniform_beta_mixture_legendre_coefs <- function(theta,
                                                        l_max = 150L,
                                                        quad_n = 1000L,
                                                        tol = 1e-10) {
-  theta <- normalize_uniform_beta_mixture_theta(theta, ambient_dim = 3L)
   l_max <- as.integer(l_max)
   quad_n <- as.integer(quad_n)
   tol <- as.numeric(tol)
-
-  if (length(l_max) != 1L || !is.finite(l_max) || l_max < 0L) {
-    stop("l_max must be a nonnegative integer.")
-  }
-  if (length(quad_n) != 1L || !is.finite(quad_n) || quad_n < 1L) {
-    stop("quad_n must be a strictly positive integer.")
-  }
 
   beta_part <- beta_mixture2_legendre_expectations_one_beta(
     alpha = theta$alpha,

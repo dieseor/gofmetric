@@ -315,7 +315,7 @@ test_that("lightweight sample KS and CvM share one theoretical-profile pass", {
     ks_prep$statistic,
     observed_stats_light(
       spec = spec,
-      normalized_data = spec_normalize_data(spec, x, control),
+      normalized_data = spec$normalize_data(x, control),
       sorted_distance_matrix = ks_prep$sorted_distance_matrix,
       theta = theta_hat,
       control = control
@@ -326,7 +326,7 @@ test_that("lightweight sample KS and CvM share one theoretical-profile pass", {
     cvm_prep$statistic,
     observed_stats_light(
       spec = spec,
-      normalized_data = spec_normalize_data(spec, x, control),
+      normalized_data = spec$normalize_data(x, control),
       sorted_distance_matrix = ks_prep$sorted_distance_matrix,
       theta = theta_hat,
       control = control

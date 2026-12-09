@@ -83,15 +83,6 @@ mvnormal_weighted_covariance <- function(x, prob_weights, center) {
   centered <- sweep(x, 2L, center, FUN = "-")
   crossprod(centered * sqrt(prob_weights))
 }
-rmvnormal_euclidean <- function(n, mu, Sigma, control = list()) {
-  n <- as.integer(n)
-  theta <- normalize_mvnormal_theta(
-    list(mu = mu, Sigma = Sigma),
-    control = control
-  )
-
-  mvtnorm::rmvnorm(n = n, mean = theta$mu, sigma = theta$Sigma)
-}
 fit_mvnormal_theta <- function(
   data,
   weights = NULL,
@@ -100,7 +91,7 @@ fit_mvnormal_theta <- function(
   control = list(),
   label = "Multivariate normal"
 ) {
-  x <- normalize_mvnormal_data(data, control)
+  x <- data
 
   if (null$type == "simple") {
     return(normalize_mvnormal_theta(
@@ -117,33 +108,29 @@ fit_mvnormal_theta <- function(
     normalize_probability_weights(weights)
   }
 
+  # A fixed mean or covariance comes from null$fixed and is validated here
   fixed <- null$fixed %||% list()
-  fixed_mu_raw <- fixed$mu
-  fixed_sigma_raw <- fixed$Sigma
   weighted_mean <- colSums(x * prob_weights)
 
   if (unknown_param == "mu") {
-    fixed_sigma <- normalize_mvnormal_theta(
-      list(mu = rep.int(0, ncol(x)), Sigma = fixed_sigma_raw),
-      ambient_dim = ncol(x),
-      control = control, label = label
+    theta <- normalize_mvnormal_theta(
+      list(mu = weighted_mean, Sigma = fixed$Sigma),
+      ambient_dim = ncol(x), control = control, label = label
     )
     # The composite null needs a nonsingular Sigma (score and information)
-    if (fixed_sigma$rank < ncol(x)) {
+    if (theta$rank < ncol(x)) {
       stop(label, " fixed covariance Sigma must be positive definite in a ",
            "composite null.", call. = FALSE)
     }
-    theta_out <- list(mu = weighted_mean, Sigma = fixed_sigma$Sigma)
-    return(normalize_mvnormal_theta(theta_out, ambient_dim = ncol(x),
-                                    control = control, label = label))
+    return(theta)
   }
 
   if (unknown_param == "sigma") {
-    fixed_mu <- normalize_mvnormal_theta(
-      list(mu = fixed_mu_raw, Sigma = diag(ncol(x))),
-      ambient_dim = ncol(x),
-      control = control, label = label
-    )$mu
+    fixed_mu <- as.numeric(fixed$mu)
+    if (length(fixed_mu) != ncol(x) || any(!is.finite(fixed_mu))) {
+      stop(label, " fixed mean mu must be a finite vector of length ",
+           ncol(x), ".", call. = FALSE)
+    }
     theta_out <- list(
       mu = fixed_mu,
       Sigma = mvnormal_weighted_covariance(x, prob_weights, fixed_mu)
@@ -162,16 +149,11 @@ fit_mvnormal_theta <- function(
 prep_mvnormal_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                                cvm_prep = NULL, control = list(),
                                unknown_param = "both") {
-  normalized <- normalize_mvnormal_data(data, control)
-  theta_hat <- normalize_mvnormal_theta(theta_hat,
-                                        ambient_dim = ncol(normalized),
-                                        control = control)
   gaussian_fast_prep(
-    spec, normalized, normalized, theta_hat,
+    spec, data, data, theta_hat,
     ks_coordinates = function(omega) normalize_mvnormal_data(omega, control),
     sample_aux = function(n) {
-      x <- rmvnormal_euclidean(n, mu = theta_hat$mu, Sigma = theta_hat$Sigma,
-                               control = control)
+      x <- mvtnorm::rmvnorm(n = n, mean = theta_hat$mu, sigma = theta_hat$Sigma)
       list(sample = x, z = x)
     },
     ks_prep = ks_prep, cvm_prep = cvm_prep, control = control, unknown_param = unknown_param
@@ -185,22 +167,15 @@ make_mvnormal_spec <- function(unknown_param = "both") {
       fit_mvnormal_theta(data = data, weights = weights, null = null,
                          unknown_param = unknown_param, control = control)
     },
-    normalize_theta = normalize_mvnormal_theta,
     gauss = identity,
     coords = normalize_mvnormal_data,
-    point = function(omega, theta, control) {
-      as.numeric(normalize_mvnormal_data(omega, control)[1L, , drop = TRUE])
-    },
+    point = function(omega, theta, control) as.numeric(omega),
     distance_matrix = function(data, omega, control = list()) {
-      cpp_euclidean_distance_matrix(normalize_mvnormal_data(data, control),
-                                normalize_mvnormal_data(omega, control))
+      cpp_euclidean_distance_matrix(data, normalize_mvnormal_data(omega, control))
     },
     normalize_data = normalize_mvnormal_data,
-    n_obs = function(data, control = list()) nrow(normalize_mvnormal_data(
-      data, control)),
-    observation_at = function(data, idx, control = list()) {
-      normalize_mvnormal_data(data, control)[idx, , drop = TRUE]
-    },
+    n_obs = nrow,
+    observation_at = function(data, idx) data[idx, , drop = TRUE],
     fast_prepare = function(
       data,
       theta_hat,

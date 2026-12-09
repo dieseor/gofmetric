@@ -39,7 +39,7 @@ test_that("AR(1) MLE estimates weighted mean and gives nearly zero score", {
   z <- logistic_gaussian_ilr_matrix(x)
 
   fit <- fit_logistic_gaussian_ar1_theta(
-    data = x,
+    data = normalize_logistic_gaussian_data(x),
     weights = weights,
     null = list(type = "composite")
   )
@@ -63,10 +63,10 @@ test_that("AR(1) MLE estimates weighted mean and gives nearly zero score", {
 })
 
 test_that("AR(1) Fisher information is positive definite", {
-  theta <- list(
+  theta <- normalize_logistic_gaussian_ar1_theta(list(
     mu_ilr = rep(0, 5),
     rho = 0.5
-  )
+  ))
 
   information <- logistic_gaussian_ar1_fisher_information(theta)
   eig <- eigen(information, symmetric = TRUE, only.values = TRUE)$values
@@ -213,7 +213,7 @@ test_that("AR(1) global MLE satisfies the rho score equation when interior", {
     )
 
     fit <- fit_logistic_gaussian_ar1_theta(
-      x,
+      normalize_logistic_gaussian_data(x),
       null = list(type = "composite")
     )
 
@@ -241,7 +241,7 @@ test_that("AR(1) weighted global MLE satisfies weighted score equations", {
     weights <- rexp(nrow(x))
 
     fit <- fit_logistic_gaussian_ar1_theta(
-      x,
+      normalize_logistic_gaussian_data(x),
       weights = weights,
       null = list(type = "composite")
     )

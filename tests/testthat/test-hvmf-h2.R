@@ -62,7 +62,7 @@ test_that("HvMF H^2 weighted MLE matches the closed-form weighted formula", {
   )
 })
 
-test_that("HvMF H^2 MLE rejects degenerate and invalid data", {
+test_that("HvMF H^2 MLE rejects degenerate data", {
   x <- hyperboloid_point(0.75, 0.3)
   degenerate_data <- rbind(x, x, x)
 
@@ -70,16 +70,6 @@ test_that("HvMF H^2 MLE rejects degenerate and invalid data", {
     hvmf_mle_h2(degenerate_data),
     "Degenerate or near-degenerate HvMF MLE"
   )
-
-  invalid_data <- rbind(
-    hyperboloid_point(0.75, 0.3),
-    c(2, 0, 0)
-  )
-  expect_error(
-    hvmf_mle_h2(invalid_data),
-    "<x, x>_M = -1"
-  )
-
 })
 
 test_that("HvMF normalization and closed-form weighted fit are consistent", {
@@ -91,7 +81,7 @@ test_that("HvMF normalization and closed-form weighted fit are consistent", {
   )
   weights <- c(0.5, 2, 1.5, 3)
 
-  normalized_data <- normalize_hvmf_data(data)
+  normalized_data <- normalize_hvmf_hq_data(data)
   expect_equal(normalized_data, data, tolerance = 1e-12)
 
   theta <- normalize_hvmf_theta(list(mu = data[1, ], kappa = 7))
@@ -125,7 +115,7 @@ test_that("HvMF distance helper and model spec use the hyperbolic geodesic dista
   )
 
   helper_distances <- hvmf_distance_matrix_normalized(
-    normalize_hvmf_h2_data(omega_grid), normalize_hvmf_h2_data(data))
+    normalize_hvmf_hq_data(omega_grid), normalize_hvmf_hq_data(data))
   expect_equal(dim(helper_distances), c(2, 3))
   expect_equal(
     helper_distances[1, 1],

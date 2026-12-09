@@ -52,108 +52,66 @@ rrestricted_spiked_normal <- function(n, theta, lambda, control = list()) {
   )
   mvtnorm::rmvnorm(n, mean = normalized$theta, sigma = normalized$Sigma)
 }
-restricted_spiked_normal_loglik <- function(data, theta, weights = NULL, control = list()) {
-  x <- normalize_mvnormal_data(data, control)
-  normalized <- normalize_restricted_spiked_normal_theta(
-    theta,
-    ambient_dim = ncol(x),
-    control = control
-  )
+restricted_spiked_normal_loglik <- function(x, theta, weights = NULL) {
   prob_weights <- if (is.null(weights)) {
     rep.int(1 / nrow(x), nrow(x))
   } else {
     normalize_probability_weights(weights)
   }
-  centered <- sweep(x, 2L, normalized$theta, FUN = "-")
-  projections <- drop(centered %*% normalized$u)
+  centered <- sweep(x, 2L, theta$theta, FUN = "-")
+  projections <- drop(centered %*% theta$u)
   quadratic <- rowSums(centered^2) -
-    normalized$lambda / (1 + normalized$lambda) * projections^2
+    theta$lambda / (1 + theta$lambda) * projections^2
   sum(prob_weights * (
-    -0.5 * (ncol(x) * log(2 * pi) + log1p(normalized$lambda) + quadratic)
+    -0.5 * (ncol(x) * log(2 * pi) + log1p(theta$lambda) + quadratic)
   ))
 }
-restricted_spiked_normal_score_matrix <- function(
-  data,
-  theta,
-  control = list()
-) {
-  x <- normalize_mvnormal_data(data, control)
-  normalized <- normalize_restricted_spiked_normal_theta(
-    theta,
-    ambient_dim = ncol(x),
-    control = control
-  )
-  y <- sweep(x, 2L, normalized$theta, FUN = "-")
-  s <- drop(y %*% normalized$u)
-  perpendicular_y <- y - tcrossprod(s, normalized$u)
-  lambda <- normalized$lambda
+restricted_spiked_normal_score_matrix <- function(x, theta) {
+  y <- sweep(x, 2L, theta$theta, FUN = "-")
+  s <- drop(y %*% theta$u)
+  perpendicular_y <- y - tcrossprod(s, theta$u)
+  lambda <- theta$lambda
   score_theta <- y + lambda / (1 + lambda) * (
-    perpendicular_y * (s / normalized$radius) - tcrossprod(s, normalized$u)
+    perpendicular_y * (s / theta$radius) - tcrossprod(s, theta$u)
   )
   score_lambda <- -0.5 / (1 + lambda) + 0.5 * s^2 / (1 + lambda)^2
   cbind(score_theta, lambda = score_lambda)
 }
-restricted_spiked_normal_fisher_information <- function(theta, control = list()) {
-  fitted <- normalize_restricted_spiked_normal_theta(theta, control = control)
-  d <- fitted$ambient_dim
-  lambda <- fitted$lambda
-  uu <- tcrossprod(fitted$u)
+restricted_spiked_normal_fisher_information <- function(theta) {
+  d <- theta$ambient_dim
+  lambda <- theta$lambda
+  uu <- tcrossprod(theta$u)
   P <- diag(d) - uu
   information_theta <-
     uu / (1 + lambda) +
-    (1 + lambda^2 / ((1 + lambda) * fitted$radius^2)) * P
+    (1 + lambda^2 / ((1 + lambda) * theta$radius^2)) * P
   information <- matrix(0, nrow = d + 1L, ncol = d + 1L)
   information[seq_len(d), seq_len(d)] <- information_theta
   information[d + 1L, d + 1L] <- 1 / (2 * (1 + lambda)^2)
   0.5 * (information + t(information))
 }
-restricted_spiked_normal_fast_state_from_par <- function(
-  par,
-  ambient_dim,
-  control = list()
-) {
-  normalize_restricted_spiked_normal_theta(
-    list(
-      theta = par[seq_len(ambient_dim)],
-      lambda = par[[ambient_dim + 1L]]
-    ),
-    ambient_dim = ambient_dim,
-    control = control
-  )
-}
 prep_restricted_spiked_normal_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                           cvm_prep = NULL, control = list()) {
-  x <- normalize_mvnormal_data(data, control)
-  theta_hat <- normalize_restricted_spiked_normal_theta(theta_hat, ambient_dim = ncol(x),
-                                   control = control)
   d <- theta_hat$ambient_dim
   par0 <- c(theta_hat$theta, theta_hat$lambda)
 
+  # The fields of a fitted parameter used by the score and the sampler
   state_from_par <- function(par) {
-    restricted_spiked_normal_fast_state_from_par(
-      par,
-      ambient_dim = d,
-      control = control
-    )
+    theta <- par[seq_len(d)]
+    lambda <- par[[d + 1L]]
+    radius <- sqrt(sum(theta^2))
+    u <- theta / radius
+    list(theta = theta, lambda = lambda, u = u, radius = radius,
+         Sigma = diag(d) + lambda * tcrossprod(u))
   }
   score_matrix_fn <- function(sample, par) {
-    state <- state_from_par(par)
-    restricted_spiked_normal_score_matrix(
-      sample,
-      state,
-      control = control
-    )
+    restricted_spiked_normal_score_matrix(sample, state_from_par(par))
   }
   sample_fn <- function(n_aux, par) {
     state <- state_from_par(par)
-    rrestricted_spiked_normal(
-      n = n_aux,
-      theta = state$theta,
-      lambda = state$lambda,
-      control = control
-    )
+    mvtnorm::rmvnorm(n_aux, mean = state$theta, sigma = state$Sigma)
   }
-  fisher_hat <- restricted_spiked_normal_fisher_information(theta_hat, control)
+  fisher_hat <- restricted_spiked_normal_fisher_information(theta_hat)
 
   # `prep_fast_score_model()` represents the same correction as
   # the paper with a positive information matrix: its internal expression is
@@ -161,7 +119,7 @@ prep_restricted_spiked_normal_fast <- function(spec, data, theta_hat, ks_prep = 
   # y + dotF^T V_paper^{-1} psi after transposition.
   prep_fast_score_model(
     spec = spec,
-    data = x,
+    data = data,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
@@ -259,7 +217,7 @@ restricted_spiked_normal_profile_maximize <- function(
   )
 }
 fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, control = list()) {
-  x <- normalize_mvnormal_data(data, control)
+  x <- data
   if (null$type == "simple") {
     return(normalize_restricted_spiked_normal_theta(
       null$theta,
@@ -312,7 +270,7 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, contr
     ),
     ambient_dim = ncol(x), control = control
   )
-  fitted$loglik <- restricted_spiked_normal_loglik(x, fitted, prob_weights, control)
+  fitted$loglik <- restricted_spiked_normal_loglik(x, fitted, prob_weights)
   fitted$fit_diagnostics <- list(
     optimizer = "profile_grid_local_refinement",
     profile_tau = profile$best$tau,
@@ -337,30 +295,23 @@ make_restricted_spiked_normal_spec <- function() {
       fit_restricted_spiked_normal_theta(data, weights, null, control)
     },
     distance_matrix = function(data, omega, control = list()) {
-      x <- normalize_mvnormal_data(data, control)
-      centers <- normalize_mvnormal_data(omega, control)
-      cpp_euclidean_distance_matrix(x, centers)
+      cpp_euclidean_distance_matrix(data, normalize_mvnormal_data(omega, control))
     },
     profile_eval = function(omega, t, theta, control = list()) {
-      fitted <- normalize_restricted_spiked_normal_theta(theta, control = control)
-      omega <- as.numeric(normalize_mvnormal_data(omega, control)[1L, ])
-      spectral <- eigen(fitted$Sigma, symmetric = TRUE)
+      spectral <- eigen(theta$Sigma, symmetric = TRUE)
       evaluate_mvnorm_profile(
-        shift = fitted$theta - omega,
+        shift = theta$theta - as.numeric(omega),
         t_values = as.numeric(t),
         eigenvalues_full = spectral$values,
         eigenvectors_full = spectral$vectors,
-        positive_idx = rep(TRUE, fitted$ambient_dim),
+        positive_idx = rep(TRUE, theta$ambient_dim),
         control = mvnormal_quadform_with_label(
           control, "restricted-spiked normal distance profile")
       )
     },
     normalize_data = normalize_mvnormal_data,
-    n_obs = function(data, control = list()) nrow(normalize_mvnormal_data(data,
-                                                                     control)),
-    observation_at = function(data, idx, control = list()) {
-      normalize_mvnormal_data(data, control)[idx, , drop = TRUE]
-    },
+    n_obs = nrow,
+    observation_at = function(data, idx) data[idx, , drop = TRUE],
     extras = list(
       profile_matrix_eval = function(
         omega_grid,
@@ -368,16 +319,15 @@ make_restricted_spiked_normal_spec <- function() {
         theta,
         control = list()
       ) {
-        fitted <- normalize_restricted_spiked_normal_theta(theta, control = control)
         omega_matrix <- normalize_mvnormal_data(omega_grid, control)
-        if (ncol(omega_matrix) != fitted$ambient_dim) {
+        if (ncol(omega_matrix) != theta$ambient_dim) {
           stop("omega_grid has incompatible ambient dimension.")
         }
-        spectral <- eigen(fitted$Sigma, symmetric = TRUE)
+        spectral <- eigen(theta$Sigma, symmetric = TRUE)
         shift_matrix <- matrix(
-          rep(fitted$theta, each = nrow(omega_matrix)),
+          rep(theta$theta, each = nrow(omega_matrix)),
           nrow = nrow(omega_matrix),
-          ncol = fitted$ambient_dim
+          ncol = theta$ambient_dim
         ) - omega_matrix
         t_matrix <- matrix(
           rep(as.numeric(t_grid), each = nrow(omega_matrix)),
@@ -389,7 +339,7 @@ make_restricted_spiked_normal_spec <- function() {
           t_matrix = t_matrix,
           eigenvalues_full = spectral$values,
           eigenvectors_full = spectral$vectors,
-          positive_idx = rep(TRUE, fitted$ambient_dim),
+          positive_idx = rep(TRUE, theta$ambient_dim),
           control = mvnormal_quadform_with_label(
             control, "restricted-spiked normal distance-profile grid"
           )
@@ -401,20 +351,18 @@ make_restricted_spiked_normal_spec <- function() {
         theta,
         control = list()
       ) {
-        fitted <- normalize_restricted_spiked_normal_theta(theta, control = control)
-        x <- normalize_mvnormal_data(data, control)
-        spectral <- eigen(fitted$Sigma, symmetric = TRUE)
+        spectral <- eigen(theta$Sigma, symmetric = TRUE)
         shift_matrix <- matrix(
-          rep(fitted$theta, each = nrow(x)),
-          nrow = nrow(x),
-          ncol = fitted$ambient_dim
-        ) - x
+          rep(theta$theta, each = nrow(data)),
+          nrow = nrow(data),
+          ncol = theta$ambient_dim
+        ) - data
         evaluate_mvnorm_profile_matrix(
           shift_matrix = shift_matrix,
           t_matrix = as.matrix(distance_matrix),
           eigenvalues_full = spectral$values,
           eigenvectors_full = spectral$vectors,
-          positive_idx = rep(TRUE, fitted$ambient_dim),
+          positive_idx = rep(TRUE, theta$ambient_dim),
           control = mvnormal_quadform_with_label(
             control, "restricted-spiked normal sample distance-profile grid"
           )

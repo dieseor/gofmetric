@@ -90,10 +90,7 @@ test_that("general polar sampler returns samples on H^2 and H^10", {
   }
 })
 
-test_that("general sampler validates its parameters", {
-  mu10 <- hvmf_section6_mu(10L)
-
-  expect_error(rhvmf_polar(5, mu = mu10, kappa = 0), "strictly positive")
+test_that("general sampler validates its location", {
   expect_error(
     rhvmf_polar(5, mu = c(2, rep(0, 10)), kappa = 1),
     "<x, x>_M = -1"

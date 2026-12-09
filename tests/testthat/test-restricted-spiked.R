@@ -1,3 +1,6 @@
+spiked_theta <- function(...) normalize_restricted_spiked_normal_theta(list(...))
+
+
 test_that("restricted-spiked covariance has the prescribed spectrum", {
   theta <- c(1, -2, 0.5, 0.75, -1.25)
   lambda <- 3.5
@@ -42,7 +45,7 @@ test_that("restricted-spiked score agrees with numerical log-likelihood derivati
   x <- rrestricted_spiked_normal(25L, c(0.7, -0.5), 1.3)
   parameter <- c(theta = c(0.6, -0.4), lambda = 0.9)
   score_mean <- colMeans(restricted_spiked_normal_score_matrix(
-    x, list(theta = parameter[1:2], lambda = parameter[[3L]])
+    x, spiked_theta(theta = parameter[1:2], lambda = parameter[[3L]])
   ))
   step <- 1e-6
   numeric_gradient <- vapply(seq_along(parameter), function(j) {
@@ -50,8 +53,8 @@ test_that("restricted-spiked score agrees with numerical log-likelihood derivati
     right <- parameter
     left[[j]] <- left[[j]] - step
     right[[j]] <- right[[j]] + step
-    (restricted_spiked_normal_loglik(x, list(theta = right[1:2], lambda = right[[3L]])) -
-       restricted_spiked_normal_loglik(x, list(theta = left[1:2], lambda = left[[3L]]))) / (2 * step)
+    (restricted_spiked_normal_loglik(x, spiked_theta(theta = right[1:2], lambda = right[[3L]])) -
+       restricted_spiked_normal_loglik(x, spiked_theta(theta = left[1:2], lambda = left[[3L]]))) / (2 * step)
   }, numeric(1L))
   expect_equal(unname(score_mean), unname(numeric_gradient), tolerance = 3e-6)
 })
@@ -101,7 +104,7 @@ test_that("restricted-spiked likelihood equals mvtnorm density", {
   theta <- c(0.5, -0.6, 0.3)
   lambda <- 1.1
   x <- matrix(rnorm(30L), ncol = 3L)
-  fitted <- list(theta = theta, lambda = lambda)
+  fitted <- spiked_theta(theta = theta, lambda = lambda)
   expected <- mean(mvtnorm::dmvnorm(
     x, mean = theta,
     sigma = normalize_restricted_spiked_normal_theta(list(theta = theta, lambda = lambda))$Sigma,
@@ -149,13 +152,13 @@ test_that("restricted-spiked analytical score matches numerical gradients across
         left[[j]] <- left[[j]] - step
         right[[j]] <- right[[j]] + step
         (
-          restricted_spiked_normal_loglik(point, list(theta = right[seq_len(d)], lambda = right[[d + 1L]])) -
+          restricted_spiked_normal_loglik(point, spiked_theta(theta = right[seq_len(d)], lambda = right[[d + 1L]])) -
             restricted_spiked_normal_loglik(point,
-                       list(theta = left[seq_len(d)], lambda = left[[d + 1L]]))
+                       spiked_theta(theta = left[seq_len(d)], lambda = left[[d + 1L]]))
         ) / (2 * step)
       }, numeric(1L))
       score <- restricted_spiked_normal_score_matrix(
-        point, list(theta = configuration$theta, lambda = configuration$lambda)
+        point, spiked_theta(theta = configuration$theta, lambda = configuration$lambda)
       )
       expect_equal(as.numeric(score), numeric_gradient, tolerance = 5e-6)
     }
@@ -163,7 +166,7 @@ test_that("restricted-spiked analytical score matches numerical gradients across
 })
 
 test_that("restricted-spiked Fisher information is symmetric and positive", {
-  theta <- list(theta = c(0.7, -0.2, 0.4), lambda = 1.3)
+  theta <- spiked_theta(theta = c(0.7, -0.2, 0.4), lambda = 1.3)
   fisher <- restricted_spiked_normal_fisher_information(theta)
   expect_equal(fisher, t(fisher), tolerance = 1e-14)
   expect_true(all(eigen(fisher, symmetric = TRUE, only.values = TRUE)$values > 0))

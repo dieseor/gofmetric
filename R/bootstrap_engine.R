@@ -36,9 +36,12 @@ multiplier_bootstrap_gof <- function(data,
   admit_fixed_centers <- want_ks && !is.null(ks_grid) &&
     !is_sample_unique_distance_ks_grid(ks_grid) &&
       is.function(spec$normalize_centers)
-  data_normalized <- spec_normalize_data(spec, data, control,
-                                         keep_scale = admit_fixed_centers)
-  n <- spec_n_obs(spec, data_normalized, control)
+  data_normalized <- if (admit_fixed_centers) {
+    spec$normalize_data(data, control, keep_scale = TRUE)
+  } else {
+    spec$normalize_data(data, control)
+  }
+  n <- spec$n_obs(data_normalized)
   # Default KS grid: centers at the sample points
   if (want_ks && is.null(ks_grid)) {
     ks_grid <- make_sample_unique_distance_ks_grid()

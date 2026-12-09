@@ -115,14 +115,9 @@ logistic_gaussian_ilr_to_simplex <- function(z, ambient_dim = NULL) {
   clr_matrix <- z %*% t(basis)
   row_softmax_matrix(clr_matrix)
 }
-rlogistic_gaussian_simplex <- function(n, mu_ilr, Sigma_ilr, control = list()) {
-  n <- as.integer(n)
-  theta <- normalize_logistic_gaussian_theta(
-    list(mu_ilr = mu_ilr, Sigma_ilr = Sigma_ilr),
-    control = control
-  )
-  z <- mvtnorm::rmvnorm(n = n, mean = theta$mu_ilr, sigma = theta$Sigma_ilr)
-  logistic_gaussian_ilr_to_simplex(z, ambient_dim = theta$ambient_dim)
+rlogistic_gaussian_simplex <- function(n, mu_ilr, Sigma_ilr) {
+  z <- mvtnorm::rmvnorm(n = n, mean = mu_ilr, sigma = Sigma_ilr)
+  logistic_gaussian_ilr_to_simplex(z)
 }
 normalize_logistic_gaussian_theta <- function(theta, ambient_dim = NULL, control = list()) {
   if (!is.list(theta)) {
@@ -153,11 +148,10 @@ lg_theta_from_mvnormal <- function(ilr, basis = NULL) {
 }
 fit_logistic_gaussian_theta <- function(data, weights = NULL, null, unknown_param = "both",
                          control = list()) {
-  normalized <- normalize_logistic_gaussian_data(data, control)
   if (null$type == "simple") {
     return(normalize_logistic_gaussian_theta(
       null$theta,
-      ambient_dim = normalized$ambient_dim,
+      ambient_dim = data$ambient_dim,
       control = control
     ))
   }
@@ -165,7 +159,7 @@ fit_logistic_gaussian_theta <- function(data, weights = NULL, null, unknown_para
   # Composite null: fit the multivariate normal to the ilr coordinates
   fixed <- null$fixed %||% list()
   null$fixed <- list(mu = fixed$mu_ilr, Sigma = fixed$Sigma_ilr)
-  ilr <- fit_mvnormal_theta(normalized$ilr, weights = weights, null = null,
+  ilr <- fit_mvnormal_theta(data$ilr, weights = weights, null = null,
                             unknown_param = unknown_param, control = control,
                             label = "Logistic Gaussian")
   lg_theta_from_mvnormal(ilr)
@@ -179,19 +173,15 @@ prep_logistic_gaussian_fast <- function(
   control = list(),
   unknown_param = "both"
 ) {
-  normalized <- normalize_logistic_gaussian_data(data, control)
-  theta_hat <- normalize_logistic_gaussian_theta(theta_hat,
-                                  ambient_dim = normalized$ambient_dim,
-                                  control = control)
   ilr_theta <- list(mu = theta_hat$mu_ilr, Sigma = theta_hat$Sigma_ilr,
                     eigenvalues_full = theta_hat$eigenvalues_full,
                     eigenvectors_full = theta_hat$eigenvectors_full)
   gaussian_fast_prep(
-    spec, normalized, normalized$ilr, ilr_theta,
+    spec, data, data$ilr, ilr_theta,
     ks_coordinates = function(omega) normalize_logistic_gaussian_data(omega, control)$ilr,
     sample_aux = function(n) {
       x <- rlogistic_gaussian_simplex(n, mu_ilr = theta_hat$mu_ilr,
-                       Sigma_ilr = theta_hat$Sigma_ilr, control = control)
+                                      Sigma_ilr = theta_hat$Sigma_ilr)
       list(sample = x, z = logistic_gaussian_ilr_matrix(x, control))
     },
     ks_prep = ks_prep, cvm_prep = cvm_prep, control = control, unknown_param = unknown_param
@@ -205,7 +195,6 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
       fit_logistic_gaussian_theta(data = data, weights = weights, null = null,
                    unknown_param = unknown_param, control = control)
     },
-    normalize_theta = normalize_logistic_gaussian_theta,
     gauss = function(theta) {
       list(mu = theta$mu_ilr, Sigma = theta$Sigma_ilr,
            eigenvalues_full = theta$eigenvalues_full,
@@ -228,10 +217,8 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
       normalize_logistic_gaussian_data(data, control, common_scale = TRUE,
                         keep_scale = keep_scale)
     },
-    n_obs = function(data, control = list()) nrow(normalize_logistic_gaussian_data(data, control)$simplex),
-    observation_at = function(data, idx, control = list()) {
-      normalize_logistic_gaussian_data(data, control)$simplex[idx, , drop = TRUE]
-    },
+    n_obs = function(data) nrow(data$simplex),
+    observation_at = function(data, idx) data$simplex[idx, , drop = TRUE],
     fast_prepare = function(
       data,
       theta_hat,

@@ -15,9 +15,9 @@ test_that("chordal sample profiles reuse only the coefficients of their own fit"
   refit <- utils::modifyList(theta, list(weight_uniform = 0.4, alpha = 2))
 
   scalar_rows <- function(data, distances, fit) {
-    normalized <- spec_normalize_data(spec, data, control)
+    normalized <- spec$normalize_data(data, control)
     do.call(rbind, lapply(seq_len(nrow(data)), function(i) {
-      omega <- spec$observation_at(normalized, i, control)
+      omega <- spec$observation_at(normalized, i)
       spec$profile_eval(omega, distances[i, ], fit, control)
     }))
   }

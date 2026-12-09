@@ -6,7 +6,8 @@
     lhs
   }
 }
-# profile_eval gives F_omega^theta(t). fit_theta returns the supplied parameter
+# Data are normalized once by normalize_data; n_obs and observation_at read the
+# normalized data. profile_eval gives F_omega^theta(t). fit_theta returns the supplied parameter
 # for simple nulls and fits composite nulls without weights for the observed
 # estimate and with zeta_i / zeta_bar for the refits.
 # Fast preparation supplies score rows, positive information (Vhat = -V in
@@ -32,22 +33,6 @@ new_model_spec <- function(
     observation_at = observation_at
   ),
     extras)
-}
-spec_normalize_data <- function(
-  spec, data, control = list(), keep_scale = FALSE) {
-  if (keep_scale) return(spec$normalize_data(data, control, keep_scale = TRUE))
-  spec$normalize_data(data, control)
-}
-# Families with `normalize_centers` compute on observations admitted once by
-# `spec_normalize_data` and on centers admitted once by `normalize_centers`.
-# The other families re-admit their inputs.
-spec_admitted_data <- function(spec, data, control = list()) {
-  if (is.function(spec$normalize_centers)) data else spec_normalize_data(
-    spec, data, control)
-}
-spec_n_obs <- function(spec, data, control = list()) {
-  normalized_data <- spec_admitted_data(spec, data, control)
-  spec$n_obs(normalized_data, control)
 }
 normalize_probability_weights <- function(weights) {
   weights <- as.numeric(weights)

@@ -138,7 +138,6 @@ prep_vmf_fast <- function(
   distance_type = "geodesic"
 ) {
   x <- data
-  theta_hat <- normalize_vmf_theta(theta_hat, ambient_dim = ncol(x))
   p <- length(theta_hat$xi)
   q <- theta_hat$q
   derivative_control <- fast_parse_deriv_control(
@@ -261,7 +260,6 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic")) {
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     profile_eval = function(omega, t, theta, control = list()) {
-      theta <- normalize_vmf_theta(theta)
       profile_vmf(
         omega = omega,
         mu = theta$mu,
@@ -271,8 +269,8 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic")) {
       )
     },
     normalize_data = normalize_vmf_data,
-    n_obs = function(data, control = list()) nrow(data),
-    observation_at = function(data, idx, control = list()) data[idx, , drop = TRUE],
+    n_obs = nrow,
+    observation_at = function(data, idx) data[idx, , drop = TRUE],
     extras = list(
       normalize_centers = function(omega, control, reference_scale) {
         normalize_vmf_data(omega, control, reference_scale = reference_scale)
@@ -356,13 +354,7 @@ vmf_fixed_kappa_validate <- function(kappa) {
   as.numeric(kappa)
 }
 vmf_fixed_kappa_tangent_basis <- function(mu) {
-  mu <- as.numeric(mu)
-  if (length(mu) < 2L || any(!is.finite(mu))) {
-    stop("mu must be a finite vector of length at least two.", call. = FALSE)
-  }
-  mu_norm <- sqrt(sum(mu^2))
-  if (mu_norm <= 0) stop("mu must have positive norm.", call. = FALSE)
-  mu <- mu / mu_norm
+  mu <- mu / sqrt(sum(mu^2))
   ambient_dim <- length(mu)
   anchor <- which.max(abs(mu))
   canonical <- diag(ambient_dim)[, -anchor, drop = FALSE]
@@ -374,8 +366,8 @@ vmf_fixed_kappa_tangent_basis <- function(mu) {
   }
   qr.Q(decomposition, complete = FALSE)
 }
+# kappa was validated by gof_test()
 normalize_vmf_fixed_kappa_theta <- function(theta, kappa, ambient_dim = NULL) {
-  kappa <- vmf_fixed_kappa_validate(kappa)
   mu <- if (is.list(theta)) theta$mu else theta
   mu <- as.numeric(mu)
   if (length(mu) < 2L || any(!is.finite(mu))) {
@@ -400,12 +392,10 @@ normalize_vmf_fixed_kappa_theta <- function(theta, kappa, ambient_dim = NULL) {
 fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
                                       control = list()) {
   x <- data
+  kappa <- null$kappa
   if (null$type == "simple") {
-    theta_kappa <- if (is.list(null$theta)) null$theta$kappa else NULL
-    kappa <- null$kappa %||% theta_kappa
     return(normalize_vmf_fixed_kappa_theta(null$theta, kappa, ncol(x)))
   }
-  kappa <- null$kappa
   probabilities <- if (is.null(weights)) {
     rep.int(1 / nrow(x), nrow(x))
   } else {
@@ -415,13 +405,10 @@ fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
   normalize_vmf_fixed_kappa_theta(resultant, kappa, ncol(x))
 }
 vmf_fixed_kappa_score_matrix <- function(data, theta) {
-  x <- data
-  theta <- normalize_vmf_fixed_kappa_theta(theta, theta$kappa, ncol(x))
   tangent_basis <- vmf_fixed_kappa_tangent_basis(theta$mu)
-  theta$kappa * x %*% tangent_basis
+  theta$kappa * data %*% tangent_basis
 }
 vmf_fixed_kappa_information <- function(theta) {
-  theta <- normalize_vmf_fixed_kappa_theta(theta, theta$kappa)
   scalar <- theta$kappa * A_q(theta$kappa, theta$q)
   if (!is.finite(scalar) || scalar <= 0) {
     stop("Fixed-kappa vMF Fisher information is non-positive or non-finite.",
@@ -431,7 +418,6 @@ vmf_fixed_kappa_information <- function(theta) {
 }
 vmf_fixed_kappa_profile_deriv <- function(omega, thresholds, theta,
                                                distance_type, grid_size) {
-  theta <- normalize_vmf_fixed_kappa_theta(theta, theta$kappa)
   tangent_basis <- vmf_fixed_kappa_tangent_basis(theta$mu)
   derivative_xi <- vmf_profile_and_deriv_xi(
     omega = omega,
@@ -446,8 +432,6 @@ prep_vmf_fixed_kappa_fast <- function(data, theta_hat, ks_prep = NULL,
                                       cvm_prep = NULL, control = list(),
                                       distance_type = "geodesic") {
   x <- data
-  theta_hat <- normalize_vmf_fixed_kappa_theta(theta_hat, theta_hat$kappa,
-                                               ncol(x))
   grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
 
   S_obs <- vmf_fixed_kappa_score_matrix(x, theta_hat)
@@ -487,7 +471,6 @@ prep_vmf_fixed_kappa_fast <- function(data, theta_hat, ks_prep = NULL,
 make_vmf_fixed_kappa_spec <- function(kappa,
                                       distance_type = c(
                                         "chordal", "geodesic")) {
-  kappa <- vmf_fixed_kappa_validate(kappa)
   distance_type <- match.arg(distance_type)
   base_spec <- make_vmf_spec(
     distance_type = distance_type)

@@ -13,13 +13,14 @@ test_that("normal-sigma-Id MLE has the closed-form value", {
 
 test_that("normal-sigma-Id score agrees with numerical likelihood derivatives", {
   x <- matrix(c(0.3, -1.2, 0.7), nrow = 1L)
-  theta <- list(
+  theta <- normalize_normal_sigma_Id_theta(list(
     mu = c(0.2, -0.4, 0.1),
     sigma = 1.3
-  )
+  ))
   analytic <- normal_sigma_Id_score_matrix(x, theta)
   par <- c(theta$mu, theta$sigma)
-  objective <- function(p) normal_sigma_Id_loglik(x, list(mu = p[1:3], sigma = p[[4L]]))
+  objective <- function(p) normal_sigma_Id_loglik(
+    x, normalize_normal_sigma_Id_theta(list(mu = p[1:3], sigma = p[[4L]])))
   h <- 1e-6
   numeric <- vapply(seq_along(par), function(j) {
     plus <- minus <- par
@@ -36,10 +37,10 @@ test_that("normal-sigma-Id score agrees with numerical likelihood derivatives", 
 
 test_that("normal-sigma-Id Fisher equals score covariance and reuses the Gaussian profile", {
   set.seed(913)
-  theta <- list(
+  theta <- normalize_normal_sigma_Id_theta(list(
     mu = c(0.2, -0.3),
     sigma = 1.4
-  )
+  ))
   x <- rnormal_sigma_Id(30000L, theta$mu, theta$sigma)
   expected <- normal_sigma_Id_fisher_information(theta)
   expect_equal(unname(cov(normal_sigma_Id_score_matrix(x, theta))), unname(expected),
@@ -49,8 +50,8 @@ test_that("normal-sigma-Id Fisher equals score covariance and reuses the Gaussia
   t_values <- c(0.2, 0.8, 1.7)
   expect_equal(
     spherical$profile_eval(c(-0.4, 0.5), t_values, theta),
-    general$profile_eval(c(-0.4, 0.5), t_values,
-                         list(mu = theta$mu, Sigma = diag(theta$sigma^2, 2L))),
+    general$profile_eval(c(-0.4, 0.5), t_values, normalize_mvnormal_theta(
+      list(mu = theta$mu, Sigma = diag(theta$sigma^2, 2L)))),
     tolerance = 1e-12
   )
 })

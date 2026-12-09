@@ -246,7 +246,6 @@ vmf_profile_and_deriv_xi <- function(
   )
 }
 hvmf_canonical_score_matrix <- function(sample, xi) {
-  sample <- normalize_hvmf_hq_data(sample)
   xi <- as.numeric(xi)
   q <- length(xi) - 1L
   kappa_sq <- -hvmf_minkowski_inner_product(xi, xi)
@@ -596,9 +595,7 @@ fast_D_cvm <- function(spec, aux_sample, data, cvm_prep,
     return(NULL)
   }
 
-  data_normalized <- spec_admitted_data(spec, data, control)
-  aux_distance_matrix <- spec$distance_matrix(aux_sample, data_normalized,
-                                              control)
+  aux_distance_matrix <- spec$distance_matrix(aux_sample, data, control)
   sort_aux_distances(aux_distance_matrix,
                      "sample_points_unique_distances_sorted_rows")
 }
@@ -634,10 +631,9 @@ prep_fast_score_model <- function(
 ) {
   derivative_control <- fast_parse_deriv_control(
     control, default_mc_size = default_mc_size)
-  data_normalized <- spec_admitted_data(spec, data, control)
   par0 <- as.numeric(par0)
 
-  S_obs <- as.matrix(score_matrix_fn(data_normalized, par0))
+  S_obs <- as.matrix(score_matrix_fn(data, par0))
 
   if (!is.null(derivative_control$derivative_mc_seed)) {
     restore_rng <- save_rng_state()
@@ -679,7 +675,7 @@ prep_fast_score_model <- function(
     D_cvm <- fast_D_cvm(
       spec = spec,
       aux_sample = aux_sample,
-      data = data_normalized,
+      data = data,
       cvm_prep = cvm_prep,
       control = control
     )

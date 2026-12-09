@@ -171,28 +171,20 @@ check_ks_grid <- function(ks_grid) {
          "numeric coordinates.", call. = FALSE)
   }
 }
-build_sample_omega_grid <- function(spec, data, control = list()) {
-  normalized_data <- spec_admitted_data(spec, data, control)
-
-  if (is.matrix(normalized_data) || is.data.frame(normalized_data)) {
-    return(as.matrix(normalized_data))
-  }
-
-  n <- spec$n_obs(normalized_data, control)
-  do.call(rbind, lapply(seq_len(n), function(i) {
-    as.numeric(spec$observation_at(normalized_data, i, control))
+build_sample_omega_grid <- function(spec, data) {
+  if (is.matrix(data)) return(data)
+  do.call(rbind, lapply(seq_len(spec$n_obs(data)), function(i) {
+    as.numeric(spec$observation_at(data, i))
   }))
 }
 derive_sample_ks_grid_components <- function(data, spec, control = list()) {
-  normalized_data <- spec_admitted_data(spec, data, control)
-  omega_grid <- build_sample_omega_grid(spec, data = normalized_data,
-                                        control = control)
-  distance_matrix <- spec$distance_matrix(normalized_data, omega_grid, control)
+  omega_grid <- build_sample_omega_grid(spec, data)
+  distance_matrix <- spec$distance_matrix(data, omega_grid, control)
 
   list(
     omega_grid = omega_grid,
     distance_matrix = distance_matrix,
-    normalized_data = normalized_data
+    normalized_data = data
   )
 }
 col_cumsums_base <- function(mat) {
@@ -491,7 +483,7 @@ prep_ks_obs <- function(
     control = control
   )
 
-  n <- spec_n_obs(spec, data, control)
+  n <- spec$n_obs(data)
   process_matrix <- sqrt(n) * (empirical_profile - theoretical_profile)
 
   list(
@@ -530,14 +522,8 @@ theoretical_sample_profile_matrix <- function(
     nrow = n,
     ncol = n
   )
-  normalized_data <- spec_admitted_data(spec, data, control)
-
   for (i in seq_len(n)) {
-    omega_i <- spec$observation_at(
-      normalized_data,
-      i,
-      control
-    )
+    omega_i <- spec$observation_at(data, i)
     output[i, ] <- as.numeric(spec$profile_eval(
       omega_i,
       distance_matrix[i, ],
@@ -583,11 +569,7 @@ theoretical_sample_profile_sorted_block <- function(
 
   for (k in seq_along(row_indices)) {
     i <- row_indices[[k]]
-    omega_i <- spec$observation_at(
-      normalized_data,
-      i,
-      control
-    )
+    omega_i <- spec$observation_at(normalized_data, i)
     output[k, ] <- as.numeric(
       spec$profile_eval(
         omega_i,
@@ -796,7 +778,7 @@ prep_cvm_obs <- function(
   if (light) {
     statistics <- observed_stats_light(
       spec = spec,
-      normalized_data = spec_admitted_data(spec, data, control),
+      normalized_data = data,
       sorted_distance_matrix = sorted_distance_matrix,
       theta = theta_hat,
       control = control,
@@ -911,11 +893,7 @@ theoretical_sample_profile_block <- function(
 
   for (k in seq_along(row_indices)) {
     i <- row_indices[[k]]
-    omega_i <- spec$observation_at(
-      normalized_data,
-      i,
-      control
-    )
+    omega_i <- spec$observation_at(normalized_data, i)
     output[k, ] <- as.numeric(spec$profile_eval(
       omega_i,
       distance_matrix[i, ],

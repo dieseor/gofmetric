@@ -64,9 +64,10 @@ test_that("Hq distances and fitted parameters are invariant under spatial rotati
   x_rotated <- hvmf_hq_rotate(x, Q)
 
   expect_equal(
-    hvmf_distance_matrix_hq(x[1:15, , drop = FALSE], x[16:35, , drop = FALSE]),
-    hvmf_distance_matrix_hq(x_rotated[1:15, , drop = FALSE],
-                            x_rotated[16:35, , drop = FALSE]),
+    hvmf_distance_matrix_normalized(x[1:15, , drop = FALSE],
+                                    x[16:35, , drop = FALSE]),
+    hvmf_distance_matrix_normalized(x_rotated[1:15, , drop = FALSE],
+                                    x_rotated[16:35, , drop = FALSE]),
     tolerance = 1e-10
   )
   fit <- hvmf_mle_hq(x)
@@ -80,7 +81,7 @@ test_that("Hq geodesic distances have the defining scalar-product form", {
   q <- 10L
   set.seed(31041)
   x <- rhvmf_polar(8, mu = hvmf_hq_test_mu(q), kappa = 10)
-  distances <- hvmf_distance_matrix_hq(x, x)
+  distances <- hvmf_distance_matrix_normalized(x, x)
   manual <- outer(seq_len(nrow(x)), seq_len(nrow(x)), Vectorize(function(i, j) {
     acosh(max(-hvmf_minkowski_inner_product(x[i, ], x[j, ]), 1))
   }))
@@ -125,7 +126,7 @@ test_that("the HvMF model uses adaptive radial integration beyond H2", {
     mu <- hvmf_hq_test_mu(q)
     omega <- c(1, rep.int(0, q))
     radii <- seq(0.05, 2.5, length.out = 13L)
-    theta <- list(mu = mu, kappa = q)
+    theta <- normalize_hvmf_theta(list(mu = mu, kappa = q))
     spec <- make_hvmf_spec()
     direct <- hvmf_profile_hq_integral(omega, mu, theta$kappa, radii)
 

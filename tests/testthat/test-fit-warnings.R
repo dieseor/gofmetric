@@ -117,7 +117,7 @@ test_that("refit errors identify the family, stage and global replicate", {
     }
   }
   expect_error(incident_run(function(fit) list(mu = NA_real_, sigma = 1)),
-               "replicate 3 .*profile/statistic evaluation.*finite scalar")
+               "replicate 3 .*non-finite value")
 })
 
 test_that("workers retain valid fits and aggregate each emitted refit warning", {

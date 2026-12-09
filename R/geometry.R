@@ -33,11 +33,7 @@ sphere_direction_score <- function(sample, jacobian, coefficient) {
 
 # Mathematical and numerical helpers: directional.
 
-normalize_hvmf_h2_data <- function(data) {
-  normalize_hvmf_hq_data(data, q = 2L)
-}
-normalize_hvmf_hq_data <- function(data, q = NULL,
-                                   for_distance = FALSE, common_scale = FALSE,
+normalize_hvmf_hq_data <- function(data, common_scale = FALSE,
                                    reference_scale = NULL, keep_scale = FALSE) {
   if (is.vector(data)) {
     data <- matrix(data, nrow = 1L)
@@ -47,21 +43,6 @@ normalize_hvmf_hq_data <- function(data, q = NULL,
 
   if (nrow(data) == 0L || ncol(data) < 3L) {
     stop("data must be a non-empty n x (q + 1) matrix with q >= 2.")
-  }
-
-  inferred_q <- ncol(data) - 1L
-  if (is.null(q)) {
-    q <- inferred_q
-  } else {
-    q_numeric <- as.numeric(q)
-    if (length(q_numeric) != 1L || !is.finite(q_numeric) ||
-        q_numeric < 2 || q_numeric != floor(q_numeric)) {
-      stop("q must be an integer greater than or equal to 2.")
-    }
-    q <- as.integer(q_numeric)
-    if (inferred_q != q) {
-      stop("data must have exactly q + 1 columns.")
-    }
   }
 
   if (!is.numeric(data) || any(!is.finite(data))) {
@@ -86,11 +67,6 @@ normalize_hvmf_hq_data <- function(data, q = NULL,
   } else if (common_scale && !unit && !has_common_scale(squared_radii, tol)) {
     stop("HvMF observations must lie on a common hyperboloid.", call. = FALSE)
   } else if (!common_scale && !unit) {
-    if (for_distance) {
-      stop("HvMF distance calculation requires rows to satisfy <x, x>_M = -1 ",
-           "within tolerance ", format(tol, scientific = TRUE), ".",
-           call. = FALSE)
-    }
     stop("HvMF data rows must satisfy <x, x>_M = -1 up to tolerance.")
   }
 
@@ -103,12 +79,6 @@ normalize_hvmf_hq_data <- function(data, q = NULL,
 }
 hvmf_minkowski_inner_product <- function(x, y) {
   -x[[1L]] * y[[1L]] + sum(x[-1L] * y[-1L])
-}
-hvmf_distance_matrix_hq <- function(omega_grid, data) {
-  omega_matrix <- normalize_hvmf_hq_data(omega_grid, for_distance = TRUE)
-  data_matrix <- normalize_hvmf_hq_data(data, q = ncol(omega_matrix) - 1L,
-                                       for_distance = TRUE)
-  hvmf_distance_matrix_normalized(omega_matrix, data_matrix)
 }
 hvmf_distance_matrix_normalized <- function(omega_matrix, data_matrix) {
   minkowski_data <- data_matrix

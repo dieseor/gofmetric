@@ -48,26 +48,15 @@ normalize_logistic_gaussian_ar1_theta <- function(theta, ambient_dim = NULL, con
     dSigma_drho = logistic_gaussian_ar1_covariance_deriv(d, rho)
   ))
 }
-rlogistic_gaussian_ar1 <- function(n, mu_ilr, rho, control = list()) {
-  theta <- normalize_logistic_gaussian_ar1_theta(list(mu_ilr = mu_ilr, rho = rho),
-                                control = control)
-
+rlogistic_gaussian_ar1 <- function(n, mu_ilr, rho) {
   rlogistic_gaussian_simplex(
     n = n,
-    mu_ilr = theta$mu_ilr,
-    Sigma_ilr = theta$Sigma_ilr,
-    control = control
+    mu_ilr = mu_ilr,
+    Sigma_ilr = logistic_gaussian_ar1_covariance(length(mu_ilr), rho)
   )
 }
-logistic_gaussian_ar1_loglik <- function(data, theta, weights = NULL, control = list()) {
-  normalized <- normalize_logistic_gaussian_data(data, control)
-  z <- normalized$ilr
-
-  theta <- normalize_logistic_gaussian_ar1_theta(
-    theta,
-    ambient_dim = normalized$ambient_dim,
-    control = control
-  )
+logistic_gaussian_ar1_loglik <- function(data, theta, weights = NULL) {
+  z <- data$ilr
 
   probability_weights <- if (is.null(weights)) {
     rep.int(1 / nrow(z), nrow(z))
@@ -86,19 +75,9 @@ logistic_gaussian_ar1_loglik <- function(data, theta, weights = NULL, control = 
       0.5 * quadratic
   ))
 }
-logistic_gaussian_ar1_score_matrix <- function(
-  data,
-  theta,
-  control = list()
-) {
-  normalized <- normalize_logistic_gaussian_data(data, control)
-  z <- normalized$ilr
-
-  theta <- normalize_logistic_gaussian_ar1_theta(
-    theta,
-    ambient_dim = normalized$ambient_dim,
-    control = control
-  )
+# The score takes simplex rows (observed or auxiliary sample)
+logistic_gaussian_ar1_score_matrix <- function(data, theta) {
+  z <- logistic_gaussian_ilr_matrix(data)
 
   centered <- sweep(z, 2L, theta$mu_ilr, FUN = "-")
   Sigma_inv <- solve(theta$Sigma_ilr)
@@ -117,9 +96,7 @@ logistic_gaussian_ar1_score_matrix <- function(
     paste0("mu", seq_len(theta$ilr_dim))
   out
 }
-logistic_gaussian_ar1_fisher_information <- function(theta, control = list()) {
-  theta <- normalize_logistic_gaussian_ar1_theta(theta, control = control)
-
+logistic_gaussian_ar1_fisher_information <- function(theta) {
   d <- theta$ilr_dim
   Sigma_inv <- solve(theta$Sigma_ilr)
   D <- theta$dSigma_drho
@@ -189,10 +166,6 @@ fit_logistic_gaussian_ar1_rho_global <- function(
   centered <- as.matrix(centered)
   d <- ncol(centered)
 
-  if (d < 2L) {
-    stop("The AR(1) correlation parameter requires ilr dimension d >= 2.")
-  }
-
   moments <- logistic_gaussian_ar1_profile_moments(
     centered = centered,
     probability_weights = probability_weights
@@ -250,16 +223,15 @@ fit_logistic_gaussian_ar1_rho_global <- function(
   )
 }
 fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control = list()) {
-  normalized <- normalize_logistic_gaussian_data(data, control)
-  z <- normalized$ilr
+  z <- data$ilr
 
   if (null$type == "simple") {
     return(normalize_logistic_gaussian_ar1_theta(null$theta,
-                                ambient_dim = normalized$ambient_dim,
+                                ambient_dim = data$ambient_dim,
                                 control = control))
   }
 
-  if (normalized$ilr_dim < 2L) {
+  if (data$ilr_dim < 2L) {
     stop("The Logistic-Gaussian AR(1) model with unknown rho requires d >= 2.")
   }
 
@@ -281,16 +253,11 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
 
   fit <- normalize_logistic_gaussian_ar1_theta(
     list(mu_ilr = mu_hat, rho = rho_hat),
-    ambient_dim = normalized$ambient_dim,
+    ambient_dim = data$ambient_dim,
     control = control
   )
 
-  fit$loglik <- logistic_gaussian_ar1_loglik(
-    normalized,
-    fit,
-    probability_weights,
-    control
-  )
+  fit$loglik <- logistic_gaussian_ar1_loglik(data, fit, probability_weights)
 
   fit$fit_diagnostics <- list(
     weighted = !is.null(weights),
@@ -306,54 +273,35 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
 }
 prep_logistic_gaussian_ar1_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                            cvm_prep = NULL, control = list()) {
-  normalized <- normalize_logistic_gaussian_data(data, control)
-
-  theta_hat <- normalize_logistic_gaussian_ar1_theta(
-    theta_hat,
-    ambient_dim = normalized$ambient_dim,
-    control = control
-  )
-
   d <- theta_hat$ilr_dim
   par0 <- c(theta_hat$mu_ilr, theta_hat$rho)
 
   state_from_par <- function(par) {
-    par <- as.numeric(par)
-
-    normalize_logistic_gaussian_ar1_theta(
-      list(
-        mu_ilr = par[seq_len(d)],
-        rho = par[[d + 1L]]
-      ),
-      ambient_dim = normalized$ambient_dim,
-      control = control
+    rho <- par[[d + 1L]]
+    list(
+      mu_ilr = par[seq_len(d)],
+      rho = rho,
+      Sigma_ilr = logistic_gaussian_ar1_covariance(d, rho),
+      dSigma_drho = logistic_gaussian_ar1_covariance_deriv(d, rho),
+      ilr_dim = d
     )
   }
 
   score_matrix_fn <- function(sample, par) {
-    logistic_gaussian_ar1_score_matrix(
-      sample,
-      state_from_par(par),
-      control = control
-    )
+    logistic_gaussian_ar1_score_matrix(sample, state_from_par(par))
   }
 
   sample_fn <- function(n_aux, par) {
     state <- state_from_par(par)
-
-    rlogistic_gaussian_ar1(
-      n = n_aux,
-      mu_ilr = state$mu_ilr,
-      rho = state$rho,
-      control = control
-    )
+    rlogistic_gaussian_simplex(n_aux, mu_ilr = state$mu_ilr,
+                               Sigma_ilr = state$Sigma_ilr)
   }
 
-  fisher_hat <- logistic_gaussian_ar1_fisher_information(theta_hat, control)
+  fisher_hat <- logistic_gaussian_ar1_fisher_information(theta_hat)
 
   prep_fast_score_model(
     spec = spec,
-    data = normalized$simplex,
+    data = data$simplex,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,
     control = control,
@@ -368,79 +316,10 @@ prep_logistic_gaussian_ar1_fast <- function(spec, data, theta_hat, ks_prep = NUL
 make_logistic_gaussian_ar1_spec <- function() {
   spec <- make_logistic_gaussian_spec(unknown_param = "both")
 
-  base_profile_eval <- spec$profile_eval
-  base_profile_matrix_eval <- spec$profile_matrix_eval
-  base_sample_profile_matrix_eval <- spec$sample_profile_matrix_eval
-
   spec$name <- "logistic_gaussian_ar1_aitchison"
 
   spec$fit_theta <- function(data, weights = NULL, null, control = list()) {
     fit_logistic_gaussian_ar1_theta(data, weights, null, control)
-  }
-
-  spec$profile_eval <- function(omega, t, theta, control = list()) {
-    fitted <- normalize_logistic_gaussian_ar1_theta(
-      theta,
-      control = control
-    )
-
-    base_profile_eval(
-      omega,
-      t,
-      list(
-        mu_ilr = fitted$mu_ilr,
-        Sigma_ilr = fitted$Sigma_ilr
-      ),
-      control
-    )
-  }
-
-  if (is.function(base_profile_matrix_eval)) {
-    spec$profile_matrix_eval <- function(
-      omega_grid,
-      t_grid,
-      theta,
-      control = list()
-    ) {
-      fitted <- normalize_logistic_gaussian_ar1_theta(
-        theta,
-        control = control
-      )
-
-      base_profile_matrix_eval(
-        omega_grid,
-        t_grid,
-        list(
-          mu_ilr = fitted$mu_ilr,
-          Sigma_ilr = fitted$Sigma_ilr
-        ),
-        control
-      )
-    }
-  }
-
-  if (is.function(base_sample_profile_matrix_eval)) {
-    spec$sample_profile_matrix_eval <- function(
-      data,
-      distance_matrix,
-      theta,
-      control = list()
-    ) {
-      fitted <- normalize_logistic_gaussian_ar1_theta(
-        theta,
-        control = control
-      )
-
-      base_sample_profile_matrix_eval(
-        data,
-        distance_matrix,
-        list(
-          mu_ilr = fitted$mu_ilr,
-          Sigma_ilr = fitted$Sigma_ilr
-        ),
-        control
-      )
-    }
   }
 
   spec$fast_multiplier_prepare <- function(data, theta_hat, ks_prep = NULL,

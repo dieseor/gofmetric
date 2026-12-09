@@ -47,14 +47,14 @@ test_that("logistic Gaussian weighted fit agrees with replicated-data fit", {
   weights <- c(1, 2, 1, 3, 2, 1, 2, 1, 3, 2, 1, 2)
 
   fit_weighted <- fit_logistic_gaussian_theta(
-    data = x,
+    data = normalize_logistic_gaussian_data(x),
     weights = weights,
     null = list(type = "composite"),
     unknown_param = "both"
   )
   x_replicated <- x[rep(seq_len(nrow(x)), times = weights), , drop = FALSE]
   fit_replicated <- fit_logistic_gaussian_theta(
-    data = x_replicated,
+    data = normalize_logistic_gaussian_data(x_replicated),
     null = list(type = "composite"),
     unknown_param = "both"
   )
@@ -150,8 +150,9 @@ test_that("logistic Gaussian fast preparation uses Gaussian MLE influence correc
     Sigma_ilr = matrix(c(0.45, 0.08, 0.08, 0.30), nrow = 2L)
   )
   spec <- make_logistic_gaussian_spec(unknown_param = "both")
+  x_data <- normalize_logistic_gaussian_data(x)
   theta_hat <- spec$fit_theta(
-    data = x,
+    data = x_data,
     weights = NULL,
     null = list(type = "composite"),
     control = list()
@@ -161,14 +162,14 @@ test_that("logistic Gaussian fast preparation uses Gaussian MLE influence correc
     t_grid = c(0.35, 0.8)
   )
   ks_prep <- prep_ks_obs(
-    x,
+    x_data,
     spec,
     theta_hat,
     ks_grid
   )
-  cvm_prep <- prep_cvm_obs(x, spec, theta_hat, light = TRUE)
+  cvm_prep <- prep_cvm_obs(x_data, spec, theta_hat, light = TRUE)
   prep <- spec$fast_multiplier_prepare(
-    data = x,
+    data = x_data,
     theta_hat = theta_hat,
     ks_prep = ks_prep,
     cvm_prep = cvm_prep,

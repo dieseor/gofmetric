@@ -23,7 +23,8 @@ test_that("fixed-kappa vMF tangent score has the stated Fisher information", {
   basis <- vmf_fixed_kappa_tangent_basis(theta$mu)
   expect_equal(crossprod(basis), diag(5L), tolerance = 1e-12)
   expect_equal(drop(crossprod(theta$mu, basis)), rep(0, 5L), tolerance = 1e-12)
-  information <- vmf_fixed_kappa_information(theta)
+  information <- vmf_fixed_kappa_information(
+    normalize_vmf_fixed_kappa_theta(theta, theta$kappa))
   expect_identical(dim(information), c(5L, 5L))
   expect_true(all(eigen(information, symmetric = TRUE, only.values = TRUE)$values > 0))
 })

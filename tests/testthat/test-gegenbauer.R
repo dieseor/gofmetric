@@ -59,7 +59,6 @@ test_that("uniform projection CDF satisfies low dimensional analytical formulas"
     expect_identical(dim(p_proj_unif(numeric(), p)), c(0L, 1L))
     expect_identical(dim(p_proj_unif(matrix(x, ncol = 1L), p)), c(101L, 1L))
   }
-  expect_error(p_proj_unif(0, 1), "p must be >= 2.", fixed = TRUE)
 })
 
 test_that("independent projection draws follow the symmetric beta law", {

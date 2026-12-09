@@ -243,13 +243,13 @@ sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
   )
   fit <- list(
     eta_hat = eta,
-    theta_hat = list(
+    theta_hat = spherical_time_spatial_validate_theta(list(
       a_N = 0.59,
       b_N = -0.21,
       a_S = 0.51,
       b_S = -0.15,
       c = 16
-    )
+    ))
   )
   par <- spherical_time_pack_par(fit, control = control)
   set.seed(seed)
@@ -274,7 +274,7 @@ sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
 test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
   fixture <- sorted_cpp_fixture()
   prepared <- fixture$spec$sample_profile_sorted_prepare(
-    data = spec_normalize_data(fixture$spec, fixture$z, fixture$control),
+    data = fixture$spec$normalize_data(fixture$z, fixture$control),
     sorted_distance_matrix = fixture$sorted_distances,
     theta = fixture$fit,
     control = fixture$control
@@ -330,11 +330,7 @@ test_that("parallel lightweight observed statistics equal serial statistics", {
   fixture <- sorted_cpp_fixture(n = 20L, seed = 20260806L)
   run <- function(n_cores) observed_stats_light(
     spec = fixture$spec,
-    normalized_data = spec_normalize_data(
-      fixture$spec,
-      fixture$z,
-      fixture$control
-    ),
+    normalized_data = fixture$spec$normalize_data(fixture$z, fixture$control),
     sorted_distance_matrix = fixture$sorted_distances,
     theta = fixture$fit,
     control = fixture$control,

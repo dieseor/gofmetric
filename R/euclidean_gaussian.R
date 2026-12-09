@@ -3,10 +3,6 @@ vech <- function(mat) {
   mat[lower.tri(mat, diag = TRUE)]
 }
 duplication_matrix <- function(dim_size) {
-  dim_size <- as.integer(dim_size)
-  if (length(dim_size) != 1L || !is.finite(dim_size) || dim_size < 1L) {
-    stop("dim_size must be a positive integer.")
-  }
   template <- matrix(0, dim_size, dim_size)
   index <- which(lower.tri(template, diag = TRUE), arr.ind = TRUE)
   D <- matrix(0, nrow = dim_size^2, ncol = nrow(index))
@@ -24,19 +20,6 @@ gaussian_score_matrix_vech <- function(
   Sigma,
   unknown_param = "both"
 ) {
-  x <- as.matrix(x)
-  mu <- as.numeric(mu)
-  Sigma <- as.matrix(Sigma)
-  q <- length(mu)
-  if (ncol(x) != q || !identical(dim(Sigma), c(q, q)) ||
-      any(!is.finite(c(x, mu, Sigma)))) {
-    stop("Gaussian score inputs have incompatible dimensions or non-finite ",
-         "values.")
-  }
-  unknown_param <- tolower(as.character(unknown_param %||% "both"))
-  if (!unknown_param %in% c("mu", "sigma", "both")) {
-    stop("Unsupported Gaussian unknown-parameter specification.")
-  }
   Sigma_inv <- solve(0.5 * (Sigma + t(Sigma)))
   centered <- sweep(x, 2L, mu, FUN = "-")
   score_mu <- centered %*% Sigma_inv
@@ -64,15 +47,7 @@ gaussian_fisher_information_vech <- function(
   Sigma,
   unknown_param = "both"
 ) {
-  Sigma <- as.matrix(Sigma)
   q <- nrow(Sigma)
-  if (!identical(dim(Sigma), c(q, q)) || any(!is.finite(Sigma))) {
-    stop("Sigma must be a finite square matrix.")
-  }
-  unknown_param <- tolower(as.character(unknown_param %||% "both"))
-  if (!unknown_param %in% c("mu", "sigma", "both")) {
-    stop("Unsupported Gaussian unknown-parameter specification.")
-  }
   Sigma_inv <- solve(0.5 * (Sigma + t(Sigma)))
   D <- duplication_matrix(q)
   information_sigma <- 0.5 * crossprod(
@@ -137,12 +112,6 @@ gaussian_fast_prep <- function(
 ) {
   d <- length(theta_hat$mu)
   sigma_vech_hat <- vech(theta_hat$Sigma)
-  unknown_param <- tolower(as.character(unknown_param %||% "both"))
-
-  if (!unknown_param %in% c("mu", "sigma", "both")) {
-    stop("Unsupported unknown_param for the fast Gaussian multiplier ",
-         "bootstrap.")
-  }
 
   par0 <- switch(
     unknown_param,
@@ -257,13 +226,14 @@ gaussian_fast_prep <- function(
     D_cvm = D_cvm
   )
 }
-# Model spec shared by the Gaussian models. `gauss(theta)` gives the fit in the
+# Model spec shared by the Gaussian models. `theta` is a fitted parameter.
+# `gauss(theta)` gives the fit in the
 # coordinates where the model is N(mu, Sigma), `coords(data)` the data in those
 # coordinates and `point(omega, theta)` one center; `label` names the
 # quadratic-form
 # messages. The remaining arguments are the model's own data handling.
 make_gaussian_spec <- function(name, label,
-                               fit_theta, normalize_theta, gauss, coords, point,
+                               fit_theta, gauss, coords, point,
                                distance_matrix, normalize_data, n_obs,
                                observation_at, fast_prepare, extras = list()) {
   # The fast quadrature correction also evaluates the profiles by quadrature
@@ -295,7 +265,6 @@ make_gaussian_spec <- function(name, label,
     fit_theta = fit_theta,
     distance_matrix = distance_matrix,
     profile_eval = function(omega, t, theta, control = list()) {
-      theta <- normalize_theta(theta, control = control)
       omega <- point(omega, theta, control)
       g <- gauss(theta)
       if (use_quadrature(control)) {
@@ -322,7 +291,7 @@ make_gaussian_spec <- function(name, label,
         theta,
         control = list()
       ) {
-        g <- gauss(normalize_theta(theta, control = control))
+        g <- gauss(theta)
         z <- coords(omega_grid, control)
         if (ncol(z) != length(g$mu)) {
           stop("omega_grid has incompatible ambient dimension.")
@@ -340,7 +309,7 @@ make_gaussian_spec <- function(name, label,
         theta,
         control = list()
       ) {
-        g <- gauss(normalize_theta(theta, control = control))
+        g <- gauss(theta)
         z <- coords(data, control)
         profile_rows(z, distance_matrix, g, control,
                      "sample distance-profile grid")

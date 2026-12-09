@@ -1,11 +1,6 @@
+# k was validated by make_cardioid_spec()
 cardioid_rho_bounds <- function(k) {
-  k_numeric <- as.numeric(k)
-  if (length(k_numeric) != 1L || !is.finite(k_numeric) ||
-      k_numeric < 1 || k_numeric != floor(k_numeric)) {
-    stop("k must be a positive integer.")
-  }
-
-  c(lower = if (as.integer(k_numeric) %% 2L == 0L) -1 else 0, upper = 1)
+  c(lower = if (as.integer(k) %% 2L == 0L) -1 else 0, upper = 1)
 }
 clip_cardioid_dot_products <- function(dot_products) {
   pmax(pmin(dot_products, 1), -1)
@@ -144,15 +139,7 @@ mle_sph_car_weighted <- function(
       mu0 <- resultant / resultant_norm
     }
   } else {
-    mu0 <- as.numeric(mu0)
-    if (length(mu0) != p || any(!is.finite(mu0))) {
-      stop("mu0 has incompatible dimension or contains non-finite values.")
-    }
-    mu0_norm <- sqrt(sum(mu0^2))
-    if (mu0_norm <= 0) {
-      stop("mu0 must have strictly positive norm.")
-    }
-    mu0 <- mu0 / mu0_norm
+    mu0 <- mu0 / sqrt(sum(mu0^2))
   }
 
   if (is.null(rho0)) {
@@ -162,10 +149,6 @@ mle_sph_car_weighted <- function(
       min(max(resultant_norm, rho_bounds[["lower"]]), rho_bounds[["upper"]])
     }
   } else {
-    rho0 <- as.numeric(rho0)
-    if (length(rho0) != 1L || !is.finite(rho0)) {
-      stop("rho0 must be a finite scalar.")
-    }
     rho0 <- min(max(rho0, rho_bounds[["lower"]]), rho_bounds[["upper"]])
   }
 
@@ -251,7 +234,6 @@ prep_cardioid_fast <- function(
   k
 ) {
   x <- data
-  theta_hat <- normalize_cardioid_theta(theta_hat, k = k, ambient_dim = ncol(x))
   chart <- sphere_chart(theta_hat$mu)
   par0 <- c(
     0,
@@ -264,15 +246,10 @@ prep_cardioid_fast <- function(
   rho_upper_interior <- rho_bounds[["upper"]] - 1e-10
 
   state_from_par <- function(par) {
-    mapped <- sphere_chart_map(chart, par[1:2])
-    normalize_cardioid_theta(
-      list(
-        mu = mapped$mu,
-        rho = min(max(par[[3L]], rho_lower_interior), rho_upper_interior),
-        k = k
-      ),
-      k = k,
-      ambient_dim = ncol(x)
+    list(
+      mu = sphere_chart_map(chart, par[1:2])$mu,
+      rho = min(max(par[[3L]], rho_lower_interior), rho_upper_interior),
+      k = k
     )
   }
 
@@ -337,7 +314,6 @@ make_cardioid_spec <- function(
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     profile_eval = function(omega, t, theta, control = list()) {
-      theta <- normalize_cardioid_theta(theta, k = k)
       profile_cardioid(
         omega = omega,
         mu = theta$mu,
@@ -351,16 +327,14 @@ make_cardioid_spec <- function(
       normalize_cardioid_data(data, control, common_radius = TRUE,
                               keep_scale = keep_scale)
     },
-    n_obs = function(data, control = list()) nrow(data),
-    observation_at = function(data, idx, control = list()) data[idx, , drop = TRUE],
+    n_obs = nrow,
+    observation_at = function(data, idx) data[idx, , drop = TRUE],
     extras = list(
       normalize_centers = function(omega, control, reference_scale) {
         normalize_cardioid_data(omega, control,
                                 reference_scale = reference_scale)
       },
       fast_multiplier_fallback = function(data, theta_hat, control) {
-        theta_hat <- normalize_cardioid_theta(theta_hat, k = k,
-                                              ambient_dim = ncol(data))
         rho_boundary_eps <- 1e-8
         if (abs(theta_hat$rho) <= rho_boundary_eps) {
           return("cardioid_rho_zero_nonidentification")
