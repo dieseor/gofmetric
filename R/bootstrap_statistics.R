@@ -9,7 +9,8 @@ warn_bootstrap_optim <- function(opt, context = NULL) {
                   collapse = ": "), call. = FALSE)
   }
 }
-# Discard nonfinite fits and the objective used for invalid evaluations.
+# Reject nonfinite fits and the large finite penalty for invalid evaluations.
+# The penalty leaves room below double.xmax.
 # Select the lowest remaining objective regardless of convergence code.
 select_optim_candidate <- function(fits) {
   valid <- which(vapply(fits, function(fit) {

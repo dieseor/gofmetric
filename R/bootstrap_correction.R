@@ -446,6 +446,7 @@ fast_validate_vhat <- function(
   Vhat,
   diagnostics,
   label = "fast multiplier preparation",
+  # Aim to retain at least four significant digits in double precision.
   rcond_tol = 1e-12
 ) {
   if (any(!is.finite(Vhat))) {

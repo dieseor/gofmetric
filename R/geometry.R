@@ -24,14 +24,14 @@ normalize_hvmf_hq_data <- function(data, common_scale = FALSE,
     stop("HvMF data must have a finite, negative squared Minkowski norm.",
          call. = FALSE)
   }
-  # Cancellation magnifies roundoff on the scale of x0^2. The dimension
-  # factor allows for the squares, the spatial sum and the subtraction.
-  rounding <- ((ncol(data) + 2) * .Machine$double.eps) * data[, 1L]^2
+  # Roundoff in the signed inner product of q + 1 coordinates.
+  rounding <- ncol(data) * .Machine$double.eps * data[, 1L]^2
   if (any(rounding >= squared_radii)) {
     stop("HvMF coordinates do not resolve a positive squared radius at this precision.",
          call. = FALSE)
   }
-  tol <- 1e-12 * squared_radii + rounding  # retain the relative scale tolerance
+  # Also allow relative discrepancies in the input radii.
+  tol <- 1e-12 * squared_radii + rounding
   scale_range <- c(max(squared_radii - tol), min(squared_radii + tol))
   unit <- scale_range[1L] <= 1 && scale_range[2L] >= 1
   if (!is.null(reference_scale)) {
