@@ -24,24 +24,30 @@ normalize_hvmf_hq_data <- function(data, common_scale = FALSE,
     stop("HvMF data must have a finite, negative squared Minkowski norm.",
          call. = FALSE)
   }
-  # Rounding of x0^2 - |x|^2 is O(eps x0^2), so the relative tolerance grows
-  # with x0^2 / (x0^2 - |x|^2) for points far from the vertex
-  rounding <- data[, 1L]^2 / squared_radii
-  tol <- 1e-12 + 64 * .Machine$double.eps * max(rounding)
-  unit <- all(abs(squared_radii - 1) <= tol)
+  # Cancellation magnifies roundoff on the scale of x0^2. The dimension
+  # factor allows for the squares, the spatial sum and the subtraction.
+  rounding <- ((ncol(data) + 2) * .Machine$double.eps) * data[, 1L]^2
+  if (any(rounding >= squared_radii)) {
+    stop("HvMF coordinates do not resolve a positive squared radius at this precision.",
+         call. = FALSE)
+  }
+  tol <- 1e-12 * squared_radii + rounding  # retain the relative scale tolerance
+  scale_range <- c(max(squared_radii - tol), min(squared_radii + tol))
+  unit <- scale_range[1L] <= 1 && scale_range[2L] >= 1
   if (!is.null(reference_scale)) {
-    check_fixed_center_scale(squared_radii, reference_scale, tol)
-  } else if (common_scale && !unit && !has_common_scale(squared_radii, tol)) {
+    if (!unit && max(scale_range[1L], reference_scale[1L]) >
+        min(scale_range[2L], reference_scale[2L])) {
+      stop("Fixed KS centers must all have the observation scale or all have ",
+           "unit scale.", call. = FALSE)
+    }
+  } else if (common_scale && scale_range[1L] > scale_range[2L]) {
     stop("HvMF observations must lie on a common hyperboloid.", call. = FALSE)
   } else if (!common_scale && !unit) {
     stop("HvMF data rows must satisfy <x, x>_M = -1 up to tolerance.")
   }
 
   if (!unit) data <- data / sqrt(squared_radii)
-  # Reference for fixed centers: the squared radius with the least rounding
-  if (keep_scale) {
-    attr(data, "input_scale") <- squared_radii[[which.min(rounding)]]
-  }
+  if (keep_scale) attr(data, "input_scale") <- scale_range
   data
 }
 hvmf_minkowski_inner_product <- function(x, y) {

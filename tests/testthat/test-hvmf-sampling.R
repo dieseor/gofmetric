@@ -1,5 +1,18 @@
 hvmf_polar_test_mu <- c(sqrt(2), 1 / sqrt(2), 1 / sqrt(2))
 
+test_that("distant HvMF points do not relax the scale check of other points", {
+  far <- c(sqrt(1 + 1e12), 1e6, 0)
+  x <- rbind(c(1, 0, 0), far)
+  expect_identical(normalize_hvmf_hq_data(x, common_scale = TRUE), x)
+  expect_error(normalize_hvmf_hq_data(rbind(x, c(1.002, 0, 0)),
+                                      common_scale = TRUE), "common hyperboloid")
+  reference <- attr(normalize_hvmf_hq_data(2 * x, common_scale = TRUE,
+                                           keep_scale = TRUE), "input_scale")
+  expect_error(normalize_hvmf_hq_data(rbind(2 * far, c(1, 0, 0)),
+                                      reference_scale = reference),
+               "observation scale or all have unit scale")
+})
+
 test_that("polar HvMF samples yield finite MLEs", {
   set.seed(1006)
   x <- rhvmf_polar(100, mu = hvmf_polar_test_mu, kappa = 5)

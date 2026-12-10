@@ -156,11 +156,14 @@ make_hvmf_spec <- function() {
       t(hvmf_distance_matrix_normalized(omega, data))
     },
     profile_eval = function(omega, t, theta, control = list()) {
+      h2 <- theta$q == 2L
       hvmf_profile_hq_integral(
         omega = omega,
         mu = theta$mu,
         kappa = theta$kappa,
-        t_values = as.numeric(t)
+        t_values = as.numeric(t),
+        rel.tol = if (h2) 1e-6 else 1e-8,
+        abs.tol = if (h2) 1e-8 else 1e-10
       )
     },
     normalize_data = function(data, control, keep_scale = FALSE) {
