@@ -98,8 +98,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
       beta = theta$beta,
       distance_type = distance_type,
       l_max = as.integer(control$profile_l_max %||% 150L),
-      quad_n = as.integer(control$profile_quad_n %||% 100L),
-      tol = 1e-6
+      quad_n = as.integer(control$profile_quad_n %||% 100L)
     )
   }
 
@@ -150,8 +149,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
           alpha = theta$alpha,
           beta = theta$beta,
           l_max = as.integer(control$profile_l_max %||% 150L),
-          quad_n = as.integer(control$profile_quad_n %||% 100L),
-          tol = 1e-6
+          quad_n = as.integer(control$profile_quad_n %||% 100L)
         )
       },
       fast_multiplier_fallback = function(data, theta_hat, control) {
@@ -266,10 +264,7 @@ uniform_beta_mixture_weighted_loglik_s2 <- function(
     normalize_probability_weights(prob_weights)
   }
 
-  y <- rotational_clamp_unit_interval(
-    (pmin(pmax(as.numeric(x %*% mu), -1), 1) + 1) / 2,
-    eps = eps
-  )
+  y <- (as.numeric(x %*% mu) + 1) / 2
   sum(prob_weights * uniform_beta_mixture_density_y(
     y = y,
     weight_uniform = weight_uniform,

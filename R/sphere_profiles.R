@@ -400,8 +400,7 @@ profile_uniform_beta_mixture <- function(
   beta,
   distance_type = c("geodesic", "chordal"),
   l_max = 150L,
-  quad_n = 1000L,
-  tol = 1e-10
+  quad_n = 1000L
 ) {
   distance_type <- match.arg(distance_type)
   theta <- list(mu = mu, weight_uniform = weight_uniform, alpha = alpha,
@@ -439,9 +438,8 @@ profile_uniform_beta_mixture <- function(
   coeffs <- uniform_beta_mixture_legendre_coefs(
     theta = theta,
     l_max = l_max,
-    quad_n = quad_n,
-    tol = tol
-  )$coefficients
+    quad_n = quad_n
+  )
   out[active] <- 1 - drop(small_circle_projection_cdf_legendre(
     x_matrix = matrix(thresholds, nrow = 1L),
     r = r_value,
@@ -459,8 +457,7 @@ profile_uniform_beta_mixture_cvm_grid <- function(
   alpha,
   beta,
   l_max = 150L,
-  quad_n = 1000L,
-  tol = 1e-10
+  quad_n = 1000L
 ) {
   theta <- list(mu = mu, weight_uniform = weight_uniform, alpha = alpha,
                 beta = beta)
@@ -471,9 +468,8 @@ profile_uniform_beta_mixture_cvm_grid <- function(
   coeffs <- uniform_beta_mixture_legendre_coefs(
     theta = theta,
     l_max = l_max,
-    quad_n = quad_n,
-    tol = tol
-  )$coefficients
+    quad_n = quad_n
+  )
   r_values <- as.numeric(X %*% theta$mu)
   out <- 1 - small_circle_projection_cdf_legendre(
     x_matrix = dot_products,
@@ -519,15 +515,8 @@ beta_mixture2_legendre_expectations_one_beta <- function(alpha, beta, l_max,
     alpha = beta - 1,
     beta = alpha - 1
   )
-  normalized_weights <- jacobi$weights / jacobi$total_mass
   legendre_matrix <- cpp_dp_legendre_matrix(jacobi$nodes, l_max = l_max)
-  expectations <- as.numeric(crossprod(legendre_matrix, normalized_weights))
-
-  list(
-    expectations = expectations,
-    mass_error = abs(sum(normalized_weights) - 1),
-    n_nodes = n_nodes
-  )
+  as.numeric(crossprod(legendre_matrix, jacobi$weights))
 }
 uniform_beta_mixture_cdf_y <- function(
   y,
@@ -551,11 +540,9 @@ uniform_beta_mixture_cdf_y <- function(
 }
 uniform_beta_mixture_legendre_coefs <- function(theta,
                                                        l_max = 150L,
-                                                       quad_n = 1000L,
-                                                       tol = 1e-10) {
+                                                       quad_n = 1000L) {
   l_max <- as.integer(l_max)
   quad_n <- as.integer(quad_n)
-  tol <- as.numeric(tol)
 
   beta_part <- beta_mixture2_legendre_expectations_one_beta(
     alpha = theta$alpha,
@@ -564,32 +551,15 @@ uniform_beta_mixture_legendre_coefs <- function(theta,
     quad_n = quad_n
   )
   ell <- 0:l_max
-  coeffs <- numeric(l_max + 1L)
-  coeffs[[1L]] <- 1
-  if (l_max >= 1L) {
-    coeffs[-1L] <- (1 - theta$weight_uniform) *
-      (2 * ell[-1L] + 1) * beta_part$expectations[-1L]
-  }
+  coeffs <- (1 - theta$weight_uniform) * (2 * ell + 1) * beta_part
 
   if (any(!is.finite(coeffs))) {
     stop("Uniform-beta-mixture Legendre coefficient computation produced ",
          "nonfinite coefficients.")
   }
 
-  a0_error <- abs(beta_part$expectations[[1L]] - 1)
-  if (a0_error > tol) {
-    stop(sprintf(
-      "Uniform-beta-mixture coefficient check failed: |a0 - 1| = %.3e.",
-      a0_error))
-  }
-
-  list(
-    coefficients = coeffs,
-    a0_error = a0_error,
-    mass_error = beta_part$mass_error,
-    method = "gauss_jacobi",
-    quad_n = beta_part$n_nodes
-  )
+  coeffs[[1L]] <- 1
+  coeffs
 }
 
 small_circle_monotone_clip <- function(t_values, values, upper_bound) {
@@ -617,8 +587,6 @@ beta_mixture2_gauss_jacobi <- function(n, alpha, beta) {
   }
 
   ab <- alpha + beta
-  total_mass <- exp((ab + 1) * log(2) + lgamma(alpha + 1) +
-    lgamma(beta + 1) - lgamma(ab + 2))
 
   diagonal <- numeric(n)
   diagonal[[1L]] <- (beta - alpha) / (ab + 2)
@@ -630,11 +598,9 @@ beta_mixture2_gauss_jacobi <- function(n, alpha, beta) {
     k_off <- seq_len(n - 1L)
     numerator <- 4 * k_off * (k_off + alpha) * (k_off + beta) * (k_off + ab)
     denominator <- (2 * k_off + ab)^2 * ((2 * k_off + ab)^2 - 1)
-    if (denominator[[1L]] == 0) {
-      # At k = 1, cancel the factor (1 + ab) when the denominator vanishes.
-      numerator[[1L]] <- 4 * (1 + alpha) * (1 + beta)
-      denominator[[1L]] <- (2 + ab)^2 * (3 + ab)
-    }
+    # Cancel 1 + ab at k = 1 to avoid a removable singularity.
+    numerator[[1L]] <- 4 * (1 + alpha) * (1 + beta)
+    denominator[[1L]] <- (2 + ab)^2 * (3 + ab)
     offdiag <- sqrt(numerator / denominator)
   } else {
     offdiag <- numeric(0L)
@@ -649,8 +615,5 @@ beta_mixture2_gauss_jacobi <- function(n, alpha, beta) {
 
   eig <- eigen(jacobi_matrix, symmetric = TRUE)
   order_idx <- order(eig$values)
-  nodes <- eig$values[order_idx]
-  weights <- total_mass * eig$vectors[1L, order_idx]^2
-
-  list(nodes = nodes, weights = weights, total_mass = total_mass)
+  list(nodes = eig$values[order_idx], weights = eig$vectors[1L, order_idx]^2)
 }

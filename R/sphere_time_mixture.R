@@ -255,22 +255,8 @@ make_spherical_time_mixture_spec <- function() {
 # both densities are proportional to exp(-kappa (x3 + nu)^2).
 
 fit_spherical_time_mixture <- function(x, s, control = list()) {
-  beta <- fit_spherical_time_temporal_beta_mixture2(s)
-  gamma <- fit_spherical_time_spatial_mixture(x, s, control = control)
-  temporal_loglik <- sum(spherical_time_temporal_log_density(s, beta))
-  conditional_loglik <- spherical_time_spatial_loglik(x, s, gamma)
-  n_parameters <- 8L
-  list(
-    beta = beta,
-    gamma = gamma,
-    temporal_loglik = temporal_loglik,
-    conditional_loglik = conditional_loglik,
-    loglik = temporal_loglik + conditional_loglik,
-    n_parameters = n_parameters,
-    aic = 2 * n_parameters - 2 * (temporal_loglik + conditional_loglik),
-    bic = n_parameters * log(nrow(x)) -
-      2 * (temporal_loglik + conditional_loglik)
-  )
+  list(beta = fit_spherical_time_temporal_beta_mixture2(s),
+       gamma = fit_spherical_time_spatial_mixture(x, s, control = control))
 }
 spherical_time_validate_data <- function(x, s, common_radius = FALSE,
                               reference_scale = NULL, keep_scale = FALSE) {
@@ -325,7 +311,7 @@ spherical_time_temporal_quadrature <- function(beta, n_nodes = 64L) {
                                        beta = shape1 - 1)
     list(
       nodes = (rule$nodes + 1) / 2,
-      weights = weight * rule$weights / rule$total_mass
+      weights = weight * rule$weights
     )
   }
   first <- component_rule(beta$alpha1, beta$beta1, beta$w)
@@ -506,7 +492,7 @@ spherical_time_spatial_pack_gamma <- function(gamma) {
   start_prob <- (gamma$a - stm_nu_eps) / (1 - 2 * stm_nu_eps)
   end_prob <- (gamma$a + gamma$b - stm_nu_eps) / (gamma$a - stm_nu_eps)
   c(qlogis(start_prob), qlogis(end_prob),
-    spherical_time_spatial_inverse_softplus(gamma$kappa))
+    inverse_softplus(gamma$kappa))
 }
 spherical_time_temporal_score_matrix <- function(s, par) {
   s <- as.numeric(s)
@@ -679,7 +665,7 @@ spherical_time_spatial_unpack_par <- function(par) {
   list(
     a = start,
     b = end - start,
-    kappa = min(max(spherical_time_spatial_softplus(par[[3L]]), stm_kappa_min),
+    kappa = min(max(softplus(par[[3L]]), stm_kappa_min),
                 stm_kappa_max)
   )
 }
@@ -712,10 +698,6 @@ spherical_time_spatial_log_density <- function(x, u, gamma) {
   -log(2 * pi) + rotational_logsumexp2(log(0.5) + log_north,
                                        log(0.5) + log_south)
 }
-spherical_time_spatial_inverse_softplus <- function(x) {
-  x <- as.numeric(x)
-  ifelse(x > 30, x, log(expm1(x)))
-}
 spherical_time_spatial_component_log_axis_density <- function(z, kappa, nu) {
   z <- as.numeric(z)
   nu <- as.numeric(nu)
@@ -737,8 +719,4 @@ spherical_time_temporal_moment_match <- function(s) {
     beta = min(max((1 - mean_s) * precision, stm_shape_lower),
                stm_shape_upper)
   )
-}
-spherical_time_spatial_softplus <- function(x) {
-  x <- as.numeric(x)
-  pmax(x, 0) + log1p(exp(-abs(x)))
 }

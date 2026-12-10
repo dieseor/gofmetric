@@ -520,12 +520,6 @@ gof_test <- function(data,
     kappa <- vmf_fixed_kappa_validate(extra$kappa)
   }
   check_gof_control(control, h0, simple_null, bootstrap, data)
-  # The quadratic-form rescue reads its settings under internal names
-  quadform <- control$quadform_control
-  if (length(quadform)) {
-    control[paste0("mvnormal_quadform_", names(quadform))] <- quadform
-  }
-
   ## Model and bootstrap
   distance_type <- match.arg(extra$distance_type, c("chordal", "geodesic"))
   spec <- switch(h0,

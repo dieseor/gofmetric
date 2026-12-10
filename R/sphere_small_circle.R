@@ -374,7 +374,7 @@ small_circle_mle_s2_weighted <- function(
   }
 
   objective <- function(par) {
-    kappa_value <- min(max(log1p(exp(par[[1L]])), kappa_min), kappa_max)
+    kappa_value <- min(max(softplus(par[[1L]]), kappa_min), kappa_max)
     nu_value <- small_circle_logistic_bounded(par[[2L]], upper = 1 - nu_eps)
 
     mu_raw <- par[3:5]
@@ -401,7 +401,7 @@ small_circle_mle_s2_weighted <- function(
   # kappa = softplus(par[1]) and nu = logistic(par[2]) * (1 - nu_eps)
   opt <- optim(
     par = c(
-      log(expm1(theta_start$kappa)),
+      inverse_softplus(theta_start$kappa),
       small_circle_inverse_logistic_bounded(theta_start$nu, upper = 1 - nu_eps),
       theta_start$mu
     ),
@@ -409,7 +409,7 @@ small_circle_mle_s2_weighted <- function(
     method = "BFGS",
     control = optim_control
   )
-  kappa_hat <- min(max(log1p(exp(opt$par[[1L]])), kappa_min), kappa_max)
+  kappa_hat <- min(max(softplus(opt$par[[1L]]), kappa_min), kappa_max)
   nu_hat <- small_circle_logistic_bounded(opt$par[[2L]], upper = 1 - nu_eps)
 
   mu_hat <- opt$par[3:5] / sqrt(sum(opt$par[3:5]^2))
@@ -424,7 +424,7 @@ small_circle_mle_s2_weighted <- function(
 }
 
 small_circle_logistic_bounded <- function(x, upper = 1 - 1e-6) {
-  upper / (1 + exp(-x))
+  upper * plogis(x)
 }
 small_circle_inverse_logistic_bounded <- function(y, upper = 1 - 1e-6) {
   y <- min(max(y, 1e-8), upper - 1e-8)

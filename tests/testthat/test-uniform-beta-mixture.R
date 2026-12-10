@@ -6,7 +6,10 @@ test_that("rotational uniform-beta-mixture coefficients and special profiles are
     beta = 3
   ))
   coeffs <- uniform_beta_mixture_legendre_coefs(theta, l_max = 40L, quad_n = 1000L)
-  expect_lt(coeffs$a0_error, 1e-10)
+  beta_part <- beta_mixture2_legendre_expectations_one_beta(
+    theta$alpha, theta$beta, l_max = 40L, quad_n = 1000L)
+  expect_lt(abs(beta_part[[1L]] - 1), 1e-10)
+  expect_identical(coeffs[[1L]], 1)
 
   t_grid <- seq(0, pi, length.out = 31)
   profile_mu <- profile_uniform_beta_mixture(

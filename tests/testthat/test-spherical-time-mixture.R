@@ -261,7 +261,7 @@ test_that("Gauss-Jacobi integrates beta moments at a removable singularity", {
     for (k in seq_len(4L)) {
       j <- seq_len(k) - 1L
       expected <- prod((.4 + j) / ((.4 + shape) + j))
-      expect_equal(sum(rule$weights * y^k) / rule$total_mass, expected,
+      expect_equal(sum(rule$weights * y^k), expected,
                    tolerance = 2e-14)
     }
   }
@@ -283,8 +283,7 @@ test_that("Gauss-Jacobi integrates beta moments at a removable singularity", {
 test_that("one-node Gauss-Jacobi quadrature integrates linear polynomials", {
   rule <- beta_mixture2_gauss_jacobi(1L, alpha = 1, beta = 2)
   expect_equal(rule$nodes, 1 / 5, tolerance = 1e-14)
-  expect_equal(rule$weights, 4 / 3, tolerance = 1e-14)
-  expect_equal(rule$total_mass, 4 / 3, tolerance = 1e-14)
+  expect_equal(rule$weights, 1, tolerance = 1e-14)
 })
 
 test_that("Gauss-Jacobi quadrature rejects invalid shapes", {

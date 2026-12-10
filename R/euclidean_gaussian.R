@@ -80,20 +80,21 @@ gaussian_mle_influence_matrix_vech <- function(
 # Fixed numerical settings; gof_test() only lets the user change the Monte Carlo
 # tolerance and batch size (control$quadform_control)
 mvnormal_quadform_settings <- function(control = list()) {
-  mc_abs_error <- control$mvnormal_quadform_mc_abs_error %||% 1e-4
+  quadform <- control$quadform_control
+  mc_abs_error <- quadform$mc_abs_error %||% 1e-4
   if (!is_finite_numeric_scalar(mc_abs_error) || mc_abs_error <= 0) {
-    stop("mvnormal_quadform_mc_abs_error must be a finite number in (0, Inf).",
+    stop("control$quadform_control$mc_abs_error must be a finite number in (0, Inf).",
          call. = FALSE)
   }
-  mc_batch_size <- control$mvnormal_quadform_mc_batch_size %||% 1000000L
-  check_integer_argument(mc_batch_size, "mvnormal_quadform_mc_batch_size")
+  mc_batch_size <- quadform$mc_batch_size %||% 1000000L
+  check_integer_argument(mc_batch_size, "control$quadform_control$mc_batch_size")
   list(condition_threshold = 1e4, log_a0_threshold = log(.Machine$double.xmin),
        farebrother_eps = 1e-8, farebrother_maxit = 100000L,
        imhof_epsabs = 1e-8, imhof_epsrel = 1e-8, imhof_limit = 20000L,
        rescue_abserr = 1e-4, davies_acc = 1e-4, davies_lim = 200000L,
        mc_conf_level = 0.95, mc_abs_error = mc_abs_error,
        mc_batch_size = as.integer(mc_batch_size), mc_seed = 20260725L,
-       mc_label = as.character(control$mvnormal_quadform_mc_label %||%
+       mc_label = as.character(control$quadform_label %||%
                                  "unspecified MVN/LG profile")[1L])
 }
 # Work in Gaussian coordinates (ilr for compositions).

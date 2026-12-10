@@ -1,21 +1,22 @@
 test_that("the Monte Carlo batch size must be a representable positive integer", {
-  key <- "mvnormal_quadform_mc_batch_size"
+  key <- "control$quadform_control$mc_batch_size"
   expect_identical(mvnormal_quadform_settings()$mc_batch_size, 1000000L)
-  expect_error(mvnormal_quadform_settings(setNames(list(.5), key)),
-               paste0(key, " must be a single integer"))
+  expect_error(mvnormal_quadform_settings(list(quadform_control = list(mc_batch_size = .5))),
+               paste0(key, " must be a single integer"), fixed = TRUE)
   for (value in c(1, 8, .Machine$integer.max)) {
     expect_identical(
-      mvnormal_quadform_settings(setNames(list(value), key))$mc_batch_size,
+      mvnormal_quadform_settings(list(quadform_control = list(mc_batch_size = value)))$mc_batch_size,
       as.integer(value))
   }
 })
 
 test_that("thresholds that no method resolves fall back to Monte Carlo", {
   local_mocked_bindings(mvnormal_quadform_one_auto = function(...) NA_real_)
-  control <- list(mvnormal_quadform_mc_batch_size = 64L,
-                  mvnormal_quadform_mc_abs_error = .5)
+  control <- list(quadform_control = list(mc_batch_size = 64L, mc_abs_error = .5))
+  control <- mvnormal_quadform_with_label(control, "test profile")
   expect_message(p <- mvnormal_quadform_cdf(c(.5, 0, 3), c(.5, 1), control = control),
-                 "Monte Carlo evaluation of 2")
+                 "Monte Carlo evaluation of 2 quadratic-form probabilities (test profile)",
+                 fixed = TRUE)
   expect_identical(p[2L], 0)
   expect_true(p[1L] < p[3L])
   expect_true(all(p * 64L == round(p * 64L)))

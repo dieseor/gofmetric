@@ -268,7 +268,7 @@ sym_score_to_vech <- function(mat) {
 }
 
 mvnormal_quadform_with_label <- function(control, label) {
-  control$mvnormal_quadform_mc_label <- control$mvnormal_quadform_mc_label %||% label
+  control$quadform_label <- control$quadform_label %||% label
   control
 }
 mvnormal_quadform_canonicalize <- function(q, lambda, h, delta) {

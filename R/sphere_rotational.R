@@ -4,10 +4,14 @@ gauss_legendre_cache <- new.env(parent = emptyenv())
 gauss_legendre <- function(n) {
   key <- as.character(n)
   if (is.null(gauss_legendre_cache[[key]])) {
-    gauss_legendre_cache[[key]] <- beta_mixture2_gauss_jacobi(n, 0, 0)
+    rule <- beta_mixture2_gauss_jacobi(n, 0, 0)
+    rule$weights <- 2 * rule$weights
+    gauss_legendre_cache[[key]] <- rule
   }
   gauss_legendre_cache[[key]]
 }
+softplus <- function(x) pmax(x, 0) + log1p(exp(-abs(x)))
+inverse_softplus <- function(x) x + log(-expm1(-x))
 rotational_logsumexp2 <- function(log_x, log_y) {
   m <- pmax(log_x, log_y)
   out <- m + log(exp(log_x - m) + exp(log_y - m))
