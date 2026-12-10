@@ -159,8 +159,9 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   \item{\code{"mvnormal"}}{Multivariate normal. Data are a matrix of
 #'   dimension \code{c(n, p)}, including when \code{p = 1}. Parameters are
 #'   \code{list(mu = ..., Sigma = ...)}, with a mean vector of length
-#'   \code{p} and a positive semidefinite covariance matrix of dimension
-#'   \code{c(p, p)}.}
+#'   \code{p} and a covariance matrix of dimension \code{c(p, p)}.
+#'   The covariance must be positive definite under a composite null.
+#'   A simple null allows a positive semidefinite covariance.}
 #'   \item{\code{"restricted_spiked_normal"}}{Normal with covariance
 #'   \eqn{I + \lambda uu^\top}, where \eqn{u} is the unit vector in the
 #'   direction of the mean. Data are a matrix of dimension \code{c(n, p)}.
@@ -185,9 +186,10 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   hyperboloid and positive \code{kappa}.}
 #'   \item{\code{"logistic_gaussian"}}{Gaussian in isometric log-ratio (ilr)
 #'   coordinates. Data are an \eqn{n \times D} matrix with \code{D >= 2}. Use
-#'   \code{list(mu_ilr = ..., Sigma_ilr = ...)} with a positive semidefinite
-#'   covariance matrix of dimension \code{c(D - 1, D - 1)} in the ilr basis
-#'   below.}
+#'   \code{list(mu_ilr = ..., Sigma_ilr = ...)} with a covariance matrix of
+#'   dimension \code{c(D - 1, D - 1)} in the ilr basis below. The covariance
+#'   must be positive definite under a composite null. A simple null allows a
+#'   positive semidefinite covariance.}
 #'   \item{\code{"logistic_gaussian_ar1"}}{Gaussian in ilr coordinates with
 #'   AR(1) covariance and unit marginal variances, in the same ilr basis as
 #'   \code{"logistic_gaussian"}. Specify \code{list(mu_ilr = ..., rho = ...)}
@@ -278,8 +280,8 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #' The package uses numerical integration for vMF and HvMF profiles, and
 #' Legendre expansions for Small Circle and uniform--beta profiles.
 #' @section Control options:
-#' Unknown names are rejected. Options that do not apply to the selected
-#' model or bootstrap are ignored.
+#' Unknown names and non-NULL options incompatible with the selected model,
+#' null hypothesis or bootstrap are rejected.
 #' \describe{
 #'   \item{\code{progress_bar}}{\code{TRUE} shows the bootstrap progress
 #'   (default \code{FALSE}). All models.}
@@ -319,8 +321,8 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   \code{optim} options and \code{theta_start} of the re-estimated bootstrap
 #'   refits. Same models as \code{theta_start}. \code{maxit} is a nonnegative
 #'   integer. Cardioid uses L-BFGS-B (\code{factr}, \code{pgtol}); the other
-#'   fits use BFGS (\code{reltol}, \code{abstol}). Uniform--beta refits start
-#'   from the observed estimate with \code{maxit = 80L} and
+#'   fits use BFGS (\code{reltol}, \code{abstol}). Uniform--beta refits always
+#'   start from the observed estimate, with \code{maxit = 80L} and
 #'   \code{reltol = 1e-6} by default.}
 #'   \item{\code{quadform_control}}{Monte Carlo rescue of Gaussian
 #'   quadratic-form profiles, used only if the deterministic methods fail.
@@ -397,7 +399,6 @@ gof_test <- function(data,
     }
     check_gof_argument_names(control, gof_test_control_names(),
                              "control options")
-    check_gof_control(control, h0)
   }
   # Bootstrap size, workers, level and seed
   check_integer_argument(B, "B")
@@ -495,10 +496,11 @@ gof_test <- function(data,
   # The fast bootstrap evaluates KS and CvM together on the sample grid only
   if (bootstrap == "fast" && length(statistics) == 2L && !is.null(ks_grid)) {
     stop("The fast bootstrap computes KS and CvM together only on the ",
-         "sample KS grid. With a fixed ks_grid, request one statistic",
+         "sample KS grid. With a fixed ks_grid, run two separate calls: ",
+         "KS with ks_grid and CvM without it.",
          if (h0 != "spherical_time_mixture") {
-           " or use bootstrap = \"reestimated\""
-         }, ".", call. = FALSE)
+           " Alternatively, use bootstrap = \"reestimated\"."
+         }, call. = FALSE)
   }
   # Outputs to keep
   keep_defaults <- list(observed_profiles = FALSE, bootstrap_statistics = TRUE,
@@ -517,6 +519,7 @@ gof_test <- function(data,
   if (h0 == "vmf_fixed_kappa") {
     kappa <- vmf_fixed_kappa_validate(extra$kappa)
   }
+  check_gof_control(control, h0, simple_null, bootstrap, data)
   # The quadratic-form rescue reads its settings under internal names
   quadform <- control$quadform_control
   if (length(quadform)) {
@@ -618,13 +621,23 @@ gof_test_control_names <- function() {
   )
 }
 
-# Type and range of the control options. Each model reads the options that
-# apply to it, with its own defaults, and ignores the others.
-check_gof_control <- function(control, h0) {
+# Validate explicitly supplied options for the requested procedure.
+check_gof_control <- function(control, h0, simple_null, bootstrap, data) {
   control <- Filter(Negate(is.null), control)
+  if (!length(control)) return(invisible(NULL))
   error <- function(name, reason) {
     stop("control$", name, " ", reason, call. = FALSE)
   }
+  applicable <- function(keys, ok, reason) {
+    supplied <- intersect(keys, names(control))
+    if (length(supplied) && !ok) error(supplied[[1L]], reason)
+  }
+  fast <- bootstrap == "fast"
+  gaussian <- h0 %in% c("mvnormal", "logistic_gaussian")
+  directional <- h0 %in% c("vmf", "vmf_fixed_kappa", "hvmf")
+  legendre <- h0 %in% c("small_circle", "uniform_beta_mixture",
+                        "spherical_time_mixture")
+  optim_fit <- !simple_null && (legendre || h0 == "cardioid")
   if (!is.null(control$progress_bar) && !isTRUE(control$progress_bar) &&
       !isFALSE(control$progress_bar)) {
     error("progress_bar", "must be TRUE or FALSE.")
@@ -632,6 +645,37 @@ check_gof_control <- function(control, h0) {
   if (!is.null(control$derivative_method)) {
     check_selector(control$derivative_method, "control$derivative_method",
                    c("auto", "score_mc", "quadrature"))
+  }
+  applicable("derivative_method", fast &&
+               (gaussian || h0 %in% c("vmf", "hvmf")),
+             "requires a fast bootstrap with a configurable derivative method.")
+  derivative <- control$derivative_method %||% "auto"
+  if (derivative == "auto") {
+    derivative <- if (directional) "quadrature" else "score_mc"
+  }
+  applicable(c("derivative_mc_size", "derivative_mc_seed"),
+             fast && derivative == "score_mc",
+             "requires a fast score Monte Carlo correction.")
+  applicable("derivative_grid_size", fast && directional &&
+               derivative == "quadrature", "requires fast directional quadrature.")
+  applicable("gaussian_quadrature_abs_tol", fast && gaussian &&
+               derivative == "quadrature", "requires fast Gaussian quadrature.")
+  applicable(c("profile_l_max", "profile_quad_n"), legendre,
+             "requires a Legendre profile.")
+  applicable("time_quad_n", h0 == "spherical_time_mixture",
+             "requires spherical time mixture profiles.")
+  applicable(c("theta_start", "optim_control"), optim_fit,
+             "requires a composite model fitted with optim.")
+  applicable("quadform_control", gaussian ||
+               h0 %in% c("restricted_spiked_normal", "logistic_gaussian_ar1"),
+             "requires a Gaussian quadratic-form profile.")
+  dimension_options <- c("gaussian_quadrature_abs_tol", "quadform_control")
+  if (any(dimension_options %in% names(control))) {
+    d <- if (h0 %in% c("logistic_gaussian", "logistic_gaussian_ar1")) {
+      ncol(coerce_logistic_gaussian_simplex_matrix(data)) - 1L
+    } else if (is.vector(data)) length(data) else ncol(as.matrix(data))
+    applicable(dimension_options, d != 1L,
+               "requires at least two Gaussian coordinates.")
   }
   # Integer options and their lower bounds
   lower <- c(derivative_mc_size = 1L,
@@ -662,10 +706,14 @@ check_gof_control <- function(control, h0) {
     check_gof_argument_names(optim, c("observed", "refit"),
                              "control$optim_control fields")
     if (!is.null(optim$refit)) {
+      if (h0 == "spherical_time_mixture" || (fast && h0 == "small_circle")) {
+        error("optim_control$refit", "requires a route that can refit the model.")
+      }
       if (!is.list(optim$refit) || is.data.frame(optim$refit)) {
         error("optim_control$refit", "must be a named list.")
       }
-      check_gof_argument_names(optim$refit, c("optim", "theta_start"),
+      fields <- c("optim", if (h0 != "uniform_beta_mixture") "theta_start")
+      check_gof_argument_names(optim$refit, fields,
                                "control$optim_control$refit fields")
     }
     options <- list(observed = optim$observed,
@@ -677,7 +725,10 @@ check_gof_control <- function(control, h0) {
       if (!is.list(value) || is.data.frame(value)) {
         error(label, "must be a named list of optim options.")
       }
-      check_gof_argument_names(value, names(value), paste0("control$", label))
+      allowed <- c("trace", "fnscale", "parscale", "ndeps", "maxit", "REPORT",
+                   if (h0 == "cardioid") c("lmm", "factr", "pgtol") else
+                     c("reltol", "abstol"))
+      check_gof_argument_names(value, allowed, paste0("control$", label, " options"))
       if (!is.null(value$maxit)) {
         check_integer_argument(value$maxit, paste0("control$", label, "$maxit"),
                                lower = 0L)

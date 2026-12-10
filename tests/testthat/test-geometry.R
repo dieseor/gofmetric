@@ -76,6 +76,8 @@ test_that("fixed KS admits only geometrically compatible observations and center
   near_unit <- centers * c(1 - 7.5e-9, 1 + 7.5e-9)
   expect_equal(ks(2 * x, near_unit)[fields], unit[fields], tolerance = 1e-12)
   expect_error(ks(list(c(.5, .5), c(.25, .25, .5)), centers), "same dimension")
+  expect_error(ks(rbind(x, rep(.Machine$double.xmax, ncol(x))), centers),
+               "finite sums")
   expect_error(gof_test(hyperboloid, "hvmf", B = 1L, statistics = "ks",
                         ks_grid = list(omega_grid = rbind(c(1, 2, 0)),
                                        t_grid = 1)),

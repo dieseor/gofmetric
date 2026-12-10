@@ -129,19 +129,21 @@ fit_mvnormal_theta <- function(
       stop(label, " fixed mean mu must be a finite vector of length ",
            ncol(x), ".", call. = FALSE)
     }
-    theta_out <- list(
-      mu = fixed_mu,
-      Sigma = mvnormal_weighted_covariance(x, prob_weights, fixed_mu)
-    )
-    return(normalize_mvnormal_theta(theta_out, ambient_dim = ncol(x), label = label))
+    weighted_mean <- fixed_mu
   }
 
   theta_out <- list(
     mu = weighted_mean,
     Sigma = mvnormal_weighted_covariance(x, prob_weights, weighted_mean)
   )
-  normalize_mvnormal_theta(theta_out, ambient_dim = ncol(x),
-                           label = label)
+  theta <- normalize_mvnormal_theta(theta_out, ambient_dim = ncol(x),
+                                    label = label)
+  if (is.null(weights) && theta$rank < ncol(x)) {
+    stop(label, " fitted covariance Sigma must be positive definite in a ",
+         "composite null. The data do not identify a full-rank covariance.",
+         call. = FALSE)
+  }
+  theta
 }
 prep_mvnormal_fast <- function(spec, data, theta_hat, ks_prep = NULL,
                                cvm_prep = NULL, control = list(),

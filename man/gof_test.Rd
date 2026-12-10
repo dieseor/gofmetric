@@ -141,8 +141,9 @@ on the canonical space.
   \item{\code{"mvnormal"}}{Multivariate normal. Data are a matrix of
   dimension \code{c(n, p)}, including when \code{p = 1}. Parameters are
   \code{list(mu = ..., Sigma = ...)}, with a mean vector of length
-  \code{p} and a positive semidefinite covariance matrix of dimension
-  \code{c(p, p)}.}
+  \code{p} and a covariance matrix of dimension \code{c(p, p)}.
+  The covariance must be positive definite under a composite null.
+  A simple null allows a positive semidefinite covariance.}
   \item{\code{"restricted_spiked_normal"}}{Normal with covariance
   \eqn{I + \lambda uu^\top}, where \eqn{u} is the unit vector in the
   direction of the mean. Data are a matrix of dimension \code{c(n, p)}.
@@ -167,9 +168,10 @@ on the canonical space.
   hyperboloid and positive \code{kappa}.}
   \item{\code{"logistic_gaussian"}}{Gaussian in isometric log-ratio (ilr)
   coordinates. Data are an \eqn{n \times D} matrix with \code{D >= 2}. Use
-  \code{list(mu_ilr = ..., Sigma_ilr = ...)} with a positive semidefinite
-  covariance matrix of dimension \code{c(D - 1, D - 1)} in the ilr basis
-  below.}
+  \code{list(mu_ilr = ..., Sigma_ilr = ...)} with a covariance matrix of
+  dimension \code{c(D - 1, D - 1)} in the ilr basis below. The covariance
+  must be positive definite under a composite null. A simple null allows a
+  positive semidefinite covariance.}
   \item{\code{"logistic_gaussian_ar1"}}{Gaussian in ilr coordinates with
   AR(1) covariance and unit marginal variances, in the same ilr basis as
   \code{"logistic_gaussian"}. Specify \code{list(mu_ilr = ..., rho = ...)}
@@ -266,8 +268,8 @@ Legendre expansions for Small Circle and uniform--beta profiles.
 
 \section{Control options}{
 
-Unknown names are rejected. Options that do not apply to the selected
-model or bootstrap are ignored.
+Unknown names and non-NULL options incompatible with the selected model,
+null hypothesis or bootstrap are rejected.
 \describe{
   \item{\code{progress_bar}}{\code{TRUE} shows the bootstrap progress
   (default \code{FALSE}). All models.}
@@ -307,8 +309,8 @@ model or bootstrap are ignored.
   \code{optim} options and \code{theta_start} of the re-estimated bootstrap
   refits. Same models as \code{theta_start}. \code{maxit} is a nonnegative
   integer. Cardioid uses L-BFGS-B (\code{factr}, \code{pgtol}); the other
-  fits use BFGS (\code{reltol}, \code{abstol}). Uniform--beta refits start
-  from the observed estimate with \code{maxit = 80L} and
+  fits use BFGS (\code{reltol}, \code{abstol}). Uniform--beta refits always
+  start from the observed estimate, with \code{maxit = 80L} and
   \code{reltol = 1e-6} by default.}
   \item{\code{quadform_control}}{Monte Carlo rescue of Gaussian
   quadratic-form profiles, used only if the deterministic methods fail.

@@ -74,8 +74,9 @@ test_that("gof_test checks control values", {
                "derivative_method")
   expect_error(gof_test(x, "normal", control = list(progress_bar = 1L)),
                "TRUE or FALSE")
-  expect_error(gof_test(x, "normal",
-                        control = list(gaussian_quadrature_abs_tol = c(1, 2))),
+  expect_error(gof_test(cbind(x, x^2), "mvnormal", control = list(
+                          derivative_method = "quadrature",
+                          gaussian_quadrature_abs_tol = c(1, 2))),
                "gaussian_quadrature_abs_tol must be positive and finite")
   expect_error(gof_test(NULL, "vmf", control = list(derivative_grid_size = 32L)),
                "odd")
@@ -85,7 +86,7 @@ test_that("gof_test checks control values", {
                         control = list(optim_control = list(
                           observed = list(maxit = 1.5)))),
                "observed\\$maxit.*integer")
-  expect_error(gof_test(NULL, "mvnormal",
+  expect_error(gof_test(cbind(x, x^2), "mvnormal",
                         control = list(quadform_control = list(mc_batch_size = .5))),
                "mc_batch_size")
 })
@@ -130,7 +131,7 @@ test_that("valid argument forms keep their meaning", {
   expect_null(gof_test(x, "normal", statistics = "cvm", B = 1L)$grid)
 })
 
-test_that("control options that do not apply to the model are ignored", {
+test_that("explicit control options must apply to the requested procedure", {
   x <- c(-2, -1, .3, 1, 1.8)
   mc <- list(quadform_control = list(mc_batch_size = 16L))
   quad <- list(derivative_method = "quadrature",
@@ -139,12 +140,21 @@ test_that("control options that do not apply to the model are ignored", {
                          B = 2L, seed = 41L))
   expect_silent(gof_test(matrix(x), "mvnormal", control = quad["derivative_method"],
                          B = 2L, seed = 41L))
-  run <- function(control = NULL) {
-    gof_test(cbind(x, x^2), "mvnormal", bootstrap = "reestimated", B = 2L,
-             seed = 41L, control = control)
-  }
-  ignored <- run(c(quad, list(time_quad_n = 3L, derivative_mc_size = 5L,
-                              theta_start = list(mu = 1))))
-  expect_identical(ignored[c("inference", "bootstrap")],
-                   run()[c("inference", "bootstrap")])
+  expect_error(gof_test(x, "normal", control = list(time_quad_n = 3L)),
+               "time_quad_n.*requires spherical time")
+  expect_error(gof_test(cbind(x, x^2), "mvnormal", bootstrap = "reestimated",
+                        control = quad), "derivative_method.*requires a fast")
+  expect_error(gof_test(NULL, "vmf", control = list(derivative_mc_size = 5L)),
+               "derivative_mc_size.*requires a fast score Monte Carlo")
+  expect_error(gof_test(matrix(x), "mvnormal", control = mc),
+               "quadform_control.*requires at least two Gaussian coordinates")
+  expect_error(gof_test(NULL, "small_circle", control = list(optim_control =
+                          list(refit = list(optim = list(maxit = 5L))))),
+               "refit.*requires a route that can refit")
+  expect_error(gof_test(NULL, "small_circle", control = list(optim_control =
+                          list(observed = list(factr = 1)))), "Unknown name factr")
+  expect_error(gof_test(NULL, "uniform_beta_mixture", bootstrap = "reestimated",
+                        control = list(optim_control = list(refit = list(
+                          theta_start = list(mu = c(0, 0, 1)))))),
+               "Unknown name theta_start.*refit")
 })

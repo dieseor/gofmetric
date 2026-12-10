@@ -247,3 +247,13 @@ test_that("a composite null with a fixed singular Sigma stops clearly", {
                  "must be positive definite in a composite null")
   }
 })
+
+test_that("a singular observed covariance stops clearly under a composite null", {
+  x <- rbind(c(-1, 0), c(1, 0))
+  compositions <- rbind(c(.2, .3, .5), c(.1, .6, .3))
+  expect_error(gof_test(x, "mvnormal", B = 2L),
+               "Multivariate normal fitted covariance Sigma must be positive definite")
+  expect_error(gof_test(compositions, "logistic_gaussian", B = 2L,
+                        bootstrap = "reestimated"),
+               "Logistic Gaussian fitted covariance Sigma must be positive definite")
+})

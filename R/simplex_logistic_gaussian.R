@@ -63,6 +63,9 @@ normalize_logistic_gaussian_data <- function(data, control = list(), common_scal
   }
 
   row_sums <- rowSums(simplex)
+  if (any(!is.finite(row_sums))) {
+    stop("Logistic Gaussian data rows must have finite sums.", call. = FALSE)
+  }
   tol <- 1e-8
   if (!is.null(reference_scale)) {
     check_fixed_center_scale(row_sums, reference_scale, tol)

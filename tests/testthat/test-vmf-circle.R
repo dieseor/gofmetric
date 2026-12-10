@@ -159,7 +159,9 @@ test_that("circular FAST quadrature works through the public GOF interface", {
       expect_true(all(profile[, 1L] == 0))
       expect_true(all(profile[, 3:6] == 1))
       args$statistics <- c("ks", "cvm")
-      expect_error(do.call(gof_test, args), "KS and CvM together only on the sample KS grid")
+      expect_error(do.call(gof_test, args),
+                   'KS with ks_grid and CvM without it. Alternatively, use bootstrap = "reestimated".',
+                   fixed = TRUE)
     }
   }
 })
