@@ -123,7 +123,6 @@ test_that("circular FAST quadrature works through the public GOF interface", {
   for (h0 in c("vmf", "vmf_fixed_kappa")) {
     fixed <- h0 == "vmf_fixed_kappa"
     for (distance in c("chordal", "geodesic")) {
-      diameter <- if (distance == "chordal") 2 else pi
       for (stats in list("ks", "cvm", c("ks", "cvm"))) {
         controls <- list(derivative_grid_size = if (fixed) 33L else 17L)
         if (!fixed) controls$derivative_method <- "quadrature"
@@ -145,23 +144,6 @@ test_that("circular FAST quadrature works through the public GOF interface", {
                            c(nrow(x), nrow(x)))
         }
       }
-      args$statistics <- "ks"
-      args$control <- NULL
-      args$keep <- list(observed_profiles = TRUE)
-      radii <- c(0, .4, diameter, diameter + .1, 2 * diameter, Inf)
-      args$ks_grid <- list(
-        omega_grid = x[c(1, 3), , drop = FALSE],
-        t_grid = radii
-      )
-      fit <- do.call(gof_test, args)
-      expect_null(fit$diagnostics$derivative_mc_size)
-      profile <- fit$observed$ks$theoretical_profile
-      expect_true(all(profile[, 1L] == 0))
-      expect_true(all(profile[, 3:6] == 1))
-      args$statistics <- c("ks", "cvm")
-      expect_error(do.call(gof_test, args),
-                   'KS with ks_grid and CvM without it. Alternatively, use bootstrap = "reestimated".',
-                   fixed = TRUE)
     }
   }
 })

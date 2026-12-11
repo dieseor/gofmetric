@@ -25,12 +25,10 @@ small_circle_component_scores <- function(
   cbind(-small_circle_dlogc_dkappa(kappa, nu) - (s - nu)^2,
         -small_circle_dlogc_dnu(kappa, nu) + 2 * kappa * (s - nu))
 }
-normalize_small_circle_data <- function(data, control = list(), common_radius = FALSE,
-                              reference_scale = NULL, keep_scale = FALSE) {
+normalize_small_circle_data <- function(data, control = list(),
+                                        common_radius = FALSE) {
   x <- jp_normalize_unit_matrix(data, arg_name = "data",
-                                common_radius = common_radius,
-                                reference_scale = reference_scale,
-                                keep_scale = keep_scale)
+                                common_radius = common_radius)
   if (ncol(x) != 3L) {
     stop("Small Circle data must be a non-empty S^2 sample with three columns.")
   }
@@ -146,28 +144,15 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
 
   new_model_spec(
     name = sprintf("small_circle_%s", distance_type),
-    fit_theta = function(data, weights = NULL, null, control = list()) {
-      fit_small_circle_theta(data = data, weights = weights, null = null,
-                   control = control)
-    },
+    fit_theta = fit_small_circle_theta,
     distance_matrix = function(data, omega, control = list()) {
-      if (ncol(data) != ncol(omega)) {
-        stop("ks_grid$omega_grid and the data have incompatible ambient dimensions.")
-      }
-
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     profile_eval = profile_eval,
-    normalize_data = function(data, control, keep_scale = FALSE) {
-      normalize_small_circle_data(data, control, common_radius = TRUE,
-                        keep_scale = keep_scale)
+    normalize_data = function(data, control) {
+      normalize_small_circle_data(data, control, common_radius = TRUE)
     },
-    n_obs = nrow,
-    observation_at = function(data, idx) data[idx, , drop = TRUE],
     extras = list(
-      normalize_centers = function(omega, control, reference_scale) {
-        normalize_small_circle_data(omega, control, reference_scale = reference_scale)
-      },
       sample_profile_matrix_eval = function(
         data,
         distance_matrix,
@@ -186,17 +171,7 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
           tol = 1e-10
         )
       },
-      fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
-                                         cvm_prep = NULL, control = list()) {
-        prep_small_circle_fast(
-          spec = make_small_circle_spec(distance_type = distance_type),
-          data = data,
-          theta_hat = theta_hat,
-          ks_prep = ks_prep,
-          cvm_prep = cvm_prep,
-          control = control
-        )
-      }
+      fast_multiplier_prepare = prep_small_circle_fast
     )
   )
 }

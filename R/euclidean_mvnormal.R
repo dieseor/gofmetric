@@ -173,24 +173,8 @@ make_mvnormal_spec <- function(unknown_param = "both") {
       cpp_euclidean_distance_matrix(data, normalize_mvnormal_data(omega, control))
     },
     normalize_data = normalize_mvnormal_data,
-    n_obs = nrow,
-    observation_at = function(data, idx) data[idx, , drop = TRUE],
-    fast_prepare = function(
-      data,
-      theta_hat,
-      ks_prep = NULL,
-      cvm_prep = NULL,
-      control = list()
-    ) {
-      prep_mvnormal_fast(
-        spec = make_mvnormal_spec(unknown_param = unknown_param),
-        data = data,
-        theta_hat = theta_hat,
-        ks_prep = ks_prep,
-        cvm_prep = cvm_prep,
-        control = control,
-        unknown_param = unknown_param
-      )
+    fast_prepare = function(...) {
+      prep_mvnormal_fast(..., unknown_param = unknown_param)
     }
   )
 }

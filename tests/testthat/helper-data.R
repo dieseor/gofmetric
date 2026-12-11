@@ -1,11 +1,3 @@
-# Fibonacci lattice of n points on the unit sphere, used as a fixed KS grid.
-sphere_lattice <- function(n) {
-  i <- seq(0, n - 1)
-  theta <- 2 * pi * i / ((1 + sqrt(5)) / 2)
-  phi <- acos(1 - 2 * (i + 0.5) / n)
-  cbind(cos(theta) * sin(phi), sin(theta) * sin(phi), cos(phi))
-}
-
 # Symmetric matrix from its vech (lower triangle by columns).
 ivech <- function(values, q) {
   out <- matrix(0, q, q)

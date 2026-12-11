@@ -1,7 +1,10 @@
 test_that("the Monte Carlo batch size must be a representable positive integer", {
   key <- "control$quadform_control$mc_batch_size"
   expect_identical(mvnormal_quadform_settings()$mc_batch_size, 1000000L)
-  expect_error(mvnormal_quadform_settings(list(quadform_control = list(mc_batch_size = .5))),
+  # gof_test() validates the control options
+  x <- c(-2, -1, 0, 1, 2)
+  control <- list(quadform_control = list(mc_batch_size = .5))
+  expect_error(gof_test(cbind(x, x^2), "mvnormal", control = control),
                paste0(key, " must be a single integer"), fixed = TRUE)
   for (value in c(1, 8, .Machine$integer.max)) {
     expect_identical(

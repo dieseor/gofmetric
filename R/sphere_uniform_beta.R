@@ -45,12 +45,10 @@ prep_uniform_beta_mixture_fast <- function(
     }
   )
 }
-normalize_uniform_beta_mixture_data <- function(data, control = list(), common_radius = FALSE,
-                               reference_scale = NULL, keep_scale = FALSE) {
+normalize_uniform_beta_mixture_data <- function(data, control = list(),
+                                                common_radius = FALSE) {
   x <- jp_normalize_unit_matrix(data, arg_name = "data",
-                                common_radius = common_radius,
-                                reference_scale = reference_scale,
-                                keep_scale = keep_scale)
+                                common_radius = common_radius)
   if (ncol(x) != 3L) {
     stop("Rotational uniform-beta-mixture data must be a non-empty S^2 ",
          "sample with three columns.")
@@ -102,38 +100,19 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
     )
   }
 
-  observation_at <- function(data, idx) data[idx, , drop = TRUE]
-
   new_model_spec(
     name = sprintf("uniform_beta_mixture_%s", distance_type),
-    fit_theta = function(data, weights = NULL, null, control = list()) {
-      fit_uniform_beta_mixture_theta(
-        data = data,
-        weights = weights,
-        null = null,
-        control = control
-      )
-    },
+    fit_theta = fit_uniform_beta_mixture_theta,
     distance_matrix = function(data, omega, control = list()) {
-      if (ncol(data) != ncol(omega)) {
-        stop("ks_grid$omega_grid and the data have incompatible ambient dimensions.")
-      }
-
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     profile_eval = profile_eval,
-    normalize_data = function(data, control, keep_scale = FALSE) {
-      normalize_uniform_beta_mixture_data(data, control, common_radius = TRUE,
-                         keep_scale = keep_scale)
+    normalize_data = function(data, control) {
+      normalize_uniform_beta_mixture_data(data, control, common_radius = TRUE)
     },
-    n_obs = nrow,
-    observation_at = observation_at,
     extras = list(
       # Refits start from the observed estimate unless a refit start is given
       refit_from_estimate = TRUE,
-      normalize_centers = function(omega, control, reference_scale) {
-        normalize_uniform_beta_mixture_data(omega, control, reference_scale = reference_scale)
-      },
       sample_profile_matrix_eval = function(
         data,
         distance_matrix,
@@ -158,17 +137,7 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
         }
         NULL
       },
-      fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
-                                         cvm_prep = NULL, control = list()) {
-        prep_uniform_beta_mixture_fast(
-          spec = make_uniform_beta_mixture_spec(distance_type = distance_type),
-          data = data,
-          theta_hat = theta_hat,
-          ks_prep = ks_prep,
-          cvm_prep = cvm_prep,
-          control = control
-        )
-      }
+      fast_multiplier_prepare = prep_uniform_beta_mixture_fast
     )
   )
 }

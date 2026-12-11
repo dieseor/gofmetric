@@ -174,8 +174,10 @@ test_that("cardioid composite bootstrap stores varying theta stars", {
     null = list(type = "composite"),
     statistics = "cvm",
     B = 8,
+    alpha = 0.05,
     seed = 99,
     n_cores = 1,
+    bootstrap_method = "reestimated",
     keep = list(
       observed_profiles = FALSE,
       bootstrap_statistics = TRUE,
@@ -251,14 +253,13 @@ test_that("cardioid rho one uses the fast branch", {
     spec = spec_card,
     null = list(type = "composite"),
     statistics = "ks",
-    ks_grid = list(
-      omega_grid = sphere_lattice(3),
-      t_grid = c(0.4, 0.8)
-    ),
     B = 3,
+    alpha = 0.05,
     seed = 50,
     n_cores = 1,
     bootstrap_method = "fast",
+    keep = list(observed_profiles = FALSE, bootstrap_statistics = TRUE,
+                bootstrap_thetas = FALSE),
     control = list(derivative_mc_size = 500L, derivative_mc_seed = 51L)
   )
   expect_identical(result$bootstrap$used, "fast")

@@ -40,16 +40,17 @@ both (default).}
 RNG state is restored on exit.}
 
 \item{n_cores}{number of bootstrap workers, a positive integer. Defaults to
-\code{1} (serial). The fast sample-grid preparation also uses this setting
-for the observed profiles. At most \code{B} workers and one worker per
-bootstrap block are used for bootstrap calibration.}
+\code{1} (serial). The fast preparation also uses this setting for the
+observed profiles. At most \code{B} workers and one worker per bootstrap
+block are used for bootstrap calibration. Workers are forked processes, so
+Windows runs serially.}
 
 \item{...}{named model arguments and options. See \sQuote{Models} and
 \sQuote{Advanced options}.}
 }
 \value{
 An object of class \code{gofmetric_test}. Printing it summarizes the
-model, null hypothesis, sample size, bootstrap and tests. The five components
+model, null hypothesis, sample size, bootstrap and tests. The four components
 are described below.
 \describe{
   \item{\code{observed}}{list with fixed or fitted parameters
@@ -64,8 +65,7 @@ are described below.
     if \code{keep$bootstrap_thetas} is \code{TRUE} and a composite
     null was re-estimated, including after a fallback. Otherwise
     \code{NULL}.}
-    \item{\code{multiplier}, \code{B}}{multiplier name, mean and standard
-    deviation in a list, and the number of replicates, respectively.}
+    \item{\code{B}}{number of replicates.}
     \item{\code{requested}, \code{used}}{requested and effective bootstrap
     methods, as character strings.}
     \item{\code{fallback}, \code{fallback_reason}}{logical flag indicating
@@ -85,8 +85,6 @@ are described below.
     \item{\code{reject}}{logical flag, \code{TRUE} if
     \code{p_value <= alpha}.}
   }}
-  \item{\code{grid}}{KS grid specification, or \code{NULL} if KS was
-  not requested.}
   \item{\code{diagnostics}}{records the sample size (\code{n}), significance
   level (\code{alpha}), null type (\code{null_type}), model identifier
   (\code{spec_name}). Fast tests can also report the information matrix
@@ -100,7 +98,10 @@ are described below.
 \description{
 Kolmogorov--Smirnov (KS) and Cramér--von Mises (CvM)
 goodness-of-fit tests comparing empirical and null distance profiles, with
-multiplier bootstrap calibration (Serrano et al., 2026).
+multiplier bootstrap calibration (Serrano et al., 2026). The KS statistic
+takes the supremum over balls centered at the sample points with radii the
+observed distances, and the bootstrap multipliers are mean-one exponential
+weights.
 }
 \details{
 For a simple null, \code{"reestimated"} keeps the specified
@@ -117,10 +118,6 @@ the absolute fitted value of \code{rho} is at most \code{1e-8} for a cardioid
 or if either fitted beta shape is at most one for a uniform--beta mixture.
 The function warns and records the method used and the reason in
 \code{bootstrap}.
-
-To compute KS and CvM together with the fast bootstrap, use the sample-based
-KS grid. For both tests with a fixed KS grid, use
-\code{bootstrap = "reestimated"} where available.
 }
 \section{Models}{
 
@@ -233,21 +230,6 @@ are rejected.
   \code{Sigma_ilr}, as appropriate). The other parameter is fitted.}
   \item{\code{alpha}}{nominal significance level in \eqn{(0,1)}, defaulting
   to 0.05. The level is applied separately to each requested test.}
-  \item{\code{multipliers}}{defaults to \code{NULL}, for mean-one
-  exponential weights. A custom list supplies \code{generator(n)}
-  returning \eqn{n} finite nonnegative weights, positive finite
-  \code{mean} and \code{sd}, and optionally \code{name}. An all-zero
-  draw is kept as a zero weighted measure and uses \code{theta_hat}
-  when a composite null would otherwise be refitted.}
-  \item{\code{ks_grid}}{KS centers and radii. By default (\code{NULL}), use
-  sample centers and their distinct observed distances. For a fixed grid,
-  supply \code{list(omega_grid = ..., t_grid = ...)}. Use one center per row,
-  or a numeric vector for the univariate normal. Centers must satisfy the
-  geometry and dimensions of the data. Use the original observation scale or
-  unit scale for the entire grid, up to numerical tolerance. In the product
-  space this applies to positions, and center times must be in \eqn{(0,1)}.
-  Supply a nonempty numeric vector of nonnegative radii without missing
-  values, in the units of the canonical metric.}
   \item{\code{keep}}{named logical flags for retaining
   \code{observed_profiles} (empirical and null, default \code{FALSE}),
   \code{bootstrap_statistics} (default \code{TRUE}) and

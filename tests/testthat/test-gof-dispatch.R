@@ -1,14 +1,10 @@
 set.seed(41)
 x <- rnorm(30)
 
-test_that("gof_test keeps bootstrap refits and custom multipliers", {
-  multipliers <- list(generator = function(n) rgamma(n, shape = 2),
-                      mean = 2, sd = sqrt(2), name = "Gamma(2, 1)")
+test_that("gof_test keeps bootstrap refits", {
   slow <- gof_test(x, h0 = "normal", bootstrap = "reestimated", B = 19,
-                   seed = 7, keep = list(bootstrap_thetas = TRUE),
-                   multipliers = multipliers)
+                   seed = 7, keep = list(bootstrap_thetas = TRUE))
   expect_length(slow$bootstrap$theta_star, 19)
-  expect_identical(slow$bootstrap$multiplier$name, "Gamma(2, 1)")
 })
 
 test_that("gof_test uses theta for a simple null and passes model arguments on", {
@@ -55,7 +51,7 @@ test_that("keep retains exactly the requested outputs", {
 })
 
 test_that("keep defaults are independent of the wrapper and unspecified flags", {
-  stable <- function(fit) fit[c("observed", "bootstrap", "inference", "grid")]
+  stable <- function(fit) fit[c("observed", "bootstrap", "inference")]
   for (method in c("fast", "reestimated")) {
     run <- function(...) gof_test(x, "normal", bootstrap = method, B = 2L,
                                   seed = 7L, ...)
@@ -85,9 +81,6 @@ test_that("observed profiles retain the effective KS and CvM calculation", {
     list(data = v, h0 = "vmf", statistics = "ks", control = vmf_control),
     list(data = v, h0 = "vmf", statistics = "cvm", control = vmf_control),
     list(data = v, h0 = "vmf_fixed_kappa", kappa = 5, control = vmf_control),
-    list(data = v, h0 = "vmf", statistics = "ks", control = vmf_control,
-         ks_grid = list(omega_grid = v[c(1, 3), , drop = FALSE],
-                        t_grid = c(.2, .55))),
     list(data = v, h0 = "vmf", theta = list(mu = c(0, 0, 1), kappa = 5)),
     list(data = h2, h0 = "hvmf", statistics = "cvm", control = hvmf_control),
     list(data = h2, h0 = "hvmf", bootstrap = "reestimated"),

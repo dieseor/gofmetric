@@ -67,9 +67,6 @@ Rcpp::NumericMatrix legendre_matrix_impl(const Rcpp::NumericVector& x,
 Rcpp::NumericMatrix cpp_euclidean_distance_matrix(const Rcpp::NumericMatrix& x,
                                                   const Rcpp::NumericMatrix& centers) {
   const int n = x.nrow(), d = x.ncol(), m = centers.nrow();
-  if (centers.ncol() != d) {
-    Rcpp::stop("ks_grid$omega_grid and the data have incompatible ambient dimensions.");
-  }
   Rcpp::NumericMatrix out(n, m);
   const double tiny = d * std::numeric_limits<double>::min();
   for (int j = 0; j < m; ++j) {
@@ -129,9 +126,8 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     Rcpp::IntegerMatrix obs_order_matrix,
     Rcpp::IntegerMatrix tie_end_matrix,
     Rcpp::NumericMatrix correction_matrix,
-    const double scale_factor,
-    const bool compute_ks = true,
-    const bool compute_cvm = true) {
+    const bool compute_ks,
+    const bool compute_cvm) {
   const int n_reps = centered_weights.nrow();
   const int n = centered_weights.ncol();
   const int n_centers = obs_order_matrix.nrow();
@@ -198,8 +194,8 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
           static_cast<R_xlen_t>(threshold) * n_reps;
         for (int rep = 0; rep < n_reps; ++rep) {
           // Scale the difference between the ball weight sum and the
-          // profile derivative correction by m/(tau sqrt(n)).
-          const double process = scale_factor *
+          // profile derivative correction by 1 / sqrt(n).
+          const double process =
             (running[static_cast<std::size_t>(rep)] - correction_column[rep]) /
             root_n;
           if (compute_ks) {
@@ -231,89 +227,9 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
 }
 
 // Joint profile for d((x, s), (omega, t)) =
-// 0.5 * { arccos(x'omega) / pi + |s - t| }.  The conditional spherical
-// profiles are represented by a row of Legendre coefficients at each time
-// quadrature node.
-// [[Rcpp::export]]
-Rcpp::NumericMatrix cpp_spherical_time_profile_block(
-    Rcpp::NumericMatrix radii,
-    Rcpp::NumericVector rho,
-    Rcpp::NumericVector center_s,
-    Rcpp::NumericVector time_nodes,
-    Rcpp::NumericVector time_weights,
-    Rcpp::NumericMatrix coefficients) {
-  const int n_rows = radii.nrow();
-  const int n_cols = radii.ncol();
-  const int n_time = time_nodes.size();
-  const int n_coefficients = coefficients.ncol();
-  const int l_max = n_coefficients - 1;
-  const double pi = 3.141592653589793238462643383279502884;
-
-  Rcpp::NumericMatrix out(n_rows, n_cols);
-  Rcpp::NumericVector rho_clipped = Rcpp::clone(rho);
-  for (int row = 0; row < n_rows; ++row) {
-    rho_clipped[row] = clip_unit(rho_clipped[row]);
-  }
-
-  // P_ell(rho) is shared by all temporal quadrature nodes.
-  Rcpp::NumericMatrix rho_legendre(n_rows, l_max + 1);
-  for (int row = 0; row < n_rows; ++row) {
-    rho_legendre(row, 0) = 1.0;
-    if (l_max >= 1) rho_legendre(row, 1) = rho_clipped[row];
-  }
-  for (int ell = 1; ell < l_max; ++ell) {
-    const double factor_one = static_cast<double>(2 * ell + 1);
-    const double factor_two = static_cast<double>(ell);
-    const double denominator = static_cast<double>(ell + 1);
-    for (int row = 0; row < n_rows; ++row) {
-      rho_legendre(row, ell + 1) =
-        (factor_one * rho_clipped[row] * rho_legendre(row, ell) -
-          factor_two * rho_legendre(row, ell - 1)) / denominator;
-    }
-  }
-
-  for (int node = 0; node < n_time; ++node) {
-    const double weight = time_weights[node];
-    if (weight == 0.0) continue;
-    for (int col = 0; col < n_cols; ++col) {
-      for (int row = 0; row < n_rows; ++row) {
-        const double radius = radii(row, col);
-        // The radii of a fixed grid come from ks_grid$t_grid
-        if (!R_FINITE(radius)) Rcpp::stop("radii must be finite.");
-        const double spherical_fraction = std::min(
-          1.0,
-          std::max(0.0, 2.0 * radius - std::abs(center_s[row] - time_nodes[node]))
-        );
-        const double x = std::cos(pi * spherical_fraction);
-        double cdf = (x + 1.0) / 2.0;
-        if (l_max >= 1) {
-          double p_x_previous = 1.0;
-          double p_x_current = x;
-          for (int ell = 1; ell <= l_max; ++ell) {
-            const double factor_one = static_cast<double>(2 * ell + 1);
-            const double factor_two = static_cast<double>(ell);
-            const double denominator = static_cast<double>(ell + 1);
-            const double p_x_next =
-              (factor_one * x * p_x_current - factor_two * p_x_previous) / denominator;
-            cdf += coefficients(node, ell) * rho_legendre(row, ell) *
-              (p_x_next - p_x_previous) / (2.0 * factor_one);
-            p_x_previous = p_x_current;
-            p_x_current = p_x_next;
-          }
-        }
-        out(row, col) += weight * (1.0 - clip_probability(cdf));
-      }
-    }
-  }
-
-  for (int col = 0; col < n_cols; ++col) {
-    for (int row = 0; row < n_rows; ++row) {
-      out(row, col) = clip_probability(out(row, col));
-    }
-  }
-  return out;
-}
-
+// 0.5 * { arccos(x'omega) / pi + |s - t| } at the sorted sample distances.
+// The conditional spherical profiles are represented by a row of Legendre
+// coefficients at each time quadrature node.
 // With delta = |center_s - time_node|, the spherical probability is
 // zero up to delta / 2 and one from (1 + delta) / 2.
 // Binary searches isolate the radii that need the Legendre recurrence.

@@ -6,11 +6,6 @@ test_that("distant HvMF points do not relax the scale check of other points", {
   expect_identical(normalize_hvmf_hq_data(x, common_scale = TRUE), x)
   expect_error(normalize_hvmf_hq_data(rbind(x, c(1.002, 0, 0)),
                                       common_scale = TRUE), "common hyperboloid")
-  reference <- attr(normalize_hvmf_hq_data(2 * x, common_scale = TRUE,
-                                           keep_scale = TRUE), "input_scale")
-  expect_error(normalize_hvmf_hq_data(rbind(2 * far, c(1, 0, 0)),
-                                      reference_scale = reference),
-               "observation scale or all have unit scale")
 })
 
 test_that("polar HvMF samples yield finite MLEs", {
@@ -200,20 +195,24 @@ test_that("conditional vMF first moment is correct in H^10", {
 
 test_that("gof_test admits exact HvMF samples far from the vertex", {
   mu <- c(cosh(1), sinh(1), 0)
+  # A coarse derivative grid suffices to check that the data are admitted
+  run <- function(data) {
+    gof_test(data, "hvmf", B = 2L, seed = 1L, statistics = "ks",
+             control = list(derivative_grid_size = 129L))
+  }
   for (kappa in c(0.1, 50)) {
     set.seed(2)
-    x <- rhvmf_polar(300L, mu, kappa)
+    # The first 60 points keep the sample-grid KS cheap and still include a
+    # point with a large rounding error
+    x <- rhvmf_polar(300L, mu, kappa)[1:60, ]
     if (kappa < 1) {
       # The rounding of x0^2 - |x|^2 exceeds 1e-12 in this sample
       expect_gt(max(abs(x[, 1L]^2 - rowSums(x[, -1L]^2) - 1)), 1e-12)
     }
-    result <- gof_test(x, "hvmf", B = 2L, seed = 1L, statistics = "ks",
-                       ks_grid = list(omega_grid = x[1:3, ], t_grid = c(0.5, 2)))
+    result <- run(x)
     expect_true(all(is.finite(result$bootstrap$statistics$ks)))
-    # Same sample on another hyperboloid, with centers in the observation scale
-    scaled <- gof_test(3 * x, "hvmf", B = 2L, seed = 1L, statistics = "ks",
-                       ks_grid = list(omega_grid = 3 * rbind(c(1, 0, 0), mu),
-                                      t_grid = c(0.5, 2)))
+    # Same sample on another hyperboloid
+    scaled <- run(3 * x)
     expect_true(all(is.finite(scaled$bootstrap$statistics$ks)))
   }
 })

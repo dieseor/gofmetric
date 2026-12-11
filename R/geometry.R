@@ -1,7 +1,6 @@
 # Hyperboloid and sphere coordinates and distances.
 
-normalize_hvmf_hq_data <- function(data, common_scale = FALSE,
-                                   reference_scale = NULL, keep_scale = FALSE) {
+normalize_hvmf_hq_data <- function(data, common_scale = FALSE) {
   if (is.vector(data)) {
     data <- matrix(data, nrow = 1L)
   } else {
@@ -34,20 +33,13 @@ normalize_hvmf_hq_data <- function(data, common_scale = FALSE,
   tol <- 1e-12 * squared_radii + rounding
   scale_range <- c(max(squared_radii - tol), min(squared_radii + tol))
   unit <- scale_range[1L] <= 1 && scale_range[2L] >= 1
-  if (!is.null(reference_scale)) {
-    if (!unit && max(scale_range[1L], reference_scale[1L]) >
-        min(scale_range[2L], reference_scale[2L])) {
-      stop("Fixed KS centers must all have the observation scale or all have ",
-           "unit scale.", call. = FALSE)
-    }
-  } else if (common_scale && scale_range[1L] > scale_range[2L]) {
+  if (common_scale && scale_range[1L] > scale_range[2L]) {
     stop("HvMF observations must lie on a common hyperboloid.", call. = FALSE)
   } else if (!common_scale && !unit) {
     stop("HvMF data rows must satisfy <x, x>_M = -1 up to tolerance.")
   }
 
   if (!unit) data <- data / sqrt(squared_radii)
-  if (keep_scale) attr(data, "input_scale") <- scale_range
   data
 }
 hvmf_minkowski_inner_product <- function(x, y) {
@@ -99,19 +91,8 @@ jp_normalize_unit_vector <- function(x, arg_name = "x", min_length = 3L) {
 
   x / x_norm
 }
-has_common_scale <- function(scales, tol) {
-  1 - min(scales) / max(scales) <= tol
-}
-check_fixed_center_scale <- function(scales, reference_scale, tol) {
-  if (!all(abs(scales - 1) <= tol) &&
-      !all(abs(scales / reference_scale - 1) <= tol)) {
-    stop("Fixed KS centers must all have the observation scale or all have ",
-         "unit scale.", call. = FALSE)
-  }
-}
-jp_normalize_unit_matrix <- function(
-  x, arg_name = "x", min_ncol = 3L, common_radius = FALSE,
-  reference_scale = NULL, keep_scale = FALSE) {
+jp_normalize_unit_matrix <- function(x, arg_name = "x", min_ncol = 3L,
+                                     common_radius = FALSE) {
   if (is.vector(x)) {
     x <- matrix(x, nrow = 1L)
   } else {
@@ -132,17 +113,13 @@ jp_normalize_unit_matrix <- function(
                  arg_name))
   }
 
-  tol <- sqrt(.Machine$double.eps)
-  if (!is.null(reference_scale)) {
-    check_fixed_center_scale(norms, reference_scale, tol)
-  } else if (common_radius && !has_common_scale(norms, tol)) {
+  if (common_radius &&
+      1 - min(norms) / max(norms) > sqrt(.Machine$double.eps)) {
     stop("Observations must lie on a common sphere centered at the origin.",
          call. = FALSE)
   }
 
-  x <- x / norms
-  if (keep_scale) attr(x, "input_scale") <- max(norms)
-  x
+  x / norms
 }
 jp_uniform_sphere <- function(n, ambient_dim) {
   z <- matrix(rnorm(n * ambient_dim), nrow = n, ncol = ambient_dim)

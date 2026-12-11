@@ -41,10 +41,9 @@ coerce_logistic_gaussian_simplex_matrix <- function(data) {
 
   data
 }
-normalize_logistic_gaussian_data <- function(data, control = list(), common_scale = FALSE,
-                              reference_scale = NULL, keep_scale = FALSE) {
+normalize_logistic_gaussian_data <- function(data, control = list(),
+                                             common_scale = FALSE) {
   if (inherits(data, "logistic_gaussian_simplex_data")) {
-    if (keep_scale) attr(data, "input_scale") <- 1
     return(data)
   }
 
@@ -67,10 +66,9 @@ normalize_logistic_gaussian_data <- function(data, control = list(), common_scal
     stop("Logistic Gaussian data rows must have finite sums.", call. = FALSE)
   }
   tol <- 1e-8
-  if (!is.null(reference_scale)) {
-    check_fixed_center_scale(row_sums, reference_scale, tol)
-  } else if (common_scale) {
-    if (!all(abs(row_sums - 1) <= tol) && !has_common_scale(row_sums, tol)) {
+  if (common_scale) {
+    if (!all(abs(row_sums - 1) <= tol) &&
+        1 - min(row_sums) / max(row_sums) > tol) {
       stop("Logistic Gaussian observations must have a common row sum.",
            call. = FALSE)
     }
@@ -84,7 +82,7 @@ normalize_logistic_gaussian_data <- function(data, control = list(), common_scal
   basis <- logistic_gaussian_ilr_basis(ncol(simplex))
   ilr_matrix <- clr_matrix %*% basis
 
-  normalized <- structure(
+  structure(
     list(
       simplex = simplex,
       ilr = ilr_matrix,
@@ -94,8 +92,6 @@ normalize_logistic_gaussian_data <- function(data, control = list(), common_scal
     ),
     class = c("logistic_gaussian_simplex_data", "list")
   )
-  if (keep_scale) attr(normalized, "input_scale") <- max(row_sums)
-  normalized
 }
 logistic_gaussian_ilr_matrix <- function(data, control = list()) {
   normalize_logistic_gaussian_data(data, control)$ilr
@@ -215,28 +211,13 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
         normalize_logistic_gaussian_data(omega, control)
       cpp_euclidean_distance_matrix(x$ilr, centers$ilr)
     },
-    normalize_data = function(data, control, keep_scale = FALSE) {
-      normalize_logistic_gaussian_data(data, control, common_scale = TRUE,
-                        keep_scale = keep_scale)
+    normalize_data = function(data, control) {
+      normalize_logistic_gaussian_data(data, control, common_scale = TRUE)
     },
     n_obs = function(data) nrow(data$simplex),
     observation_at = function(data, idx) data$simplex[idx, , drop = TRUE],
-    fast_prepare = function(
-      data,
-      theta_hat,
-      ks_prep = NULL,
-      cvm_prep = NULL,
-      control = list()
-    ) {
-      prep_logistic_gaussian_fast(
-        spec = make_logistic_gaussian_spec(unknown_param = unknown_param),
-        data = data, theta_hat = theta_hat, ks_prep = ks_prep,
-        cvm_prep = cvm_prep, control = control, unknown_param = unknown_param)
-    },
-    extras = list(
-      normalize_centers = function(omega, control, reference_scale) {
-        normalize_logistic_gaussian_data(omega, control, reference_scale = reference_scale)
-      }
-    )
+    fast_prepare = function(...) {
+      prep_logistic_gaussian_fast(..., unknown_param = unknown_param)
+    }
   )
 }

@@ -50,27 +50,28 @@ test_that("observed optimizer warnings are distinct from reestimated refit warni
   }
 })
 
-# Equal weights identify the third replicate independently of chunk scheduling.
+# The weights of the third replicate, as drawn with seed = 1L, identify it
+# independently of chunk scheduling.
 incident_run <- function(action, cores = 1L, fallback = FALSE) {
+  set.seed(1L)
+  zeta <- matrix(rexp(16L), nrow = 4L, ncol = 4L, byrow = TRUE)
+  third <- (zeta / rowMeans(zeta))[3L, ]
   spec <- make_normal_spec("both")
   base_fit <- spec$fit_theta
   spec$fit_theta <- function(data, weights, null, control) {
     fit <- base_fit(data, weights, null, control)
-    if (!is.null(weights) && all(weights == 1)) action(fit) else fit
+    if (identical(weights, third)) action(fit) else fit
   }
   spec$fast_multiplier_fallback <- function(...) "test fallback"
-  draws <- list(1:4, 4:1, rep(1, 4), c(1, 2, 2, 1))
-  i <- 0L
   op <- options(gofmetric.chunk_size = 2L)
   on.exit(options(op), add = TRUE)
   multiplier_bootstrap_gof(
-    c(-2, -1, 0, 2), spec, list(type = "composite"), B = 4L,
-    bootstrap_method = if (fallback) "fast" else "reestimated",
-    n_cores = cores,
-    multipliers = list(mean = 1, sd = 1, generator = function(n) {
-      i <<- i + 1L
-      draws[[i]]
-    })
+    c(-2, -1, 0, 2), spec, list(type = "composite"),
+    statistics = c("ks", "cvm"), B = 4L, alpha = 0.05, n_cores = cores,
+    seed = 1L, bootstrap_method = if (fallback) "fast" else "reestimated",
+    keep = list(observed_profiles = FALSE, bootstrap_statistics = TRUE,
+                bootstrap_thetas = FALSE),
+    control = list()
   )
 }
 
@@ -116,7 +117,14 @@ test_that("a non-finite bootstrap statistic prevents inference", {
   )
   expect_error(multiplier_bootstrap_gof(c(-1, 0, 1), spec,
                                         list(type = "composite"), B = 2L,
-                                        statistics = "cvm", seed = 3L),
+                                        statistics = "cvm", seed = 3L,
+                                        alpha = 0.05, n_cores = 1L,
+                                        bootstrap_method = "reestimated",
+                                        keep = list(
+                                          observed_profiles = FALSE,
+                                          bootstrap_statistics = TRUE,
+                                          bootstrap_thetas = FALSE),
+                                        control = list()),
                "normal bootstrap replicate 1 .*cvm statistic.*non-finite")
 })
 

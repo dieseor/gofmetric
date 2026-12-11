@@ -273,9 +273,7 @@ make_restricted_spiked_normal_spec <- function() {
   make_gaussian_spec(
     name = "restricted_spiked_normal_euclidean",
     label = "restricted-spiked normal",
-    fit_theta = function(data, weights = NULL, null, control = list()) {
-      fit_restricted_spiked_normal_theta(data, weights, null, control)
-    },
+    fit_theta = fit_restricted_spiked_normal_theta,
     gauss = function(theta) {
       spectral <- eigen(theta$Sigma, symmetric = TRUE)
       list(mu = theta$theta, eigenvalues_full = spectral$values,
@@ -288,18 +286,6 @@ make_restricted_spiked_normal_spec <- function() {
       cpp_euclidean_distance_matrix(data, normalize_mvnormal_data(omega, control))
     },
     normalize_data = normalize_mvnormal_data,
-    n_obs = nrow,
-    observation_at = function(data, idx) data[idx, , drop = TRUE],
-    fast_prepare = function(data, theta_hat, ks_prep = NULL, cvm_prep = NULL,
-                            control = list()) {
-      prep_restricted_spiked_normal_fast(
-        spec = make_restricted_spiked_normal_spec(),
-        data = data,
-        theta_hat = theta_hat,
-        ks_prep = ks_prep,
-        cvm_prep = cvm_prep,
-        control = control
-      )
-    }
+    fast_prepare = prep_restricted_spiked_normal_fast
   )
 }

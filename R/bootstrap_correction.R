@@ -385,17 +385,6 @@ hvmf_profile_and_deriv_xi <- function(
     table = table
   )
 }
-profile_deriv_stack_centers <- function(
-  centers,
-  thresholds,
-  evaluator
-) {
-  centers <- as.matrix(centers)
-  thresholds <- as.matrix(thresholds)
-  do.call(rbind, lapply(seq_len(nrow(centers)), function(i) {
-    evaluator(centers[i, ], thresholds[i, ])
-  }))
-}
 fast_parse_deriv_control <- function(control = list(),
                                      default_method = "score_mc",
                                      default_mc_size = 1000L) {
@@ -492,8 +481,13 @@ fast_validate_vhat <- function(
     ))
   }
 }
-# Store auxiliary distances in rows indexed by center.
-sort_aux_distances <- function(aux_distances, mode) {
+# Score Monte Carlo derivative table: the auxiliary distances to each
+# center, sorted, with their orders (one row per center). The centers are the
+# KS centers, or the sample points when CvM is requested alone: the only
+# table the fast bootstrap reads.
+fast_score_mc_derivs <- function(spec, aux_sample, data, ks_prep, control) {
+  centers <- if (is.null(ks_prep)) data else ks_prep$omega_grid
+  aux_distances <- spec$distance_matrix(aux_sample, centers, control)
   n_aux <- nrow(aux_distances)
   n_centers <- ncol(aux_distances)
   order_matrix <- t(vapply(seq_len(n_centers), function(j) {
@@ -503,72 +497,8 @@ sort_aux_distances <- function(aux_distances, mode) {
   for (j in seq_len(n_centers)) {
     sorted_distances[j, ] <- aux_distances[order_matrix[j, ], j]
   }
-  list(mode = mode, aux_order_matrix = order_matrix,
+  list(aux_order_matrix = order_matrix,
        aux_sorted_distance_matrix = sorted_distances)
-}
-fast_D_ks <- function(
-  spec,
-  aux_sample,
-  Psi_aux,
-  ks_prep,
-  control = list()
-) {
-  if (is.null(ks_prep)) {
-    return(NULL)
-  }
-
-  aux_distance_matrix <- spec$distance_matrix(aux_sample, ks_prep$omega_grid,
-                                              control)
-  if (identical(ks_prep$ks_grid_mode %||% "fixed",
-                "sample_points_unique_distances")) {
-    return(sort_aux_distances(aux_distance_matrix,
-                              "sample_points_unique_distances"))
-  }
-
-  n_aux <- nrow(aux_distance_matrix)
-  threshold_matrix <- matrix(
-    rep(as.numeric(ks_prep$t_grid), each = n_aux),
-    nrow = n_aux,
-    ncol = length(ks_prep$t_grid)
-  )
-  indicator_blocks <- lapply(seq_len(ncol(aux_distance_matrix)), function(k) {
-    distance_block <- matrix(
-      rep.int(aux_distance_matrix[, k], length(ks_prep$t_grid)),
-      nrow = n_aux,
-      ncol = length(ks_prep$t_grid),
-      byrow = FALSE
-    )
-    (distance_block <= threshold_matrix) * 1
-  })
-
-  crossprod(do.call(cbind, indicator_blocks), Psi_aux) / nrow(Psi_aux)
-}
-fast_D_cvm <- function(spec, aux_sample, data, cvm_prep,
-                       control = list()) {
-  if (is.null(cvm_prep)) {
-    return(NULL)
-  }
-
-  aux_distance_matrix <- spec$distance_matrix(aux_sample, data, control)
-  sort_aux_distances(aux_distance_matrix,
-                     "sample_points_unique_distances_sorted_rows")
-}
-fast_reuse_sample_ks_deriv_for_cvm <- function(
-  D_ks,
-  cvm_prep
-) {
-  if (!isTRUE(cvm_prep$shared_with_ks) ||
-      !is.list(D_ks) ||
-      !identical(D_ks$mode %||% "", "sample_points_unique_distances")) {
-    return(NULL)
-  }
-
-  list(
-    mode = "sample_points_unique_distances_sorted_rows",
-    aux_order_matrix = D_ks$aux_order_matrix,
-    aux_sorted_distance_matrix = D_ks$aux_sorted_distance_matrix,
-    shared_with_ks = TRUE
-  )
 }
 prep_fast_score_model <- function(
   spec,
@@ -607,26 +537,8 @@ prep_fast_score_model <- function(
   fast_validate_vhat(
     Vhat = Vhat,
     diagnostics = vhat_diagnostics,
-    label = sprintf("fast multiplier preparation for model '%s'", spec$name),
-    rcond_tol = 1e-12
+    label = sprintf("fast multiplier preparation for model '%s'", spec$name)
   )
-  D_ks <- fast_D_ks(
-    spec = spec,
-    aux_sample = aux_sample,
-    Psi_aux = Psi_aux,
-    ks_prep = ks_prep,
-    control = control
-  )
-  D_cvm <- fast_reuse_sample_ks_deriv_for_cvm(D_ks, cvm_prep)
-  if (is.null(D_cvm)) {
-    D_cvm <- fast_D_cvm(
-      spec = spec,
-      aux_sample = aux_sample,
-      data = data,
-      cvm_prep = cvm_prep,
-      control = control
-    )
-  }
 
   list(
     S_obs = S_obs,
@@ -634,11 +546,9 @@ prep_fast_score_model <- function(
     Psi_aux = Psi_aux,
     vhat_method = vhat_method,
     vhat_diagnostics = vhat_diagnostics,
-    derivative_method = "score_mc",
     derivative_mc_size = derivative_control$derivative_mc_size,
-    derivative_mc_seed = if (is.null(derivative_control$derivative_mc_seed)) NA_integer_ else derivative_control$derivative_mc_seed,
-    D_ks = D_ks,
-    D_cvm = D_cvm
+    derivative_mc_seed = derivative_control$derivative_mc_seed %||% NA_integer_,
+    D = fast_score_mc_derivs(spec, aux_sample, data, ks_prep, control)
   )
 }
 
@@ -663,30 +573,32 @@ profile_deriv_nonnegative_square <- function(
   max(value, 0)
 }
 
-stack_deterministic_profile_derivs <- function(
-    ks_prep, cvm_prep, ks_centers, data_centers, evaluator) {
-  D_ks <- if (is.null(ks_prep)) {
-    NULL
-  } else if (identical(ks_prep$ks_grid_mode %||% "fixed",
-                       "sample_points_unique_distances")) {
-    list(mode = "sample_points_unique_distances",
-         derivative_sorted = profile_deriv_stack_centers(
-           ks_centers, ks_prep$sorted_distance_matrix, evaluator))
-  } else {
-    do.call(rbind, lapply(seq_len(nrow(ks_centers)), function(i) {
-      evaluator(ks_centers[i, ], ks_prep$t_grid)
-    }))
+# Fast preparation of the deterministic (quadrature) routes: derivative
+# tables at the sorted sample distances of each center, evaluated by
+# `evaluator(center, thresholds)`. The centers are the KS centers, or the
+# sample points when CvM is requested alone. Vhat is validated only when
+# `validate_label` names the route.
+prep_fast_quadrature_model <- function(S_obs, Vhat, par0, vhat_method,
+                                       ks_prep, cvm_prep, ks_centers,
+                                       data_centers, evaluator,
+                                       validate_label = NULL) {
+  vhat_diagnostics <- fast_vhat_diagnostics(Vhat, par0)
+  if (!is.null(validate_label)) {
+    fast_validate_vhat(Vhat = Vhat, diagnostics = vhat_diagnostics,
+                       label = validate_label)
   }
-  D_cvm <- if (is.null(cvm_prep)) {
-    NULL
-  } else if (isTRUE(cvm_prep$shared_with_ks) &&
-             is.list(D_ks) && !is.null(D_ks$derivative_sorted)) {
-    list(mode = "sample_points_unique_distances_sorted_rows",
-         derivative_sorted = D_ks$derivative_sorted, shared_with_ks = TRUE)
-  } else {
-    list(mode = "sample_points_unique_distances_sorted_rows",
-         derivative_sorted = profile_deriv_stack_centers(
-           data_centers, cvm_prep$sorted_distance_matrix, evaluator))
-  }
-  list(D_ks = D_ks, D_cvm = D_cvm)
+  centers <- as.matrix(if (is.null(ks_prep)) data_centers else ks_centers)
+  thresholds <- (ks_prep %||% cvm_prep)$sorted_distance_matrix
+  list(
+    S_obs = S_obs,
+    Vhat = Vhat,
+    vhat_method = vhat_method,
+    vhat_diagnostics = vhat_diagnostics,
+    derivative_mc_size = NA_integer_,
+    derivative_mc_seed = NA_integer_,
+    D = list(derivative_sorted = do.call(rbind, lapply(
+      seq_len(nrow(centers)), function(i) {
+        evaluator(centers[i, ], thresholds[i, ])
+      })))
+  )
 }

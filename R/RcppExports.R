@@ -9,12 +9,8 @@ cpp_dp_legendre_matrix <- function(x, l_max) {
     .Call(`_gofmetric_cpp_dp_legendre_matrix`, x, l_max)
 }
 
-cpp_fast_sample_ks_cvm_stats_contiguous_double <- function(centered_weights, score_block, obs_order_matrix, tie_end_matrix, correction_matrix, scale_factor, compute_ks = TRUE, compute_cvm = TRUE) {
-    .Call(`_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double`, centered_weights, score_block, obs_order_matrix, tie_end_matrix, correction_matrix, scale_factor, compute_ks, compute_cvm)
-}
-
-cpp_spherical_time_profile_block <- function(radii, rho, center_s, time_nodes, time_weights, coefficients) {
-    .Call(`_gofmetric_cpp_spherical_time_profile_block`, radii, rho, center_s, time_nodes, time_weights, coefficients)
+cpp_fast_sample_ks_cvm_stats_contiguous_double <- function(centered_weights, score_block, obs_order_matrix, tie_end_matrix, correction_matrix, compute_ks, compute_cvm) {
+    .Call(`_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double`, centered_weights, score_block, obs_order_matrix, tie_end_matrix, correction_matrix, compute_ks, compute_cvm)
 }
 
 cpp_spherical_time_profile_block_sorted <- function(radii, rho, center_s, time_nodes, time_weights, coefficients) {

@@ -174,12 +174,8 @@ make_normal_spec <- function(unknown_param = NULL) {
     n_obs = length,
     observation_at = function(data, idx) data[[idx]],
     extras = list(
-      fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
-                                         cvm_prep = NULL, control = list()) {
-        prep_normal_fast(spec = make_normal_spec(unknown_param = unknown_param),
-                         data = data, theta_hat = theta_hat, ks_prep = ks_prep,
-                         cvm_prep = cvm_prep, control = control,
-                         unknown_param = unknown_param)
+      fast_multiplier_prepare = function(...) {
+        prep_normal_fast(..., unknown_param = unknown_param)
       }
     )
   )
@@ -291,14 +287,7 @@ make_normal_sigma_Id_spec <- function() {
   # N(mu, sigma^2 I) is a multivariate normal: reuse its distance and profiles
   spec <- make_mvnormal_spec(unknown_param = "both")
   spec$name <- "normal_sigma_Id_euclidean"
-  spec$fit_theta <- function(data, weights = NULL, null, control = list()) {
-    fit_normal_sigma_Id_theta(data, weights, null, control)
-  }
-  spec$fast_multiplier_prepare <- function(data, theta_hat, ks_prep = NULL,
-                                           cvm_prep = NULL, control = list()) {
-    prep_normal_sigma_Id_fast(spec = make_normal_sigma_Id_spec(), data = data,
-                  theta_hat = theta_hat, ks_prep = ks_prep, cvm_prep = cvm_prep,
-                  control = control)
-  }
+  spec$fit_theta <- fit_normal_sigma_Id_theta
+  spec$fast_multiplier_prepare <- prep_normal_sigma_Id_fast
   spec
 }

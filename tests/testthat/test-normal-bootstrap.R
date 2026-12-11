@@ -48,14 +48,10 @@ test_that("normal weighted estimators match analytic formulas", {
 
 test_that("normal composite nulls run for mu, sigma and both", {
   x <- c(-0.8, -0.2, 0.1, 0.5, 1.4, 2.0)
-  ks_grid <- list(
-    omega_grid = seq(-1.5, 2.5, length.out = 3),
-    t_grid = c(0.3, 0.8)
-  )
 
   result_mu <- gof_test(
     x, "normal", null = list(type = "composite", fixed = list(sigma = 1)),
-    ks_grid = ks_grid, B = 5, seed = 11, bootstrap = "reestimated",
+    B = 5, seed = 11, bootstrap = "reestimated",
     keep = list(bootstrap_statistics = TRUE))
   expect_equal(result_mu$observed$theta_hat$mu, mean(x))
   expect_equal(result_mu$observed$theta_hat$sigma, 1)
@@ -64,13 +60,13 @@ test_that("normal composite nulls run for mu, sigma and both", {
 
   result_sigma <- gof_test(
     x, "normal", null = list(type = "composite", fixed = list(mu = 0)),
-    ks_grid = ks_grid, B = 5, seed = 12, bootstrap = "reestimated",
+    B = 5, seed = 12, bootstrap = "reestimated",
     keep = list(bootstrap_statistics = TRUE))
   expect_equal(result_sigma$observed$theta_hat$sigma, sqrt(mean(x^2)))
   expect_equal(result_sigma$observed$theta_hat$mu, 0)
 
   result_both <- gof_test(x, "normal", null = list(type = "composite"),
-                          ks_grid = ks_grid, B = 5, seed = 13,
+                          B = 5, seed = 13,
                           bootstrap = "reestimated",
                           keep = list(bootstrap_statistics = TRUE))
   expect_true(is.finite(result_both$observed$theta_hat$mu))

@@ -10,7 +10,9 @@ test_that("FAST uses the uniform information when the observed concentration is 
   for (p in c(2L, 3L)) {
     x <- rbind(diag(p), -diag(p))
     n <- nrow(x)
-    weights <- rbind(rep(1, n), seq_len(n), c(8, rep(1, n - 1L)))
+    # The Exp(1) multipliers that gof_test() draws with seed = 25L
+    set.seed(25L)
+    weights <- matrix(rexp(3L * n), 3L, byrow = TRUE)
     dots <- tcrossprod(x)
     balls <- lapply(seq_len(n), function(i) outer(dots[i, ], dots[i, ], ">="))
     empirical <- function(probability) {
@@ -26,25 +28,21 @@ test_that("FAST uses the uniform information when the observed concentration is 
       process <- sqrt(n) * (empirical(probability) - empirical_observed - shift)
       c(ks = max(abs(process)), cvm = mean(process^2))
     }))
-    run <- function(method) {
-      i <- 0L
-      gof_test(x, "vmf", B = nrow(weights), seed = 25L, bootstrap = method,
-        distance_type = "geodesic", keep = list(bootstrap_thetas = TRUE),
-        multipliers = list(mean = 1, sd = 1, generator = function(n) {
-          i <<- i + 1L
-          weights[i, ]
-        }))
-    }
-    fast <- run("fast")
+    fast <- gof_test(x, "vmf", B = nrow(weights), seed = 25L,
+                     bootstrap = "fast", distance_type = "geodesic")
     expect_identical(fast$observed$theta_hat$kappa, 0)
     expect_identical(fast$bootstrap$used, "fast")
     for (stat in c("ks", "cvm")) {
       expect_lt(max(abs(fast$bootstrap$statistics[[stat]] - expected[, stat])),
                 1e-12)
     }
-    reestimated <- run("reestimated")
-    expect_equal(reestimated$bootstrap$theta_star[[1L]]$kappa, 0)
-    expect_gt(reestimated$bootstrap$theta_star[[2L]]$kappa, 0)
+    # Refits reach zero concentration only with balanced weights
+    refit <- function(w) {
+      make_vmf_spec("geodesic")$fit_theta(x, w / mean(w),
+                                          list(type = "composite"), list())
+    }
+    expect_equal(refit(rep(1, n))$kappa, 0)
+    expect_gt(refit(seq_len(n))$kappa, 0)
   }
 })
 

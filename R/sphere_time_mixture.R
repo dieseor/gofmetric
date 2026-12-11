@@ -7,12 +7,9 @@ stm_weight_eps <- 0.01
 stm_shape_lower <- 1e-6
 stm_shape_upper <- 1e3
 
-normalize_spherical_time_spec_data <- function(data, common_radius = FALSE,
-                                               reference_scale = NULL,
-                                               keep_scale = FALSE) {
+normalize_spherical_time_spec_data <- function(data, common_radius = FALSE) {
   if (is.list(data) && !is.null(data$x) && !is.null(data$s)) {
-    return(spherical_time_validate_data(data$x, data$s, common_radius,
-                                        reference_scale, keep_scale))
+    return(spherical_time_validate_data(data$x, data$s, common_radius))
   }
 
   mat <- as.matrix(data)
@@ -25,9 +22,7 @@ normalize_spherical_time_spec_data <- function(data, common_radius = FALSE,
   spherical_time_validate_data(
     x = mat[, 1:3, drop = FALSE],
     s = mat[, 4L],
-    common_radius = common_radius,
-    reference_scale = reference_scale,
-    keep_scale = keep_scale
+    common_radius = common_radius
   )
 }
 # Admitted data are a list with `x` and `s`; admitted centers are rows (x1, x2,
@@ -61,65 +56,6 @@ spherical_time_spec_distance_matrix <- function(data, omega, control = list()) {
     temporal <- abs(outer(left$s, right$s[idx], FUN = "-"))
 
     out[, idx] <- 0.5 * (spatial + temporal)
-  }
-
-  out
-}
-spherical_time_spec_profile_eval <- function(omega, t, theta, control = list()) {
-  omega <- as.numeric(omega)
-  center <- list(x = matrix(omega[1:3], nrow = 1L), s = omega[[4L]])
-  fit <- theta
-
-  t <- as.numeric(t)
-  quadrature <- spherical_time_temporal_quadrature(
-    fit$beta,
-    n_nodes = as.integer(control$time_quad_n %||% 64L)
-  )
-  coefficients <- spherical_time_conditional_legendre_coefs(
-    fit$gamma,
-    quadrature$nodes,
-    l_max = as.integer(control$profile_l_max %||% 100L),
-    quad_n = as.integer(control$profile_quad_n %||% 400L)
-  )
-
-  as.numeric(spherical_time_profile_block(
-    radii = matrix(t, nrow = 1L),
-    rho = center$x[1L, 3L],
-    center_s = center$s,
-    time_nodes = quadrature$nodes,
-    time_weights = quadrature$weights,
-    coefficients = coefficients
-  ))
-}
-spherical_time_spec_sample_profile_matrix_eval <- function(
-  data,
-  distance_matrix,
-  theta,
-  control = list()
-) {
-  prepared <- spherical_time_spec_sample_profile_sorted_prepare(
-    data = data,
-    sorted_distance_matrix = distance_matrix,
-    theta = theta,
-    control = control
-  )
-
-  block_size <- 8L
-
-  n <- prepared$n
-  out <- matrix(0, nrow = n, ncol = n)
-
-  for (block_start in seq.int(1L, n, by = block_size)) {
-    block_end <- min(block_start + block_size - 1L, n)
-    row_indices <- block_start:block_end
-    out[row_indices, ] <- spherical_time_profile_block(
-      radii = distance_matrix[row_indices, , drop = FALSE],
-      rho = prepared$rho[row_indices],
-      center_s = prepared$center_s[row_indices],
-      time_nodes = prepared$time_nodes,
-      time_weights = prepared$time_weights,
-      coefficients = prepared$coefficients
-    )
   }
 
   out
@@ -212,36 +148,20 @@ make_spherical_time_mixture_spec <- function() {
       fit_spherical_time_mixture(data$x, data$s, control)
     },
     distance_matrix = spherical_time_spec_distance_matrix,
-    profile_eval = spherical_time_spec_profile_eval,
-    normalize_data = function(data, control = list(), keep_scale = FALSE) {
-      normalize_spherical_time_spec_data(data, common_radius = TRUE,
-                                         keep_scale = keep_scale)
+    # Fast bootstrap only: the sorted-block hooks give every observed profile
+    profile_eval = NULL,
+    normalize_data = function(data, control = list()) {
+      normalize_spherical_time_spec_data(data, common_radius = TRUE)
     },
     n_obs = function(data, control = list()) nrow(data$x),
     observation_at = function(data, idx, control = list()) spherical_time_spec_obs_row(
       data, idx),
     extras = list(
-      normalize_centers = function(omega, control, reference_scale) {
-        centers <- normalize_spherical_time_spec_data(
-          omega, reference_scale = reference_scale)
-        cbind(centers$x, centers$s)
-      },
-      sample_profile_matrix_eval = spherical_time_spec_sample_profile_matrix_eval,
       sample_profile_sorted_prepare =
         spherical_time_spec_sample_profile_sorted_prepare,
       sample_profile_sorted_block_eval =
         spherical_time_spec_sample_profile_sorted_block_eval,
-      fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
-                                         cvm_prep = NULL, control = list()) {
-        prep_spherical_time_fast(
-          spec = make_spherical_time_mixture_spec(),
-          data = data,
-          theta_hat = theta_hat,
-          ks_prep = ks_prep,
-          cvm_prep = cvm_prep,
-          control = control
-        )
-      }
+      fast_multiplier_prepare = prep_spherical_time_fast
     )
   )
 }
@@ -258,11 +178,8 @@ fit_spherical_time_mixture <- function(x, s, control = list()) {
   list(beta = fit_spherical_time_temporal_beta_mixture2(s),
        gamma = fit_spherical_time_spatial_mixture(x, s, control = control))
 }
-spherical_time_validate_data <- function(x, s, common_radius = FALSE,
-                              reference_scale = NULL, keep_scale = FALSE) {
-  x <- jp_normalize_unit_matrix(x, common_radius = common_radius,
-                                reference_scale = reference_scale,
-                                keep_scale = keep_scale)
+spherical_time_validate_data <- function(x, s, common_radius = FALSE) {
+  x <- jp_normalize_unit_matrix(x, common_radius = common_radius)
   if (ncol(x) != 3L) {
     stop("The spherical time mixture model supports only S^2 data.")
   }
@@ -270,13 +187,7 @@ spherical_time_validate_data <- function(x, s, common_radius = FALSE,
       any(!is.finite(s)) || any(s <= 0 | s >= 1)) {
     stop("s must contain one finite value in (0, 1) for each row of x.")
   }
-  s <- as.numeric(s)
-  data <- list(x = x, s = s)
-  if (keep_scale) {
-    attr(data, "input_scale") <- attr(x, "input_scale", exact = TRUE)
-    attr(data$x, "input_scale") <- NULL
-  }
-  data
+  list(x = x, s = as.numeric(s))
 }
 spherical_time_pack_par <- function(fit) {
   c(spherical_time_temporal_pack_beta(fit$beta),
@@ -345,13 +256,6 @@ spherical_time_conditional_legendre_coefs <- function(gamma, time_nodes, l_max =
   coefficients <- t(sweep(moments, 1L, (2 * ell + 1) / 2, FUN = "*"))
   coefficients[, 1L] <- 1
   coefficients
-}
-spherical_time_profile_block <- function(radii, rho, center_s, time_nodes,
-                                         time_weights, coefficients) {
-  cpp_spherical_time_profile_block(as.matrix(radii), as.numeric(rho),
-                                   as.numeric(center_s), as.numeric(time_nodes),
-                                   as.numeric(time_weights),
-                                   as.matrix(coefficients))
 }
 spherical_time_profile_block_sorted <- function(radii, rho, center_s, time_nodes,
                                                 time_weights, coefficients) {

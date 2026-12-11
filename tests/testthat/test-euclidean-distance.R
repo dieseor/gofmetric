@@ -21,8 +21,6 @@ test_that("rectangular Euclidean distances preserve ties and exact translations"
     grid <- matrix(as.double(1:35), ncol = 1)
     expect_identical(
       distance(line, grid), abs(outer(line[, 1], grid[, 1], "-")))
-    expect_error(
-      distance(x, matrix(1, 1, 3)), "incompatible ambient dimensions")
   }
 })
 
@@ -61,7 +59,7 @@ test_that("normal and simplex adapters use direct distances to arbitrary centers
                     make_logistic_gaussian_ar1_spec())) {
     expect_equal(as.numeric(spec$distance_matrix(z, external)), reference,
                  tolerance = 1e-14)
-    D <- derive_sample_ks_grid_components(z, spec)$distance_matrix
+    D <- spec$distance_matrix(z, build_sample_omega_grid(spec, z))
     expect_identical(diag(D), numeric(nrow(z)))
     expect_identical(D, t(D))
   }

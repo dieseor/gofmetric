@@ -72,15 +72,14 @@ test_that("logistic Gaussian bootstrap supports simple and composite nulls", {
   mu_ilr <- c(0.2, -0.3)
   Sigma_ilr <- matrix(c(0.35, 0.08, 0.08, 0.30), nrow = 2L)
   x <- rlogistic_gaussian_simplex(20, mu_ilr = mu_ilr, Sigma_ilr = Sigma_ilr)
-  ks_grid <- NULL
 
   simple_null <- list(type = "simple",
                       theta = list(mu_ilr = mu_ilr, Sigma_ilr = Sigma_ilr))
   result_1 <- gof_test(h0 = "logistic_gaussian", data = x, null = simple_null,
-                       statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 8,
+                       statistics = c("ks", "cvm"), B = 8,
                        seed = 42, n_cores = 1, bootstrap = "reestimated")
   result_2 <- gof_test(h0 = "logistic_gaussian", data = x, null = simple_null,
-                       statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 8,
+                       statistics = c("ks", "cvm"), B = 8,
                        seed = 42, n_cores = 1, bootstrap = "reestimated")
 
   expect_equal(
@@ -157,22 +156,23 @@ test_that("logistic Gaussian fast preparation uses Gaussian MLE influence correc
     null = list(type = "composite"),
     control = list()
   )
-  ks_grid <- list(
-    omega_grid = x[1:4, , drop = FALSE],
-    t_grid = c(0.35, 0.8)
-  )
-  ks_prep <- prep_ks_obs(
+  # KS and CvM share the sample preparation
+  ks_prep <- prep_sample_obs(
     x_data,
+    build_sample_omega_grid(spec, x_data),
     spec,
     theta_hat,
-    ks_grid
+    control = list(),
+    light = TRUE,
+    keep_profiles = FALSE,
+    n_cores = 1L
   )
-  cvm_prep <- prep_cvm_obs(x_data, spec, theta_hat, light = TRUE)
   prep <- spec$fast_multiplier_prepare(
+    spec = spec,
     data = x_data,
     theta_hat = theta_hat,
     ks_prep = ks_prep,
-    cvm_prep = cvm_prep,
+    cvm_prep = ks_prep,
     control = list(
       derivative_mc_size = 700L,
       derivative_mc_seed = 1102L
@@ -195,10 +195,7 @@ test_that("logistic Gaussian fast preparation uses Gaussian MLE influence correc
   expect_equal(dim(prep$S_obs), c(nrow(x), d + p_sigma))
   expect_equal(dim(prep$Psi_aux), c(700, d + p_sigma))
   expect_equal(dim(prep$Vhat), c(d + p_sigma, d + p_sigma))
-  expect_equal(
-    dim(prep$D_ks),
-    c(nrow(ks_grid$omega_grid) * length(ks_grid$t_grid), d + p_sigma))
-  expect_equal(dim(prep$D_cvm$aux_order_matrix), c(nrow(x), 700L))
+  expect_equal(dim(prep$D$aux_order_matrix), c(nrow(x), 700L))
   expect_equal(prep$S_obs, expected_if, tolerance = 1e-12)
   expect_equal(prep$Vhat, diag(d + p_sigma), tolerance = 1e-12)
   expect_lt(prep$vhat_diagnostics$score_mean_aux_norm, 0.35)

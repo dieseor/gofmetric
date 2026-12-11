@@ -26,13 +26,9 @@ test_that("additional supported models run through the fast multiplier branch", 
     mu = c(cosh(0.35), sinh(0.35), 0),
     kappa = 3
   )
-  ks_grid_hvmf <- list(
-    omega_grid = x_hvmf[1:3, , drop = FALSE],
-    t_grid = c(0.3, 0.8)
-  )
   result_hvmf <- gof_test(h0 = "hvmf", data = x_hvmf,
                           null = list(type = "composite"), statistics = "ks",
-                          ks_grid = ks_grid_hvmf, B = 3, seed = 10, n_cores = 1,
+                          B = 3, seed = 10, n_cores = 1,
                           control = list(derivative_method = "quadrature"),
                           bootstrap = "fast")
   expect_identical(result_hvmf$bootstrap$used, "fast")
@@ -41,11 +37,7 @@ test_that("additional supported models run through the fast multiplier branch", 
   x_sc <- r_sph_small_circle(12, mu = c(0, 0, 1), kappa = 8, nu = 0.3)
   result_sc <- gof_test(
     h0 = "small_circle", data = x_sc, null = list(type = "composite"),
-    statistics = "ks",
-    ks_grid = list(
-      omega_grid = sphere_lattice(4),
-      t_grid = c(0.5, 1)
-    ), B = 3,
+    statistics = "ks", B = 3,
     seed = 12, n_cores = 1, distance_type = "geodesic",
     control = list(
       derivative_mc_size = 600L,
@@ -73,12 +65,15 @@ test_that("fast multiplier defaults to Vhat from the auxiliary score outer produ
     stats::rnorm(n_aux, mean = par[[1L]], sd = exp(par[[2L]]))
   }
 
-  ks_grid <- list(omega_grid = seq(-1, 1, length.out = 2), t_grid = c(0.5, 1))
-  ks_prep <- prep_ks_obs(
-    x,
-    spec,
-    theta_hat,
-    ks_grid
+  ks_prep <- prep_sample_obs(
+    data = x,
+    centers = build_sample_omega_grid(spec, x),
+    spec = spec,
+    theta_hat = theta_hat,
+    control = list(),
+    light = TRUE,
+    keep_profiles = FALSE,
+    n_cores = 1L
   )
   prep <- prep_fast_score_model(
     spec = spec,
@@ -97,8 +92,7 @@ test_that("fast multiplier defaults to Vhat from the auxiliary score outer produ
   expect_equal(dim(prep$S_obs), c(length(x), 2))
   expect_equal(dim(prep$Psi_aux), c(2000, 2))
   expect_equal(dim(prep$Vhat), c(2, 2))
-  expect_equal(dim(prep$D_ks),
-               c(length(ks_grid$omega_grid) * length(ks_grid$t_grid), 2))
+  expect_equal(dim(prep$D$aux_sorted_distance_matrix), c(length(x), 2000))
   expect_lt(prep$vhat_diagnostics$score_mean_aux_norm, 0.12)
   expect_gt(min(prep$vhat_diagnostics$Vhat_eigenvalues), 0)
 })
@@ -138,10 +132,9 @@ test_that("an interior singular Vhat still errors instead of falling back", {
 
 test_that("fast bootstrap chunking preserves fast multiplier results", {
   x <- rotasym::r_vMF(12, mu = c(1, 0, 0), kappa = 2)
-  ks_grid <- NULL
 
   result_full <- gof_test(h0 = "vmf", data = x, null = list(type = "composite"),
-                          statistics = c("ks", "cvm"), ks_grid = ks_grid,
+                          statistics = c("ks", "cvm"),
                           B = 12, seed = 81, n_cores = 1,
                           control = list(derivative_method = "quadrature"),
                           bootstrap = "fast")
@@ -150,7 +143,7 @@ test_that("fast bootstrap chunking preserves fast multiplier results", {
   on.exit(options(op), add = TRUE)
   result_chunked <- gof_test(
     h0 = "vmf", data = x, null = list(type = "composite"),
-    statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 12, seed = 81,
+    statistics = c("ks", "cvm"), B = 12, seed = 81,
     n_cores = 1,
     control = list(derivative_method = "quadrature"),
     bootstrap = "fast")

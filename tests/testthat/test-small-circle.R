@@ -181,22 +181,18 @@ test_that("Small Circle bootstrap supports simple and composite nulls", {
   set.seed(20260601)
   mu <- c(0, 0, 1)
   x <- r_sph_small_circle(30, mu = mu, kappa = 8, nu = 0.4)
-  ks_grid <- list(
-    omega_grid = sphere_lattice(5),
-    t_grid = seq(1e-8, pi - 1e-8, length.out = 5)
-  )
 
   result_simple <- gof_test(
     h0 = "small_circle", data = x,
     null = list(type = "simple", theta = list(mu = mu, kappa = 8, nu = 0.4)),
-    statistics = c("ks", "cvm"), ks_grid = ks_grid, B = 6, seed = 42,
+    statistics = c("ks", "cvm"), B = 6, seed = 42,
     n_cores = 1, distance_type = "geodesic",
     control = list(profile_l_max = 200L, profile_quad_n = 500L),
     bootstrap = "reestimated")
 
   result_composite <-
     gof_test(h0 = "small_circle", data = x, null = list(type = "composite"), statistics = c("ks",
-    "cvm"), ks_grid = ks_grid, B = 6, seed = 24, n_cores = 1, distance_type = "geodesic", keep = list(
+    "cvm"), B = 6, seed = 24, n_cores = 1, distance_type = "geodesic", keep = list(
       bootstrap_statistics = TRUE,
       bootstrap_thetas = TRUE
     ), control = list(profile_l_max = 200L, profile_quad_n = 500L,

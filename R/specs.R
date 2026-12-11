@@ -7,20 +7,22 @@
   }
 }
 # Data are normalized once by normalize_data; n_obs and observation_at read the
-# normalized data. profile_eval gives F_omega^theta(t). fit_theta returns the supplied parameter
+# normalized data, by default a matrix with one observation per row.
+# profile_eval gives F_omega^theta(t). fit_theta returns the supplied parameter
 # for simple nulls and fits composite nulls without weights for the observed
 # estimate and with zeta_i / zeta_bar for the refits.
-# Fast preparation supplies score rows, positive information (Vhat = -V in
-# the paper's notation) and profile derivatives. If it supplies influence
-# rows instead, they already incorporate the inverse information.
+# fast_multiplier_prepare(spec, data, theta_hat, ks_prep, cvm_prep, control)
+# supplies score rows, positive information (Vhat = -V in the paper's
+# notation) and the profile derivative table D. If it supplies influence rows
+# instead, they already incorporate the inverse information.
 new_model_spec <- function(
   name,
   fit_theta,
   distance_matrix,
   profile_eval,
   normalize_data,
-  n_obs,
-  observation_at,
+  n_obs = nrow,
+  observation_at = function(data, idx) data[idx, , drop = TRUE],
   extras = list()
 ) {
   c(list(
@@ -37,4 +39,13 @@ new_model_spec <- function(
 normalize_probability_weights <- function(weights) {
   weights <- as.numeric(weights)
   weights / sum(weights)
+}
+# Probability weights of a fit: uniform for the observed fit (NULL weights),
+# the normalized multiplier weights for a refit
+probability_weights <- function(weights, n) {
+  if (is.null(weights)) {
+    rep.int(1 / n, n)
+  } else {
+    normalize_probability_weights(weights)
+  }
 }

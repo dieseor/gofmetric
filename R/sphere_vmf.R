@@ -1,9 +1,6 @@
-normalize_vmf_data <- function(data, control = list(), common_radius = TRUE,
-                               reference_scale = NULL, keep_scale = FALSE) {
+normalize_vmf_data <- function(data, control = list(), common_radius = TRUE) {
   jp_normalize_unit_matrix(data, "vMF data", min_ncol = 2L,
-                           common_radius = common_radius,
-                           reference_scale = reference_scale,
-                           keep_scale = keep_scale)
+                           common_radius = common_radius)
 }
 default_unit_vector <- function(dim) {
   output <- rep(0, dim)
@@ -166,26 +163,9 @@ prep_vmf_fast <- function(
         grid_size = grid_size
       )$derivative
     }
-    tables <- stack_deterministic_profile_derivs(
-      ks_prep, cvm_prep, ks_prep$omega_grid,
-      x, evaluate_derivative
-    )
-    D_ks <- tables$D_ks
-    D_cvm <- tables$D_cvm
-    vhat_diagnostics <- fast_vhat_diagnostics(Vhat, theta_hat$xi)
-
-    return(list(
-      S_obs = S_obs,
-      Vhat = Vhat,
-      Psi_aux = matrix(numeric(0), nrow = 0L, ncol = p),
-      vhat_method = "analytic_fisher_information",
-      vhat_diagnostics = vhat_diagnostics,
-        derivative_method = "quadrature",
-      derivative_mc_size = NA_integer_,
-      derivative_mc_seed = NA_integer_,
-      derivative_grid_size = grid_size,
-      D_ks = D_ks,
-      D_cvm = D_cvm
+    return(prep_fast_quadrature_model(
+      S_obs, Vhat, theta_hat$xi, "analytic_fisher_information",
+      ks_prep, cvm_prep, ks_prep$omega_grid, x, evaluate_derivative
     ))
   }
 
@@ -199,33 +179,14 @@ prep_vmf_fast <- function(
     psi_xi(aux_sample[i, ], theta_hat$xi, q)
   }, numeric(p)))
 
-  D_ks <- fast_D_ks(
-    spec = spec,
-    aux_sample = aux_sample,
-    Psi_aux = Psi_aux,
-    ks_prep = ks_prep,
-    control = control
-  )
-  D_cvm <- fast_reuse_sample_ks_deriv_for_cvm(D_ks, cvm_prep)
-  if (is.null(D_cvm)) {
-    D_cvm <- fast_D_cvm(
-      spec = spec,
-      aux_sample = aux_sample,
-      data = x,
-      cvm_prep = cvm_prep,
-      control = control
-    )
-  }
 
   list(
     S_obs = S_obs,
     Vhat = Vhat,
     Psi_aux = Psi_aux,
-    derivative_method = derivative_control$derivative_method,
     derivative_mc_size = derivative_control$derivative_mc_size,
-    derivative_mc_seed = if (is.null(derivative_control$derivative_mc_seed)) NA_integer_ else derivative_control$derivative_mc_seed,
-    D_ks = D_ks,
-    D_cvm = D_cvm
+    derivative_mc_seed = derivative_control$derivative_mc_seed %||% NA_integer_,
+    D = fast_score_mc_derivs(spec, aux_sample, x, ks_prep, control)
   )
 }
 make_vmf_spec <- function(distance_type = c("chordal", "geodesic")) {
@@ -233,19 +194,8 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic")) {
 
   new_model_spec(
     name = sprintf("vmf_%s", distance_type),
-    fit_theta = function(data, weights = NULL, null, control = list()) {
-      fit_vmf_theta(
-        data = data,
-        weights = weights,
-        null = null,
-        control = control
-      )
-    },
+    fit_theta = fit_vmf_theta,
     distance_matrix = function(data, omega, control = list()) {
-      if (ncol(data) != ncol(omega)) {
-        stop("ks_grid$omega_grid and the data have incompatible ambient dimensions.")
-      }
-
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     profile_eval = function(omega, t, theta, control = list()) {
@@ -258,29 +208,9 @@ make_vmf_spec <- function(distance_type = c("chordal", "geodesic")) {
       )
     },
     normalize_data = normalize_vmf_data,
-    n_obs = nrow,
-    observation_at = function(data, idx) data[idx, , drop = TRUE],
     extras = list(
-      normalize_centers = function(omega, control, reference_scale) {
-        normalize_vmf_data(omega, control, reference_scale = reference_scale)
-      },
-      fast_multiplier_prepare = function(
-        data,
-        theta_hat,
-        ks_prep = NULL,
-        cvm_prep = NULL,
-        control = list()
-      ) {
-
-        prep_vmf_fast(
-          data = data,
-          theta_hat = theta_hat,
-          spec = make_vmf_spec(distance_type = distance_type),
-          ks_prep = ks_prep,
-          cvm_prep = cvm_prep,
-          control = control,
-          distance_type = distance_type
-        )
+      fast_multiplier_prepare = function(...) {
+        prep_vmf_fast(..., distance_type = distance_type)
       }
     )
   )
@@ -431,25 +361,9 @@ prep_vmf_fixed_kappa_fast <- function(data, theta_hat, ks_prep = NULL,
       distance_type = distance_type, grid_size = grid_size
     )
   }
-  tables <- stack_deterministic_profile_derivs(
-    ks_prep, cvm_prep, ks_prep$omega_grid,
-    x, evaluate_derivative
-  )
-  D_ks <- tables$D_ks
-  D_cvm <- tables$D_cvm
-
-  list(
-    S_obs = S_obs,
-    Vhat = Vhat,
-    Psi_aux = matrix(numeric(0), nrow = 0L, ncol = ncol(S_obs)),
-    vhat_method = "analytic_fixed_kappa_fisher_information",
-    vhat_diagnostics = fast_vhat_diagnostics(Vhat, theta_hat$mu),
-    derivative_method = "quadrature",
-    derivative_mc_size = NA_integer_,
-    derivative_mc_seed = NA_integer_,
-    derivative_grid_size = grid_size,
-    D_ks = D_ks,
-    D_cvm = D_cvm
+  prep_fast_quadrature_model(
+    S_obs, Vhat, theta_hat$mu, "analytic_fixed_kappa_fisher_information",
+    ks_prep, cvm_prep, ks_prep$omega_grid, x, evaluate_derivative
   )
 }
 make_vmf_fixed_kappa_spec <- function(kappa,
@@ -476,20 +390,9 @@ make_vmf_fixed_kappa_spec <- function(kappa,
     distance_matrix = base_spec$distance_matrix,
     profile_eval = base_spec$profile_eval,
     normalize_data = normalize_vmf_data,
-    n_obs = base_spec$n_obs,
-    observation_at = base_spec$observation_at,
     extras = list(
-      normalize_centers = base_spec$normalize_centers,
-      fast_multiplier_prepare = function(data, theta_hat, ks_prep = NULL,
-                                         cvm_prep = NULL, control = list()) {
-        prep_vmf_fixed_kappa_fast(
-          data = data,
-          theta_hat = theta_hat,
-          ks_prep = ks_prep,
-          cvm_prep = cvm_prep,
-          control = control,
-          distance_type = distance_type
-        )
+      fast_multiplier_prepare = function(spec, ...) {
+        prep_vmf_fixed_kappa_fast(..., distance_type = distance_type)
       }
     )
   )

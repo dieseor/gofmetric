@@ -1,95 +1,17 @@
-test_that("KS cached grid profiles match the naive computation", {
-  distance_matrix <- matrix(c(
-    0.10,
-    0.40,
-    0.70,
-    0.20,
-    0.50,
-    0.90
-  ), nrow = 3,
-                            ncol = 2)
-  t_grid <- c(0.25, 0.60)
-  weights <- c(0.6, 0.9, 1.5)
-
-  order_matrix <- t(vapply(seq_len(ncol(distance_matrix)), function(j) {
-    as.integer(order(distance_matrix[, j]))
-  }, integer(nrow(distance_matrix))))
-
-  sorted_distance_matrix <- matrix(0, nrow = ncol(distance_matrix),
-                                   ncol = nrow(distance_matrix))
-  for (j in seq_len(ncol(distance_matrix))) {
-    sorted_distance_matrix[j, ] <- distance_matrix[order_matrix[j, ], j]
-  }
-
-  threshold_index_matrix <- t(vapply(seq_len(ncol(distance_matrix)), function(j) {
-    as.integer(findInterval(t_grid, sorted_distance_matrix[j, ]))
-  }, integer(length(t_grid))))
-
-  fast_empirical <- grid_empirical_profile(nrow(distance_matrix),
-                                           threshold_index_matrix)
-  slow_empirical <- vapply(t_grid, function(t_value) {
-    colMeans(distance_matrix <= t_value)
-  }, numeric(ncol(distance_matrix)))
-
-  fast_weighted <- grid_weighted_profile(
-    t_grid,
-    weights,
-    order_matrix = order_matrix,
-    threshold_index_matrix = threshold_index_matrix
-  )
-  slow_weighted <- vapply(t_grid, function(t_value) {
-    colSums((distance_matrix <= t_value) * weights) / nrow(distance_matrix)
-  }, numeric(ncol(distance_matrix)))
-
-  expect_equal(fast_empirical, slow_empirical, tolerance = 1e-12)
-  expect_equal(
-    fast_weighted,
-    slow_weighted,
-    tolerance = 1e-12
-  )
-})
-
-test_that("fixed KS handles one radius or one observation with multiple centers", {
-  run <- function(x, radii) {
-    gof_test(x, h0 = "normal", theta = list(mu = 0, sigma = 1),
-             statistics = "ks", ks_grid = list(omega_grid = c(0, 2),
-                                               t_grid = radii),
-             B = 2L, seed = 1L, keep = list(observed_profiles = TRUE))
-  }
-
-  one_radius <- run(c(-1, 0, 2), 1)
-  expect_identical(one_radius$observed$ks$empirical_profile,
-                   matrix(c(2, 1) / 3, 2L))
-  expect_length(one_radius$bootstrap$statistics$ks, 2L)
-
-  one_observation <- run(0, c(0.5, 1))
-  expect_identical(one_observation$observed$ks$empirical_profile,
-                   matrix(c(1, 0), 2L, 2L))
-  expect_identical(one_observation$bootstrap$statistics$ks, c(0, 0))
-})
-
-test_that("KS defaults to the sample-based candidate set when no grid is supplied", {
-  x <- c(-1.2, -0.5, 0.2, 0.9, 1.4, 2.1)
-  null <- list(type = "simple", theta = list(mu = 0, sigma = 1))
-
-  result_default <- gof_test(h0 = "normal", data = x, null = null,
-                             statistics = "ks", ks_grid = NULL, B = 8,
-                             seed = 42, n_cores = 1, bootstrap = "reestimated")
-
-  expect_identical(result_default$grid$mode, "sample_points_unique_distances")
-})
-
 test_that("sample-based KS preparation uses the Proposition 3.4 candidate set", {
   x <- c(-1, 0, 2)
   spec <- make_normal_spec(unknown_param = "both")
   theta_hat <- list(mu = 0, sigma = 1)
 
-  ks_prep <- prep_ks_obs(
+  ks_prep <- prep_sample_obs(
     data = x,
+    centers = build_sample_omega_grid(spec, x),
     spec = spec,
     theta_hat = theta_hat,
-    ks_grid = make_sample_unique_distance_ks_grid(),
-    control = list()
+    control = list(),
+    light = FALSE,
+    keep_profiles = FALSE,
+    n_cores = 1L
   )
 
   n <- length(x)
@@ -98,8 +20,6 @@ test_that("sample-based KS preparation uses the Proposition 3.4 candidate set", 
     as.integer(rank(distance_matrix[i, ], ties.method = "max"))
   }, integer(n)))
 
-  expect_identical(ks_prep$ks_grid_mode, "sample_points_unique_distances")
-  expect_null(ks_prep$t_grid)
   expect_equal(dim(ks_prep$distance_matrix), c(n, n))
   expect_equal(dim(ks_prep$empirical_profile), c(n, n))
   expect_equal(
@@ -120,26 +40,23 @@ test_that("sample-based KS lightweight and dense preparations give the same stat
     control = list()
   )
 
-  prep_dense <- prep_ks_obs(
-    data = x,
-    spec = spec,
-    theta_hat = theta_hat,
-    ks_grid = make_sample_unique_distance_ks_grid(),
-    control = list()
-  )
-  prep_light <- prep_ks_obs(
-    data = x,
-    spec = spec,
-    theta_hat = theta_hat,
-    ks_grid = make_sample_unique_distance_ks_grid(),
-    control = list(),
-    light = TRUE
-  )
+  run <- function(light) {
+    prep_sample_obs(
+      data = x,
+      centers = build_sample_omega_grid(spec, x),
+      spec = spec,
+      theta_hat = theta_hat,
+      control = list(),
+      light = light,
+      keep_profiles = FALSE,
+      n_cores = 1L
+    )
+  }
 
-  expect_equal(prep_light$statistic, prep_dense$statistic, tolerance = 1e-12)
+  expect_equal(run(TRUE)$ks, run(FALSE)$ks, tolerance = 1e-12)
 })
 
-test_that("lightweight sample KS and CvM agree with observed_stats_light", {
+test_that("lightweight sample KS and CvM agree with the dense preparation", {
   set.seed(23115)
   x <- stats::rnorm(36, mean = 0.3, sd = 1.2)
   spec <- make_normal_spec(unknown_param = "both")
@@ -150,39 +67,23 @@ test_that("lightweight sample KS and CvM agree with observed_stats_light", {
     control = list()
   )
   control <- list()
-
-  ks_prep <- prep_ks_obs(
-    data = x,
-    spec = spec,
-    theta_hat = theta_hat,
-    ks_grid = make_sample_unique_distance_ks_grid(),
-    control = control,
-    light = TRUE
-  )
-  cvm_prep <- prep_cvm_obs_from_sample_ks(ks_prep)
-
-  expect_equal(
-    ks_prep$statistic,
-    observed_stats_light(
+  run <- function(light) {
+    prep_sample_obs(
+      data = spec$normalize_data(x, control),
+      centers = build_sample_omega_grid(spec, x),
       spec = spec,
-      normalized_data = spec$normalize_data(x, control),
-      sorted_distance_matrix = ks_prep$sorted_distance_matrix,
-      theta = theta_hat,
-      control = control
-    )$ks,
-    tolerance = 1e-12
-  )
-  expect_equal(
-    cvm_prep$statistic,
-    observed_stats_light(
-      spec = spec,
-      normalized_data = spec$normalize_data(x, control),
-      sorted_distance_matrix = ks_prep$sorted_distance_matrix,
-      theta = theta_hat,
-      control = control
-    )$cvm,
-    tolerance = 1e-12
-  )
+      theta_hat = theta_hat,
+      control = control,
+      light = light,
+      keep_profiles = FALSE,
+      n_cores = 1L
+    )
+  }
+  light <- run(TRUE)
+  dense <- run(FALSE)
+
+  expect_equal(light$ks, dense$ks, tolerance = 1e-12)
+  expect_equal(light$cvm, dense$cvm, tolerance = 1e-12)
 })
 
 test_that("generic CvM lightweight and dense preparations give the same statistic", {
@@ -211,21 +112,21 @@ test_that("generic CvM lightweight and dense preparations give the same statisti
     control = list()
   )
 
-  prep_dense <- prep_cvm_obs(
-    data = x,
-    spec = spec,
-    theta_hat = theta_hat,
-    control = list()
-  )
-  prep_light <- prep_cvm_obs(
-    data = x,
-    spec = spec,
-    theta_hat = theta_hat,
-    control = list(),
-    light = TRUE
-  )
+  # CvM alone uses the data object as centers
+  run <- function(light) {
+    prep_sample_obs(
+      data = x,
+      centers = x,
+      spec = spec,
+      theta_hat = theta_hat,
+      control = list(),
+      light = light,
+      keep_profiles = FALSE,
+      n_cores = 1L
+    )
+  }
 
-  expect_equal(prep_light$statistic, prep_dense$statistic, tolerance = 1e-12)
+  expect_equal(run(TRUE)$cvm, run(FALSE)$cvm, tolerance = 1e-12)
 })
 
 test_that("weighted sample profiles respect each center's distance order", {

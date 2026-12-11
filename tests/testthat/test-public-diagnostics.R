@@ -5,9 +5,8 @@ test_that("public diagnostics report the applicable score Monte Carlo settings",
   expect_identical(fast$diagnostics$derivative_mc_size, 80L)
   expect_identical(fast$diagnostics$derivative_mc_seed, 0L)
 
-  fixed <- run(statistics = "ks", ks_grid = list(omega_grid = 0, t_grid = .3),
-               control = list(derivative_mc_size = 80L))
-  expect_false("derivative_mc_seed" %in% names(fixed$diagnostics))
+  unseeded <- run(control = list(derivative_mc_size = 80L))
+  expect_false("derivative_mc_seed" %in% names(unseeded$diagnostics))
 
   simple <- run(theta = list(mu = 0, sigma = 1))
   expect_identical(simple$diagnostics$null_type, "simple")

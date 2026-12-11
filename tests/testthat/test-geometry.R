@@ -32,7 +32,7 @@ test_that("chordal events cover empty, full and intermediate circle arcs", {
   )
 })
 
-test_that("fixed KS admits only geometrically compatible observations and centers", {
+test_that("KS admits only geometrically compatible observations", {
   uv <- rbind(c(.2, .15), c(-.2, .25), c(.35, -.15), c(-.1, -.2))
   hyperboloid <- cbind(sqrt(1 + rowSums(uv^2)), uv)
   simplex <- rbind(c(.125, .375, .5), c(.25, .625, .125),
@@ -56,39 +56,20 @@ test_that("fixed KS admits only geometrically compatible observations and center
   for (family in names(tests)) {
     case <- tests[[family]]
     x <- case$x
-    centers <- x[1:2, , drop = FALSE]
-    ks <- function(data, omega) {
+    ks <- function(data) {
       gof_test(data, family, theta = case$theta, statistics = "ks",
-               ks_grid = list(omega_grid = omega, t_grid = c(.15, .55, 1.25)),
                B = 2L, seed = 41L, keep = list(observed_profiles = TRUE))
     }
-    unit <- ks(x, centers)
+    unit <- ks(x)
     fields <- c("observed", "inference", "bootstrap")
-    expect_equal(ks(2 * x, centers)[fields], unit[fields], tolerance = 1e-12)
-    expect_equal(
-      ks(2 * x, 2 * centers)[fields], unit[fields], tolerance = 1e-12)
-    expect_error(ks(2 * x, centers * c(1, 2)), "observation scale")
-    expect_error(ks(2 * x, 4 * centers), "observation scale")
-    expect_error(ks(x * c(2, 1, 1, 1), centers), "common")
-    expect_error(ks(case$bad, centers), case$error, fixed = TRUE)
-    expect_error(ks(x, case$bad[1:2, ]), case$error, fixed = TRUE)
+    expect_equal(ks(2 * x)[fields], unit[fields], tolerance = 1e-12)
+    expect_error(ks(x * c(2, 1, 1, 1)), "common")
+    expect_error(ks(case$bad), case$error, fixed = TRUE)
   }
-  near_unit <- centers * c(1 - 7.5e-9, 1 + 7.5e-9)
-  expect_equal(ks(2 * x, near_unit)[fields], unit[fields], tolerance = 1e-12)
-  expect_error(ks(list(c(.5, .5), c(.25, .25, .5)), centers), "same dimension")
-  expect_error(ks(rbind(x, rep(.Machine$double.xmax, ncol(x))), centers),
+  expect_error(ks(list(c(.5, .5), c(.25, .25, .5))), "same dimension")
+  expect_error(ks(rbind(x, rep(.Machine$double.xmax, ncol(x)))),
                "finite sums")
-  expect_error(gof_test(hyperboloid, "hvmf", B = 1L, statistics = "ks",
-                        ks_grid = list(omega_grid = rbind(c(1, 2, 0)),
-                                       t_grid = 1)),
-               "negative squared Minkowski norm")
-  euclidean <- function(data, centers) {
-    gof_test(data, "mvnormal", theta = list(mu = c(0, 0), Sigma = diag(2)),
-             B = 2L, seed = 1L, statistics = "ks",
-             ks_grid = list(omega_grid = centers, t_grid = c(.4, 1)))
-  }
-  expect_length(euclidean(uv, uv * c(1, 3, 5, 7))$bootstrap$statistics$ks, 2L)
-  expect_error(euclidean(uv, cbind(uv, 1)), "incompatible ambient dimensions")
-  expect_error(euclidean(uv, uv * Inf), "finite numeric coordinates")
-  expect_error(euclidean(uv + Inf, uv), "finite")
+  expect_error(gof_test(uv + Inf, "mvnormal",
+                        theta = list(mu = c(0, 0), Sigma = diag(2)),
+                        B = 2L, seed = 1L, statistics = "ks"), "finite")
 })

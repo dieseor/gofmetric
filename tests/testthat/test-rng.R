@@ -1,32 +1,21 @@
-test_that("multiplier draws retain their sequence", {
-  spec <- resolve_multiplier_spec()
-  set.seed(41L)
-  expected <- matrix(rexp(12), nrow = 3L, byrow = TRUE)
-  after_draws <- .Random.seed
-
-  set.seed(41L)
-  expect_identical(generate_multiplier_matrix(3L, 4L, spec), expected)
-  expect_identical(.Random.seed, after_draws)
-})
-
-test_that("seeded contrasts restore the RNG even when a multiplier generator fails", {
+test_that("seeded contrasts restore the RNG even when the bootstrap fails", {
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
-  spec <- list(generator = function(n) rexp(n - 1L), mean = 1, sd = 1)
-  run <- function(...) gof_test(x, "normal", B = 4L, seed = 41L, ...)
+  run <- function() gof_test(x, "normal", bootstrap = "reestimated", B = 4L,
+                             seed = 41L)
+  fail <- function() with_mocked_bindings(
+    run(), weighted_sample_profile_rows = function(...) stop("sentinel"))
 
   set.seed(82L)
   before <- .Random.seed
-  expect_error(run(multipliers = spec), "n finite nonnegative")
+  expect_error(fail(), "sentinel")
   expect_identical(.Random.seed, before)
 
   tryCatch({
     rm(".Random.seed", envir = .GlobalEnv)
     run()
     expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
-    expect_error(run(multipliers = spec), "n finite nonnegative")
+    expect_error(fail(), "sentinel")
     expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
-    generate_multiplier_matrix(3L, 4L, resolve_multiplier_spec())
-    expect_true(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
   }, finally = assign(".Random.seed", before, envir = .GlobalEnv))
 })
 

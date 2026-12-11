@@ -67,8 +67,6 @@ prep_hvmf_hq_fast <- function(
 prep_hvmf_quadrature_fast <- function(data, theta_hat, ks_prep = NULL,
                                       cvm_prep = NULL, control = list()) {
   x <- data
-  q <- theta_hat$q
-  p <- q + 1L
   xi_hat <- theta_hat$xi
   S_obs <- hvmf_canonical_score_matrix(x, xi = xi_hat)
 
@@ -82,32 +80,11 @@ prep_hvmf_quadrature_fast <- function(data, theta_hat, ks_prep = NULL,
     )$derivative
   }
 
-  tables <- stack_deterministic_profile_derivs(
-    ks_prep, cvm_prep, ks_prep$omega_grid, x, evaluate_derivative
-  )
-  D_ks <- tables$D_ks
-  D_cvm <- tables$D_cvm
-  Vhat <- hvmf_canonical_information(xi_hat)
-  vhat_diagnostics <- fast_vhat_diagnostics(Vhat, xi_hat)
-  fast_validate_vhat(
-    Vhat = Vhat,
-    diagnostics = vhat_diagnostics,
-    label = "HvMF quadrature fast multiplier preparation",
-    rcond_tol = 1e-12
-  )
-  list(
-    S_obs = S_obs,
-    Vhat = Vhat,
-    Psi_aux = matrix(numeric(0), nrow = 0L, ncol = p),
-    vhat_method = "analytic_fisher_information",
-    vhat_diagnostics = vhat_diagnostics,
-    derivative_method = "quadrature",
-    derivative_mc_size = NA_integer_,
-    derivative_mc_seed = NA_integer_,
-    derivative_grid_size = grid_size,
-    canonical_parameter = "xi",
-    D_ks = D_ks,
-    D_cvm = D_cvm
+  prep_fast_quadrature_model(
+    S_obs, hvmf_canonical_information(xi_hat), xi_hat,
+    "analytic_fisher_information", ks_prep, cvm_prep, ks_prep$omega_grid, x,
+    evaluate_derivative,
+    validate_label = "HvMF quadrature fast multiplier preparation"
   )
 }
 prep_hvmf_fast <- function(
@@ -140,19 +117,8 @@ prep_hvmf_fast <- function(
 make_hvmf_spec <- function() {
   new_model_spec(
     name = "hvmf_geodesic",
-    fit_theta = function(data, weights = NULL, null, control = list()) {
-      fit_hvmf_theta(
-        data = data,
-        weights = weights,
-        null = null,
-        control = control
-      )
-    },
+    fit_theta = fit_hvmf_theta,
     distance_matrix = function(data, omega, control = list()) {
-      if (ncol(data) != ncol(omega)) {
-        stop("ks_grid$omega_grid and the data have incompatible ambient dimensions.")
-      }
-
       t(hvmf_distance_matrix_normalized(omega, data))
     },
     profile_eval = function(omega, t, theta, control = list()) {
@@ -166,32 +132,11 @@ make_hvmf_spec <- function() {
         abs.tol = if (h2) 1e-8 else 1e-10
       )
     },
-    normalize_data = function(data, control, keep_scale = FALSE) {
-      normalize_hvmf_hq_data(data, common_scale = TRUE,
-                             keep_scale = keep_scale)
+    normalize_data = function(data, control) {
+      normalize_hvmf_hq_data(data, common_scale = TRUE)
     },
-    n_obs = nrow,
-    observation_at = function(data, idx) data[idx, , drop = TRUE],
     extras = list(
-      normalize_centers = function(omega, control, reference_scale) {
-        normalize_hvmf_hq_data(omega, reference_scale = reference_scale)
-      },
-      fast_multiplier_prepare = function(
-        data,
-        theta_hat,
-        ks_prep = NULL,
-        cvm_prep = NULL,
-        control = list()
-      ) {
-        prep_hvmf_fast(
-          spec = make_hvmf_spec(),
-          data = data,
-          theta_hat = theta_hat,
-          ks_prep = ks_prep,
-          cvm_prep = cvm_prep,
-          control = control
-        )
-      }
+      fast_multiplier_prepare = prep_hvmf_fast
     )
   )
 }

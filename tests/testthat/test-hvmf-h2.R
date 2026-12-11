@@ -150,8 +150,13 @@ test_that("HvMF composite bootstrap runs through the generic infrastructure", {
     null = list(type = "composite"),
     statistics = "cvm",
     B = 2,
+    alpha = 0.05,
+    n_cores = 1,
     seed = 123,
-    n_cores = 1
+    bootstrap_method = "reestimated",
+    keep = list(observed_profiles = FALSE, bootstrap_statistics = TRUE,
+                bootstrap_thetas = FALSE),
+    control = list()
   )
 
   expect_true(is.list(result$observed$theta_hat))

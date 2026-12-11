@@ -96,10 +96,12 @@ test_that("the compiled joint profile agrees with the R reference by blocks", {
   radii <- matrix(runif(35L), nrow = 5L)
   rho <- runif(5L, -1, 1)
   center_s <- runif(5L)
+  # The compiled kernel takes the radii of each row in increasing order
+  radii <- t(apply(radii, 1L, sort))
   reference <- spherical_time_profile_block_r(
     radii, rho, center_s, quadrature$nodes, quadrature$weights, coefficients
   )
-  compiled <- spherical_time_profile_block(
+  compiled <- spherical_time_profile_block_sorted(
     radii,
     rho,
     center_s,
@@ -188,7 +190,7 @@ sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
   )
 }
 
-test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
+test_that("sorted joint C++ kernel matches the R kernel", {
   fixture <- sorted_cpp_fixture()
   prepared <- fixture$spec$sample_profile_sorted_prepare(
     data = fixture$spec$normalize_data(fixture$z, fixture$control),
@@ -204,14 +206,6 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
                                         time_nodes = prepared$time_nodes,
                                         time_weights = prepared$time_weights,
                                         coefficients = prepared$coefficients)
-  generic_cpp <- spherical_time_profile_block(
-    radii = radii,
-    rho = prepared$rho[rows],
-    center_s = prepared$center_s[rows],
-    time_nodes = prepared$time_nodes,
-    time_weights = prepared$time_weights,
-    coefficients = prepared$coefficients
-  )
   reference_r <- spherical_time_profile_block_r(
     radii = radii,
     rho = prepared$rho[rows],
@@ -221,19 +215,20 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
     coefficients = prepared$coefficients
   )
 
-  expect_equal(optimized, generic_cpp, tolerance = 1e-12)
   expect_equal(optimized, reference_r, tolerance = 1e-12)
 })
 
 test_that("parallel lightweight observed statistics equal serial statistics", {
 
   fixture <- sorted_cpp_fixture(n = 20L, seed = 20260806L)
-  run <- function(n_cores) observed_stats_light(
+  run <- function(n_cores) prep_sample_obs(
+    data = fixture$spec$normalize_data(fixture$z, fixture$control),
+    centers = fixture$z,
     spec = fixture$spec,
-    normalized_data = fixture$spec$normalize_data(fixture$z, fixture$control),
-    sorted_distance_matrix = fixture$sorted_distances,
-    theta = fixture$fit,
+    theta_hat = fixture$fit,
     control = fixture$control,
+    light = TRUE,
+    keep_profiles = FALSE,
     n_cores = n_cores
   )
   serial <- run(1L)
@@ -297,7 +292,7 @@ test_that("Gauss-Jacobi quadrature rejects invalid shapes", {
 
 test_that("a uniform spherical profile at the center time reduces to a spherical cap", {
   radii <- matrix(c(0, 0.125, 0.25, 0.5, 1), nrow = 1L)
-  profile <- spherical_time_profile_block(
+  profile <- spherical_time_profile_block_sorted(
     radii,
     rho = 0.3,
     center_s = 0.5,

@@ -1,4 +1,4 @@
-test_that("spherical observations and fixed KS centers use a common radius", {
+test_that("spherical observations use a common radius", {
   x <- rbind(
     c(1, 0, 0),
     c(0, 1, 0),
@@ -26,13 +26,6 @@ test_that("spherical observations and fixed KS centers use a common radius", {
       spec$normalize_data(as_model_data(x * c(1, 1 + 1e-10, 1)), list()),
       unit
     )
-    expect_identical(
-      spec$normalize_centers(as_model_data(2 * x), list(), 2),
-      spec$normalize_centers(as_model_data(x), list(), 2)
-    )
-    expect_error(
-      spec$normalize_centers(as_model_data(x * c(1, 2, 4)), list(), 2),
-      "observation scale")
   }
   # All spherical families share this check of the radii
   test <- function(data) gof_test(data, "vmf", B = 1L)
@@ -43,7 +36,4 @@ test_that("spherical observations and fixed KS centers use a common radius", {
   expect_error(cases$spherical_time_mixture$normalize_data(
     list(x = x, s = c(0.1, 1, 0.9))),
                "one finite value")
-  expect_error(cases$spherical_time_mixture$normalize_centers(
-    cbind(2 * x, c(0.1, 1, 0.9)), list(), 2
-  ), "one finite value")
 })

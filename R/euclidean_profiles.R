@@ -326,16 +326,11 @@ mvnormal_quadform_try <- function(fun, q, canonical, ...) {
 mvnormal_quadform_mc_cdf <- function(q, canonical, settings) {
   message(sprintf("Monte Carlo evaluation of %d quadratic-form probabilities (%s)",
                   length(q), settings$mc_label))
-  had_rng <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  if (had_rng) old_rng <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  restore_rng <- save_rng_state()
   old_kind <- RNGkind()[[1L]]
   on.exit({
     RNGkind(old_kind)
-    if (had_rng) {
-      assign(".Random.seed", old_rng, envir = .GlobalEnv)
-    } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-      rm(".Random.seed", envir = .GlobalEnv)
-    }
+    restore_rng()
   })
   set.seed(settings$mc_seed, kind = "Mersenne-Twister")
   alpha <- 1 - settings$mc_conf_level

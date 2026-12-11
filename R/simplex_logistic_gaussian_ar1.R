@@ -279,21 +279,9 @@ make_logistic_gaussian_ar1_spec <- function() {
 
   spec$name <- "logistic_gaussian_ar1_aitchison"
 
-  spec$fit_theta <- function(data, weights = NULL, null, control = list()) {
-    fit_logistic_gaussian_ar1_theta(data, weights, null, control)
-  }
+  spec$fit_theta <- fit_logistic_gaussian_ar1_theta
 
-  spec$fast_multiplier_prepare <- function(data, theta_hat, ks_prep = NULL,
-                                           cvm_prep = NULL, control = list()) {
-    prep_logistic_gaussian_ar1_fast(
-      spec = make_logistic_gaussian_ar1_spec(),
-      data = data,
-      theta_hat = theta_hat,
-      ks_prep = ks_prep,
-      cvm_prep = cvm_prep,
-      control = control
-    )
-  }
+  spec$fast_multiplier_prepare <- prep_logistic_gaussian_ar1_fast
 
   spec
 }

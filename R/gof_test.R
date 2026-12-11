@@ -52,7 +52,10 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'
 #' @description Kolmogorov--Smirnov (KS) and Cramér--von Mises (CvM)
 #' goodness-of-fit tests comparing empirical and null distance profiles, with
-#' multiplier bootstrap calibration (Serrano et al., 2026).
+#' multiplier bootstrap calibration (Serrano et al., 2026). The KS statistic
+#' takes the supremum over balls centered at the sample points with radii the
+#' observed distances, and the bootstrap multipliers are mean-one exponential
+#' weights.
 #'
 #' @param data sample, usually a numeric matrix with one observation per row.
 #' See \sQuote{Models} for family-specific formats.
@@ -70,13 +73,14 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #' @param seed integer random seed, or \code{NULL} (default). If supplied, the
 #' RNG state is restored on exit.
 #' @param n_cores number of bootstrap workers, a positive integer. Defaults to
-#' \code{1} (serial). The fast sample-grid preparation also uses this setting
-#' for the observed profiles. At most \code{B} workers and one worker per
-#' bootstrap block are used for bootstrap calibration.
+#' \code{1} (serial). The fast preparation also uses this setting for the
+#' observed profiles. At most \code{B} workers and one worker per bootstrap
+#' block are used for bootstrap calibration. Workers are forked processes, so
+#' Windows runs serially.
 #' @param ... named model arguments and options. See \sQuote{Models} and
 #' \sQuote{Advanced options}.
 #' @return An object of class \code{gofmetric_test}. Printing it summarizes the
-#' model, null hypothesis, sample size, bootstrap and tests. The five components
+#' model, null hypothesis, sample size, bootstrap and tests. The four components
 #' are described below.
 #' \describe{
 #'   \item{\code{observed}}{list with fixed or fitted parameters
@@ -91,8 +95,7 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'     if \code{keep$bootstrap_thetas} is \code{TRUE} and a composite
 #'     null was re-estimated, including after a fallback. Otherwise
 #'     \code{NULL}.}
-#'     \item{\code{multiplier}, \code{B}}{multiplier name, mean and standard
-#'     deviation in a list, and the number of replicates, respectively.}
+#'     \item{\code{B}}{number of replicates.}
 #'     \item{\code{requested}, \code{used}}{requested and effective bootstrap
 #'     methods, as character strings.}
 #'     \item{\code{fallback}, \code{fallback_reason}}{logical flag indicating
@@ -112,8 +115,6 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'     \item{\code{reject}}{logical flag, \code{TRUE} if
 #'     \code{p_value <= alpha}.}
 #'   }}
-#'   \item{\code{grid}}{KS grid specification, or \code{NULL} if KS was
-#'   not requested.}
 #'   \item{\code{diagnostics}}{records the sample size (\code{n}), significance
 #'   level (\code{alpha}), null type (\code{null_type}), model identifier
 #'   (\code{spec_name}). Fast tests can also report the information matrix
@@ -137,10 +138,6 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #' or if either fitted beta shape is at most one for a uniform--beta mixture.
 #' The function warns and records the method used and the reason in
 #' \code{bootstrap}.
-#'
-#' To compute KS and CvM together with the fast bootstrap, use the sample-based
-#' KS grid. For both tests with a fixed KS grid, use
-#' \code{bootstrap = "reestimated"} where available.
 #' @section Models:
 #' Write \eqn{n} for the sample size and \eqn{p} for the number of coordinates.
 #' Euclidean data must be finite. Spherical data must have a common positive
@@ -248,21 +245,6 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   \code{Sigma_ilr}, as appropriate). The other parameter is fitted.}
 #'   \item{\code{alpha}}{nominal significance level in \eqn{(0,1)}, defaulting
 #'   to 0.05. The level is applied separately to each requested test.}
-#'   \item{\code{multipliers}}{defaults to \code{NULL}, for mean-one
-#'   exponential weights. A custom list supplies \code{generator(n)}
-#'   returning \eqn{n} finite nonnegative weights, positive finite
-#'   \code{mean} and \code{sd}, and optionally \code{name}. An all-zero
-#'   draw is kept as a zero weighted measure and uses \code{theta_hat}
-#'   when a composite null would otherwise be refitted.}
-#'   \item{\code{ks_grid}}{KS centers and radii. By default (\code{NULL}), use
-#'   sample centers and their distinct observed distances. For a fixed grid,
-#'   supply \code{list(omega_grid = ..., t_grid = ...)}. Use one center per row,
-#'   or a numeric vector for the univariate normal. Centers must satisfy the
-#'   geometry and dimensions of the data. Use the original observation scale or
-#'   unit scale for the entire grid, up to numerical tolerance. In the product
-#'   space this applies to positions, and center times must be in \eqn{(0,1)}.
-#'   Supply a nonempty numeric vector of nonnegative radii without missing
-#'   values, in the units of the canonical metric.}
 #'   \item{\code{keep}}{named logical flags for retaining
 #'   \code{observed_profiles} (empirical and null, default \code{FALSE}),
 #'   \code{bootstrap_statistics} (default \code{TRUE}) and
@@ -388,7 +370,7 @@ gof_test <- function(data,
   extra <- list(...)
   spherical <- c("vmf", "vmf_fixed_kappa", "cardioid", "small_circle",
                  "uniform_beta_mixture")
-  advanced <- c("null", "ks_grid", "alpha", "multipliers", "keep", "control",
+  advanced <- c("null", "alpha", "keep", "control",
                 if (h0 %in% spherical) "distance_type",
                 if (h0 == "cardioid") "k", if (h0 == "vmf_fixed_kappa") "kappa")
   check_gof_argument_names(extra, advanced, "... arguments")
@@ -409,27 +391,6 @@ gof_test <- function(data,
   }
   if (!is.null(seed)) {
     check_integer_argument(seed, "seed", lower = -.Machine$integer.max)
-  }
-  # Custom multipliers: generator and positive moments
-  multipliers <- extra[["multipliers"]]
-  if (!is.null(multipliers)) {
-    if (!is.list(multipliers) || !is.function(multipliers$generator)) {
-      stop("multipliers must be NULL or a list with a generator function.",
-           call. = FALSE)
-    }
-    for (moment in c("mean", "sd")) {
-      if (!is_finite_numeric_scalar(multipliers[[moment]]) ||
-          multipliers[[moment]] <= 0) {
-        stop("multipliers$", moment, " must be a strictly positive finite ",
-             "scalar.", call. = FALSE)
-      }
-    }
-    # The bootstrap process is scaled by mean / sd, which must not overflow
-    ratio <- multipliers$mean / multipliers$sd
-    if (!is.finite(ratio) || ratio <= 0) {
-      stop("multipliers$mean / multipliers$sd must be positive and finite.",
-           call. = FALSE)
-    }
   }
   ## Null hypothesis
   # Simple null if theta is given, composite otherwise
@@ -474,33 +435,10 @@ gof_test <- function(data,
          "simple null uses the standard multiplier bootstrap (bootstrap = ",
          "\"reestimated\").", call. = FALSE)
   }
-  # Statistics and KS grid
   statistics <- normalize_requested_statistics(statistics)
-  ks_grid <- extra[["ks_grid"]]
-  if (!"ks" %in% statistics && !is.null(ks_grid)) {
-    stop("ks_grid requires the KS statistic.", call. = FALSE)
-  }
-  if (!is.null(ks_grid)) {
-    if (!is.list(ks_grid) || is.data.frame(ks_grid)) {
-      stop("ks_grid must be a list with omega_grid and t_grid.",
-           call. = FALSE)
-    }
-    check_gof_argument_names(ks_grid, c("omega_grid", "t_grid"),
-                             "ks_grid fields")
-    check_ks_grid(ks_grid)
-  }
   if (h0 == "spherical_time_mixture" && bootstrap != "fast") {
     stop("The spherical time mixture model supports only bootstrap = 'fast'.",
          call. = FALSE)
-  }
-  # The fast bootstrap evaluates KS and CvM together on the sample grid only
-  if (bootstrap == "fast" && length(statistics) == 2L && !is.null(ks_grid)) {
-    stop("The fast bootstrap computes KS and CvM together only on the ",
-         "sample KS grid. With a fixed ks_grid, run two separate calls: ",
-         "KS with ks_grid and CvM without it.",
-         if (h0 != "spherical_time_mixture") {
-           " Alternatively, use bootstrap = \"reestimated\"."
-         }, call. = FALSE)
   }
   # Outputs to keep
   keep_defaults <- list(observed_profiles = FALSE, bootstrap_statistics = TRUE,
@@ -540,8 +478,8 @@ gof_test <- function(data,
 
   result <- multiplier_bootstrap_gof(
     data = data, spec = spec, null = null, statistics = statistics,
-    ks_grid = ks_grid, B = B, alpha = alpha, multipliers = multipliers,
-    n_cores = n_cores, seed = seed, bootstrap_method = bootstrap,
+    B = B, alpha = alpha, n_cores = n_cores, seed = seed,
+    bootstrap_method = bootstrap,
     keep = keep_defaults, control = control %||% list()
   )
 

@@ -1,28 +1,9 @@
-build_fast_ks_indicator_matrix <- function(ks_prep) {
-  n <- nrow(ks_prep$distance_matrix)
-  threshold_matrix <- matrix(
-    rep(as.numeric(ks_prep$t_grid), each = n),
-    nrow = n,
-    ncol = length(ks_prep$t_grid)
-  )
-  indicator_blocks <- lapply(seq_len(ncol(ks_prep$distance_matrix)), function(k) {
-    distance_block <- matrix(
-      rep.int(ks_prep$distance_matrix[, k], length(ks_prep$t_grid)),
-      nrow = n,
-      ncol = length(ks_prep$t_grid),
-      byrow = FALSE
-    )
-    distance_block <= threshold_matrix
-  })
-
-  do.call(cbind, indicator_blocks) * 1
-}
 # Correction rows of center k: the solved derivative on the deterministic
 # routes, otherwise the solved auxiliary scores accumulated up to each
 # observed radius
 # In the fast process, sum (W_i - 1) within each ball and subtract the
-# derivative correction (W - 1)' S_obs Vhat^(-1) D. Then scale by
-# m / (tau sqrt(n)).
+# derivative correction (W - 1)' S_obs Vhat^(-1) D. Then divide by
+# sqrt(n).
 fast_sample_correction <- function(stream_prep, k) {
   if (!is.null(stream_prep$derivative_sorted)) {
     n_thresholds <- ncol(stream_prep$obs_sorted_distance_matrix)
@@ -30,9 +11,10 @@ fast_sample_correction <- function(stream_prep, k) {
     return(stream_prep$derivative_sorted[rows, , drop = FALSE] %*%
              t(stream_prep$vhat_inverse))
   }
-  aux_cumpsi_solved <- col_cumsums_base(
-    stream_prep$Psi_aux_solved[stream_prep$aux_order_matrix[k, ], , drop = FALSE]
-  ) / stream_prep$n_aux
+  ordered <- stream_prep$Psi_aux_solved[stream_prep$aux_order_matrix[k, ], ,
+                                        drop = FALSE]
+  aux_cumpsi_solved <- matrix(apply(ordered, 2L, cumsum), nrow = nrow(ordered),
+                              ncol = ncol(ordered)) / stream_prep$n_aux
   selected_counts <- findInterval(stream_prep$obs_sorted_distance_matrix[k, ],
                                   stream_prep$aux_sorted_distance_matrix[k, ])
   rbind(0, aux_cumpsi_solved)[selected_counts + 1L, , drop = FALSE]
@@ -56,16 +38,13 @@ prep_fast_sample_stream <- function(
   Vhat,
   Psi_aux,
   sample_grid,
-  derivative_prep,
-  stat
+  derivative_prep
 ) {
   vhat_inverse <- solve(Vhat, diag(ncol(Vhat)))
   sorted_distances <- sample_grid$sorted_distance_matrix
   # Deterministic routes carry the derivative; score MC the auxiliary scores
   deterministic <- !is.null(derivative_prep$derivative_sorted)
   stream_prep <- list(
-    mode = if (stat == "ks") "sample_points_unique_distances_streamed" else
-      "sample_points_unique_distances_sorted_rows",
     S_obs = as.matrix(S_obs),
     vhat_inverse = vhat_inverse,
     derivative_sorted = if (deterministic)
@@ -87,9 +66,8 @@ prep_fast_sample_stream <- function(
 fast_sample_ks_cvm_stats_cpp <- function(
   centered_weight_block,
   stream_prep,
-  scale_factor,
-  compute_ks = TRUE,
-  compute_cvm = TRUE
+  compute_ks,
+  compute_cvm
 ) {
   weighted_scores <- centered_weight_block %*% stream_prep$S_obs
   n_reps <- nrow(centered_weight_block)
@@ -102,7 +80,6 @@ fast_sample_ks_cvm_stats_cpp <- function(
       obs_order_matrix = obs_order_matrix,
       tie_end_matrix = tie_end_matrix,
       correction_matrix = correction_matrix,
-      scale_factor = scale_factor,
       compute_ks = compute_ks,
       compute_cvm = compute_cvm
     )

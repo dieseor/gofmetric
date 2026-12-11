@@ -23,12 +23,9 @@ test_that("gof_test checks h0 and the names in its list arguments", {
                "Unknown name observed_profile")
   expect_error(gof_test(x, "normal", keep = list(observed_profiles = 1L)),
                "observed_profiles.*must be TRUE or FALSE")
-  expect_error(gof_test(x, "normal", statistics = "ks",
-                        ks_grid = list(omega_grid = 0, t_grid = .5, t_grdi = .5)),
-               "Unknown name.*t_grdi")
 })
 
-test_that("gof_test checks scalar and multiplier arguments", {
+test_that("gof_test checks scalar arguments", {
   expect_error(gof_test(NULL, "normal", B = 2.8), "B must be")
   expect_error(gof_test(NULL, "normal", n_cores = 0), "n_cores must be")
   expect_error(gof_test(NULL, "normal", seed = NA_real_), "seed must be")
@@ -38,33 +35,6 @@ test_that("gof_test checks scalar and multiplier arguments", {
                "strictly positive")
   expect_error(gof_test(NULL, "vmf_fixed_kappa", theta = list(mu = c(1, 0, 0))),
                "Supply kappa through")
-  expect_error(gof_test(x, "normal",
-                        multipliers = list(generator = rexp, mean = "1", sd = 1)),
-               "multipliers$mean", fixed = TRUE)
-  expect_error(gof_test(x, "normal",
-                        multipliers = list(generator = rexp, mean = 1, sd = 0)),
-               "multipliers$sd", fixed = TRUE)
-  run <- function(value, mean = 1, sd = 1) gof_test(x, "normal", theta = theta,
-    B = 2L, multipliers = list(generator = function(n) value, mean = mean, sd = sd))
-  expect_error(run(as.character(x)), "must return n finite nonnegative numbers")
-  expect_error(run(rep(TRUE, 5), 1e300, 1e-300), "positive and finite")
-})
-
-test_that("gof_test checks the KS grid", {
-  run <- function(grid, data = c(-1, 0, 1), h0 = "normal")
-    gof_test(data, h0, statistics = "ks", B = 1L, ks_grid = grid)
-  expect_error(run(1), "ks_grid", fixed = TRUE)
-  expect_error(run(list(omega_grid = 0, t_grid = -1)), "ks_grid$t_grid",
-               fixed = TRUE)
-  expect_error(run(list(omega_grid = c(0, NA_real_), t_grid = 0)),
-               "ks_grid$omega_grid", fixed = TRUE)
-  expect_error(run(list(omega_grid = matrix(0, 1, 3), t_grid = 0),
-                   cbind(c(-1, 0, 1), c(1, 1, 1)), "mvnormal"),
-               "ks_grid$omega_grid and the data have incompatible ambient dimensions.",
-               fixed = TRUE)
-  expect_error(gof_test(x, "normal", statistics = "cvm", B = 1L,
-                        ks_grid = list(omega_grid = 0, t_grid = 1)),
-               "ks_grid requires the KS statistic.", fixed = TRUE)
 })
 
 test_that("gof_test checks control values", {
@@ -118,17 +88,11 @@ test_that("gof_test checks the null hypothesis", {
 
 test_that("valid argument forms keep their meaning", {
   x <- c(-1.2, -0.8, 0, 0.4, 1.9)
-  run <- function(grid, B = 1, n_cores = 1, seed = 0) {
+  run <- function(B = 1, n_cores = 1, seed = 0) {
     gof_test(x, "normal", theta = list(mu = 0, sigma = 1), statistics = "ks",
-             ks_grid = grid, B = B, n_cores = n_cores, seed = seed)
+             B = B, n_cores = n_cores, seed = seed)
   }
-  grid <- list(omega_grid = c(-1, 0), t_grid = c(Inf, 0, 1, 0))
-  fit <- run(grid)
-  expect_identical(fit$grid, grid)
-  expect_identical(fit$inference, run(grid, 1L, 1L, 0L)$inference)
-  expect_identical(fit$inference, run(list(omega_grid = matrix(grid$omega_grid, ncol = 1),
-                                           t_grid = grid$t_grid))$inference)
-  expect_null(gof_test(x, "normal", statistics = "cvm", B = 1L)$grid)
+  expect_identical(run()$inference, run(1L, 1L, 0L)$inference)
 })
 
 test_that("explicit control options must apply to the requested procedure", {

@@ -272,22 +272,23 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
     tolerance = 2e-9
   )
 
-  ks_n <- prep_ks_obs(
-    z, normal_spec, normal_theta, make_sample_unique_distance_ks_grid(),
-    control = list(derivative_method = "quadrature"), light = TRUE
+  # KS and CvM share the sample preparation
+  ks_n <- prep_sample_obs(
+    z, build_sample_omega_grid(normal_spec, z), normal_spec, normal_theta,
+    control = list(derivative_method = "quadrature"), light = TRUE,
+    keep_profiles = FALSE, n_cores = 1L
   )
-  cvm_n <- prep_cvm_obs_from_sample_ks(ks_n)
-  ks_l <- prep_ks_obs(
-    simplex_data, lg_spec, lg_theta, make_sample_unique_distance_ks_grid(),
-    control = list(derivative_method = "quadrature"), light = TRUE
+  ks_l <- prep_sample_obs(
+    simplex_data, build_sample_omega_grid(lg_spec, simplex_data), lg_spec,
+    lg_theta, control = list(derivative_method = "quadrature"), light = TRUE,
+    keep_profiles = FALSE, n_cores = 1L
   )
-  cvm_l <- prep_cvm_obs_from_sample_ks(ks_l)
   prep_n <- prep_mvnormal_fast(
     normal_spec,
     z,
     normal_theta,
     ks_n,
-    cvm_n,
+    ks_n,
     list(derivative_method = "quadrature"),
     "both"
   )
@@ -296,17 +297,17 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
     simplex_data,
     lg_theta,
     ks_l,
-    cvm_l,
+    ks_l,
     list(derivative_method = "quadrature"),
     "both"
   )
-  expect_equal(prep_l$D_ks$derivative_sorted,
-               prep_n$D_ks$derivative_sorted, tolerance = 2e-12)
+  expect_equal(prep_l$D$derivative_sorted,
+               prep_n$D$derivative_sorted, tolerance = 2e-12)
   expect_equal(prep_l$S_obs, prep_n$S_obs, tolerance = 2e-12)
   expect_equal(prep_l$Vhat, prep_n$Vhat, tolerance = 2e-12)
   expect_equal(
-    prep_l$D_ks$derivative_sorted %*% t(solve(prep_l$Vhat)),
-    prep_n$D_ks$derivative_sorted %*% t(solve(prep_n$Vhat)),
+    prep_l$D$derivative_sorted %*% t(solve(prep_l$Vhat)),
+    prep_n$D$derivative_sorted %*% t(solve(prep_n$Vhat)),
     tolerance = 2e-12
   )
 })
