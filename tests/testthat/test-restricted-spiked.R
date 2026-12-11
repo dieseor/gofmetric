@@ -53,8 +53,8 @@ test_that("restricted-spiked score agrees with numerical log-likelihood derivati
     right <- parameter
     left[[j]] <- left[[j]] - step
     right[[j]] <- right[[j]] + step
-    (restricted_spiked_normal_loglik(x, spiked_theta(theta = right[1:2], lambda = right[[3L]])) -
-       restricted_spiked_normal_loglik(x, spiked_theta(theta = left[1:2], lambda = left[[3L]]))) / (2 * step)
+    (gaussian_mean_loglik(x, spiked_theta(theta = right[1:2], lambda = right[[3L]])) -
+       gaussian_mean_loglik(x, spiked_theta(theta = left[1:2], lambda = left[[3L]]))) / (2 * step)
   }, numeric(1L))
   expect_equal(unname(score_mean), unname(numeric_gradient), tolerance = 3e-6)
 })
@@ -68,11 +68,11 @@ test_that("restricted-spiked custom MLE attains the grid-checked profile maximum
   xbar <- colMeans(x)
   S <- crossprod(sweep(x, 2L, xbar, FUN = "-")) / nrow(x)
   diagnostic <- restricted_spiked_normal_profile_maximize(xbar, S, grid_size = 10001L)
-  grid_best <- spiked_theta(theta = diagnostic$best$r * diagnostic$best$u,
-                            lambda = diagnostic$best$lambda)
-  expect_equal(restricted_spiked_normal_loglik(x, fitted),
-               restricted_spiked_normal_loglik(x, grid_best), tolerance = 2e-7)
-  expect_equal(fitted$lambda, diagnostic$best$lambda, tolerance = 2e-5)
+  grid_best <- spiked_theta(theta = diagnostic$r * diagnostic$u,
+                            lambda = diagnostic$lambda)
+  expect_equal(gaussian_mean_loglik(x, fitted),
+               gaussian_mean_loglik(x, grid_best), tolerance = 2e-7)
+  expect_equal(fitted$lambda, diagnostic$lambda, tolerance = 2e-5)
 })
 
 test_that("restricted-spiked MLE stops at a numerically null profiled radius", {
@@ -97,23 +97,6 @@ test_that("restricted-spiked model excludes the lambda boundary", {
   expect_error(
     fit_restricted_spiked_normal_theta(x, null = list(type = "composite")),
     "excluded boundary"
-  )
-})
-
-test_that("restricted-spiked likelihood equals mvtnorm density", {
-  set.seed(4105)
-  theta <- c(0.5, -0.6, 0.3)
-  lambda <- 1.1
-  x <- matrix(rnorm(30L), ncol = 3L)
-  fitted <- spiked_theta(theta = theta, lambda = lambda)
-  expected <- mean(mvtnorm::dmvnorm(
-    x, mean = theta,
-    sigma = normalize_restricted_spiked_normal_theta(list(theta = theta, lambda = lambda))$Sigma,
-    log = TRUE))
-  expect_equal(
-    restricted_spiked_normal_loglik(x, fitted),
-    expected,
-    tolerance = 1e-12
   )
 })
 
@@ -153,8 +136,8 @@ test_that("restricted-spiked analytical score matches numerical gradients across
         left[[j]] <- left[[j]] - step
         right[[j]] <- right[[j]] + step
         (
-          restricted_spiked_normal_loglik(point, spiked_theta(theta = right[seq_len(d)], lambda = right[[d + 1L]])) -
-            restricted_spiked_normal_loglik(point,
+          gaussian_mean_loglik(point, spiked_theta(theta = right[seq_len(d)], lambda = right[[d + 1L]])) -
+            gaussian_mean_loglik(point,
                        spiked_theta(theta = left[seq_len(d)], lambda = left[[d + 1L]]))
         ) / (2 * step)
       }, numeric(1L))

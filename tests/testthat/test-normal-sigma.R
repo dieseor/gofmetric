@@ -19,7 +19,7 @@ test_that("normal-sigma-Id score agrees with numerical likelihood derivatives", 
   ))
   analytic <- normal_sigma_Id_score_matrix(x, theta)
   par <- c(theta$mu, theta$sigma)
-  objective <- function(p) normal_sigma_Id_loglik(
+  objective <- function(p) gaussian_mean_loglik(
     x, normalize_normal_sigma_Id_theta(list(mu = p[1:3], sigma = p[[4L]])))
   h <- 1e-6
   numeric <- vapply(seq_along(par), function(j) {

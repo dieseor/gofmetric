@@ -41,8 +41,7 @@ fit_normal_theta <- function(
   data,
   weights = NULL,
   null,
-  unknown_param = NULL,
-  control = list()
+  unknown_param = NULL
 ) {
   x <- data
 
@@ -51,11 +50,7 @@ fit_normal_theta <- function(
   }
 
   fixed <- null$fixed %||% list()
-  prob_weights <- if (is.null(weights)) {
-    rep.int(1 / length(x), length(x))
-  } else {
-    normalize_probability_weights(weights)
-  }
+  prob_weights <- probability_weights(weights, length(x))
 
   weighted_mean <- function(values) {
     sum(prob_weights * values)
@@ -151,13 +146,8 @@ make_normal_spec <- function(unknown_param = NULL) {
   new_model_spec(
     name = "normal",
     fit_theta = function(data, weights = NULL, null, control = list()) {
-      fit_normal_theta(
-        data = data,
-        weights = weights,
-        null = null,
-        unknown_param = unknown_param,
-        control = control
-      )
+      fit_normal_theta(data = data, weights = weights, null = null,
+                       unknown_param = unknown_param)
     },
     distance_matrix = function(data, omega, control = list()) {
       abs(outer(data, as.numeric(omega), FUN = "-"))
@@ -190,12 +180,9 @@ normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL) {
   if (!length(mu) || any(!is.finite(mu))) {
     stop("Normal-sigma-Id theta requires a finite, non-empty mu vector.")
   }
-  ambient_dim <- as.integer(ambient_dim %||% theta$ambient_dim %||% length(mu))
-  if (length(ambient_dim) != 1L || !is.finite(ambient_dim) ||
-      ambient_dim < 1L ||
-      length(mu) != ambient_dim) {
-    stop("Normal-sigma-Id theta has incompatible ambient dimension.")
-  }
+  ambient_dim <- theta_ambient_dim(
+    ambient_dim, theta, n_coords = length(mu),
+    message = "Normal-sigma-Id theta has incompatible ambient dimension.")
   if (length(sigma) != 1L || !is.finite(sigma) || sigma <= 0) {
     stop("Normal-sigma-Id sigma must be a strictly positive finite scalar.")
   }
@@ -208,18 +195,6 @@ normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL) {
 rnormal_sigma_Id <- function(n, mu, sigma) {
   mvtnorm::rmvnorm(n, mean = mu, sigma = diag(sigma^2, length(mu)))
 }
-normal_sigma_Id_loglik <- function(x, theta, weights = NULL) {
-  probability_weights <- if (is.null(weights)) {
-    rep.int(1 / nrow(x), nrow(x))
-  } else {
-    normalize_probability_weights(weights)
-  }
-  z <- sweep(x, 2L, theta$mu, FUN = "-")
-  sum(probability_weights * (
-    -0.5 * ncol(x) * log(2 * pi * theta$sigma2) -
-      rowSums(z^2) / (2 * theta$sigma2)
-  ))
-}
 normal_sigma_Id_score_matrix <- function(x, theta) {
   z <- sweep(x, 2L, theta$mu, FUN = "-")
   cbind(
@@ -229,8 +204,7 @@ normal_sigma_Id_score_matrix <- function(x, theta) {
 }
 normal_sigma_Id_fisher_information <- function(theta) {
   d <- theta$ambient_dim
-  information <- diag(c(rep.int(1 / theta$sigma2, d), 2 * d / theta$sigma2))
-  information
+  diag(c(rep.int(1 / theta$sigma2, d), 2 * d / theta$sigma2))
 }
 fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list()) {
   x <- data
@@ -240,14 +214,10 @@ fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list
       ambient_dim = ncol(x)
     ))
   }
-  probability_weights <- if (is.null(weights)) {
-    rep.int(1 / nrow(x), nrow(x))
-  } else {
-    normalize_probability_weights(weights)
-  }
-  mu_hat <- colSums(x * probability_weights)
+  prob_weights <- probability_weights(weights, nrow(x))
+  mu_hat <- colSums(x * prob_weights)
   z <- sweep(x, 2L, mu_hat, FUN = "-")
-  sigma2_hat <- sum(probability_weights * rowSums(z^2)) / ncol(x)
+  sigma2_hat <- sum(prob_weights * rowSums(z^2)) / ncol(x)
   normalize_normal_sigma_Id_theta(
     list(mu = mu_hat, sigma = sqrt(sigma2_hat)),
     ambient_dim = ncol(x)

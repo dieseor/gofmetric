@@ -24,6 +24,19 @@ normalize_mvnormal_data <- function(data, control = list()) {
 
   data
 }
+# Ambient dimension of a theta with n_coords coordinates (offset = 1 for ilr
+# coordinates): ambient_dim, else theta$ambient_dim, else the one the
+# coordinates imply. Stops with `message` unless it is an integer that matches.
+theta_ambient_dim <- function(ambient_dim, theta, n_coords, message,
+                              offset = 0L) {
+  ambient_dim <- as.integer(ambient_dim %||% theta$ambient_dim %||%
+                              (n_coords + offset))
+  if (length(ambient_dim) != 1L || !is.finite(ambient_dim) ||
+      ambient_dim < 1L + offset || n_coords != ambient_dim - offset) {
+    stop(message)
+  }
+  ambient_dim
+}
 normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
                                      label = "Multivariate normal") {
   if (!is.list(theta)) {
@@ -37,15 +50,9 @@ normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
     stop(label, " theta requires a finite vector mu.")
   }
 
-  ambient_dim <- ambient_dim %||% theta$ambient_dim %||% length(mu)
-  ambient_dim <- as.integer(ambient_dim)
-  if (length(ambient_dim) != 1L || !is.finite(ambient_dim) ||
-      ambient_dim < 1L) {
-    stop("ambient_dim must be a strictly positive integer.")
-  }
-  if (length(mu) != ambient_dim) {
-    stop(label, " theta has incompatible dimension.")
-  }
+  ambient_dim <- theta_ambient_dim(
+    ambient_dim, theta, n_coords = length(mu),
+    message = paste(label, "theta has incompatible dimension."))
 
   Sigma <- as.matrix(Sigma)
   if (!all(dim(Sigma) == c(ambient_dim, ambient_dim))) {
@@ -87,7 +94,6 @@ fit_mvnormal_theta <- function(
   weights = NULL,
   null,
   unknown_param = "both",
-  control = list(),
   label = "Multivariate normal"
 ) {
   x <- data
@@ -100,11 +106,7 @@ fit_mvnormal_theta <- function(
     ))
   }
 
-  prob_weights <- if (is.null(weights)) {
-    rep.int(1 / nrow(x), nrow(x))
-  } else {
-    normalize_probability_weights(weights)
-  }
+  prob_weights <- probability_weights(weights, nrow(x))
 
   # A fixed mean or covariance comes from null$fixed and is validated here
   fixed <- null$fixed %||% list()
@@ -145,36 +147,34 @@ fit_mvnormal_theta <- function(
   }
   theta
 }
-prep_mvnormal_fast <- function(spec, data, theta_hat, ks_prep = NULL,
-                               cvm_prep = NULL, control = list(),
-                               unknown_param = "both") {
-  gaussian_fast_prep(
-    spec, data, data, theta_hat,
-    ks_coordinates = function(omega) normalize_mvnormal_data(omega, control),
-    sample_aux = function(n) {
-      x <- mvtnorm::rmvnorm(n = n, mean = theta_hat$mu, sigma = theta_hat$Sigma)
-      list(sample = x, z = x)
-    },
-    ks_prep = ks_prep, cvm_prep = cvm_prep, control = control, unknown_param = unknown_param
-  )
-}
 make_mvnormal_spec <- function(unknown_param = "both") {
   make_gaussian_spec(
     name = "mvnormal_euclidean",
     label = "multivariate-normal",
     fit_theta = function(data, weights = NULL, null, control = list()) {
       fit_mvnormal_theta(data = data, weights = weights, null = null,
-                         unknown_param = unknown_param, control = control)
+                         unknown_param = unknown_param)
     },
     gauss = identity,
     coords = normalize_mvnormal_data,
-    point = function(omega, theta, control) as.numeric(omega),
+    point = function(omega, theta) as.numeric(omega),
     distance_matrix = function(data, omega, control = list()) {
       cpp_euclidean_distance_matrix(data, normalize_mvnormal_data(omega, control))
     },
     normalize_data = normalize_mvnormal_data,
-    fast_prepare = function(...) {
-      prep_mvnormal_fast(..., unknown_param = unknown_param)
+    fast_prepare = function(spec, data, theta_hat, ks_prep = NULL,
+                            cvm_prep = NULL, control = list()) {
+      gaussian_fast_prep(
+        spec, data, data, theta_hat,
+        ks_coordinates = normalize_mvnormal_data,
+        sample_aux = function(n) {
+          x <- mvtnorm::rmvnorm(n = n, mean = theta_hat$mu,
+                                sigma = theta_hat$Sigma)
+          list(sample = x, z = x)
+        },
+        ks_prep = ks_prep, cvm_prep = cvm_prep, control = control,
+        unknown_param = unknown_param
+      )
     }
   )
 }
