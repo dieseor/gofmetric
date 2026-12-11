@@ -143,6 +143,7 @@ Rcpp::NumericMatrix cpp_legendre_projection_cdf(
   const int n_rows = x.nrow();
   const int n_cols = x.ncol();
   const int l_max = coefficients.size() - 1;
+  if (l_max < 0) Rcpp::stop("coefficients must not be empty.");
   if (r.size() != n_rows) {
     Rcpp::stop("r must have one value per row of x.");
   }
@@ -279,6 +280,7 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
   const int n_cols = radii.ncol();
   const int n_time = time_nodes.size();
   const int l_max = coefficients.ncol() - 1;
+  if (l_max < 0) Rcpp::stop("coefficients must not be empty.");
   const std::size_t n_coefficients = static_cast<std::size_t>(l_max + 1);
 
   // Work space of a row: its radii (sorted by the R caller), the sums over

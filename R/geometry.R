@@ -67,6 +67,7 @@ sphere_diameter <- function(distance_type) {
   if (identical(distance_type, "geodesic")) pi else 2
 }
 sphere_distance_to_dot_threshold <- function(t, distance_type = "chordal") {
+  distance_type <- match.arg(distance_type, c("chordal", "geodesic"))
   threshold <- if (distance_type == "geodesic") cos(t) else 1 - t^2 / 2
   pmin(pmax(threshold, -1), 1)
 }

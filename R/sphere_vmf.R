@@ -242,17 +242,33 @@ fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
   }
   normalize_vmf_theta(list(mu = resultant, kappa = kappa), ncol(data))
 }
-# The vMF preparation in the tangent coordinates v at mu, where
-# xi = kappa mu(v) has Jacobian P = kappa B: scores S P, information
-# P' Vhat P and derivatives D P
+# Scores, information and profile derivatives in the tangent coordinates v at
+# mu, where xi = kappa mu(v) has Jacobian P = kappa B. The scores and the
+# information use the fixed kappa itself: recomputing it from xi, as the vMF
+# preparation does, drifts and can overflow besselI for kappa near 1e5.
 prep_vmf_fixed_kappa_fast <- function(data, theta_hat, control,
                                       distance_type) {
-  prep <- prep_vmf_fast(data, theta_hat, control, distance_type)
-  P <- theta_hat$kappa * vmf_fixed_kappa_tangent_basis(theta_hat$mu)
+  B <- vmf_fixed_kappa_tangent_basis(theta_hat$mu)
+  P <- theta_hat$kappa * B
+  information <- theta_hat$kappa * A_q(theta_hat$kappa, theta_hat$q)
+  if (!is.finite(information) || information <= 0) {
+    stop("Fixed-kappa vMF Fisher information is non-positive or non-finite.",
+         call. = FALSE)
+  }
+  grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
   list(
-    S_obs = prep$S_obs %*% P, Vhat = crossprod(P, prep$Vhat %*% P),
+    S_obs = theta_hat$kappa * data %*% B,
+    Vhat = diag(information, theta_hat$q),
     vhat_method = "analytic_fixed_kappa_fisher_information",
-    derivative = function(i, thresholds) prep$derivative(i, thresholds) %*% P
+    derivative = function(i, thresholds) {
+      vmf_profile_and_deriv_xi(
+        omega = data[i, ],
+        xi = theta_hat$xi,
+        t_values = thresholds,
+        distance_type = distance_type,
+        grid_size = grid_size
+      )$derivative %*% P
+    }
   )
 }
 make_vmf_fixed_kappa_spec <- function(kappa,
