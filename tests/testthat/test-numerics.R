@@ -31,13 +31,13 @@ test_that("cardioid density and fitting accommodate rounded unit products", {
   b <- c(1, 1, -2) / sqrt(6)
   poles <- rbind(u, -u)
   expected <- rep(log(1.3 / (4 * pi)), 2L)
-  expect_equal(as.numeric(d_sph_car(poles, u, .3, 2L, log = TRUE)), expected,
+  expect_equal(as.numeric(d_sph_car(poles, u, .3, 2L)), expected,
                tolerance = 1e-14)
   # Products rounded outside [-1, 1] whatever the summation order of the matrix
   # product.
   outside <- (1 + 8 * .Machine$double.eps) * poles
   expect_true(all(abs(outside %*% u) > 1))
-  expect_equal(as.numeric(d_sph_car(outside, u, .3, 2L, log = TRUE)), expected,
+  expect_equal(as.numeric(d_sph_car(outside, u, .3, 2L)), expected,
                tolerance = 1e-14)
   x <- rbind(u, .8 * u + .6 * a, .8 * u - .6 * a, .8 * u + .6 * b,
              .8 * u - .6 * b, .5 * u + sqrt(.75) * a, .5 * u - sqrt(.75) * a)

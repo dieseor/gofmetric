@@ -18,8 +18,7 @@ spherical_time_profile_block_r <- function(radii, rho, center_s, time_nodes,
       pmax(2 * radii - abs(center_s - time_nodes[q]), 0), 1)
     cdf <- small_circle_projection_cdf_legendre(x_matrix = cos(sphere_radius),
                                              r = rho,
-                                             coefficients = coefficients[q, ],
-                                             enforce_bounds = TRUE)
+                                             coefficients = coefficients[q, ])
     out <- out + time_weights[q] * (1 - cdf)
   }
   pmin(pmax(out, 0), 1)

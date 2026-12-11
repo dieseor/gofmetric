@@ -1,7 +1,8 @@
 test_that("Small Circle Legendre coefficients recover the uniform case", {
-  coeffs <- small_circle_legendre_coefs(kappa = 0, nu = 0.3, l_max = 8L)
-  expect_equal(coeffs$coefficients[[1L]], 1, tolerance = 1e-14)
-  expect_equal(coeffs$coefficients[-1L], rep(0, 8), tolerance = 1e-14)
+  coeffs <- small_circle_legendre_coefs(kappa = 0, nu = 0.3,
+                                        list(profile_l_max = 8L))
+  expect_equal(coeffs[[1L]], 1, tolerance = 1e-14)
+  expect_equal(coeffs[-1L], rep(0, 8), tolerance = 1e-14)
 })
 
 test_that("Small Circle axial density is numerically normalized", {
@@ -25,9 +26,7 @@ test_that("Small Circle profile recovers the uniform S2 law", {
   observed <- profile_small_circle(
     omega = omega,
     t_values = t_grid,
-    mu = mu,
-    kappa = 0,
-    nu = 0.4,
+    theta = list(mu = mu, kappa = 0, nu = 0.4),
     distance_type = "geodesic"
   )
 
@@ -54,17 +53,13 @@ test_that("Small Circle special cases omega = +/- mu match the axis CDF", {
   profile_mu <- profile_small_circle(
     omega = mu,
     t_values = t_grid,
-    mu = mu,
-    kappa = 5,
-    nu = 0.3,
+    theta = list(mu = mu, kappa = 5, nu = 0.3),
     distance_type = "geodesic"
   )
   profile_minus_mu <- profile_small_circle(
     omega = -mu,
     t_values = t_grid,
-    mu = mu,
-    kappa = 5,
-    nu = 0.3,
+    theta = list(mu = mu, kappa = 5, nu = 0.3),
     distance_type = "geodesic"
   )
 
@@ -84,17 +79,13 @@ test_that("Small Circle profile is invariant to the order of t_values", {
   profile_sorted <- profile_small_circle(
     omega = omega,
     t_values = t_sorted,
-    mu = mu,
-    kappa = 5,
-    nu = 0.3,
+    theta = list(mu = mu, kappa = 5, nu = 0.3),
     distance_type = "geodesic"
   )
   profile_unsorted <- profile_small_circle(
     omega = omega,
     t_values = t_unsorted,
-    mu = mu,
-    kappa = 5,
-    nu = 0.3,
+    theta = list(mu = mu, kappa = 5, nu = 0.3),
     distance_type = "geodesic"
   )
 
@@ -114,28 +105,22 @@ test_that("Small Circle sample profiles match row-wise Legendre evaluation", {
     nu = nu
   )
   dot_products <- pmin(pmax(x %*% t(x), -1), 1)
+  theta <- list(mu = mu, kappa = kappa, nu = nu)
+  control <- list(profile_l_max = 80L, profile_quad_n = 250L)
 
   cvm_naive <- t(vapply(seq_len(nrow(x)), function(i) {
     profile_small_circle(
       omega = x[i, ],
       t_values = acos(dot_products[i, ]),
-      mu = mu,
-      kappa = kappa,
-      nu = nu,
+      theta = theta,
       distance_type = "geodesic",
-      l_max = 80L,
-      quad_n = 250L,
-      tol = 1e-10
+      control = control
     )
   }, numeric(nrow(x))))
   cvm_fast <- profile_small_circle_cvm_grid(
     X = x,
-    mu = mu,
-    kappa = kappa,
-    nu = nu,
-    l_max = 80L,
-    quad_n = 250L,
-    tol = 1e-10
+    theta = theta,
+    control = control
   )
   expect_equal(
     cvm_fast,

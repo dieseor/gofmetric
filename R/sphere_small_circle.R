@@ -25,42 +25,28 @@ small_circle_component_scores <- function(
   cbind(-small_circle_dlogc_dkappa(kappa, nu) - (s - nu)^2,
         -small_circle_dlogc_dnu(kappa, nu) + 2 * kappa * (s - nu))
 }
-normalize_small_circle_data <- function(data, control = list(),
-                                        common_radius = FALSE) {
-  x <- jp_normalize_unit_matrix(data, arg_name = "data",
-                                common_radius = common_radius)
-  if (ncol(x) != 3L) {
-    stop("Small Circle data must be a non-empty S^2 sample with three columns.")
-  }
-  x
-}
-normalize_small_circle_theta <- function(
-  theta,
-  ambient_dim = 3L
-) {
+# Validates a user parameter (null$theta or a start)
+normalize_small_circle_theta <- function(theta) {
   if (!is.list(theta)) {
     stop("Small Circle theta must be a list containing mu, kappa and nu.")
   }
 
-  params <- small_circle_validate_pars(
-    mu = theta$mu,
-    kappa = theta$kappa,
-    nu = theta$nu,
-    allow_negative_nu = TRUE
-  )
-  canonical <- small_circle_canonicalize_theta(params$mu, params$nu)
-  params$mu <- canonical$mu
-  params$nu <- canonical$nu
-
-  if (length(params$mu) != ambient_dim) {
-    stop("Small Circle theta has incompatible ambient dimension.")
+  mu <- jp_normalize_unit_vector(theta$mu, arg_name = "mu", min_length = 3L)
+  if (length(mu) != 3L) {
+    stop("The Small Circle implementation currently supports only S^2, i.e. ",
+         "mu of length 3.")
   }
+  kappa <- as.numeric(theta$kappa)
+  if (length(kappa) != 1L || !is.finite(kappa) || kappa < 0) {
+    stop("kappa must be a finite scalar in [0, Inf).")
+  }
+  canonical <- small_circle_canonicalize_theta(mu, theta$nu)
 
   list(
-    mu = params$mu,
-    kappa = params$kappa,
-    nu = params$nu,
-    ambient_dim = length(params$mu)
+    mu = canonical$mu,
+    kappa = kappa,
+    nu = canonical$nu,
+    ambient_dim = 3L
   )
 }
 fit_small_circle_theta <- function(
@@ -69,25 +55,18 @@ fit_small_circle_theta <- function(
   null,
   control = list()
 ) {
-  x <- data
-
   if (null$type == "simple") {
-    return(normalize_small_circle_theta(
-      null$theta,
-      ambient_dim = ncol(x)
-    ))
+    return(normalize_small_circle_theta(null$theta))
   }
 
   fit <- small_circle_mle_s2_weighted(
-    x = x,
+    x = data,
     weights = weights,
     control = control
   )
 
-  if (!is.null(weights)) warn_bootstrap_optim(fit$opt)
-  if (is.null(weights)) {
-    warn_bootstrap_optim(fit$opt, "Observed small-circle fit")
-  }
+  warn_bootstrap_optim(fit$opt,
+                       if (is.null(weights)) "Observed small-circle fit")
   list(mu = fit$mu, kappa = fit$kappa, nu = fit$nu, ambient_dim = 3L)
 }
 prep_small_circle_fast <- function(
@@ -119,28 +98,13 @@ prep_small_circle_fast <- function(
     par0 = c(0, 0, kappa, nu),
     score_matrix_fn = score_matrix_fn,
     sample_fn = function(n_aux, par) {
-      normalize_small_circle_data(r_sph_small_circle(n = n_aux, mu = mu,
-                                                     kappa = kappa, nu = nu),
-                                  control)
+      normalize_s2_data(r_sph_small_circle(n = n_aux, mu = mu, kappa = kappa,
+                                           nu = nu), common_radius = FALSE)
     }
   )
 }
 make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
   distance_type <- match.arg(distance_type)
-
-  profile_eval <- function(omega, t, theta, control = list()) {
-    profile_small_circle(
-      omega = omega,
-      t_values = as.numeric(t),
-      mu = theta$mu,
-      kappa = theta$kappa,
-      nu = theta$nu,
-      distance_type = distance_type,
-      l_max = as.integer(control$profile_l_max %||% 200L),
-      quad_n = as.integer(control$profile_quad_n %||% 400L),
-      tol = 1e-10
-    )
-  }
 
   new_model_spec(
     name = sprintf("small_circle_%s", distance_type),
@@ -148,10 +112,10 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
     distance_matrix = function(data, omega, control = list()) {
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
-    profile_eval = profile_eval,
-    normalize_data = function(data, control) {
-      normalize_small_circle_data(data, control, common_radius = TRUE)
+    profile_eval = function(omega, t, theta, control = list()) {
+      profile_small_circle(omega, t, theta, distance_type, control)
     },
+    normalize_data = normalize_s2_data,
     extras = list(
       sample_profile_matrix_eval = function(
         data,
@@ -161,51 +125,13 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
       ) {
         # Both distances are decreasing in x'y, so the profile at the sample
         # depends only on the Gram matrix
-        profile_small_circle_cvm_grid(
-          X = data,
-          mu = theta$mu,
-          kappa = theta$kappa,
-          nu = theta$nu,
-          l_max = as.integer(control$profile_l_max %||% 200L),
-          quad_n = as.integer(control$profile_quad_n %||% 400L),
-          tol = 1e-10
-        )
+        profile_small_circle_cvm_grid(data, theta, control)
       },
       fast_multiplier_prepare = prep_small_circle_fast
     )
   )
 }
 
-small_circle_validate_pars <- function(
-  mu,
-  kappa,
-  nu,
-  allow_negative_nu = FALSE
-) {
-  mu <- jp_normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
-  if (length(mu) != 3L) {
-    stop("The Small Circle implementation currently supports only S^2, i.e. ",
-         "mu of length 3.")
-  }
-
-  kappa <- as.numeric(kappa)
-  nu <- as.numeric(nu)
-  if (length(kappa) != 1L || !is.finite(kappa) || kappa < 0) {
-    stop("kappa must be a finite scalar in [0, Inf).")
-  }
-  if (length(nu) != 1L || !is.finite(nu)) {
-    stop("nu must be a finite scalar.")
-  }
-
-  if (!allow_negative_nu && (nu < 0 || nu >= 1)) {
-    stop("nu must lie in [0, 1).")
-  }
-  if (allow_negative_nu && abs(nu) >= 1) {
-    stop("nu must lie in (-1, 1) before canonicalization.")
-  }
-
-  list(mu = mu, kappa = kappa, nu = nu)
-}
 small_circle_canonicalize_theta <- function(mu, nu, tol = 1e-12) {
   mu <- jp_normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
   nu <- as.numeric(nu)
@@ -271,11 +197,7 @@ small_circle_weighted_loglik_s2 <- function(
 ) {
   # The objective passes any nonzero mu; use its direction
   mu <- mu / sqrt(sum(mu^2))
-  prob_weights <- if (is.null(prob_weights)) {
-    rep(1 / nrow(x), nrow(x))
-  } else {
-    normalize_probability_weights(prob_weights)
-  }
+  prob_weights <- probability_weights(prob_weights, nrow(x))
 
   projections <- as.numeric(x %*% mu)
   -small_circle_log_norm_constant(kappa, nu) -
@@ -289,11 +211,7 @@ small_circle_start_theta_s2 <- function(
   kappa_min = 1e-8,
   kappa_max = 1e6
 ) {
-  prob_weights <- if (is.null(weights)) {
-    rep(1 / nrow(x), nrow(x))
-  } else {
-    normalize_probability_weights(weights)
-  }
+  prob_weights <- probability_weights(weights, nrow(x))
 
   xbar <- colSums(x * prob_weights)
   weighted_x <- sweep(x, 1, sqrt(prob_weights), "*")
@@ -317,11 +235,7 @@ small_circle_mle_s2_weighted <- function(
   weights = NULL,
   control = list()
 ) {
-  prob_weights <- if (is.null(weights)) {
-    rep(1 / nrow(x), nrow(x))
-  } else {
-    normalize_probability_weights(weights)
-  }
+  prob_weights <- probability_weights(weights, nrow(x))
 
   nu_eps <- 1e-6
   kappa_min <- 1e-8
@@ -338,13 +252,8 @@ small_circle_mle_s2_weighted <- function(
       kappa_max = kappa_max
     )
   } else {
-    theta_start <- small_circle_validate_pars(mu = theta_start$mu,
-                                    kappa = theta_start$kappa,
-                                    nu = theta_start$nu,
-                                    allow_negative_nu = TRUE)
-    canonical <- small_circle_canonicalize_theta(theta_start$mu, theta_start$nu)
-    theta_start$mu <- canonical$mu
-    theta_start$nu <- min(max(canonical$nu, nu_eps), 1 - nu_eps)
+    theta_start <- normalize_small_circle_theta(theta_start)
+    theta_start$nu <- min(max(theta_start$nu, nu_eps), 1 - nu_eps)
     theta_start$kappa <- min(max(theta_start$kappa, kappa_min), kappa_max)
   }
 

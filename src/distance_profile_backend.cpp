@@ -32,6 +32,15 @@ inline double clip_probability(const double x) {
   return std::min(1.0, std::max(0.0, x));
 }
 
+// Legendre recurrence (ell + 1) P_{ell + 1}(x) = (2 ell + 1) x P_ell(x) -
+// ell P_{ell - 1}(x)
+inline double legendre_next(const int ell, const double x,
+                            const double p_current, const double p_previous) {
+  return (static_cast<double>(2 * ell + 1) * x * p_current -
+          static_cast<double>(ell) * p_previous) /
+    static_cast<double>(ell + 1);
+}
+
 Rcpp::NumericMatrix legendre_matrix_impl(const Rcpp::NumericVector& x,
                                          const int l_max) {
   const int n = x.size();
@@ -46,16 +55,8 @@ Rcpp::NumericMatrix legendre_matrix_impl(const Rcpp::NumericVector& x,
     out(i, 1) = x[i];
   }
   for (int ell = 1; ell < l_max; ++ell) {
-    const double factor_one = static_cast<double>(2 * ell + 1);
-    const double factor_two = static_cast<double>(ell);
-    const double denominator = static_cast<double>(ell + 1);
     for (int i = 0; i < n; ++i) {
-      const double x_i = x[i];
-      const double first_product = factor_one * x_i;
-      const double first_term = first_product * out(i, ell);
-      const double second_term = factor_two * out(i, ell - 1);
-      const double numerator = first_term - second_term;
-      out(i, ell + 1) = numerator / denominator;
+      out(i, ell + 1) = legendre_next(ell, x[i], out(i, ell), out(i, ell - 1));
     }
   }
   return out;
@@ -267,32 +268,7 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
     }
   }
 
-  std::vector<double> rho_clipped(static_cast<std::size_t>(n_rows));
-  std::vector<double> rho_legendre(
-    static_cast<std::size_t>(n_rows) *
-      static_cast<std::size_t>(l_max + 1),
-    0.0
-  );
-  for (int row = 0; row < n_rows; ++row) {
-    rho_clipped[static_cast<std::size_t>(row)] = clip_unit(rho[row]);
-    double* row_legendre =
-      rho_legendre.data() +
-      static_cast<std::size_t>(row) * (l_max + 1);
-    row_legendre[0] = 1.0;
-    if (l_max >= 1) {
-      row_legendre[1] = rho_clipped[static_cast<std::size_t>(row)];
-    }
-    for (int ell = 1; ell < l_max; ++ell) {
-      const double factor_one = static_cast<double>(2 * ell + 1);
-      const double factor_two = static_cast<double>(ell);
-      const double denominator = static_cast<double>(ell + 1);
-      row_legendre[ell + 1] =
-        (factor_one * rho_clipped[static_cast<std::size_t>(row)] *
-           row_legendre[ell] -
-         factor_two * row_legendre[ell - 1]) /
-        denominator;
-    }
-  }
+  const Rcpp::NumericMatrix rho_legendre = cpp_dp_legendre_matrix(rho, l_max);
 
   std::vector<double> coefficient_rho(
     static_cast<std::size_t>(l_max + 1),
@@ -338,12 +314,9 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
         continue;
       }
 
-      const double* row_legendre =
-        rho_legendre.data() +
-        static_cast<std::size_t>(row) * (l_max + 1);
       for (int ell = 1; ell <= l_max; ++ell) {
         coefficient_rho[static_cast<std::size_t>(ell)] =
-          coefficients(node, ell) * row_legendre[ell];
+          coefficients(node, ell) * rho_legendre(row, ell);
       }
 
       for (int col = active_begin; col < active_end; ++col) {
@@ -353,27 +326,17 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
         const double x = std::cos(pi * spherical_fraction);
         double cdf = (x + 1.0) / 2.0;
 
-        if (l_max >= 1) {
-          double p_x_previous = 1.0;
-          double p_x_current = x;
-          for (int ell = 1; ell <= l_max; ++ell) {
-            const double factor_one =
-              static_cast<double>(2 * ell + 1);
-            const double factor_two =
-              static_cast<double>(ell);
-            const double denominator =
-              static_cast<double>(ell + 1);
-            const double p_x_next =
-              (factor_one * x * p_x_current -
-               factor_two * p_x_previous) /
-              denominator;
-            cdf +=
-              coefficient_rho[static_cast<std::size_t>(ell)] *
-              (p_x_next - p_x_previous) /
-              (2.0 * factor_one);
-            p_x_previous = p_x_current;
-            p_x_current = p_x_next;
-          }
+        double p_x_previous = 1.0;
+        double p_x_current = x;
+        for (int ell = 1; ell <= l_max; ++ell) {
+          const double p_x_next =
+            legendre_next(ell, x, p_x_current, p_x_previous);
+          cdf +=
+            coefficient_rho[static_cast<std::size_t>(ell)] *
+            (p_x_next - p_x_previous) /
+            (2.0 * static_cast<double>(2 * ell + 1));
+          p_x_previous = p_x_current;
+          p_x_current = p_x_next;
         }
 
         output_row_major[

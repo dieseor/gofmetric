@@ -211,7 +211,6 @@ prep_sample_obs <- function(data, centers, spec, theta_hat, control, light,
   prepared <- if (is.function(spec$sample_profile_sorted_prepare)) {
     spec$sample_profile_sorted_prepare(
       data = data,
-      sorted_distance_matrix = sorted_distance_matrix,
       theta = theta_hat,
       control = control
     )
@@ -222,12 +221,9 @@ prep_sample_obs <- function(data, centers, spec, theta_hat, control, light,
     empirical <- sorted_empirical_profile_block(sorted_distance_matrix, rows)
     theoretical <- if (is.function(spec$sample_profile_sorted_block_eval)) {
       spec$sample_profile_sorted_block_eval(
-        data = data,
         sorted_distance_matrix = sorted_distance_matrix,
-        theta = theta_hat,
         row_indices = rows,
-        prepared = prepared,
-        control = control
+        prepared = prepared
       )
     } else {
       profile_rows(spec, data, sorted_distance_matrix, theta_hat, control,
