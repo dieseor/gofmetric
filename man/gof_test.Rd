@@ -42,8 +42,8 @@ RNG state is restored on exit.}
 \item{n_cores}{number of bootstrap workers, a positive integer. Defaults to
 \code{1} (serial). The fast preparation also uses this setting for the
 observed profiles. At most \code{B} workers and one worker per bootstrap
-block are used for bootstrap calibration. Workers are forked processes, so
-Windows runs serially.}
+block are used for bootstrap calibration. Workers are forked processes, or
+socket workers on Windows.}
 
 \item{...}{named model arguments and options. See \sQuote{Models} and
 \sQuote{Advanced options}.}

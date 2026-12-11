@@ -75,8 +75,8 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #' @param n_cores number of bootstrap workers, a positive integer. Defaults to
 #' \code{1} (serial). The fast preparation also uses this setting for the
 #' observed profiles. At most \code{B} workers and one worker per bootstrap
-#' block are used for bootstrap calibration. Workers are forked processes, so
-#' Windows runs serially.
+#' block are used for bootstrap calibration. Workers are forked processes, or
+#' socket workers on Windows.
 #' @param ... named model arguments and options. See \sQuote{Models} and
 #' \sQuote{Advanced options}.
 #' @return An object of class \code{gofmetric_test}. Printing it summarizes the
@@ -385,7 +385,7 @@ gof_test <- function(data,
   # Bootstrap size, workers, level and seed
   check_integer_argument(B, "B")
   check_integer_argument(n_cores, "n_cores")
-  alpha <- if ("alpha" %in% names(extra)) extra$alpha else 0.05
+  alpha <- if ("alpha" %in% names(extra)) extra[["alpha"]] else 0.05
   if (!is_finite_numeric_scalar(alpha) || alpha <= 0 || alpha >= 1) {
     stop("alpha must be a single number in (0, 1).", call. = FALSE)
   }
@@ -395,7 +395,7 @@ gof_test <- function(data,
   ## Null hypothesis
   # Simple null if theta is given, composite otherwise
   null <- extra[["null"]]
-  extra$null <- NULL
+  extra[["null"]] <- NULL
   if (!is.null(null) && !is.null(theta)) {
     stop("Supply either theta or null to specify the null hypothesis.",
          call. = FALSE)
@@ -455,11 +455,12 @@ gof_test <- function(data,
     keep_defaults[names(keep)] <- keep
   }
   if (h0 == "vmf_fixed_kappa") {
-    kappa <- vmf_fixed_kappa_validate(extra$kappa)
+    kappa <- vmf_fixed_kappa_validate(extra[["kappa"]])
   }
   check_gof_control(control, h0, simple_null, bootstrap, data)
   ## Model and bootstrap
-  distance_type <- match.arg(extra$distance_type, c("chordal", "geodesic"))
+  distance_type <- match.arg(extra[["distance_type"]],
+                             c("chordal", "geodesic"))
   spec <- switch(h0,
     normal = make_normal_spec(unknown_param),
     mvnormal = make_mvnormal_spec(unknown_param %||% "both"),
@@ -470,7 +471,7 @@ gof_test <- function(data,
     hvmf = make_hvmf_spec(),
     logistic_gaussian = make_logistic_gaussian_spec(unknown_param %||% "both"),
     logistic_gaussian_ar1 = make_logistic_gaussian_ar1_spec(),
-    cardioid = make_cardioid_spec(extra$k, distance_type),
+    cardioid = make_cardioid_spec(extra[["k"]], distance_type),
     small_circle = make_small_circle_spec(distance_type),
     uniform_beta_mixture = make_uniform_beta_mixture_spec(distance_type),
     spherical_time_mixture = make_spherical_time_mixture_spec()

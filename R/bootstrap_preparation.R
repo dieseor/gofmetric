@@ -128,8 +128,25 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
                                mc_set_seed = TRUE) {
   ids <- seq_along(blocks)
   sizes <- lengths(blocks)
-  # mclapply forks, so Windows runs serially
-  cores <- if (.Platform$OS.type == "unix") min(n_cores, length(ids)) else 1L
+  cores <- min(n_cores, length(ids))
+  # Windows cannot fork: socket workers with the caller's library paths,
+  # normal generator (Monte Carlo rescue) and matrix product. A user-supplied
+  # generator lives in the caller's DLL, so it runs serially.
+  cl <- NULL
+  if (cores > 1L && .Platform$OS.type != "unix") {
+    if (RNGkind()[[2L]] == "user-supplied") {
+      cores <- 1L
+    } else {
+      cl <- parallel::makeCluster(cores)
+      on.exit(parallel::stopCluster(cl), add = TRUE)
+      # .libPaths would be sent as a copy of its closure; eval() runs the
+      # worker's own
+      parallel::clusterCall(cl, eval, call(".libPaths", .libPaths()))
+      parallel::clusterCall(cl, RNGkind, normal.kind = RNGkind()[[2L]])
+      parallel::clusterCall(cl, options, matprod = getOption("matprod"))
+      parallel::clusterCall(cl, loadNamespace, "gofmetric")
+    }
+  }
   if (progress) {
     pb <- txtProgressBar(min = 0, max = sum(sizes), style = 3,
                                 file = stderr())
@@ -163,8 +180,12 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
     # With a progress bar, run `cores` blocks at a time so that the bar moves
     waves <- if (progress) split(ids, ceiling(seq_along(ids) / cores)) else list(ids)
     for (wave in waves) {
-      batch <- parallel::mclapply(wave, run, mc.cores = cores,
-                                  mc.set.seed = mc_set_seed)
+      batch <- if (is.null(cl)) {
+        parallel::mclapply(wave, run, mc.cores = cores,
+                           mc.set.seed = mc_set_seed)
+      } else {
+        parallel::parLapply(cl, wave, run)
+      }
       for (k in seq_along(wave)) store(wave[[k]], batch[[k]])
     }
   }
