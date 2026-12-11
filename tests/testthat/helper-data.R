@@ -37,3 +37,24 @@ rrestricted_spiked_normal <- function(n, theta, lambda) {
     list(theta = theta, lambda = lambda))
   mvtnorm::rmvnorm(n, mean = theta$theta, sigma = theta$Sigma)
 }
+
+# Point of H^q at distance chi from the vertex (1, 0, ..., 0), in the direction
+# of angle in the plane of the first two spatial coordinates.
+hyperboloid_point <- function(chi, angle = 0, q = 2L) {
+  spatial <- rep.int(0, q)
+  spatial[[1L]] <- sinh(chi) * cos(angle)
+  if (q >= 2L) spatial[[2L]] <- sinh(chi) * sin(angle)
+  c(cosh(chi), spatial)
+}
+
+# Central differences of the scalar function fun at x, one coordinate at a
+# time, with steps relative_step * max(1, |x_j|)
+central_difference <- function(fun, x, relative_step = 1e-5) {
+  vapply(seq_along(x), function(j) {
+    step <- relative_step * max(1, abs(x[[j]]))
+    plus <- minus <- x
+    plus[[j]] <- plus[[j]] + step
+    minus[[j]] <- minus[[j]] - step
+    (fun(plus) - fun(minus)) / (2 * step)
+  }, numeric(1))
+}

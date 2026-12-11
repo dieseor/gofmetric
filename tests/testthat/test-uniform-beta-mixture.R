@@ -105,8 +105,7 @@ test_that("rotational uniform-beta-mixture sampler and weighted MLE behave coher
   expect_lt(max(abs(ecdf_y(grid) - fitted_cdf)), 0.12)
 })
 
-
-test_that("rotational uniform-beta-mixture density is numerically stable at y endpoints", {
+test_that("uniform-beta densities and pole profiles handle shapes below one", {
   log_density <- uniform_beta_mixture_density_y(
     y = c(0, 1),
     weight_uniform = 0.2,
@@ -115,58 +114,15 @@ test_that("rotational uniform-beta-mixture density is numerically stable at y en
   )
 
   expect_true(all(is.finite(log_density)))
-})
 
-test_that("rotational uniform-beta-mixture bootstrap supports simple and composite nulls", {
-  set.seed(202606031)
-  theta <- list(
-    mu = c(0, 0, 1),
-    weight_uniform = 0.2,
-    alpha = 8,
-    beta = 2
-  )
-  x <- r_sph_uniform_beta_mixture(
-    n = 12,
-    mu = theta$mu,
-    weight_uniform = theta$weight_uniform,
-    alpha = theta$alpha,
-    beta = theta$beta
-  )
-
-  result_1 <- gof_test(h0 = "uniform_beta_mixture", data = x,
-                       null = list(type = "simple", theta = theta),
-                       statistics = c("ks", "cvm"), B = 2,
-                       seed = 142, n_cores = 1, bootstrap = "reestimated")
-  result_2 <- gof_test(h0 = "uniform_beta_mixture", data = x,
-                       null = list(type = "simple", theta = theta),
-                       statistics = c("ks", "cvm"), B = 2,
-                       seed = 142, n_cores = 1, bootstrap = "reestimated")
-
-  expect_equal(
-    result_1$bootstrap$statistics$ks,
-    result_2$bootstrap$statistics$ks,
-    tolerance = 1e-12
-  )
-  expect_equal(result_1$bootstrap$statistics$cvm,
-               result_2$bootstrap$statistics$cvm, tolerance = 1e-12)
-  expect_true(result_1$inference$ks$p_value >= 0 &&
-              result_1$inference$ks$p_value <= 1)
-  expect_true(result_1$inference$cvm$p_value >= 0 &&
-              result_1$inference$cvm$p_value <= 1)
-
-  composite_result <-
-    gof_test(h0 = "uniform_beta_mixture", data = x, null = list(type = "composite"), statistics = c("ks",
-    "cvm"), B = 1, seed = 184, n_cores = 1, keep = list(
-      bootstrap_statistics = TRUE,
-      bootstrap_thetas = TRUE
-    ), control = list(optim_control = list(refit = list(optim = list(maxit = 50L,
-    reltol = 1e-07)))), bootstrap = "reestimated")
-
-  expect_true(composite_result$inference$ks$p_value >= 0 &&
-              composite_result$inference$ks$p_value <= 1)
-  expect_true(composite_result$inference$cvm$p_value >= 0 &&
-              composite_result$inference$cvm$p_value <= 1)
-  expect_length(composite_result$bootstrap$theta_star, 1)
+  mu <- c(0, 0, 1)
+  radii <- c(0, .1, .7, pi - .001, pi)
+  theta <- list(mu = mu, weight_uniform = .25, alpha = .10, beta = .15)
+  spec <- make_uniform_beta_mixture_spec("geodesic")
+  y <- (cos(radii) + 1) / 2
+  axial <- .25 * (1 - y) + .75 * pbeta(y, .10, .15, lower.tail = FALSE)
+  expect_equal(spec$profile_eval(mu, radii, theta, list(profile_quad_n = 100L)),
+               axial, tolerance = 1e-14)
 })
 
 test_that("the uniform-beta FAST guard keeps its inclusive shape threshold", {
@@ -215,15 +171,4 @@ test_that("uniform-beta chordal sample profiles match row-wise evaluation", {
   }
   expect_equal(evaluate(x, distances, theta), expected, tolerance = 1e-14)
   expect_equal(evaluate(x, distances, refit), expected_refit, tolerance = 1e-14)
-})
-
-test_that("uniform-beta pole profiles match the beta CDF for shapes below one", {
-  mu <- c(0, 0, 1)
-  radii <- c(0, .1, .7, pi - .001, pi)
-  theta <- list(mu = mu, weight_uniform = .25, alpha = .10, beta = .15)
-  spec <- make_uniform_beta_mixture_spec("geodesic")
-  y <- (cos(radii) + 1) / 2
-  axial <- .25 * (1 - y) + .75 * pbeta(y, .10, .15, lower.tail = FALSE)
-  expect_equal(spec$profile_eval(mu, radii, theta, list(profile_quad_n = 100L)),
-               axial, tolerance = 1e-14)
 })

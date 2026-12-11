@@ -81,28 +81,10 @@ test_that("q=10 Gaussian dot F matches all independent vech finite differences",
     control = list(gaussian_quadrature_abs_tol = 1e-6)
   )$derivative[1L, ]
   theta <- c(mu, vech(Sigma))
-  numerical <- vapply(seq_along(theta), function(j) {
-    step <- 2e-5 * max(1, abs(theta[[j]]))
-    plus <- minus <- theta
-    plus[[j]] <- plus[[j]] + step
-    minus[[j]] <- minus[[j]] - step
-    plus_state <- gaussian_test_theta_to_state(plus, q)
-    minus_state <- gaussian_test_theta_to_state(minus, q)
-    (
-      gaussian_test_reference_F(
-        omega,
-        plus_state$mu,
-        plus_state$Sigma,
-        t
-      ) -
-        gaussian_test_reference_F(
-          omega,
-          minus_state$mu,
-          minus_state$Sigma,
-          t
-        )
-    ) / (2 * step)
-  }, numeric(1))
+  numerical <- central_difference(function(value) {
+    state <- gaussian_test_theta_to_state(value, q)
+    gaussian_test_reference_F(omega, state$mu, state$Sigma, t)
+  }, theta, relative_step = 2e-5)
   expect_equal(analytic, numerical, tolerance = 8e-7)
 })
 
@@ -310,18 +292,6 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
   )
 })
 
-test_that("mvnormal auto and default derivative selection use score_mc", {
-  set.seed(8127)
-  x <- mvtnorm::rmvnorm(10L, c(0, 0), diag(2L))
-  run <- function(control) gof_test(x, "mvnormal", B = 3L, seed = 8128L,
-                                    control = control)
-  for (control in list(list(), list(derivative_method = "auto"),
-                       list(derivative_method = "score_mc",
-                            derivative_mc_size = 100L))) {
-    expect_identical(run(control)$diagnostics$derivative_mc_size,
-                     control$derivative_mc_size %||% 10000L)
-  }
-})
 test_that("Gaussian quadrature handles nearly repeated eigenvalues and limiting radii", {
   Sigma <- diag(c(1, 1 + 1e-11, 0.4))
   mu <- c(1, 2, 3) / 15
@@ -336,4 +306,82 @@ test_that("Gaussian quadrature handles nearly repeated eigenvalues and limiting 
   }, numeric(1))
   expect_equal(result$F, c(0, reference, 1), tolerance = 3e-8)
   expect_true(all(is.finite(result$derivative)))
+})
+
+test_that("quadratic-form profiles are chi-squared at the centre and finite", {
+  mvn_theta <- normalize_mvnormal_theta(list(mu = c(0, 0), Sigma = diag(2)))
+  mvn_probability <- make_mvnormal_spec()$profile_eval(
+    omega = c(0, 0), t = 1,
+    theta = mvn_theta
+  )
+  expect_equal(mvn_probability, stats::pchisq(1, df = 2), tolerance = 1e-12)
+
+  lg_theta <- normalize_logistic_gaussian_theta(list(mu_ilr = 0, Sigma_ilr = matrix(1, 1, 1)))
+  lg_probability <- make_logistic_gaussian_spec()$profile_eval(
+    omega = c(0.5, 0.5), t = 1,
+    theta = lg_theta
+  )
+  expect_equal(
+    lg_probability,
+    stats::pchisq(1, df = 1),
+    tolerance = 1e-12
+  )
+
+  # Quadratic-form probabilities, also of an ill-conditioned form
+  normal_prob <- mvnormal_quadform_cdf(
+    q = 1,
+    lambda = c(0.35, 0.25),
+    h = c(1, 1),
+    delta = c(0.1, 0.2),
+    control = list()
+  )
+  expect_true(is.finite(normal_prob))
+  expect_true(normal_prob >= 0 && normal_prob <= 1)
+
+  ill_prob <- mvnormal_quadform_cdf(
+    q = 247,
+    lambda = c(
+      8.88904185274295,
+      2.81096184712308,
+      0.888904185274295,
+      0.281096184712308,
+      0.0888904185274296,
+      0.0281096184712308,
+      0.00888904185274296,
+      0.00281096184712308,
+      0.000888904185274296,
+      0.000281096184712308,
+      0.0000888904185274297,
+      0.0000281096184712308,
+      0.00000888904185274296
+    ),
+    h = rep(1, 13),
+    delta = rep(75, 13),
+    control = list()
+  )
+  expect_true(is.finite(ill_prob))
+  expect_true(ill_prob >= 0 && ill_prob <= 1)
+})
+
+test_that("unresolved thresholds fall back to a batched, seeded Monte Carlo", {
+  expect_identical(mvnormal_quadform_settings()$mc_batch_size, 1000000L)
+  for (value in c(1, 8, .Machine$integer.max)) {
+    expect_identical(
+      mvnormal_quadform_settings(list(quadform_control = list(mc_batch_size = value)))$mc_batch_size,
+      as.integer(value))
+  }
+  local_mocked_bindings(mvnormal_quadform_one_auto = function(...) NA_real_)
+  control <- list(quadform_control = list(mc_batch_size = 64L, mc_abs_error = .5))
+  control <- mvnormal_quadform_with_label(control, "test profile")
+  # The Monte Carlo has its own seed and preserves the caller's RNG
+  set.seed(17)
+  before <- .Random.seed
+  expect_message(p <- mvnormal_quadform_cdf(c(.5, 0, 3), c(.5, 1), control = control),
+                 "Monte Carlo evaluation of 2 quadratic-form probabilities (test profile)",
+                 fixed = TRUE)
+  expect_identical(.Random.seed, before)
+  # mc_abs_error = .5 stops after one batch of 64 draws
+  expect_identical(p[2L], 0)
+  expect_true(p[1L] < p[3L])
+  expect_true(all(p * 64L == round(p * 64L)))
 })

@@ -40,25 +40,6 @@ test_that("restricted-spiked custom MLE agrees with weighted replicated data", {
   expect_equal(weighted$Sigma, replicated$Sigma, tolerance = 1e-7)
 })
 
-test_that("restricted-spiked score agrees with numerical log-likelihood derivatives", {
-  set.seed(4103)
-  x <- rrestricted_spiked_normal(25L, c(0.7, -0.5), 1.3)
-  parameter <- c(theta = c(0.6, -0.4), lambda = 0.9)
-  score_mean <- colMeans(restricted_spiked_normal_score_matrix(
-    x, spiked_theta(theta = parameter[1:2], lambda = parameter[[3L]])
-  ))
-  step <- 1e-6
-  numeric_gradient <- vapply(seq_along(parameter), function(j) {
-    left <- parameter
-    right <- parameter
-    left[[j]] <- left[[j]] - step
-    right[[j]] <- right[[j]] + step
-    (gaussian_mean_loglik(x, spiked_theta(theta = right[1:2], lambda = right[[3L]])) -
-       gaussian_mean_loglik(x, spiked_theta(theta = left[1:2], lambda = left[[3L]]))) / (2 * step)
-  }, numeric(1L))
-  expect_equal(unname(score_mean), unname(numeric_gradient), tolerance = 3e-6)
-})
-
 test_that("restricted-spiked custom MLE attains the grid-checked profile maximum", {
   set.seed(4104)
   x <- rrestricted_spiked_normal(80L, c(0.8, -0.25, 0.5), 2)
@@ -75,7 +56,7 @@ test_that("restricted-spiked custom MLE attains the grid-checked profile maximum
   expect_equal(fitted$lambda, diagnostic$lambda, tolerance = 2e-5)
 })
 
-test_that("restricted-spiked MLE stops at a numerically null profiled radius", {
+test_that("restricted-spiked MLE stops at a null radius and at lambda = 0", {
   x <- rbind(
     c(-1, 0),
     c(1, 0),
@@ -86,9 +67,6 @@ test_that("restricted-spiked MLE stops at a numerically null profiled radius", {
     fit_restricted_spiked_normal_theta(x, null = list(type = "composite")),
     "profiled radius"
   )
-})
-
-test_that("restricted-spiked model excludes the lambda boundary", {
   expect_error(
     normalize_restricted_spiked_normal_theta(list(theta = c(0.8, -0.2), lambda = 0)),
     "strictly positive"

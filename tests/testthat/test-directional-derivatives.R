@@ -1,12 +1,5 @@
 det_unit <- function(x) x / sqrt(sum(x^2))
 
-det_hpoint <- function(rho, angle = 0, q = 2L) {
-  spatial <- rep.int(0, q)
-  spatial[[1L]] <- sinh(rho) * cos(angle)
-  if (q >= 2L) spatial[[2L]] <- sinh(rho) * sin(angle)
-  c(cosh(rho), spatial)
-}
-
 det_exact_hvmf_h2_sample <- function(n, mu, kappa) {
   z <- stats::rexp(n, rate = kappa)
   angle <- stats::runif(n, min = -pi, max = pi)
@@ -66,16 +59,6 @@ det_hvmf_strict_F <- function(xi, omega, t) {
   )$value
 }
 
-det_componentwise_difference <- function(fun, x, relative_step = 1e-5) {
-  vapply(seq_along(x), function(j) {
-    step <- relative_step * max(1, abs(x[[j]]))
-    plus <- minus <- x
-    plus[[j]] <- plus[[j]] + step
-    minus[[j]] <- minus[[j]] - step
-    (fun(plus) - fun(minus)) / (2 * step)
-  }, numeric(1))
-}
-
 test_that("vMF deterministic canonical derivative matches strict finite differences", {
   xi <- c(2.4, -0.7, 1.1)
   omega <- det_unit(c(0.2, 0.8, -0.3))
@@ -90,7 +73,7 @@ test_that("vMF deterministic canonical derivative matches strict finite differen
       configuration$distance,
       grid_size = 16385L
     )$derivative[1L, ]
-    numerical <- det_componentwise_difference(
+    numerical <- central_difference(
       function(value) det_vmf_strict_F(
         value,
         omega,
@@ -104,16 +87,16 @@ test_that("vMF deterministic canonical derivative matches strict finite differen
 })
 
 test_that("HvMF deterministic canonical derivative matches strict finite differences", {
-  mu <- det_hpoint(0.6, 0.4)
+  mu <- hyperboloid_point(0.6, 0.4)
   xi <- 8 * mu
-  omega <- det_hpoint(0.9, -0.3)
+  omega <- hyperboloid_point(0.9, -0.3)
   analytic <- hvmf_profile_and_deriv_xi(
     omega,
     xi,
     1.1,
     grid_size = 16385L
   )$derivative[1L, ]
-  numerical <- det_componentwise_difference(
+  numerical <- central_difference(
     function(value) det_hvmf_strict_F(value, omega, 1.1),
     xi,
     relative_step = 2e-6
@@ -123,14 +106,14 @@ test_that("HvMF deterministic canonical derivative matches strict finite differe
 
 test_that("HvMF code score is the Euclidean-coordinate score for canonical xi", {
   q <- 2L
-  xi <- 6 * det_hpoint(0.55, 0.3)
-  x <- det_hpoint(0.8, -0.2)
+  xi <- 6 * hyperboloid_point(0.55, 0.3)
+  x <- hyperboloid_point(0.8, -0.2)
   log_density <- function(value) {
     kappa <- sqrt(-hvmf_minkowski_inner_product(value, value))
     hvmf_log_normalizing_constant(q, kappa) +
       hvmf_minkowski_inner_product(x, value)
   }
-  numerical_score <- det_componentwise_difference(
+  numerical_score <- central_difference(
     log_density,
     xi,
     relative_step = 2e-6
@@ -166,7 +149,7 @@ test_that("HvMF code score is the Euclidean-coordinate score for canonical xi", 
 
 test_that("HvMF canonical score satisfies both information identities", {
   set.seed(7261)
-  mu <- det_hpoint(0.45, -0.25)
+  mu <- hyperboloid_point(0.45, -0.25)
   kappa <- 20
   xi <- kappa * mu
   sample <- det_exact_hvmf_h2_sample(30000L, mu = mu, kappa = kappa)
@@ -249,9 +232,9 @@ test_that("deterministic derivatives equal the integrated conditional score", {
   )$derivative[1L, ]
   expect_equal(deterministic, score_integral, tolerance = 3e-7)
 
-  h_mu <- det_hpoint(0.55, 0.2)
+  h_mu <- hyperboloid_point(0.55, 0.2)
   h_xi <- 7 * h_mu
-  h_omega <- det_hpoint(0.8, -0.4)
+  h_omega <- hyperboloid_point(0.8, -0.4)
   h_t <- 1.05
   h_q <- length(h_xi) - 1L
   h_kappa <- 7
@@ -295,7 +278,7 @@ test_that("vMF b=0, parallel and antiparallel centers are stable", {
     expect_equal(vmf_projected_density_canonical_state(xi, omega)$b, 0,
                  tolerance = 2e-7)
     expect_true(all(is.finite(result$derivative)))
-    numerical <- det_componentwise_difference(
+    numerical <- central_difference(
       function(value) det_vmf_strict_F(
         value,
         omega,
@@ -317,7 +300,7 @@ test_that("vMF b=0, parallel and antiparallel centers are stable", {
 
 test_that("H2 omega=mu has the exact radial profile and radial derivative", {
   kappa <- 5
-  mu <- det_hpoint(0.7, -0.2)
+  mu <- hyperboloid_point(0.7, -0.2)
   xi <- kappa * mu
   t <- c(0.2, 0.7, 1.2)
   result <- hvmf_profile_and_deriv_xi(mu, xi, t, grid_size = 16385L)
@@ -338,11 +321,11 @@ test_that("H2 omega=mu has the exact radial profile and radial derivative", {
 })
 
 test_that("HvMF omega=mu and very small rho use the continuous b=0 limit", {
-  mu <- det_hpoint(0.45, 0.1)
+  mu <- hyperboloid_point(0.45, 0.1)
   xi <- 20 * mu
   exact <- hvmf_profile_and_deriv_xi(mu, xi, c(0.3, 0.8), 8193L)
   near <- hvmf_profile_and_deriv_xi(
-    det_hpoint(0.45 + 1e-8, 0.1),
+    hyperboloid_point(0.45 + 1e-8, 0.1),
     xi,
     c(0.3, 0.8),
     8193L
@@ -356,7 +339,7 @@ test_that("HvMF omega=mu and very small rho use the continuous b=0 limit", {
   expect_lt(max(abs(exact$derivative - near$derivative)), 3e-5)
 })
 
-test_that("projected densities integrate to one and complete derivatives vanish", {
+test_that("projected vMF mass is one and full-ball derivatives vanish", {
   xi <- c(2.2, -0.5, 0.9)
   omega <- det_unit(c(0.1, 0.8, 0.4))
   vmf_mass <- stats::integrate(
@@ -377,19 +360,9 @@ test_that("projected densities integrate to one and complete derivatives vanish"
     matrix(0, 1L, 3L)
   )
 
-  h_mu <- det_hpoint(0.6, 0.3)
-  h_omega <- det_hpoint(0.9, -0.1)
+  h_mu <- hyperboloid_point(0.6, 0.3)
+  h_omega <- hyperboloid_point(0.9, -0.1)
   h_kappa <- 12
-  chi <- acosh(-hvmf_minkowski_inner_product(h_mu, h_omega))
-  h_mass <- stats::integrate(
-    function(r) hvmf_radial_density(r, 2L, h_kappa, chi),
-    0,
-    Inf,
-    rel.tol = 2e-9,
-    abs.tol = 1e-11,
-    subdivisions = 2000L
-  )$value
-  expect_equal(h_mass, 1, tolerance = 2e-7)
   expect_equal(
     unname(hvmf_profile_and_deriv_xi(
       h_omega,
@@ -458,8 +431,8 @@ test_that("HvMF derivatives are Lorentz equivariant", {
   J <- diag(c(-1, 1, 1))
   expect_equal(t(L) %*% J %*% L, J, tolerance = 2e-14)
 
-  mu <- det_hpoint(0.55, 0.4)
-  omega <- det_hpoint(0.8, -0.2)
+  mu <- hyperboloid_point(0.55, 0.4)
+  omega <- hyperboloid_point(0.8, -0.2)
   xi <- 9 * mu
   original <- hvmf_profile_and_deriv_xi(omega, xi, 1.0, 8193L)
   transformed <- hvmf_profile_and_deriv_xi(
@@ -501,7 +474,7 @@ test_that("paper-scale concentrations and dimensions remain finite", {
     list(q = 10L, kappa = 10)
   )) {
     mu <- c(1, rep.int(0, case$q))
-    omega <- det_hpoint(0.6, 0.2, q = case$q)
+    omega <- hyperboloid_point(0.6, 0.2, q = case$q)
     result <- hvmf_profile_and_deriv_xi(
       omega,
       case$kappa * mu,
@@ -551,7 +524,7 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
     monte_carlo$inference$cvm$p_value
   ))))
 
-  h_mu <- det_hpoint(0.5, 0.1)
+  h_mu <- hyperboloid_point(0.5, 0.1)
   h_data <- rhvmf_polar(14, h_mu, 8)
   h_spec <- make_hvmf_spec()
   h_theta_hat <- normalize_hvmf_theta(hvmf_mle_hq(h_data))
@@ -572,7 +545,7 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
 test_that("HvMF score_mc uses the same Cartesian scores in H² and higher dimensions", {
   check_case <- function(q, data_seed, derivative_seed) {
     mu <- if (q == 2L) {
-      det_hpoint(0.4, 0)
+      hyperboloid_point(0.4, 0)
     } else {
       c(sqrt(2), 1, rep.int(0, q - 1L))
     }

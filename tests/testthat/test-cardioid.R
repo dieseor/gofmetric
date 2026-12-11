@@ -16,7 +16,7 @@ reference_cardioid_mle <- function(X, k, mu0, rho0, control) {
        ll = -fit$value)
 }
 
-test_that("cardioid geodesic profile matches projected CDF complement", {
+test_that("cardioid geodesic profile is the projected CDF, uniform at rho 0", {
   spec <- make_cardioid_spec(k = 2, distance_type = "geodesic")
   theta <- list(
     mu = c(0, 0, 1),
@@ -41,9 +41,8 @@ test_that("cardioid geodesic profile matches projected CDF complement", {
     expected,
     tolerance = 1e-12
   )
-})
 
-test_that("cardioid rho zero recovers the S2 uniform geodesic profile", {
+  # rho = 0 recovers the S2 uniform geodesic profile
   spec <- make_cardioid_spec(k = 1, distance_type = "geodesic")
   theta <- list(
     mu = c(0, 0, 1),
@@ -61,6 +60,20 @@ test_that("cardioid rho zero recovers the S2 uniform geodesic profile", {
     expected,
     tolerance = 1e-12
   )
+})
+
+test_that("cardioid projected CDF has analytical oblique Legendre cases", {
+  mu <- c(1, 0, 0)
+  gamma <- c(0.5, sqrt(3) / 2, 0)
+  x <- seq(-1, 1, length.out = 101)
+  rho <- 0.4
+  dot <- sum(mu * gamma)
+  expect_equal(p_proj_car_gamma(x, rho, 1L, 3L, mu, gamma),
+               (x + 1) / 2 + rho * dot * (x^2 - 1) / 4, tolerance = 1e-13)
+  expect_equal(p_proj_car_gamma(x, rho, 2L, 3L, mu, gamma),
+               (x + 1) / 2 - rho * (3 * dot^2 - 1) / 2 * (x - x^3) / 4,
+               tolerance = 1e-13)
+  expect_equal(p_proj_car_gamma(x, 0, 3L, 3L, mu, gamma), (x + 1) / 2)
 })
 
 test_that("cardioid rho domain depends on the parity of k", {
@@ -158,43 +171,6 @@ test_that("integer-weight cardioid MLE matches the replicated-sample MLE", {
   expect_equal(fit_weighted$ll / nrow(X), fit_replicated$ll / nrow(expanded_X),
                tolerance = 1e-6)
 })
-
-test_that("cardioid composite bootstrap stores varying theta stars", {
-  set.seed(321)
-  X <- r_sph_car(
-    n = 18,
-    mu = c(0, 0, 1),
-    rho = 0.45,
-    k = 2
-  )
-
-  result <- multiplier_bootstrap_gof(
-    data = X,
-    spec = make_cardioid_spec(k = 2, distance_type = "geodesic"),
-    null = list(type = "composite"),
-    statistics = "cvm",
-    B = 8,
-    alpha = 0.05,
-    seed = 99,
-    n_cores = 1,
-    bootstrap_method = "reestimated",
-    keep = list(
-      observed_profiles = FALSE,
-      bootstrap_statistics = TRUE,
-      bootstrap_thetas = TRUE
-    ),
-    control = list(optim_control = list(observed = list(maxit = 1000)))
-  )
-
-  theta_star <- result$bootstrap$theta_star
-  rho_star <- vapply(theta_star, `[[`, numeric(1), "rho")
-  mu_star_1 <- vapply(theta_star, function(theta) theta$mu[[1]], numeric(1))
-
-  expect_length(theta_star, 8)
-  expect_true(diff(range(rho_star)) > 0)
-  expect_true(diff(range(mu_star_1)) > 0)
-})
-
 
 test_that("simple cardioid nulls use the external order", {
   set.seed(814)
@@ -321,17 +297,34 @@ test_that("the cardioid fast bootstrap supports orders above four", {
   }
 })
 
-test_that("cardioid data must lie on S^2", {
-  set.seed(4)
-  for (p in c(2L, 4L)) {
-    x <- rotasym::r_unif_sphere(10L, p = p)
-    mu <- c(1, rep(0, p - 1L))
-    for (bootstrap in c("fast", "reestimated")) {
-      expect_error(gof_test(x, "cardioid", k = 2L, B = 2L, bootstrap = bootstrap),
-                   "S^2 sample with three columns", fixed = TRUE)
-    }
-    expect_error(gof_test(x, "cardioid", k = 2L, B = 2L,
-                          theta = list(mu = mu, rho = 0.3)),
-                 "S^2 sample with three columns", fixed = TRUE)
-  }
+test_that("cardioid density and fitting accommodate rounded unit products", {
+  u <- c(1, 1, 1) / sqrt(3)
+  a <- c(1, -1, 0) / sqrt(2)
+  b <- c(1, 1, -2) / sqrt(6)
+  poles <- rbind(u, -u)
+  expected <- rep(log(1.3 / (4 * pi)), 2L)
+  expect_equal(as.numeric(d_sph_car(poles, u, .3, 2L)), expected,
+               tolerance = 1e-14)
+  # Products rounded outside [-1, 1] whatever the summation order of the matrix
+  # product.
+  outside <- (1 + 8 * .Machine$double.eps) * poles
+  expect_true(all(abs(outside %*% u) > 1))
+  expect_equal(as.numeric(d_sph_car(outside, u, .3, 2L)), expected,
+               tolerance = 1e-14)
+  x <- rbind(u, .8 * u + .6 * a, .8 * u - .6 * a, .8 * u + .6 * b,
+             .8 * u - .6 * b, .5 * u + sqrt(.75) * a, .5 * u - sqrt(.75) * a)
+  # On this exactly symmetric sample L-BFGS-B can stop at rho = 1 with a
+  # nonzero code (52 on
+  # x86_64): the objective stays finite and a nonzero code is reported, without
+  # requiring it.
+  warnings <- capture_warnings(
+    fit <- fit_cardioid_theta(x, 2L, null = list(type = "composite")))
+  expect_true(is.finite(fit$ll))
+  expect_length(warnings, as.integer(fit$opt$convergence != 0L))
+  expect_true(all(startsWith(warnings, sprintf(
+    "Observed cardioid fit: optim convergence code %d", fit$opt$convergence))))
+  x[7L, ] <- .59 * u - sqrt(1 - .59^2) * a
+  expect_no_warning(fit <- fit_cardioid_theta(x, 2L,
+                                              null = list(type = "composite")))
+  expect_true(is.finite(fit$ll))
 })

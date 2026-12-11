@@ -1,24 +1,9 @@
-test_that("Small Circle Legendre coefficients recover the uniform case", {
+test_that("Small Circle coefficients and profile recover the uniform case", {
   coeffs <- small_circle_legendre_coefs(kappa = 0, nu = 0.3,
                                         list(profile_l_max = 8L))
   expect_equal(coeffs[[1L]], 1, tolerance = 1e-14)
   expect_equal(coeffs[-1L], rep(0, 8), tolerance = 1e-14)
-})
 
-test_that("Small Circle axial density is numerically normalized", {
-  axial_integral <- integrate(
-    f = function(z) exp(-12 * (z - 0.35)^2 - log(2) - small_circle_log_norm_constant(
-      12, 0.35)),
-    lower = -1,
-    upper = 1,
-    rel.tol = 1e-8,
-    abs.tol = 1e-10
-  )$value
-
-  expect_equal(axial_integral, 1, tolerance = 1e-8)
-})
-
-test_that("Small Circle profile recovers the uniform S2 law", {
   mu <- c(0, 0, 1)
   omega <- c(1, 0, 0)
   t_grid <- seq(0, pi, length.out = 21)
@@ -35,6 +20,19 @@ test_that("Small Circle profile recovers the uniform S2 law", {
     (1 - cos(t_grid)) / 2,
     tolerance = 1e-12
   )
+})
+
+test_that("Small Circle axial density is numerically normalized", {
+  axial_integral <- integrate(
+    f = function(z) exp(-12 * (z - 0.35)^2 - log(2) - small_circle_log_norm_constant(
+      12, 0.35)),
+    lower = -1,
+    upper = 1,
+    rel.tol = 1e-8,
+    abs.tol = 1e-10
+  )$value
+
+  expect_equal(axial_integral, 1, tolerance = 1e-8)
 })
 
 test_that("Small Circle special cases omega = +/- mu match the axis CDF", {
