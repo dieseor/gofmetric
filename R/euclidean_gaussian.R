@@ -14,12 +14,8 @@ duplication_matrix <- function(dim_size) {
   }
   D
 }
-gaussian_score_matrix_vech <- function(
-  x,
-  mu,
-  Sigma,
-  unknown_param = "both"
-) {
+# Scores and Fisher information in (mu, vech(Sigma))
+gaussian_score_matrix_vech <- function(x, mu, Sigma) {
   Sigma_inv <- solve(0.5 * (Sigma + t(Sigma)))
   centered <- sweep(x, 2L, mu, FUN = "-")
   score_mu <- centered %*% Sigma_inv
@@ -31,148 +27,122 @@ gaussian_score_matrix_vech <- function(
             score_mu[, index[, 2L], drop = FALSE], 2L, Sigma_inv[index]),
     2L, 0.5 * vech(2 - diag(nrow(Sigma))), FUN = "*"
   )
-  switch(
-    unknown_param,
-    mu = score_mu,
-    sigma = score_sigma,
-    both = cbind(score_mu, score_sigma)
-  )
+  cbind(score_mu, score_sigma)
 }
-gaussian_fisher_information_vech <- function(
-  Sigma,
-  unknown_param = "both"
-) {
+gaussian_fisher_information_vech <- function(Sigma) {
   q <- nrow(Sigma)
   Sigma_inv <- solve(0.5 * (Sigma + t(Sigma)))
   D <- duplication_matrix(q)
-  information_sigma <- 0.5 * crossprod(
+  output <- matrix(0, q + ncol(D), q + ncol(D))
+  output[seq_len(q), seq_len(q)] <- Sigma_inv
+  output[-seq_len(q), -seq_len(q)] <- 0.5 * crossprod(
     D,
     kronecker(Sigma_inv, Sigma_inv) %*% D
   )
-  switch(
-    unknown_param,
-    mu = Sigma_inv,
-    sigma = information_sigma,
-    both = {
-      output <- matrix(0, q + ncol(D), q + ncol(D))
-      output[seq_len(q), seq_len(q)] <- Sigma_inv
-      sigma_index <- q + seq_len(ncol(D))
-      output[sigma_index, sigma_index] <- information_sigma
-      output
-    }
+  output
+}
+# Scores at the rows of z and Fisher information of N(mu, Sigma) in a
+# parameter with mean Jacobian M (one column per parameter) and covariance
+# derivatives dSigma (one matrix per parameter), all fields of g
+restricted_gaussian_score <- function(z, g) {
+  Sigma_inv <- solve(g$Sigma)
+  w <- sweep(z, 2L, g$mu) %*% Sigma_inv
+  score <- w %*% g$M
+  for (k in seq_along(g$dSigma)) {
+    score[, k] <- score[, k] + 0.5 * (rowSums((w %*% g$dSigma[[k]]) * w) -
+                                        sum(Sigma_inv * g$dSigma[[k]]))
+  }
+  score
+}
+restricted_gaussian_information <- function(g) {
+  Sigma_inv <- solve(g$Sigma)
+  K <- lapply(g$dSigma, function(D) Sigma_inv %*% D)
+  information <- crossprod(g$M, Sigma_inv %*% g$M)
+  for (k in seq_along(K)) for (l in seq_along(K)) {
+    information[k, l] <- information[k, l] + 0.5 * sum(K[[k]] * t(K[[l]]))
+  }
+  information
+}
+# Score Monte Carlo of the restricted Gaussian g, with its Fisher information
+# as Vhat, in the coordinates z = coords(x) of the data x = from_gauss(z)
+prep_restricted_gaussian_fast <- function(data, g, control, vhat_method,
+                                          mc_size = 10000L, coords = identity,
+                                          from_gauss = identity) {
+  prep_fast_score_model(
+    data, control, function(x) restricted_gaussian_score(coords(x), g),
+    function(n) from_gauss(mvtnorm::rmvnorm(n, g$mu, g$Sigma)),
+    Vhat = restricted_gaussian_information(g), vhat_method = vhat_method,
+    default_mc_size = mc_size
   )
 }
-# Fixed numerical settings; gof_test() only lets the user change, and
-# validates, the Monte Carlo tolerance and batch size (control$quadform_control)
-mvnormal_quadform_settings <- function(control = list()) {
-  quadform <- control$quadform_control
-  mc_abs_error <- quadform$mc_abs_error %||% 1e-4
-  mc_batch_size <- quadform$mc_batch_size %||% 1000000L
-  list(condition_threshold = 1e4, log_a0_threshold = log(.Machine$double.xmin),
-       farebrother_eps = 1e-8, farebrother_maxit = 100000L,
-       imhof_epsabs = 1e-8, imhof_epsrel = 1e-8, imhof_limit = 20000L,
-       rescue_abserr = 1e-4, davies_acc = 1e-4, davies_lim = 200000L,
-       mc_conf_level = 0.95, mc_abs_error = mc_abs_error,
-       mc_batch_size = as.integer(mc_batch_size), mc_seed = 20260725L,
-       mc_label = as.character(control$quadform_label %||%
-                                 "unspecified MVN/LG profile")[1L])
-}
-# Work in Gaussian coordinates z (ilr for compositions), with the profile
-# derivatives centered at the rows of `centers`. `sample_aux(n)` gives the
-# auxiliary sample in the original space, to evaluate distances, and in z.
-gaussian_fast_prep <- function(z, centers, theta_hat, sample_aux, control,
-                               unknown_param) {
-  d <- length(theta_hat$mu)
-  # S_obs contains the Gaussian MLE influence for the free mean and covariance
-  # coordinates. It already includes the inverse information applied to the
-  # score, so the generic fast correction uses the identity for Vhat.
-  S_obs <- gaussian_score_matrix_vech(z, theta_hat$mu, theta_hat$Sigma,
-                                      unknown_param = unknown_param) %*%
-    solve(gaussian_fisher_information_vech(theta_hat$Sigma,
-                                           unknown_param = unknown_param))
-  output <- list(S_obs = S_obs, Vhat = diag(ncol(S_obs)),
-                 vhat_method = "fitted_gaussian_influence_reparameterization")
-
-  # Score-MC is the default; quadrature only on explicit request.
-  if (identical(control$derivative_method, "quadrature")) {
-    parameter_index <- switch(
-      unknown_param,
-      mu = seq_len(d),
-      sigma = d + seq_len(d * (d + 1L) / 2L),
-      both = seq_len(d + d * (d + 1L) / 2L)
-    )
-    spectral <- list(
-      values = theta_hat$eigenvalues_full,
-      vectors = theta_hat$eigenvectors_full
-    )
-    output$derivative <- function(i, thresholds) {
-      result <- gaussian_ball_profile_quadrature(
-        omega = centers[i, ],
-        mu = theta_hat$mu,
-        Sigma = theta_hat$Sigma,
-        t_values = thresholds,
-        control = control,
-        spectral = spectral
-      )
-      result$derivative[, parameter_index, drop = FALSE]
-    }
-    return(output)
-  }
-
-  aux <- draw_derivative_sample(control, 10000L, sample_aux)
-  # Auxiliary scores estimate the profile derivative.
-  output$Psi_aux <- gaussian_score_matrix_vech(
-    aux$aux_sample$z, theta_hat$mu, theta_hat$Sigma,
-    unknown_param = unknown_param)
-  aux$aux_sample <- aux$aux_sample$sample
-  c(output, aux)
-}
-# Model spec shared by the Gaussian models. `theta` is a fitted parameter.
-# `gauss(theta)` gives the fit in the coordinates where the model is
-# N(mu, Sigma), `coords(data)` the data in those coordinates and
-# `point(omega, theta)` one center; `label` names the quadratic-form messages.
-# `...` passes observation_at for data that are not a matrix.
-make_gaussian_spec <- function(name, label,
-                               fit_theta, gauss, coords, point,
-                               distance_matrix, normalize_data, fast_prepare,
-                               ...) {
+# Model spec shared by the Gaussian models. `gauss(theta)` gives the fit in
+# the coordinates where the model is N(mu, Sigma), `coords(data)` the data in
+# those coordinates, `from_gauss` maps them back and `centers(data)` gives the
+# centers of the profile derivatives. The fast bootstrap estimates the mean
+# and covariance coordinates in `unknown_param`. `...` passes other hooks.
+make_gaussian_spec <- function(name, fit_theta, unknown_param = "both",
+                               gauss = identity,
+                               coords = normalize_mvnormal_data,
+                               from_gauss = identity, centers = coords,
+                               normalize_data = normalize_mvnormal_data, ...) {
   new_model_spec(
     name = name,
     fit_theta = fit_theta,
-    distance_matrix = distance_matrix,
+    distance_matrix = function(data, omega, control = list()) {
+      cpp_euclidean_distance_matrix(coords(data), coords(omega))
+    },
     profile_eval = function(omega, t, theta, control = list()) {
-      omega <- point(omega, theta)
       g <- gauss(theta)
-      drop(evaluate_mvnorm_profile(
-        shift_matrix = matrix(g$mu - omega, nrow = 1L),
-        t_matrix = matrix(as.numeric(t), nrow = 1L),
-        eigenvalues_full = g$eigenvalues_full, eigenvectors_full = g$eigenvectors_full,
-        positive_idx = g$positive_idx,
-        control = mvnormal_quadform_with_label(control,
-                                               paste(label, "distance profile"))
-      ))
+      drop(evaluate_mvnorm_profile(matrix(g$mu - coords(omega)[1L, ], 1L),
+                                   matrix(t, 1L), g, control))
     },
     normalize_data = normalize_data,
     ...,
-    sample_profile_matrix_eval = function(
-      data,
-      distance_matrix,
-      theta,
-      control = list()
-    ) {
+    sample_profile_matrix_eval = function(data, distance_matrix, theta,
+                                          control) {
       # Profiles at the sample points, one row of thresholds per center
       g <- gauss(theta)
-      z <- coords(data)
-      shift_matrix <- matrix(rep(g$mu, each = nrow(z)), nrow = nrow(z),
-                             ncol = length(g$mu)) - z
-      evaluate_mvnorm_profile(
-        shift_matrix = shift_matrix, t_matrix = distance_matrix,
-        eigenvalues_full = g$eigenvalues_full,
-        eigenvectors_full = g$eigenvectors_full,
-        positive_idx = g$positive_idx,
-        control = mvnormal_quadform_with_label(
-          control, paste(label, "sample distance-profile grid")))
+      evaluate_mvnorm_profile(t(g$mu - t(coords(data))), distance_matrix, g,
+                              control)
     },
-    fast_multiplier_prepare = fast_prepare
+    fast_multiplier_prepare = function(data, theta_hat, control) {
+      g <- gauss(theta_hat)
+      d <- length(g$mu)
+      free <- switch(unknown_param, mu = seq_len(d),
+                     sigma = d + seq_len(d * (d + 1L) / 2L),
+                     both = seq_len(d + d * (d + 1L) / 2L))
+      score <- function(z) {
+        gaussian_score_matrix_vech(z, g$mu, g$Sigma)[, free, drop = FALSE]
+      }
+      # S_obs contains the Gaussian MLE influence for the free mean and
+      # covariance coordinates. It already includes the inverse information
+      # applied to the score, so the generic fast correction uses the
+      # identity for Vhat.
+      information <- gaussian_fisher_information_vech(g$Sigma)
+      S_obs <- score(coords(data)) %*% solve(information[free, free,
+                                                         drop = FALSE])
+      output <- list(
+        S_obs = S_obs, Vhat = diag(ncol(S_obs)),
+        vhat_method = "fitted_gaussian_influence_reparameterization")
+
+      # Score-MC is the default; quadrature only on explicit request.
+      if (identical(control$derivative_method, "quadrature")) {
+        z <- centers(data)
+        spectral <- list(values = g$eigenvalues_full,
+                         vectors = g$eigenvectors_full)
+        output$derivative <- function(i, thresholds) {
+          gaussian_ball_profile_quadrature(
+            z[i, ], g$mu, g$Sigma, thresholds, control, spectral
+          )$derivative[, free, drop = FALSE]
+        }
+        return(output)
+      }
+
+      aux <- draw_derivative_sample(control, 10000L, function(n) {
+        from_gauss(mvtnorm::rmvnorm(n, g$mu, g$Sigma))
+      })
+      # Auxiliary scores estimate the profile derivative.
+      c(output, list(Psi_aux = score(coords(aux$aux_sample))), aux)
+    }
   )
 }

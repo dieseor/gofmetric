@@ -1,5 +1,9 @@
 # Hyperboloid and sphere coordinates and distances.
 
+# A vector as a one-row matrix, anything else as a matrix
+as_row_matrix <- function(x) {
+  if (is.vector(x)) matrix(x, nrow = 1L) else as.matrix(x)
+}
 normalize_hvmf_hq_data <- function(data, common_scale = FALSE) {
   if (is.vector(data)) {
     data <- matrix(data, nrow = 1L)

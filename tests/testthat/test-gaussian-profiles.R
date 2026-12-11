@@ -238,7 +238,7 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
   expect_equal(lg_theta$mu_ilr, normal_theta$mu, tolerance = 1e-13)
   expect_equal(lg_theta$Sigma_ilr, normal_theta$Sigma, tolerance = 1e-13)
   center <- simplex[3L, ]
-  center_ilr <- logistic_gaussian_point_to_ilr(center)
+  center_ilr <- logistic_gaussian_ilr_matrix(center)[1L, ]
   radii <- c(0.3, 0.9, 1.8)
   normal_profile <- gaussian_ball_profile_quadrature(
     center_ilr, normal_theta$mu, normal_theta$Sigma, radii
@@ -317,7 +317,6 @@ test_that("quadratic-form profiles are chi-squared at the centre and finite", {
   normal_prob <- mvnormal_quadform_cdf(
     q = 1,
     lambda = c(0.35, 0.25),
-    h = c(1, 1),
     delta = c(0.1, 0.2),
     control = list()
   )
@@ -341,7 +340,6 @@ test_that("quadratic-form profiles are chi-squared at the centre and finite", {
       0.0000281096184712308,
       0.00000888904185274296
     ),
-    h = rep(1, 13),
     delta = rep(75, 13),
     control = list()
   )
@@ -350,20 +348,13 @@ test_that("quadratic-form profiles are chi-squared at the centre and finite", {
 })
 
 test_that("unresolved thresholds fall back to a batched, seeded Monte Carlo", {
-  expect_identical(mvnormal_quadform_settings()$mc_batch_size, 1000000L)
-  for (value in c(1, 8, .Machine$integer.max)) {
-    expect_identical(
-      mvnormal_quadform_settings(list(quadform_control = list(mc_batch_size = value)))$mc_batch_size,
-      as.integer(value))
-  }
   local_mocked_bindings(mvnormal_quadform_one_auto = function(...) NA_real_)
-  control <- list(quadform_control = list(mc_batch_size = 64L, mc_abs_error = .5))
-  control <- mvnormal_quadform_with_label(control, "test profile")
+  control <- list(quadform_control = list(mc_batch_size = 64, mc_abs_error = .5))
   # The Monte Carlo has its own seed and preserves the caller's RNG
   set.seed(17)
   before <- .Random.seed
   expect_message(p <- mvnormal_quadform_cdf(c(.5, 0, 3), c(.5, 1), control = control),
-                 "Monte Carlo evaluation of 2 quadratic-form probabilities (test profile)",
+                 "Monte Carlo evaluation of 2 quadratic-form probabilities",
                  fixed = TRUE)
   expect_identical(.Random.seed, before)
   # mc_abs_error = .5 stops after one batch of 64 draws
