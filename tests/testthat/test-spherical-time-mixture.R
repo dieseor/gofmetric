@@ -101,7 +101,7 @@ test_that("the compiled joint profile agrees with the R reference by blocks", {
   reference <- spherical_time_profile_block_r(
     radii, rho, center_s, quadrature$nodes, quadrature$weights, coefficients
   )
-  compiled <- spherical_time_profile_block_sorted(
+  compiled <- cpp_spherical_time_profile_block_sorted(
     radii,
     rho,
     center_s,
@@ -194,14 +194,13 @@ test_that("sorted joint C++ kernel matches the R kernel", {
   fixture <- sorted_cpp_fixture()
   prepared <- fixture$spec$sample_profile_sorted_prepare(
     data = fixture$spec$normalize_data(fixture$z, fixture$control),
-    sorted_distance_matrix = fixture$sorted_distances,
     theta = fixture$fit,
     control = fixture$control
   )
   rows <- 1:4
   radii <- fixture$sorted_distances[rows, , drop = FALSE]
 
-  optimized <- spherical_time_profile_block_sorted(radii = radii, rho = prepared$rho[rows],
+  optimized <- cpp_spherical_time_profile_block_sorted(radii = radii, rho = prepared$rho[rows],
                                         center_s = prepared$center_s[rows],
                                         time_nodes = prepared$time_nodes,
                                         time_weights = prepared$time_weights,
@@ -292,7 +291,7 @@ test_that("Gauss-Jacobi quadrature rejects invalid shapes", {
 
 test_that("a uniform spherical profile at the center time reduces to a spherical cap", {
   radii <- matrix(c(0, 0.125, 0.25, 0.5, 1), nrow = 1L)
-  profile <- spherical_time_profile_block_sorted(
+  profile <- cpp_spherical_time_profile_block_sorted(
     radii,
     rho = 0.3,
     center_s = 0.5,

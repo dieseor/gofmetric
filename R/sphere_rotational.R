@@ -30,16 +30,15 @@ rotational_positive_parameter <- function(log_value,
                                           upper = 1e6) {
   pmin(pmax(exp(log_value), lower), upper)
 }
-rotational_weighted_mean <- function(x, weights) {
-  sum(as.numeric(weights) * as.numeric(x))
-}
-rotational_weighted_variance <- function(x, weights, center = NULL) {
-  x <- as.numeric(x)
-  weights <- as.numeric(weights)
-  if (is.null(center)) {
-    center <- rotational_weighted_mean(x, weights)
+# Data of the rotational S^2 models (cardioid, small circle, uniform-beta
+# mixture, and the spatial part of the time mixture) as unit rows
+normalize_s2_data <- function(data, control = list(), common_radius = TRUE) {
+  x <- jp_normalize_unit_matrix(data, "data", min_ncol = 2L,
+                                common_radius = common_radius)
+  if (ncol(x) != 3L) {
+    stop("data must be a non-empty S^2 sample with three columns.")
   }
-  sum(weights * (x - center)^2)
+  x
 }
 rotational_weighted_quantile <- function(x, weights, prob) {
   x <- as.numeric(x)

@@ -5,15 +5,6 @@ cardioid_rho_bounds <- function(k) {
 clip_cardioid_dot_products <- function(dot_products) {
   pmax(pmin(dot_products, 1), -1)
 }
-normalize_cardioid_data <- function(data, control = list(),
-                                    common_radius = FALSE) {
-  x <- jp_normalize_unit_matrix(data, "Cardioid data", min_ncol = 2L,
-                                common_radius = common_radius)
-  if (ncol(x) != 3L) {
-    stop("Cardioid data must be a non-empty S^2 sample with three columns.")
-  }
-  x
-}
 normalize_cardioid_theta <- function(
   theta,
   k = NULL,
@@ -156,8 +147,7 @@ mle_sph_car_weighted <- function(
       x = X,
       mu = mu,
       rho = rho,
-      k = k,
-      log = TRUE
+      k = k
     )
     if (any(!is.finite(logdens))) {
       return(.Machine$double.xmax / 100)
@@ -196,16 +186,13 @@ fit_cardioid_theta <- function(
   null,
   control = list()
 ) {
-  X <- data
-
   if (null$type == "simple") {
-    theta_simple <- normalize_cardioid_theta(null$theta, k = k,
-                                             ambient_dim = ncol(X))
-    return(theta_simple)
+    return(normalize_cardioid_theta(null$theta, k = k,
+                                    ambient_dim = ncol(data)))
   }
 
   fit <- mle_sph_car_weighted(
-    X = X,
+    X = data,
     k = k,
     weights = weights,
     theta_start = control$theta_start,
@@ -251,8 +238,8 @@ prep_cardioid_fast <- function(
     par0 = c(0, 0, theta_hat$rho),
     score_matrix_fn = score_matrix_fn,
     sample_fn = function(n_aux, par) {
-      normalize_cardioid_data(r_sph_car(n = n_aux, mu = mu, rho = rho, k = k),
-                              control)
+      normalize_s2_data(r_sph_car(n = n_aux, mu = mu, rho = rho, k = k),
+                        common_radius = FALSE)
     }
   )
 }
@@ -279,18 +266,9 @@ make_cardioid_spec <- function(
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     profile_eval = function(omega, t, theta, control = list()) {
-      profile_cardioid(
-        omega = omega,
-        mu = theta$mu,
-        rho = theta$rho,
-        k = theta$k,
-        t_values = as.numeric(t),
-        distance_type = distance_type
-      )
+      profile_cardioid(omega, t, theta, distance_type)
     },
-    normalize_data = function(data, control) {
-      normalize_cardioid_data(data, control, common_radius = TRUE)
-    },
+    normalize_data = normalize_s2_data,
     extras = list(
       fast_multiplier_fallback = function(data, theta_hat, control) {
         rho_boundary_eps <- 1e-8
@@ -308,7 +286,8 @@ make_cardioid_spec <- function(
 
 # Cardioid routines by Eduardo García-Portugués, adapted with permission.
 
-d_sph_car <- function(x, mu, rho, k, log = FALSE) {
+# Log-density
+d_sph_car <- function(x, mu, rho, k) {
 
   # Checks
   p <- length(mu)
@@ -318,24 +297,14 @@ d_sph_car <- function(x, mu, rho, k, log = FALSE) {
 
   C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
   angles <- acos(clip_cardioid_dot_products(x %*% mu))
-  log_dens <-
-    log1p(rho * drop(Gegen_polyn(theta = angles, k = k, p = p)) / C1) -
+  log1p(rho * drop(Gegen_polyn(theta = angles, k = k, p = p)) / C1) -
     rotasym::w_p(p = p, log = TRUE)
-  if (log) {
-
-    return(log_dens)
-
-  } else {
-
-    return(exp(log_dens))
-
-  }
 
 }
-r_sph_car <- function(n, mu, rho, k, odd_trick = TRUE, cubic = TRUE) {
+r_sph_car <- function(n, mu, rho, k) {
 
   p <- length(mu)
-  if (odd_trick && k %% 2 == 1) {
+  if (k %% 2 == 1) {
 
     r_U <- function(n) rotasym::r_unif_sphere(n = n, p = p - 1)
     r_V <- function(n) {
@@ -355,7 +324,7 @@ r_sph_car <- function(n, mu, rho, k, odd_trick = TRUE, cubic = TRUE) {
     }
     samp <- rotasym::r_tang_norm(n = n, theta = mu, r_U = r_U, r_V = r_V)
 
-  } else if (cubic && p == 3 && k == 2 && rho > 0) {
+  } else if (p == 3 && k == 2 && rho > 0) {
 
     r_U <- function(n) rotasym::r_unif_sphere(n = n, p = p - 1)
     r_V <- function(n) {
@@ -392,9 +361,7 @@ r_sph_car <- function(n, mu, rho, k, odd_trick = TRUE, cubic = TRUE) {
         n = n - nrow(samp),
         mu = mu,
         rho = rho,
-        k = k,
-        odd_trick = odd_trick,
-        cubic = cubic
+        k = k
       )
       samp <- rbind(samp, samp_extra)
 
@@ -405,11 +372,11 @@ r_sph_car <- function(n, mu, rho, k, odd_trick = TRUE, cubic = TRUE) {
 
 }
 
-# Gegenbauer polynomials C_k^{(p-2)/2}(cos theta) (cos(k theta) for p = 2), as
-# in sphunif, with orders k in rows and angles theta in columns. The recurrence
-# is in src/gegenbauer.cpp.
+# Gegenbauer polynomials C_k^{(p-2)/2}(cos theta), p >= 3, as in sphunif, with
+# orders k in rows and angles theta in columns. The recurrence is in
+# src/gegenbauer.cpp.
 Gegen_polyn <- function(theta, k, p) {
-  stopifnot(length(p) == 1L, is.finite(p), p >= 2,
+  stopifnot(length(p) == 1L, is.finite(p), p >= 3,
             length(k) > 0L, all(is.finite(k)), all(k >= 0),
             all(k == as.integer(k)), length(theta) > 0L,
             all(is.finite(theta)), all(0 <= theta & theta <= pi))

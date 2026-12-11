@@ -2,7 +2,7 @@ reference_cardioid_mle <- function(X, k, mu0, rho0, control) {
   bounds <- cardioid_rho_bounds(k)
   objective <- function(par) {
     mu <- par[-1L] / sqrt(sum(par[-1L]^2))
-    -sum(d_sph_car(X, mu, par[[1L]], k, log = TRUE))
+    -sum(d_sph_car(X, mu, par[[1L]], k))
   }
   fit <- optim(
     c(rho0, mu0),
@@ -128,12 +128,12 @@ test_that("cardioid profiles respect geodesic and chordal boundaries", {
 })
 
 test_that("integer-weight cardioid MLE matches the replicated-sample MLE", {
-  X <- normalize_cardioid_data(rbind(
+  X <- normalize_s2_data(rbind(
     c(0.0, 0.0, 1.0),
     c(0.1, 0.0, 1.0),
     c(0.0, 0.1, 1.0),
     c(-0.1, 0.0, 1.0)
-  ))
+  ), common_radius = FALSE)
   weights <- c(2, 1, 3, 2)
   expanded_X <- X[rep(seq_len(nrow(X)), times = weights), , drop = FALSE]
   common_start <- list(mu = c(0, 0, 1), rho = 0.25, k = 1)
@@ -219,7 +219,8 @@ test_that("simple cardioid nulls use the external order", {
 })
 
 test_that("cardioid starting values respect the external order", {
-  x <- normalize_cardioid_data(rbind(c(0, 0, 1), c(0.1, 0, 1), c(0, 0.1, 1)))
+  x <- normalize_s2_data(rbind(c(0, 0, 1), c(0.1, 0, 1), c(0, 0.1, 1)),
+                         common_radius = FALSE)
   start <- list(mu = c(0, 0, 1), rho = 0.25)
   fit <- mle_sph_car_weighted(x, k = 1L, theta_start = start)
   expect_identical(
@@ -296,7 +297,7 @@ test_that("cardioid fast score matches finite differences of the log density", {
       basis <- jp_orthonormal_complement(mu)
       loglik <- function(par) {
         u <- mu + drop(basis %*% par[1:2])
-        d_sph_car(x, u / sqrt(sum(u^2)), par[[3L]], k, log = TRUE)
+        d_sph_car(x, u / sqrt(sum(u^2)), par[[3L]], k)
       }
       h <- 1e-6
       numeric_score <- sapply(1:3, function(j) {

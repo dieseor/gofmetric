@@ -5,7 +5,8 @@ test_that("rotational uniform-beta-mixture coefficients and special profiles are
     alpha = 10,
     beta = 3
   ))
-  coeffs <- uniform_beta_mixture_legendre_coefs(theta, l_max = 40L, quad_n = 1000L)
+  coeffs <- uniform_beta_mixture_legendre_coefs(
+    theta, list(profile_l_max = 40L, profile_quad_n = 1000L))
   beta_part <- beta_mixture2_legendre_expectations_one_beta(
     theta$alpha, theta$beta, l_max = 40L, quad_n = 1000L)
   expect_lt(abs(beta_part[[1L]] - 1), 1e-10)
@@ -15,24 +16,14 @@ test_that("rotational uniform-beta-mixture coefficients and special profiles are
   profile_mu <- profile_uniform_beta_mixture(
     omega = theta$mu,
     t_values = t_grid,
-    mu = theta$mu,
-    weight_uniform = theta$weight_uniform,
-    alpha = theta$alpha,
-    beta = theta$beta,
-    distance_type = "geodesic",
-    l_max = 120L,
-    quad_n = 500L
+    theta = theta,
+    distance_type = "geodesic"
   )
   profile_minus_mu <- profile_uniform_beta_mixture(
     omega = -theta$mu,
     t_values = t_grid,
-    mu = theta$mu,
-    weight_uniform = theta$weight_uniform,
-    alpha = theta$alpha,
-    beta = theta$beta,
-    distance_type = "geodesic",
-    l_max = 120L,
-    quad_n = 500L
+    theta = theta,
+    distance_type = "geodesic"
   )
   thresholds <- cos(t_grid)
   expect_equal(
@@ -120,8 +111,7 @@ test_that("rotational uniform-beta-mixture density is numerically stable at y en
     y = c(0, 1),
     weight_uniform = 0.2,
     alpha = 0.4,
-    beta = 2.5,
-    log = TRUE
+    beta = 2.5
   )
 
   expect_true(all(is.finite(log_density)))
