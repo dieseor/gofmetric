@@ -81,7 +81,7 @@ test_that("normal-sigma-Id score agrees with numerical likelihood derivatives", 
     mu = c(0.2, -0.4, 0.1),
     sigma = 1.3
   ))
-  analytic <- normal_sigma_Id_score_matrix(x, theta)
+  analytic <- restricted_gaussian_score(x, normal_sigma_Id_gaussian(theta))
   par <- c(theta$mu, theta$sigma)
   objective <- function(p) gaussian_mean_loglik(
     x, normalize_normal_sigma_Id_theta(list(mu = p[1:3], sigma = p[[4L]])))
@@ -106,8 +106,11 @@ test_that("normal-sigma-Id Fisher equals score covariance and reuses the Gaussia
     sigma = 1.4
   ))
   x <- rnormal_sigma_Id(30000L, theta$mu, theta$sigma)
-  expected <- normal_sigma_Id_fisher_information(theta)
-  expect_equal(unname(cov(normal_sigma_Id_score_matrix(x, theta))), unname(expected),
+  g <- normal_sigma_Id_gaussian(theta)
+  expected <- restricted_gaussian_information(g)
+  expect_equal(unname(expected),
+               diag(c(1, 1, 4) / theta$sigma2), tolerance = 1e-14)
+  expect_equal(unname(cov(restricted_gaussian_score(x, g))), unname(expected),
                tolerance = 0.05)
   spherical <- make_normal_sigma_Id_spec()
   general <- make_mvnormal_spec("both")

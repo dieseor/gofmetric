@@ -28,10 +28,8 @@ coerce_logistic_gaussian_simplex_matrix <- function(data) {
       stop("Logistic Gaussian observations must have the same dimension.")
     }
     data <- do.call(rbind, data)
-  } else if (is.vector(data)) {
-    data <- matrix(data, nrow = 1L)
   } else {
-    data <- as.matrix(data)
+    data <- as_row_matrix(data)
   }
 
   if (!is.matrix(data) || nrow(data) == 0L || ncol(data) < 2L) {
@@ -78,14 +76,12 @@ normalize_logistic_gaussian_data <- function(data, common_scale = FALSE) {
   simplex <- simplex / row_sums
   log_simplex <- log(simplex)
   clr_matrix <- log_simplex - rowMeans(log_simplex)
-  basis <- logistic_gaussian_ilr_basis(ncol(simplex))
-  ilr_matrix <- clr_matrix %*% basis
+  ilr_matrix <- clr_matrix %*% logistic_gaussian_ilr_basis(ncol(simplex))
 
   structure(
     list(
       simplex = simplex,
       ilr = ilr_matrix,
-      basis = basis,
       ambient_dim = ncol(simplex),
       ilr_dim = ncol(simplex) - 1L
     ),
@@ -95,20 +91,8 @@ normalize_logistic_gaussian_data <- function(data, common_scale = FALSE) {
 logistic_gaussian_ilr_matrix <- function(data) {
   normalize_logistic_gaussian_data(data)$ilr
 }
-logistic_gaussian_point_to_ilr <- function(point, ambient_dim = NULL) {
-  normalized <- normalize_logistic_gaussian_data(point)
-  if (!is.null(ambient_dim) &&
-      normalized$ambient_dim != as.integer(ambient_dim)) {
-    stop("Logistic Gaussian point has incompatible ambient dimension.")
-  }
-  as.numeric(normalized$ilr[1L, , drop = TRUE])
-}
 logistic_gaussian_ilr_to_simplex <- function(z, ambient_dim = NULL) {
-  if (is.vector(z)) {
-    z <- matrix(as.numeric(z), nrow = 1L)
-  } else {
-    z <- as.matrix(z)
-  }
+  z <- as_row_matrix(z)
   basis <- logistic_gaussian_ilr_basis(ambient_dim %||% (ncol(z) + 1L))
   clr_matrix <- z %*% t(basis)
   row_softmax_matrix(clr_matrix)
@@ -117,38 +101,24 @@ rlogistic_gaussian_simplex <- function(n, mu_ilr, Sigma_ilr) {
   z <- mvtnorm::rmvnorm(n = n, mean = mu_ilr, sigma = Sigma_ilr)
   logistic_gaussian_ilr_to_simplex(z)
 }
-normalize_logistic_gaussian_theta <- function(theta, ambient_dim = NULL) {
+# In ilr coordinates the model is the multivariate normal
+normalize_logistic_gaussian_theta <- function(theta, ilr_dim = NULL) {
   if (!is.list(theta)) {
     stop("Logistic Gaussian theta must be a list.")
   }
-  mu_ilr <- as.numeric(theta[["mu_ilr"]])
-  ambient_dim <- theta_ambient_dim(
-    ambient_dim, theta, n_coords = length(mu_ilr),
-    message = "Logistic Gaussian theta has incompatible dimension.",
-    offset = 1L)
-
-  # In ilr coordinates the model is the multivariate normal
-  ilr <- normalize_mvnormal_theta(
-    list(mu = mu_ilr, Sigma = theta[["Sigma_ilr"]]),
-    ambient_dim = ambient_dim - 1L,
-    label = "Logistic Gaussian")
-  lg_theta_from_mvnormal(ilr, basis = theta$basis)
+  lg_theta_from_mvnormal(normalize_mvnormal_theta(
+    list(mu = theta[["mu_ilr"]], Sigma = theta[["Sigma_ilr"]]), ilr_dim,
+    "Logistic Gaussian"))
 }
-lg_theta_from_mvnormal <- function(ilr, basis = NULL) {
-  ambient_dim <- ilr$ambient_dim + 1L
-  list(mu_ilr = ilr$mu, Sigma_ilr = ilr$Sigma,
-       basis = basis %||% logistic_gaussian_ilr_basis(ambient_dim), ambient_dim = ambient_dim,
-       ilr_dim = ilr$ambient_dim, eigenvalues_full = ilr$eigenvalues_full,
-       eigenvectors_full = ilr$eigenvectors_full,
-       positive_idx = ilr$positive_idx, rank = ilr$rank)
+lg_theta_from_mvnormal <- function(ilr) {
+  c(list(mu_ilr = ilr$mu, Sigma_ilr = ilr$Sigma,
+         ambient_dim = ilr$ambient_dim + 1L, ilr_dim = ilr$ambient_dim),
+    ilr[c("eigenvalues_full", "eigenvectors_full", "positive_idx")])
 }
 fit_logistic_gaussian_theta <- function(data, weights = NULL, null,
                                         unknown_param = "both") {
   if (null$type == "simple") {
-    return(normalize_logistic_gaussian_theta(
-      null$theta,
-      ambient_dim = data$ambient_dim
-    ))
+    return(normalize_logistic_gaussian_theta(null$theta, data$ilr_dim))
   }
 
   # Composite null: fit the multivariate normal to the ilr coordinates
@@ -160,45 +130,23 @@ fit_logistic_gaussian_theta <- function(data, weights = NULL, null,
   lg_theta_from_mvnormal(ilr)
 }
 make_logistic_gaussian_spec <- function(unknown_param = "both") {
-  gauss <- function(theta) {
-    list(mu = theta$mu_ilr, Sigma = theta$Sigma_ilr,
-         eigenvalues_full = theta$eigenvalues_full,
-         eigenvectors_full = theta$eigenvectors_full,
-         positive_idx = theta$positive_idx)
-  }
   make_gaussian_spec(
     name = "logistic_gaussian_aitchison",
-    label = "logistic-Gaussian ilr",
     fit_theta = function(data, weights = NULL, null, control = list()) {
-      fit_logistic_gaussian_theta(data = data, weights = weights,
-                                  null = null, unknown_param = unknown_param)
+      fit_logistic_gaussian_theta(data, weights, null, unknown_param)
     },
-    gauss = gauss,
+    unknown_param = unknown_param,
+    gauss = function(theta) {
+      c(list(mu = theta$mu_ilr, Sigma = theta$Sigma_ilr), theta)
+    },
     coords = logistic_gaussian_ilr_matrix,
-    point = function(omega, theta) {
-      logistic_gaussian_point_to_ilr(omega, ambient_dim = theta$ambient_dim)
-    },
-    distance_matrix = function(data, omega, control = list()) {
-      cpp_euclidean_distance_matrix(logistic_gaussian_ilr_matrix(data),
-                                    logistic_gaussian_ilr_matrix(omega))
-    },
+    from_gauss = logistic_gaussian_ilr_to_simplex,
+    # The derivatives are centered at the re-closed observations, as the
+    # observed profiles
+    centers = function(data) logistic_gaussian_ilr_matrix(data$simplex),
     normalize_data = function(data, control) {
       normalize_logistic_gaussian_data(data, common_scale = TRUE)
     },
-    observation_at = function(data, idx) data$simplex[idx, , drop = TRUE],
-    # The derivatives are centered at the re-closed observations, as the
-    # observed profiles
-    fast_prepare = function(data, theta_hat, control) {
-      gaussian_fast_prep(
-        data$ilr, logistic_gaussian_ilr_matrix(data$simplex),
-        gauss(theta_hat),
-        sample_aux = function(n) {
-          x <- rlogistic_gaussian_simplex(n, mu_ilr = theta_hat$mu_ilr,
-                                          Sigma_ilr = theta_hat$Sigma_ilr)
-          list(sample = x, z = logistic_gaussian_ilr_matrix(x))
-        },
-        control = control, unknown_param = unknown_param
-      )
-    }
+    observation_at = function(data, idx) data$simplex[idx, , drop = TRUE]
   )
 }

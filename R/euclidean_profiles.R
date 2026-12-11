@@ -1,13 +1,6 @@
 # Gil-Pelaez integrand of the contrasts A, B and C of the noncentral quadratic
 # form (scaled eigenvalues a, noncentralities delta) at frequency u
 gaussian_joint_contrast_integrand <- function(u, y, a, delta, pairs) {
-  q <- length(a)
-  if (u == 0) {
-    A <- matrix(rep(-2 * a / pi, each = length(y)), nrow = length(y))
-    B <- matrix(0, length(y), q)
-    C <- matrix(0, length(y), ncol(pairs))
-    return(c(A, B, C))
-  }
   denominator <- 1 - 2i * u * a
   log_phi <- sum(-0.5 * log(denominator) + 1i * u * a * delta / denominator)
   z <- exp(-1i * u * y + log_phi)
@@ -69,24 +62,20 @@ gaussian_joint_contrast_quadinf <- function(fun, target) {
     u <- z / (1 - z)
     2 / (1 - node)^2 * fun(u)
   }
-  nodes <- rule$nodes[[1L]]
-  weights <- rule$weights[[1L]]
-  value <- weights[[7L]] * transformed(nodes[[7L]])
-  for (j in seq_len(6L)) {
-    value <- value + weights[[j]] *
-      (transformed(nodes[[j]]) + transformed(-nodes[[j]]))
+  # Add to `sum` the weighted pairs of nodes +-x of level k, the first n
+  pair_sum <- function(k, sum = 0, n = length(rule$nodes[[k]])) {
+    for (j in seq_len(n)) {
+      x <- rule$nodes[[k]][[j]]
+      sum <- sum + rule$weights[[k]][[j]] * (transformed(x) + transformed(-x))
+    }
+    sum
   }
+  # The first level ends with the node 0
   h <- 0.5
-  value <- h * value
+  value <- h * pair_sum(1L, rule$weights[[1L]][[7L]] * transformed(0), 6L)
   error <- rep(Inf, length(value))
   for (k in 2:7) {
-    nodes <- rule$nodes[[k]]
-    weights <- rule$weights[[k]]
-    increment <- numeric(length(value))
-    for (j in seq_along(weights)) {
-      increment <- increment + weights[[j]] *
-        (transformed(nodes[[j]]) + transformed(-nodes[[j]]))
-    }
+    increment <- pair_sum(k)
     h <- h / 2
     refined <- h * increment + value / 2
     error <- abs(refined - value)
@@ -142,19 +131,12 @@ gaussian_joint_contrast_trapezoid_refine <- function(y, a, delta, pairs,
 # control$gaussian_quadrature_abs_tol
 gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
                                              control = list(), spectral = NULL) {
-  omega <- as.numeric(omega)
-  mu <- as.numeric(mu)
-  Sigma <- 0.5 * (as.matrix(Sigma) + t(as.matrix(Sigma)))
-  t_values <- as.numeric(t_values)
+  Sigma <- 0.5 * (Sigma + t(Sigma))
   q <- length(mu)
-  if (length(omega) != q || !identical(dim(Sigma), c(q, q)) ||
-      any(!is.finite(c(omega, mu, Sigma))) || any(is.na(t_values))) {
-    stop("Invalid input to Gaussian quadrature.")
-  }
   abs_tol <- control$gaussian_quadrature_abs_tol %||% 1e-5
   spectral <- spectral %||% eigen(Sigma, symmetric = TRUE)
-  lambda <- as.numeric(spectral$values)
-  U <- as.matrix(spectral$vectors)
+  lambda <- spectral$values
+  U <- spectral$vectors
   if (max(lambda) <= 0 || min(lambda) <= 1e-12 * max(lambda)) {
     stop("Gaussian quadrature requires a positive-definite covariance above ",
          "the relative eigenvalue floor.")
@@ -183,7 +165,7 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
   F_value[is.infinite(t_values) & t_values > 0] <- 1
   if (any(finite_positive)) {
     F_value[finite_positive] <- mvnormal_quadform_cdf(
-      t_values[finite_positive]^2, lambda, rep.int(1, q), delta, control)
+      t_values[finite_positive]^2, lambda, delta, control)
   }
 
   # The derivative is negligible (below abs_tol / 4) on balls whose probability
@@ -255,36 +237,19 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
   }
   list(F = F_value, derivative = cbind(gradient_mu, gradient_sigma))
 }
-mvnormal_quadform_with_label <- function(control, label) {
-  control$quadform_label <- control$quadform_label %||% label
-  control
-}
-mvnormal_quadform_canonicalize <- function(q, lambda, h, delta) {
-  q <- as.numeric(q)
-  lambda <- as.numeric(lambda)
-  h <- as.numeric(h)
-  delta <- as.numeric(delta)
-  if (!length(q) || any(!is.finite(q))) {
-    stop("q must be a non-empty finite numeric vector.")
-  }
-  if (!length(lambda) || length(h) != length(lambda) ||
-      length(delta) != length(lambda) ||
-      any(!is.finite(lambda)) || any(!is.finite(h)) || any(!is.finite(delta)) ||
-      any(lambda <= 0) || any(h <= 0) || any(delta < 0)) {
-    stop("lambda, h, and delta must have equal positive finite length, ",
-         "with non-negative delta.")
-  }
+# Sum of lambda_j chi^2_1(delta_j) at thresholds q, with the weights scaled by
+# their maximum and the repeated ones merged into h degrees of freedom
+mvnormal_quadform_canonicalize <- function(q, lambda, delta) {
   scale <- max(lambda)
   lambda <- lambda / scale
   q <- q / scale
   ordering <- order(lambda)
   lambda <- lambda[ordering]
-  h <- h[ordering]
   delta <- delta[ordering]
   starts <- c(TRUE, lambda[-1L] != lambda[-length(lambda)])
   groups <- cumsum(starts)
   lambda <- lambda[starts]
-  h <- as.numeric(rowsum(h, group = groups, reorder = FALSE)[, 1L])
+  h <- as.numeric(tabulate(groups))
   delta <- as.numeric(rowsum(delta, group = groups, reorder = FALSE)[, 1L])
   lambda_min <- min(lambda)
   list(
@@ -292,7 +257,6 @@ mvnormal_quadform_canonicalize <- function(q, lambda, h, delta) {
     lambda = lambda,
     h = h,
     delta = delta,
-    scale = scale,
     condition_number = max(lambda) / lambda_min,
     log_a0 = 0.5 * sum(h * log(lambda_min / lambda)) - 0.5 * sum(delta)
   )
@@ -309,23 +273,27 @@ mvnormal_quadform_try <- function(fun, q, canonical, ...) {
        ifault = as.integer(result$ifault %||% NA_integer_),
        abserr = as.numeric(result$abserr)[1L])
 }
-# Fraction of draws <= q, by batches until every Clopper-Pearson half-width is at most
-# mc_abs_error. Own seed; the caller's RNG kind and .Random.seed are restored on exit.
-mvnormal_quadform_mc_cdf <- function(q, canonical, settings) {
-  message(sprintf("Monte Carlo evaluation of %d quadratic-form probabilities (%s)",
-                  length(q), settings$mc_label))
+# Fraction of draws <= q, by batches of control$quadform_control$mc_batch_size
+# (default 1e6) until every 95% Clopper-Pearson half-width is at most its
+# mc_abs_error (default 1e-4). Own seed 20260725; the caller's RNG kind and
+# .Random.seed are restored on exit.
+mvnormal_quadform_mc_cdf <- function(q, canonical, control) {
+  quadform <- control$quadform_control
+  batch <- as.integer(quadform$mc_batch_size %||% 1000000L)
+  abs_error <- quadform$mc_abs_error %||% 1e-4
+  message(sprintf("Monte Carlo evaluation of %d quadratic-form probabilities",
+                  length(q)))
   restore_rng <- save_rng_state()
   old_kind <- RNGkind()[[1L]]
   on.exit({
     RNGkind(old_kind)
     restore_rng()
   })
-  set.seed(settings$mc_seed, kind = "Mersenne-Twister")
-  alpha <- 1 - settings$mc_conf_level
+  set.seed(20260725L, kind = "Mersenne-Twister")
+  alpha <- 1 - 0.95
   n_total <- 0L
   successes <- integer(length(q))
   repeat {
-    batch <- settings$mc_batch_size
     draws <- numeric(batch)
     for (j in seq_along(canonical$lambda)) {
       draws <- draws + canonical$lambda[[j]] *
@@ -337,40 +305,40 @@ mvnormal_quadform_mc_cdf <- function(q, canonical, settings) {
                     qbeta(alpha / 2, successes, n_total - successes + 1))
     upper <- ifelse(successes == n_total, 1,
                     qbeta(1 - alpha / 2, successes + 1, n_total - successes))
-    if (all((upper - lower) / 2 <= settings$mc_abs_error)) break
+    if (all((upper - lower) / 2 <= abs_error)) break
   }
   successes / n_total
 }
-# Farebrother (skipped for ill-conditioned forms), Imhof, Imhof with the rescue tolerance,
-# Davies; NA if all fail, and then Monte Carlo. Farebrother and Davies need ifault = 0 and a
-# value in [0, 1]; Imhof needs abserr <= rescue_abserr and a value within abserr of [0, 1].
-mvnormal_quadform_one_auto <- function(q, canonical, settings) {
+# Farebrother (skipped for ill-conditioned forms: condition number above 1e4
+# or log a0 below log(double.xmin)), Imhof (tolerances 1e-8), Imhof with the
+# rescue tolerance 1e-4, Davies (accuracy 1e-4); NA if all fail, and then
+# Monte Carlo. Farebrother and Davies need ifault = 0 and a value in [0, 1];
+# Imhof needs abserr <= 1e-4 and a value within abserr of [0, 1].
+mvnormal_quadform_one_auto <- function(q, canonical) {
   by_ifault <- function(r) {
     if (identical(r$ifault, 0L) && is.finite(r$p) && r$p >= 0 && r$p <= 1) r$p else NA_real_
   }
   imhof <- function(epsabs, epsrel) {
     r <- mvnormal_quadform_try(CompQuadForm::imhof, q, canonical, epsabs = epsabs,
-                               epsrel = epsrel, limit = settings$imhof_limit)
+                               epsrel = epsrel, limit = 20000L)
     e <- r$abserr
-    if (is.finite(e) && e >= 0 && e <= settings$rescue_abserr && is.finite(r$p) &&
+    if (is.finite(e) && e >= 0 && e <= 1e-4 && is.finite(r$p) &&
         r$p >= -e && r$p <= 1 + e) min(max(r$p, 0), 1) else NA_real_
   }
-  ill <- canonical$condition_number > settings$condition_threshold ||
-    canonical$log_a0 < settings$log_a0_threshold
+  ill <- canonical$condition_number > 1e4 ||
+    canonical$log_a0 < log(.Machine$double.xmin)
   p <- if (ill) NA_real_ else by_ifault(mvnormal_quadform_try(
-    CompQuadForm::farebrother, q, canonical, eps = settings$farebrother_eps,
-    maxit = settings$farebrother_maxit, mode = 1L))
-  if (is.na(p)) p <- imhof(settings$imhof_epsabs, settings$imhof_epsrel)
-  if (is.na(p)) p <- imhof(settings$rescue_abserr, settings$rescue_abserr)
+    CompQuadForm::farebrother, q, canonical, eps = 1e-8, maxit = 100000L,
+    mode = 1L))
+  if (is.na(p)) p <- imhof(1e-8, 1e-8)
+  if (is.na(p)) p <- imhof(1e-4, 1e-4)
   if (is.na(p)) p <- by_ifault(mvnormal_quadform_try(
-    CompQuadForm::davies, q, canonical, acc = settings$davies_acc, lim = settings$davies_lim))
+    CompQuadForm::davies, q, canonical, acc = 1e-4, lim = 200000L))
   p
 }
-mvnormal_quadform_cdf <- function(q, lambda, h = rep(1, length(lambda)),
-                                  delta = rep(0, length(lambda)),
+mvnormal_quadform_cdf <- function(q, lambda, delta = rep(0, length(lambda)),
                                   control = list()) {
-  canonical <- mvnormal_quadform_canonicalize(q, lambda, h, delta)
-  settings <- mvnormal_quadform_settings(control)
+  canonical <- mvnormal_quadform_canonicalize(q, lambda, delta)
   probability <- vapply(canonical$q, function(threshold) {
     if (threshold <= 0) {
       0
@@ -378,30 +346,22 @@ mvnormal_quadform_cdf <- function(q, lambda, h = rep(1, length(lambda)),
       pchisq(threshold / canonical$lambda, df = canonical$h,
                     ncp = canonical$delta)
     } else {
-      mvnormal_quadform_one_auto(threshold, canonical, settings)
+      mvnormal_quadform_one_auto(threshold, canonical)
     }
   }, numeric(1))
   need_mc <- which(!is.finite(probability))
   if (length(need_mc)) {
     probability[need_mc] <- mvnormal_quadform_mc_cdf(canonical$q[need_mc],
-                                                     canonical, settings)
+                                                     canonical, control)
   }
   probability
 }
 # Profiles at the centers given by the rows of shift_matrix (mean minus
-# center), one row of thresholds per center
-evaluate_mvnorm_profile <- function(shift_matrix, t_matrix,
-                                    eigenvalues_full, eigenvectors_full,
-                                    positive_idx, control = list()) {
-  shift_matrix <- as.matrix(shift_matrix)
-  t_matrix <- as.matrix(t_matrix)
-  if (nrow(shift_matrix) == 0L || ncol(shift_matrix) == 0L ||
-      nrow(t_matrix) != nrow(shift_matrix) ||
-      any(!is.finite(shift_matrix)) || any(!is.finite(t_matrix))) {
-    stop("shift_matrix and t_matrix must be finite, non-empty and have ",
-         "equal row counts.")
-  }
-  nu <- shift_matrix %*% eigenvectors_full
+# center), one row of thresholds per center, under the Gaussian g of
+# normalize_mvnormal_theta()
+evaluate_mvnorm_profile <- function(shift_matrix, t_matrix, g, control) {
+  positive_idx <- g$positive_idx
+  nu <- shift_matrix %*% g$eigenvectors_full
   null_const <-
     if (any(!positive_idx)) rowSums(nu[, !positive_idx, drop = FALSE]^2) else
       rep.int(0, nrow(nu))
@@ -414,28 +374,22 @@ evaluate_mvnorm_profile <- function(shift_matrix, t_matrix,
     return(output)
   }
   threshold_sq[threshold_sq < 0] <- 0
-  lambda <- as.numeric(eigenvalues_full[positive_idx])
+  lambda <- g$eigenvalues_full[positive_idx]
   for (i in seq_len(nrow(t_matrix))) {
     idx <- which(positive[i, ])
     if (!length(idx)) next
     delta <- nu[i, positive_idx]^2 / lambda
     output[i, idx] <- mvnormal_quadform_cdf(threshold_sq[i, idx], lambda,
-                                            rep.int(1, length(lambda)), delta,
-                                            control)
+                                            delta, control)
   }
   pmin(pmax(output, 0), 1)
 }
 
+# Normal profile at the center omega, a scalar
 profile_normal <- function(omega, mu, sigma, t_values) {
-  n <- max(length(omega), length(t_values))
-  omega <- rep(omega, length.out = n)
-  t_values <- rep(t_values, length.out = n)
-  result <- numeric(n)
+  result <- numeric(length(t_values))
   valid_t <- t_values > 0
-  if (any(valid_t)) {
-    upper_bound <- (omega[valid_t] + t_values[valid_t] - mu) / sigma
-    lower_bound <- (omega[valid_t] - t_values[valid_t] - mu) / sigma
-    result[valid_t] <- pnorm(upper_bound) - pnorm(lower_bound)
-  }
-  return(result)
+  result[valid_t] <- pnorm((omega + t_values[valid_t] - mu) / sigma) -
+    pnorm((omega - t_values[valid_t] - mu) / sigma)
+  result
 }

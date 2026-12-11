@@ -119,8 +119,9 @@ test_that("restricted-spiked analytical score matches numerical gradients across
                        spiked_theta(theta = left[seq_len(d)], lambda = left[[d + 1L]]))
         ) / (2 * step)
       }, numeric(1L))
-      score <- restricted_spiked_normal_score_matrix(
-        point, spiked_theta(theta = configuration$theta, lambda = configuration$lambda)
+      score <- restricted_gaussian_score(
+        point, restricted_spiked_normal_gaussian(spiked_theta(
+          theta = configuration$theta, lambda = configuration$lambda))
       )
       expect_equal(as.numeric(score), numeric_gradient, tolerance = 5e-6)
     }
@@ -129,11 +130,19 @@ test_that("restricted-spiked analytical score matches numerical gradients across
 
 test_that("restricted-spiked Fisher information is symmetric and positive", {
   theta <- spiked_theta(theta = c(0.7, -0.2, 0.4), lambda = 1.3)
-  fisher <- restricted_spiked_normal_fisher_information(theta)
+  fisher <- restricted_gaussian_information(
+    restricted_spiked_normal_gaussian(theta))
+  # Closed form: blocks u u' / (1 + lambda) + (1 + lambda^2 / ((1 + lambda)
+  # r^2)) (I - u u') and 1 / (2 (1 + lambda)^2)
+  uu <- tcrossprod(theta$u)
+  expect_equal(unname(fisher[1:3, 1:3]),
+               uu / 2.3 + (1 + 1.3^2 / (2.3 * theta$radius^2)) * (diag(3) - uu),
+               tolerance = 1e-14)
+  expect_equal(fisher[4L, 4L], 1 / (2 * 2.3^2), tolerance = 1e-14)
   expect_equal(fisher, t(fisher), tolerance = 1e-14)
   expect_true(all(eigen(fisher, symmetric = TRUE, only.values = TRUE)$values > 0))
-  expect_equal(fisher[1:3, 4L], rep(0, 3L), tolerance = 1e-14)
-  expect_equal(fisher[4L, 1:3], rep(0, 3L), tolerance = 1e-14)
+  expect_equal(unname(fisher[1:3, 4L]), rep(0, 3L), tolerance = 1e-14)
+  expect_equal(unname(fisher[4L, 1:3]), rep(0, 3L), tolerance = 1e-14)
 })
 
 test_that("restricted-spiked fast preparation uses its own score and Fisher information", {
@@ -147,8 +156,9 @@ test_that("restricted-spiked fast preparation uses its own score and Fisher info
     control = list(derivative_method = "score_mc", derivative_mc_size = 400L,
                    derivative_mc_seed = 4109L)
   )
-  expected_score <- restricted_spiked_normal_score_matrix(x, theta_hat)
-  expected_fisher <- restricted_spiked_normal_fisher_information(theta_hat)
+  g <- restricted_spiked_normal_gaussian(theta_hat)
+  expected_score <- restricted_gaussian_score(x, g)
+  expected_fisher <- restricted_gaussian_information(g)
   expect_equal(prep$S_obs, expected_score, tolerance = 1e-12)
   expect_equal(prep$Vhat, expected_fisher, tolerance = 1e-12)
   expect_identical(prep$vhat_method, "restricted_spiked_analytic_fisher")

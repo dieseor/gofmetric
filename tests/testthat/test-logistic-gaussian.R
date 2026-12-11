@@ -123,7 +123,8 @@ test_that("AR(1) Fisher information is positive definite", {
     rho = 0.5
   ))
 
-  information <- logistic_gaussian_ar1_fisher_information(theta)
+  information <- restricted_gaussian_information(
+    logistic_gaussian_ar1_gaussian(theta))
   eig <- eigen(information, symmetric = TRUE, only.values = TRUE)$values
 
   expect_gt(min(eig), 0)
@@ -276,7 +277,8 @@ test_that("AR(1) global MLE satisfies the rho score equation when interior", {
 
     expect_lt(abs(fit$rho), 0.995 - 1e-12)
 
-    score <- logistic_gaussian_ar1_score_matrix(x, fit)
+    score <- restricted_gaussian_score(logistic_gaussian_ilr_matrix(x),
+                                       logistic_gaussian_ar1_gaussian(fit))
 
     expect_lt(
       abs(mean(score[, "rho"])),
@@ -307,7 +309,8 @@ test_that("AR(1) weighted MLE is the weighted ilr mean and a score root", {
     expect_equal(fit$mu_ilr,
                  colSums(logistic_gaussian_ilr_matrix(x) * probability_weights),
                  tolerance = 1e-12)
-    score <- logistic_gaussian_ar1_score_matrix(x, fit)
+    score <- restricted_gaussian_score(logistic_gaussian_ilr_matrix(x),
+                                       logistic_gaussian_ar1_gaussian(fit))
 
     weighted_score <- colSums(sweep(score, 1L, probability_weights, FUN = "*"))
 

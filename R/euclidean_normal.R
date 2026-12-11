@@ -37,95 +37,36 @@ normalize_normal_theta <- function(theta) {
 
   list(mu = mu, sigma = sigma)
 }
-fit_normal_theta <- function(
-  data,
-  weights = NULL,
-  null,
-  unknown_param = NULL
-) {
-  x <- data
-
+# A fixed mu or sigma comes from null$fixed and is validated here; a fitted
+# sigma may be zero
+fit_normal_theta <- function(data, weights = NULL, null,
+                             unknown_param = NULL) {
   if (null$type == "simple") {
     return(normalize_normal_theta(null$theta))
   }
-
+  prob_weights <- probability_weights(weights, length(data))
   fixed <- null$fixed %||% list()
-  prob_weights <- probability_weights(weights, length(x))
-
-  weighted_mean <- function(values) {
-    sum(prob_weights * values)
-  }
-
-  weighted_sigma <- function(values, center) {
-    sqrt(sum(prob_weights * (values - center)^2))
-  }
-
+  mu <- if (unknown_param == "sigma") as.numeric(fixed$mu) else
+    sum(prob_weights * data)
   if (unknown_param == "mu") {
-    sigma_fixed <- as.numeric(fixed$sigma)
-    if (length(sigma_fixed) != 1L || !is.finite(sigma_fixed) ||
-        sigma_fixed <= 0) {
-      stop("Composite normal null with unknown mu requires ",
-           "null$fixed$sigma.")
-    }
-    return(list(mu = weighted_mean(x), sigma = sigma_fixed))
+    return(normalize_normal_theta(list(mu = mu, sigma = fixed$sigma)))
   }
-
-  if (unknown_param == "sigma") {
-    mu_fixed <- as.numeric(fixed$mu)
-    if (length(mu_fixed) != 1L || !is.finite(mu_fixed)) {
-      stop("Composite normal null with unknown sigma requires ",
-           "null$fixed$mu.")
-    }
-    return(list(mu = mu_fixed, sigma = weighted_sigma(x, mu_fixed)))
+  if (length(mu) != 1L || !is.finite(mu)) {
+    stop("Composite normal null with unknown sigma requires null$fixed$mu.")
   }
-
-  mu_hat <- weighted_mean(x)
-  list(mu = mu_hat, sigma = weighted_sigma(x, mu_hat))
+  list(mu = mu, sigma = sqrt(sum(prob_weights * (data - mu)^2)))
 }
 prep_normal_fast <- function(data, theta_hat, control, unknown_param) {
-  par0 <- switch(
-    unknown_param,
-    mu = c(theta_hat$mu),
-    sigma = c(log(theta_hat$sigma)),
-    both = c(theta_hat$mu, log(theta_hat$sigma))
-  )
-
-  state_from_par <- function(par) {
-    if (unknown_param == "mu") {
-      list(mu = par[[1L]], sigma = theta_hat$sigma)
-    } else if (unknown_param == "sigma") {
-      list(mu = theta_hat$mu, sigma = exp(par[[1L]]))
-    } else {
-      list(mu = par[[1L]], sigma = exp(par[[2L]]))
-    }
-  }
-
-  # The fitted parameter as read back from par0: the auxiliary draws depend on
-  # the exp(log(sigma)) round trip
-  score_matrix_fn <- function(sample) {
-    theta <- state_from_par(par0)
-    centered <- sample - theta$mu
-    sigma_sq <- theta$sigma^2
-
-    if (identical(unknown_param, "mu")) {
-      return(matrix(centered / sigma_sq, ncol = 1L))
-    }
-    if (identical(unknown_param, "sigma")) {
-      return(matrix(-1 + (centered^2) / sigma_sq, ncol = 1L))
-    }
-
-    cbind(
-      centered / sigma_sq,
-      -1 + (centered^2) / sigma_sq
-    )
-  }
-
-  sample_fn <- function(n_aux) {
-    theta <- state_from_par(par0)
-    rnorm(n_aux, mean = theta$mu, sd = theta$sigma)
-  }
-
-  prep_fast_score_model(data, control, score_matrix_fn, sample_fn)
+  mu <- theta_hat$mu
+  # The auxiliary draws depend on the exp(log(sigma)) round trip of a fitted
+  # sigma
+  sigma <- theta_hat$sigma
+  if (unknown_param != "mu") sigma <- exp(log(sigma))
+  free <- switch(unknown_param, mu = 1L, sigma = 2L, both = 1:2)
+  prep_fast_score_model(data, control, function(sample) {
+    centered <- sample - mu
+    cbind(centered / sigma^2, -1 + centered^2 / sigma^2)[, free, drop = FALSE]
+  }, function(n_aux) rnorm(n_aux, mean = mu, sd = sigma))
 }
 make_normal_spec <- function(unknown_param) {
   new_model_spec(
@@ -157,36 +98,21 @@ normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL) {
   if (!is.list(theta)) {
     stop("Normal-sigma-Id theta must be a list containing mu and sigma.")
   }
-  mu <- as.numeric(theta$mu)
   sigma <- as.numeric(theta$sigma)
-  if (!length(mu) || any(!is.finite(mu))) {
-    stop("Normal-sigma-Id theta requires a finite, non-empty mu vector.")
-  }
-  ambient_dim <- theta_ambient_dim(
-    ambient_dim, theta, n_coords = length(mu),
-    message = "Normal-sigma-Id theta has incompatible ambient dimension.")
   if (length(sigma) != 1L || !is.finite(sigma) || sigma <= 0) {
     stop("Normal-sigma-Id sigma must be a strictly positive finite scalar.")
   }
+  mu <- as.numeric(theta$mu)
   base <- normalize_mvnormal_theta(
-    list(mu = mu, Sigma = diag(sigma^2, ambient_dim)),
-    ambient_dim = ambient_dim
-  )
+    list(mu = mu, Sigma = diag(sigma^2, length(mu))), ambient_dim,
+    "Normal-sigma-Id")
   c(base, list(sigma = sigma, sigma2 = sigma^2))
 }
-rnormal_sigma_Id <- function(n, mu, sigma) {
-  mvtnorm::rmvnorm(n, mean = mu, sigma = diag(sigma^2, length(mu)))
-}
-normal_sigma_Id_score_matrix <- function(x, theta) {
-  z <- sweep(x, 2L, theta$mu, FUN = "-")
-  cbind(
-    z / theta$sigma2,
-    sigma = -ncol(x) / theta$sigma + rowSums(z^2) / theta$sigma^3
-  )
-}
-normal_sigma_Id_fisher_information <- function(theta) {
-  d <- theta$ambient_dim
-  diag(c(rep.int(1 / theta$sigma2, d), 2 * d / theta$sigma2))
+# N(mu, sigma^2 I) as a Gaussian restricted to (mu, sigma)
+normal_sigma_Id_gaussian <- function(theta) {
+  d <- length(theta$mu)
+  c(theta, list(M = cbind(diag(d), sigma = 0),
+                dSigma = lapply(c(rep(0, d), 2 * theta$sigma), `*`, diag(d))))
 }
 fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list()) {
   x <- data
@@ -205,33 +131,14 @@ fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list
     ambient_dim = ncol(x)
   )
 }
-prep_normal_sigma_Id_fast <- function(data, theta_hat, control) {
-  d <- theta_hat$ambient_dim
-  par0 <- c(theta_hat$mu, theta_hat$sigma)
-  state_from_par <- function(par) {
-    sigma <- par[[d + 1L]]
-    list(mu = par[seq_len(d)], sigma = sigma, sigma2 = sigma^2)
-  }
-  score_matrix_fn <- function(sample) {
-    normal_sigma_Id_score_matrix(sample, state_from_par(par0))
-  }
-  sample_fn <- function(n_aux) {
-    state <- state_from_par(par0)
-    rnormal_sigma_Id(n_aux, state$mu, state$sigma)
-  }
-  fisher_hat <- normal_sigma_Id_fisher_information(theta_hat)
-  prep_fast_score_model(
-    data, control, score_matrix_fn, sample_fn,
-    Vhat = fisher_hat,
-    vhat_method = "normal_sigma_Id_analytic_fisher",
-    default_mc_size = 10000L
-  )
-}
 make_normal_sigma_Id_spec <- function() {
   # N(mu, sigma^2 I) is a multivariate normal: reuse its distance and profiles
-  spec <- make_mvnormal_spec(unknown_param = "both")
-  spec$name <- "normal_sigma_Id_euclidean"
-  spec$fit_theta <- fit_normal_sigma_Id_theta
-  spec$fast_multiplier_prepare <- prep_normal_sigma_Id_fast
-  spec
+  modifyList(make_mvnormal_spec(), list(
+    name = "normal_sigma_Id_euclidean",
+    fit_theta = fit_normal_sigma_Id_theta,
+    fast_multiplier_prepare = function(data, theta_hat, control) {
+      prep_restricted_gaussian_fast(data, normal_sigma_Id_gaussian(theta_hat),
+                                    control, "normal_sigma_Id_analytic_fisher")
+    }
+  ))
 }

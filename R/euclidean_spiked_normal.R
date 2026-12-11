@@ -1,8 +1,3 @@
-restricted_spiked_normal_radius_tolerance <- function(x) {
-  x <- as.matrix(x)
-  # Floating-point threshold; a fitted radius below it stops the fit.
-  sqrt(.Machine$double.eps) * max(1, sqrt(mean(rowSums(x^2))))
-}
 normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL) {
   if (!is.list(theta)) {
     stop("Restricted-spiked normal theta must be a list containing theta ",
@@ -11,14 +6,6 @@ normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL) 
   theta_vector <- as.numeric(theta$theta)
   lambda <- as.numeric(theta$lambda)
   allow_boundary_lambda_zero <- isTRUE(theta$allow_boundary_lambda_zero)
-  if (!length(theta_vector) || any(!is.finite(theta_vector))) {
-    stop("Restricted-spiked normal theta requires a finite non-empty theta ",
-         "vector.")
-  }
-  ambient_dim <- theta_ambient_dim(
-    ambient_dim, theta, n_coords = length(theta_vector),
-    message = paste("Restricted-spiked normal theta has incompatible",
-                    "ambient dimension."))
   if (length(lambda) != 1L || !is.finite(lambda) || lambda < 0 ||
       (lambda == 0 && !allow_boundary_lambda_zero)) {
     stop("Restricted-spiked normal lambda must be a strictly positive ",
@@ -26,95 +13,45 @@ normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL) 
   }
   radius <- sqrt(sum(theta_vector^2))
   if (!is.finite(radius) || radius == 0) {
-    stop("Restricted-spiked normal theta must be non-zero.")
+    stop("Restricted-spiked normal theta must be a finite non-zero vector.")
   }
   u <- theta_vector / radius
-  Sigma <- diag(ambient_dim) + lambda * tcrossprod(u)
-  list(
-    theta = theta_vector,
-    mu = theta_vector,
-    lambda = lambda,
-    allow_boundary_lambda_zero = allow_boundary_lambda_zero,
-    u = u,
-    radius = radius,
-    Sigma = Sigma,
-    ambient_dim = ambient_dim
-  )
+  # N(theta, I + lambda u u') is a multivariate normal
+  base <- normalize_mvnormal_theta(
+    list(mu = theta_vector, Sigma = diag(length(u)) + lambda * tcrossprod(u)),
+    ambient_dim, "Restricted-spiked normal")
+  c(list(theta = theta_vector, mu = base$mu, lambda = lambda,
+         allow_boundary_lambda_zero = allow_boundary_lambda_zero, u = u,
+         radius = radius), base[-1L])
 }
-restricted_spiked_normal_score_matrix <- function(x, theta) {
-  y <- sweep(x, 2L, theta$theta, FUN = "-")
-  s <- drop(y %*% theta$u)
-  perpendicular_y <- y - tcrossprod(s, theta$u)
-  lambda <- theta$lambda
-  score_theta <- y + lambda / (1 + lambda) * (
-    perpendicular_y * (s / theta$radius) - tcrossprod(s, theta$u)
-  )
-  score_lambda <- -0.5 / (1 + lambda) + 0.5 * s^2 / (1 + lambda)^2
-  cbind(score_theta, lambda = score_lambda)
-}
-restricted_spiked_normal_fisher_information <- function(theta) {
-  d <- theta$ambient_dim
-  lambda <- theta$lambda
-  uu <- tcrossprod(theta$u)
-  P <- diag(d) - uu
-  information_theta <-
-    uu / (1 + lambda) +
-    (1 + lambda^2 / ((1 + lambda) * theta$radius^2)) * P
-  information <- matrix(0, nrow = d + 1L, ncol = d + 1L)
-  information[seq_len(d), seq_len(d)] <- information_theta
-  information[d + 1L, d + 1L] <- 1 / (2 * (1 + lambda)^2)
-  0.5 * (information + t(information))
-}
-prep_restricted_spiked_normal_fast <- function(data, theta_hat, control) {
-  d <- theta_hat$ambient_dim
-  par0 <- c(theta_hat$theta, theta_hat$lambda)
-
-  # The fields of a fitted parameter used by the score and the sampler
-  state_from_par <- function(par) {
-    theta <- par[seq_len(d)]
-    lambda <- par[[d + 1L]]
-    radius <- sqrt(sum(theta^2))
-    u <- theta / radius
-    list(theta = theta, lambda = lambda, u = u, radius = radius,
-         Sigma = diag(d) + lambda * tcrossprod(u))
-  }
-  score_matrix_fn <- function(sample) {
-    restricted_spiked_normal_score_matrix(sample, state_from_par(par0))
-  }
-  sample_fn <- function(n_aux) {
-    state <- state_from_par(par0)
-    mvtnorm::rmvnorm(n_aux, mean = state$theta, sigma = state$Sigma)
-  }
-  fisher_hat <- restricted_spiked_normal_fisher_information(theta_hat)
-
-  # `prep_fast_score_model()` represents the same correction as
-  # the paper with a positive information matrix: its internal expression is
-  # y - psi I^{-1} dotF.  Since V_paper = -I, this equals
-  # y + dotF^T V_paper^{-1} psi after transposition.
-  prep_fast_score_model(
-    data, control, score_matrix_fn, sample_fn,
-    Vhat = fisher_hat,
-    vhat_method = "restricted_spiked_analytic_fisher"
-  )
+# The model as a Gaussian restricted to (theta, lambda), with
+# d u / d theta_j = (e_j - u_j u) / radius
+restricted_spiked_normal_gaussian <- function(theta) {
+  u <- theta$u
+  d <- length(u)
+  dSigma <- lapply(seq_len(d), function(j) {
+    du <- (diag(d)[, j] - u[[j]] * u) / theta$radius
+    theta$lambda * (tcrossprod(du, u) + tcrossprod(u, du))
+  })
+  c(theta, list(M = cbind(diag(d), lambda = 0),
+                dSigma = c(dSigma, list(tcrossprod(u)))))
 }
 restricted_spiked_normal_profile_at_tau <- function(tau, xbar, S) {
   c_tau <- -expm1(-tau)
-  A <- tcrossprod(xbar) + c_tau * S
-  eig <- eigen(0.5 * (A + t(A)), symmetric = TRUE)
+  eig <- eigen(tcrossprod(xbar) + c_tau * S, symmetric = TRUE)
   u <- eig$vectors[, 1L]
   projection <- drop(crossprod(u, xbar))
-  if (projection < 0) u <- -u
   list(
     lambda = expm1(tau),
     value = eig$values[[1L]] - tau,
-    u = u,
-    r = drop(crossprod(u, xbar))
+    u = if (projection < 0) -u else u,
+    r = abs(projection)
   )
 }
 restricted_spiked_normal_profile_upper_tau <- function(xbar, S) {
   q0 <- sum(xbar^2)
-  C <- eigen(0.5 * (tcrossprod(xbar) + S + t(tcrossprod(xbar) + S)),
-             symmetric = TRUE, only.values = TRUE)$values[[1L]]
+  C <- eigen(tcrossprod(xbar) + S, symmetric = TRUE,
+             only.values = TRUE)$values[[1L]]
   # Q(tau) <= C - tau while Q(0) = q0.  The displayed upper endpoint
   # therefore puts the entire remaining tail at least five log-likelihood
   # units below the boundary candidate.
@@ -178,7 +115,9 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, contr
   xbar <- colSums(x * prob_weights)
   S <- mvnormal_weighted_covariance(x, prob_weights, xbar)
   best <- restricted_spiked_normal_profile_maximize(xbar = xbar, S = S)
-  radius_tolerance <- restricted_spiked_normal_radius_tolerance(x)
+  # Floating-point threshold; a fitted radius below it stops the fit.
+  radius_tolerance <- sqrt(.Machine$double.eps) *
+    max(1, sqrt(mean(rowSums(x^2))))
   if (!is.finite(best$r) || best$r <= radius_tolerance) {
     stop(sprintf(
       paste0(
@@ -212,22 +151,16 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, contr
   )
 }
 make_restricted_spiked_normal_spec <- function() {
-  make_gaussian_spec(
+  # A multivariate normal with its own fit, score and Fisher information. The
+  # fast correction y - psi I^{-1} dotF with the positive information I is
+  # the paper's y + dotF^T V^{-1} psi, since V = -I.
+  modifyList(make_mvnormal_spec(), list(
     name = "restricted_spiked_normal_euclidean",
-    label = "restricted-spiked normal",
     fit_theta = fit_restricted_spiked_normal_theta,
-    gauss = function(theta) {
-      spectral <- eigen(theta$Sigma, symmetric = TRUE)
-      list(mu = theta$theta, eigenvalues_full = spectral$values,
-           eigenvectors_full = spectral$vectors,
-           positive_idx = rep(TRUE, theta$ambient_dim))
-    },
-    coords = normalize_mvnormal_data,
-    point = function(omega, theta) as.numeric(omega),
-    distance_matrix = function(data, omega, control = list()) {
-      cpp_euclidean_distance_matrix(data, normalize_mvnormal_data(omega, control))
-    },
-    normalize_data = normalize_mvnormal_data,
-    fast_prepare = prep_restricted_spiked_normal_fast
-  )
+    fast_multiplier_prepare = function(data, theta_hat, control) {
+      prep_restricted_gaussian_fast(
+        data, restricted_spiked_normal_gaussian(theta_hat), control,
+        "restricted_spiked_analytic_fisher", mc_size = 1000L)
+    }
+  ))
 }

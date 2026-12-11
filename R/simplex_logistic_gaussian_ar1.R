@@ -3,46 +3,23 @@ logistic_gaussian_ar1_covariance <- function(ilr_dim, rho) {
   rho ^ abs(outer(idx, idx, "-"))
 }
 logistic_gaussian_ar1_covariance_deriv <- function(ilr_dim, rho) {
-  d <- ilr_dim
-  idx <- seq_len(d)
-  lag <- abs(outer(idx, idx, "-"))
-  out <- matrix(0, nrow = d, ncol = d)
-  nz <- lag > 0
-  out[nz] <- lag[nz] * rho ^ (lag[nz] - 1)
-  out
+  lag <- abs(outer(seq_len(ilr_dim), seq_len(ilr_dim), "-"))
+  lag * rho^pmax(lag - 1, 0)
 }
-normalize_logistic_gaussian_ar1_theta <- function(theta, ambient_dim = NULL) {
+normalize_logistic_gaussian_ar1_theta <- function(theta, ilr_dim = NULL) {
   if (!is.list(theta)) {
     stop("Logistic-Gaussian AR(1) theta must contain mu_ilr and rho.")
   }
-
-  mu_ilr <- as.numeric(theta[["mu_ilr"]])
   rho <- as.numeric(theta$rho)
-
-  if (!length(mu_ilr) || any(!is.finite(mu_ilr))) {
-    stop("Logistic-Gaussian AR(1) theta requires a finite mu_ilr vector.")
-  }
   if (length(rho) != 1L || !is.finite(rho) || abs(rho) >= 1) {
     stop("Logistic-Gaussian AR(1) rho must lie in (-1, 1).")
   }
-
-  ambient_dim <- theta_ambient_dim(
-    ambient_dim, theta, n_coords = length(mu_ilr),
-    message = "Logistic-Gaussian AR(1) theta has incompatible dimension.",
-    offset = 1L)
-
-  d <- ambient_dim - 1L
-  Sigma_ilr <- logistic_gaussian_ar1_covariance(d, rho)
-
+  mu_ilr <- as.numeric(theta[["mu_ilr"]])
   base <- normalize_logistic_gaussian_theta(
-    list(mu_ilr = mu_ilr, Sigma_ilr = Sigma_ilr),
-    ambient_dim = ambient_dim
-  )
-
-  c(base, list(
-    rho = rho,
-    dSigma_drho = logistic_gaussian_ar1_covariance_deriv(d, rho)
-  ))
+    list(mu_ilr = mu_ilr,
+         Sigma_ilr = logistic_gaussian_ar1_covariance(length(mu_ilr), rho)),
+    ilr_dim)
+  c(base, list(rho = rho))
 }
 rlogistic_gaussian_ar1 <- function(n, mu_ilr, rho) {
   rlogistic_gaussian_simplex(
@@ -51,86 +28,34 @@ rlogistic_gaussian_ar1 <- function(n, mu_ilr, rho) {
     Sigma_ilr = logistic_gaussian_ar1_covariance(length(mu_ilr), rho)
   )
 }
-# The score takes simplex rows (observed or auxiliary sample)
-logistic_gaussian_ar1_score_matrix <- function(data, theta) {
-  z <- logistic_gaussian_ilr_matrix(data)
-
-  centered <- sweep(z, 2L, theta$mu_ilr, FUN = "-")
-  Sigma_inv <- solve(theta$Sigma_ilr)
-  D <- theta$dSigma_drho
-
-  score_mu <- centered %*% Sigma_inv
-
-  A <- Sigma_inv %*% D %*% Sigma_inv
-  trace_term <- sum(diag(Sigma_inv %*% D))
-  quadratic_term <- rowSums((centered %*% A) * centered)
-
-  score_rho <- -0.5 * trace_term + 0.5 * quadratic_term
-
-  out <- cbind(score_mu, rho = score_rho)
-  colnames(out)[seq_len(theta$ilr_dim)] <-
-    paste0("mu", seq_len(theta$ilr_dim))
-  out
-}
-logistic_gaussian_ar1_fisher_information <- function(theta) {
+# The ilr model as a Gaussian restricted to (mu_ilr, rho)
+logistic_gaussian_ar1_gaussian <- function(theta) {
   d <- theta$ilr_dim
-  Sigma_inv <- solve(theta$Sigma_ilr)
-  D <- theta$dSigma_drho
-
-  information <- matrix(0, nrow = d + 1L, ncol = d + 1L)
-  information[seq_len(d), seq_len(d)] <- Sigma_inv
-
-  K <- Sigma_inv %*% D
-  information[d + 1L, d + 1L] <-
-    0.5 * sum(diag(K %*% K))
-
-  information
+  list(mu = theta$mu_ilr, Sigma = theta$Sigma_ilr,
+       M = cbind(diag(d), rho = 0),
+       dSigma = lapply(c(rep(0, d), 1), `*`,
+                       logistic_gaussian_ar1_covariance_deriv(d, theta$rho)))
 }
 logistic_gaussian_ar1_profile_moments <- function(
   centered,
   probability_weights
 ) {
-  centered <- as.matrix(centered)
-  probability_weights <- as.numeric(probability_weights)
-
   d <- ncol(centered)
   probability_weights <- probability_weights / sum(probability_weights)
-
-  A <- sum(probability_weights * rowSums(centered^2))
-
-  B <- sum(
-    probability_weights *
-      rowSums(
-        centered[, seq_len(d - 1L), drop = FALSE] *
-          centered[, 2:d, drop = FALSE]
-      )
-  )
-
-  C <- if (d > 2L) {
-    sum(probability_weights * rowSums(centered[, 2:(d - 1L), drop = FALSE]^2))
-  } else {
-    0
-  }
-
   list(
     d = d,
-    A = A,
-    B = B,
-    C = C
+    A = sum(probability_weights * rowSums(centered^2)),
+    B = sum(probability_weights *
+              rowSums(centered[, -d, drop = FALSE] *
+                        centered[, -1L, drop = FALSE])),
+    C = sum(probability_weights *
+              rowSums(centered[, -c(1L, d), drop = FALSE]^2))
   )
 }
 logistic_gaussian_ar1_profile_loglik_from_moments <- function(rho, moments) {
-  d <- moments$d
-  A <- moments$A
-  B <- moments$B
-  C <- moments$C
-
-  one_minus_rho2 <- 1 - rho^2
-
-  -0.5 * (
-    (d - 1L) * log1p(-rho^2) +
-      (A + rho^2 * C - 2 * rho * B) / one_minus_rho2
-  )
+  m <- moments
+  -0.5 * ((m$d - 1L) * log1p(-rho^2) +
+            (m$A + rho^2 * m$C - 2 * rho * m$B) / (1 - rho^2))
 }
 fit_logistic_gaussian_ar1_rho_global <- function(
   centered,
@@ -139,123 +64,44 @@ fit_logistic_gaussian_ar1_rho_global <- function(
   # rho is searched in [-0.995, 0.995]: a bound is the estimate when no
   # interior stationary root has a larger profile likelihood.
   rho_bound <- 0.995
-  centered <- as.matrix(centered)
-  d <- ncol(centered)
-
-  moments <- logistic_gaussian_ar1_profile_moments(
-    centered = centered,
-    probability_weights = probability_weights
-  )
-
-  A <- moments$A
-  B <- moments$B
-  C <- moments$C
-
+  m <- logistic_gaussian_ar1_profile_moments(centered, probability_weights)
   # polyroot() expects coefficients in increasing powers:
   # a0 + a1*rho + a2*rho^2 + a3*rho^3.
-  coefficients <- c(
-    B,
-    (d - 1L) - (A + C),
-    B,
-    -(d - 1L)
-  )
-
-  roots <- polyroot(coefficients)
-
-  real_roots <- Re(roots[
-    abs(Im(roots)) <= 1e-9 *
-      pmax(1, abs(Re(roots)))
-  ])
-
-  interior_roots <- real_roots[
-    real_roots > -rho_bound &
-      real_roots < rho_bound
-  ]
-
-  candidates <- unique(c(
-    -rho_bound,
-    interior_roots,
-    rho_bound
-  ))
-
-  objectives <- vapply(
-    candidates,
-    logistic_gaussian_ar1_profile_loglik_from_moments,
-    numeric(1),
-    moments = moments
-  )
-
+  roots <- polyroot(c(m$B, (m$d - 1L) - (m$A + m$C), m$B, -(m$d - 1L)))
+  real_roots <- Re(roots[abs(Im(roots)) <= 1e-9 * pmax(1, abs(Re(roots)))])
+  candidates <- unique(c(-rho_bound, real_roots[abs(real_roots) < rho_bound],
+                         rho_bound))
+  objectives <- vapply(candidates,
+                       logistic_gaussian_ar1_profile_loglik_from_moments,
+                       numeric(1), moments = m)
   candidates[[which.max(objectives)]]
 }
 fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control = list()) {
-  z <- data$ilr
-
   if (null$type == "simple") {
-    return(normalize_logistic_gaussian_ar1_theta(null$theta,
-                                ambient_dim = data$ambient_dim))
+    return(normalize_logistic_gaussian_ar1_theta(null$theta, data$ilr_dim))
   }
-
   if (data$ilr_dim < 2L) {
     stop("The Logistic-Gaussian AR(1) model with unknown rho requires d >= 2.")
   }
-
-  prob_weights <- probability_weights(weights, nrow(z))
-
+  prob_weights <- probability_weights(weights, nrow(data$ilr))
   # Exact profiled MLE:
   # for every fixed rho, the Gaussian MLE of mu is the weighted mean.
-  mu_hat <- colSums(z * prob_weights)
-  centered <- sweep(z, 2L, mu_hat, FUN = "-")
-
+  mu_hat <- colSums(data$ilr * prob_weights)
   rho_hat <- fit_logistic_gaussian_ar1_rho_global(
-    centered = centered, probability_weights = prob_weights)
-
-  normalize_logistic_gaussian_ar1_theta(
-    list(mu_ilr = mu_hat, rho = rho_hat),
-    ambient_dim = data$ambient_dim
-  )
-}
-prep_logistic_gaussian_ar1_fast <- function(data, theta_hat, control) {
-  d <- theta_hat$ilr_dim
-  par0 <- c(theta_hat$mu_ilr, theta_hat$rho)
-
-  state_from_par <- function(par) {
-    rho <- par[[d + 1L]]
-    list(
-      mu_ilr = par[seq_len(d)],
-      rho = rho,
-      Sigma_ilr = logistic_gaussian_ar1_covariance(d, rho),
-      dSigma_drho = logistic_gaussian_ar1_covariance_deriv(d, rho),
-      ilr_dim = d
-    )
-  }
-
-  score_matrix_fn <- function(sample) {
-    logistic_gaussian_ar1_score_matrix(sample, state_from_par(par0))
-  }
-
-  sample_fn <- function(n_aux) {
-    state <- state_from_par(par0)
-    rlogistic_gaussian_simplex(n_aux, mu_ilr = state$mu_ilr,
-                               Sigma_ilr = state$Sigma_ilr)
-  }
-
-  fisher_hat <- logistic_gaussian_ar1_fisher_information(theta_hat)
-
-  prep_fast_score_model(
-    data$simplex, control, score_matrix_fn, sample_fn,
-    Vhat = fisher_hat,
-    vhat_method = "logistic_gaussian_ar1_analytic_fisher",
-    default_mc_size = 10000L
-  )
+    sweep(data$ilr, 2L, mu_hat, FUN = "-"), prob_weights)
+  normalize_logistic_gaussian_ar1_theta(list(mu_ilr = mu_hat, rho = rho_hat),
+                                        data$ilr_dim)
 }
 make_logistic_gaussian_ar1_spec <- function() {
-  spec <- make_logistic_gaussian_spec(unknown_param = "both")
-
-  spec$name <- "logistic_gaussian_ar1_aitchison"
-
-  spec$fit_theta <- fit_logistic_gaussian_ar1_theta
-
-  spec$fast_multiplier_prepare <- prep_logistic_gaussian_ar1_fast
-
-  spec
+  modifyList(make_logistic_gaussian_spec(), list(
+    name = "logistic_gaussian_ar1_aitchison",
+    fit_theta = fit_logistic_gaussian_ar1_theta,
+    fast_multiplier_prepare = function(data, theta_hat, control) {
+      prep_restricted_gaussian_fast(
+        data$simplex, logistic_gaussian_ar1_gaussian(theta_hat), control,
+        "logistic_gaussian_ar1_analytic_fisher",
+        coords = logistic_gaussian_ilr_matrix,
+        from_gauss = logistic_gaussian_ilr_to_simplex)
+    }
+  ))
 }
