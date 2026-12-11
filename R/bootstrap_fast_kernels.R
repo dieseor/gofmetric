@@ -27,7 +27,7 @@ build_fast_sample_correction_cache <- function(stream_prep) {
 prep_fast_sample_stream <- function(fast_prep, prep, spec, data, control) {
   n <- nrow(prep$order_matrix)
   vhat_inverse <- solve(fast_prep$Vhat, diag(ncol(fast_prep$Vhat)))
-  stream_prep <- list(S_obs = as.matrix(fast_prep$S_obs),
+  stream_prep <- list(S_obs = fast_prep$S_obs,
                       obs_order_matrix = prep$order_matrix,
                       tie_end_matrix = prep$tie_end_matrix, n = n)
   if (is.null(fast_prep$aux_sample)) {
@@ -41,7 +41,7 @@ prep_fast_sample_stream <- function(fast_prep, prep, spec, data, control) {
   aux <- sort_distance_matrix_rows(
     t(spec$distance_matrix(fast_prep$aux_sample, data, control)))
   stream_prep <- c(stream_prep, list(
-    Psi_aux_solved = as.matrix(fast_prep$Psi_aux) %*% t(vhat_inverse),
+    Psi_aux_solved = fast_prep$Psi_aux %*% t(vhat_inverse),
     aux_order_matrix = aux$order_matrix,
     aux_sorted_distance_matrix = aux$sorted_distance_matrix,
     obs_sorted_distance_matrix = prep$sorted_distance_matrix,
