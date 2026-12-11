@@ -1,3 +1,10 @@
+# Profile of the small-circle spec at one center
+profile_small_circle <- function(omega, t_values, theta, distance_type,
+                                 control = list()) {
+  make_small_circle_spec(distance_type)$profile_eval(omega, t_values, theta,
+                                                     control)
+}
+
 test_that("Small Circle coefficients and profile recover the uniform case", {
   coeffs <- small_circle_legendre_coefs(kappa = 0, nu = 0.3,
                                         list(profile_l_max = 8L))
@@ -115,14 +122,18 @@ test_that("Small Circle sample profiles match row-wise Legendre evaluation", {
       control = control
     )
   }, numeric(nrow(x))))
-  cvm_fast <- profile_small_circle_cvm_grid(
-    X = x,
-    theta = theta,
-    control = control
-  )
+  cvm_fast <- make_small_circle_spec("geodesic")$sample_profile_matrix_eval(
+    x, NULL, theta, control)
   expect_equal(
     cvm_fast,
     cvm_naive,
+    tolerance = 1e-12
+  )
+  # The compiled projection CDF against its R reference
+  coeffs <- small_circle_legendre_coefs(kappa, nu, control)
+  expect_equal(
+    cpp_legendre_projection_cdf(dot_products, x %*% mu, coeffs),
+    legendre_projection_cdf_r(dot_products, x %*% mu, coeffs),
     tolerance = 1e-12
   )
 })

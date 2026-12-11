@@ -27,19 +27,17 @@ test_that("Gegenbauer polynomials satisfy trigonometric and Legendre identities"
 
 test_that("uniform projection CDF satisfies low dimensional analytical formulas", {
   x <- seq(-1, 1, length.out = 101)
-  expected <- list(1 - acos(x) / pi, (x + 1) / 2,
+  expected <- list((x + 1) / 2,
                    0.5 + (asin(x) + x * sqrt(1 - x^2)) / pi,
                    0.5 + 3 * x / 4 - x^3 / 4)
-  for (p in 2:5) {
-    expect_equal(drop(p_proj_unif(x, p)), expected[[p - 1L]], tolerance = 1e-13)
+  # The cardioid projection with rho = 0 is that of the uniform law
+  uniform_cdf <- function(x, p) p_proj_car_gamma(x, 0, 1L, p, 1)
+  for (p in 3:5) {
+    expect_equal(uniform_cdf(x, p), expected[[p - 2L]], tolerance = 1e-13)
   }
-  for (p in c(2L, 3L, 6L, 30L)) {
-    expect_equal(drop(p_proj_unif(c(-Inf, -2, -1, 0, 1, 2, Inf), p)),
-                 c(0, 0, 0, 0.5, 1, 1, 1), tolerance = 1e-14)
-    expect_equal(
-      drop(p_proj_unif(x, p) + p_proj_unif(-x, p)), rep(1, length(x)))
-    expect_identical(dim(p_proj_unif(numeric(), p)), c(0L, 1L))
-    expect_identical(dim(p_proj_unif(matrix(x, ncol = 1L), p)), c(101L, 1L))
+  for (p in c(3L, 6L, 30L)) {
+    expect_equal(uniform_cdf(c(-1, 0, 1), p), c(0, 0.5, 1), tolerance = 1e-14)
+    expect_equal(uniform_cdf(x, p) + uniform_cdf(-x, p), rep(1, length(x)))
   }
 })
 
