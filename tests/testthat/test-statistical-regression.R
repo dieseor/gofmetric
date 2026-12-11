@@ -3,6 +3,7 @@ test_that("selected compositional and directional fits reproduce the archived st
   composition <- reference$sample$logistic_gaussian
   cases <- list(
     logistic_gaussian = list(
+      h0 = "logistic_gaussian",
       data = composition,
       bootstrap = "fast",
       control = list(
@@ -10,25 +11,37 @@ test_that("selected compositional and directional fits reproduce the archived st
         derivative_mc_seed = 13L
       )
     ),
-    logistic_gaussian_ar1 = list(data = composition, bootstrap = "reestimated"),
+    logistic_gaussian_ar1 = list(h0 = "logistic_gaussian_ar1",
+                                 data = composition, bootstrap = "reestimated"),
     vmf_fixed_kappa = list(
+      h0 = "vmf_fixed_kappa",
       data = reference$sample$vmf_fixed_kappa,
       kappa = 3,
       distance_type = "chordal",
       bootstrap = "reestimated"
     ),
     hvmf = list(
+      h0 = "hvmf",
       data = reference$sample$hvmf,
       bootstrap = "reestimated"
     )
   )
-  tolerances <- c(logistic_gaussian = 1e-9, logistic_gaussian_ar1 = 1e-9,
-                  vmf_fixed_kappa = 1e-8, hvmf = 1e-8)
+  # Each family used by the paper's replication repository
+  for (name in names(reference$cases)) {
+    args <- reference$cases[[name]]
+    data <- reference$sample[[args$sample]]
+    if (args$h0 == "spherical_time_mixture") {
+      data <- list(x = data[, 1:3], s = data[, 4L])
+    }
+    args$sample <- NULL
+    cases[[name]] <- c(args, list(data = data))
+  }
+  tolerances <- c(logistic_gaussian = 1e-9, logistic_gaussian_ar1 = 1e-9)
 
   for (model in names(cases)) {
     args <- cases[[model]]
     fit <- do.call(gof_test, c(args, list(
-      h0 = model, B = 3L, seed = 17L,
+      B = 3L, seed = 17L,
       keep = list(observed_profiles = args$bootstrap == "reestimated",
                   bootstrap_statistics = TRUE)
     )))
@@ -41,8 +54,9 @@ test_that("selected compositional and directional fits reproduce the archived st
       inference <- fit$inference[[stat]]
       expect_identical(length(statistics), 3L, info = case)
       actual <- c(inference$observed, statistics, inference$critical_value)
-      expect_lt(max(abs(actual - expected[1:5])), tolerances[[model]],
-                label = case)
+      tolerance <- if (model %in% names(tolerances)) tolerances[[model]] else
+        1e-8
+      expect_lt(max(abs(actual - expected[1:5])), tolerance, label = case)
       expect_identical(inference$p_value, expected[[6L]], info = case)
     }
   }
