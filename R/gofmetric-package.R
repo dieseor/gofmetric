@@ -18,7 +18,7 @@
 #' @name gofmetric-package
 #' @aliases gofmetric
 #' @import stats
-#' @importFrom utils combn modifyList setTxtProgressBar tail txtProgressBar
+#' @importFrom utils combn head modifyList setTxtProgressBar tail txtProgressBar
 #' @importFrom Rcpp evalCpp
 #' @useDynLib gofmetric, .registration = TRUE
 "_PACKAGE"
