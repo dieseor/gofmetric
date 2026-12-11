@@ -26,7 +26,8 @@ det_vmf_strict_F <- function(xi, omega, t, distance_type = "geodesic") {
   if (threshold <= -1) return(1)
   if (threshold >= 1) return(0)
   stats::integrate(
-    function(s) vmf_projected_density_canonical(s, xi, omega)$density,
+    function(s) vmf_projected_density_canonical(
+        s, vmf_projected_density_canonical_state(xi, omega))$density,
     lower = threshold,
     upper = 1,
     rel.tol = 1e-11,
@@ -215,7 +216,8 @@ test_that("deterministic derivatives equal the integrated conditional score", {
   threshold <- cos(t)
   score_integral <- vapply(seq_along(xi), function(j) {
     stats::integrate(function(s) {
-      projected <- vmf_projected_density_canonical(s, xi, omega)
+      projected <- vmf_projected_density_canonical(
+        s, vmf_projected_density_canonical_state(xi, omega))
       C <- projected$one_minus_s2 *
         bessel_ratio_over_u(projected$u, q)
       conditional_mean_j <- (s - a * C) * omega[[j]] + C * xi[[j]]
@@ -343,7 +345,8 @@ test_that("projected vMF mass is one and full-ball derivatives vanish", {
   xi <- c(2.2, -0.5, 0.9)
   omega <- det_unit(c(0.1, 0.8, 0.4))
   vmf_mass <- stats::integrate(
-    function(s) vmf_projected_density_canonical(s, xi, omega)$density,
+    function(s) vmf_projected_density_canonical(
+        s, vmf_projected_density_canonical_state(xi, omega))$density,
     -1,
     1,
     rel.tol = 1e-10,

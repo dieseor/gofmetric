@@ -63,13 +63,7 @@ sphere_diameter <- function(distance_type) {
   if (identical(distance_type, "geodesic")) pi else 2
 }
 sphere_distance_to_dot_threshold <- function(t, distance_type = "chordal") {
-  distance_type <- match.arg(distance_type, choices = c("chordal", "geodesic"))
-  t <- as.numeric(t)
-  if (distance_type == "chordal") {
-    threshold <- 1 - (t^2) / 2
-  } else {
-    threshold <- cos(t)
-  }
+  threshold <- if (distance_type == "geodesic") cos(t) else 1 - t^2 / 2
   pmin(pmax(threshold, -1), 1)
 }
 jp_normalize_unit_vector <- function(x, arg_name = "x", min_length = 3L) {
@@ -134,18 +128,18 @@ s1_chordal_half_width <- function(t) {
   t <- pmin(pmax(t, 0), 2)
   2 * asin(t / 2)
 }
-s1_event_segments_chordal <- function(omega, t, tol = 1e-12) {
-  if (t <= tol) {
+s1_event_segments_chordal <- function(omega, t) {
+  if (t <= 1e-12) {
     return(matrix(
       numeric(0), ncol = 2, dimnames = list(NULL, c("start", "end"))))
   }
-  if (t >= 2 - tol) {
+  if (t >= 2 - 1e-12) {
     return(matrix(c(0, 2 * pi), ncol = 2, byrow = TRUE,
                   dimnames = list(NULL, c("start", "end"))))
   }
   theta <- circle_angle_from_point(omega)
   delta <- s1_chordal_half_width(t)
-  # The arc is nonempty and shorter than the circle, as tol < t < 2 - tol
+  # The arc is nonempty and shorter than the circle, as 1e-12 < t < 2 - 1e-12
   start_wrapped <- wrap_angle_2pi(theta - delta)
   end_wrapped <- wrap_angle_2pi(theta + delta)
   if (start_wrapped < end_wrapped) {

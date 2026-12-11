@@ -1,56 +1,25 @@
-vmf_s1_angle_density <- function(phi, mu, kappa, log = FALSE) {
-  mu <- as.numeric(mu)
-  mu <- mu / sqrt(sum(mu^2))
-  mu_angle <- circle_angle_from_point(mu)
-  log_i0 <- log(besselI(kappa, nu = 0, expon.scaled = TRUE)) + kappa
-  log_density <- kappa * cos(phi - mu_angle) - log(2 * pi) - log_i0
-  if (log) {
-    return(log_density)
-  }
-  exp(log_density)
-}
 build_vmf_s1_cdf <- function(mu, kappa, n_grid = 16385) {
   phi <- seq(0, 2 * pi, length.out = n_grid)
-  density <- vmf_s1_angle_density(phi, mu, kappa)
-  dx <- diff(phi)
-  cdf <- numeric(n_grid)
-  cdf[-1] <- cumsum((density[-n_grid] + density[-1]) * dx / 2)
+  mu_angle <- circle_angle_from_point(mu / sqrt(sum(mu^2)))
+  log_i0 <- log(besselI(kappa, nu = 0, expon.scaled = TRUE)) + kappa
+  density <- exp(kappa * cos(phi - mu_angle) - log(2 * pi) - log_i0)
+  cdf <- c(0, cumsum((density[-n_grid] + density[-1]) * diff(phi) / 2))
   total_mass <- cdf[n_grid]
   if (!is.finite(total_mass) || total_mass <= 0) {
     stop("Failed to build a deterministic angular CDF for vMF on S^1.")
   }
   cdf <- cdf / total_mass
   cdf[n_grid] <- 1
-  list(
-    mu = as.numeric(mu) / sqrt(sum(mu^2)),
-    kappa = kappa,
-    phi = phi,
-    density = density,
-    cdf = cdf
-  )
+  list(phi = phi, cdf = cdf)
 }
-evaluate_vmf_s1_cdf <- function(phi, cdf_object, tol = 1e-12) {
-  phi <- as.numeric(phi)
-  phi_wrapped <- wrap_angle_2pi(phi)
-  is_full_turn <- abs(phi_wrapped) < tol & phi > 0
-  phi_wrapped[is_full_turn] <- 2 * pi
-  approx(
-    x = cdf_object$phi,
-    y = cdf_object$cdf,
-    xout = phi_wrapped,
-    method = "linear",
-    ties = "ordered",
-    rule = 2
-  )$y
-}
+# Probability of the arcs in the rows of `segments`, (start, end) angles
 vmf_s1_segments_probability <- function(segments, cdf_object) {
-  if (length(segments) == 0 || nrow(segments) == 0) {
-    return(0)
-  }
-  sum(vapply(seq_len(nrow(segments)), function(i) {
-    evaluate_vmf_s1_cdf(segments[i, 2], cdf_object) -
-      evaluate_vmf_s1_cdf(segments[i, 1], cdf_object)
-  }, numeric(1)))
+  phi <- wrap_angle_2pi(segments)
+  # A positive angle that wraps to 0 is the full turn
+  phi[phi < 1e-12 & segments > 0] <- 2 * pi
+  cdf <- matrix(approx(cdf_object$phi, cdf_object$cdf, phi, rule = 2,
+                       ties = "ordered")$y, ncol = 2L)
+  sum(cdf[, 2L] - cdf[, 1L])
 }
 profile_vmf_s1_chordal <- function(
   omega,
@@ -60,16 +29,11 @@ profile_vmf_s1_chordal <- function(
   cdf_object = NULL,
   cdf_grid_size = 16385
 ) {
-  if (is.null(cdf_object)) {
-    cdf_object <- build_vmf_s1_cdf(mu, kappa, n_grid = cdf_grid_size)
-  }
-
-  t_values <- as.numeric(t_values)
-  vapply(t_values, function(t) {
-    if (t <= 0) return(0)
-    if (t >= 2) return(1)
-    segments <- s1_event_segments_chordal(omega, t)
-    vmf_s1_segments_probability(segments, cdf_object)
+  cdf_object <- cdf_object %||%
+    build_vmf_s1_cdf(mu, kappa, n_grid = cdf_grid_size)
+  vapply(as.numeric(t_values), function(t) {
+    vmf_s1_segments_probability(s1_event_segments_chordal(omega, t),
+                                cdf_object)
   }, numeric(1))
 }
 profile_vmf <- function(
@@ -79,31 +43,6 @@ profile_vmf <- function(
   t_values,
   distance_type = "chordal"
 ) {
-  if (length(mu) == 2) {
-    if (distance_type == "chordal") {
-      return(profile_vmf_s1_chordal(
-        omega,
-        mu,
-        kappa,
-        t_values
-      ))
-    }
-
-    t_values <- as.numeric(t_values)
-    if (anyNA(t_values)) stop("t_values cannot contain missing values.")
-    profile <- as.numeric(t_values >= pi)
-    inside <- which(t_values > 0 & t_values < pi)
-    if (length(inside)) {
-      chordal_t <- sqrt(pmax(0, 2 * (1 - cos(t_values[inside]))))
-      profile[inside] <- profile_vmf_s1_chordal(
-        omega,
-        mu,
-        kappa,
-        chordal_t
-      )
-    }
-    return(profile)
-  }
   t_values <- as.numeric(t_values)
   if (anyNA(t_values)) stop("t_values cannot contain missing values.")
   full <- t_values >= sphere_diameter(distance_type)
@@ -111,12 +50,19 @@ profile_vmf <- function(
   inside <- t_values > 0 & !full
   if (!any(inside)) return(profile)
 
-  angle <- t_values[inside]
-  if (identical(distance_type, "chordal")) angle <- 2 * asin(angle / 2)
+  t <- t_values[inside]
+  if (length(mu) == 2L) {
+    # Chordal radii on S^1
+    if (distance_type == "geodesic") t <- sqrt(pmax(0, 2 * (1 - cos(t))))
+    profile[inside] <- profile_vmf_s1_chordal(omega, mu, kappa, t)
+    return(profile)
+  }
+  angle <- if (distance_type == "chordal") s1_chordal_half_width(t) else t
   state <- vmf_projected_density_canonical_state(xi = kappa * mu, omega = omega)
   # s = cos(u) integrates the upper tail and gives a smooth angular integrand.
-  density <-
-    function(u) vmf_projected_density_canonical(cos(u), state = state)$density * sin(u)
+  density <- function(u) {
+    vmf_projected_density_canonical(cos(u), state)$density * sin(u)
+  }
   profile[inside] <- vapply(angle, function(u) {
     min(1, integrate(density, lower = 0, upper = u,
                      rel.tol = 1e-8, abs.tol = 1e-10)$value)

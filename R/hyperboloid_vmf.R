@@ -19,15 +19,11 @@ normalize_hvmf_theta <- function(theta) {
 }
 fit_hvmf_theta <- function(data, weights = NULL, null,
                            control = list()) {
-  if (null$type == "simple") {
-    return(normalize_hvmf_theta(null$theta))
-  }
-
-  fit <- hvmf_mle_hq(data, weights = weights)
-
-  normalize_hvmf_theta(
-    list(mu = fit$mu, kappa = fit$kappa)
-  )
+  normalize_hvmf_theta(if (null$type == "simple") {
+    null$theta
+  } else {
+    hvmf_mle_hq(data, weights = weights)
+  })
 }
 # Quadrature unless control$derivative_method asks for score Monte Carlo
 prep_hvmf_fast <- function(data, theta_hat, control) {
@@ -78,16 +74,13 @@ make_hvmf_spec <- function() {
     distance_matrix = function(data, omega, control = list()) {
       t(hvmf_distance_matrix_normalized(omega, data))
     },
+    # Radial CDF at the hyperbolic distance chi from omega to mu
     profile_eval = function(omega, t, theta, control = list()) {
       h2 <- theta$q == 2L
-      hvmf_profile_hq_integral(
-        omega = omega,
-        mu = theta$mu,
-        kappa = theta$kappa,
-        t_values = as.numeric(t),
-        rel.tol = if (h2) 1e-6 else 1e-8,
-        abs.tol = if (h2) 1e-8 else 1e-10
-      )
+      chi <- acosh(pmax(-hvmf_minkowski_inner_product(theta$mu, omega), 1))
+      hvmf_radial_cdf(as.numeric(t), q = theta$q, kappa = theta$kappa,
+                      chi = chi, rel.tol = if (h2) 1e-6 else 1e-8,
+                      abs.tol = if (h2) 1e-8 else 1e-10)
     },
     normalize_data = function(data, control) {
       normalize_hvmf_hq_data(data, common_scale = TRUE)
@@ -107,32 +100,12 @@ hvmf_log_normalizing_constant <- function(q, kappa) {
   kappa - log(2) - order * log(2 * pi / kappa) - log(scaled_bessel_k)
 }
 hvmf_mean_resultant_ratio <- function(q, kappa) {
-  nu <- (q - 1) / 2
-  numerator <- besselK(kappa, nu = nu + 1, expon.scaled = TRUE)
-  denominator <- besselK(
-    kappa,
-    nu = nu,
-    expon.scaled = TRUE
-  )
-  value <- numerator / denominator
+  value <- besselK(kappa, nu = (q + 1) / 2, expon.scaled = TRUE) /
+    besselK(kappa, nu = (q - 1) / 2, expon.scaled = TRUE)
   if (!is.finite(value) || value <= 1) {
     stop("Could not evaluate the HvMF mean-resultant ratio.")
   }
   value
-}
-hvmf_kappa_from_mean_resultant_ratio <- function(q, ratio) {
-  ratio <- as.numeric(ratio)
-
-  objective <- function(kappa) hvmf_mean_resultant_ratio(q, kappa) - ratio
-  lower <- 1e-8
-  upper <- max(1, 1 / (ratio - 1))
-  while (objective(upper) > 0) {
-    upper <- 2 * upper
-    if (!is.finite(upper) || upper > 1e12) {
-      stop("Could not bracket the HvMF concentration MLE.")
-    }
-  }
-  uniroot(objective, lower = lower, upper = upper, tol = 1e-10)$root
 }
 hvmf_mle_hq <- function(data, weights = NULL) {
   q <- ncol(data) - 1L
@@ -156,20 +129,27 @@ hvmf_mle_hq <- function(data, weights = NULL) {
   mu <- resultant / R
   # The likelihood equation is K_{(q+1)/2}(kappa) / K_{(q-1)/2}(kappa) = R/W;
   # for q = 2 the ratio is 1 + 1/kappa, so kappa = W/(R - W)
-  kappa <- if (q == 2L) {
-    W / (R - W)
-  } else {
-    hvmf_kappa_from_mean_resultant_ratio(q, ratio)
+  if (q == 2L) {
+    return(list(mu = mu, kappa = W / (R - W)))
   }
-  list(mu = mu, kappa = kappa)
+  objective <- function(kappa) hvmf_mean_resultant_ratio(q, kappa) - ratio
+  upper <- max(1, 1 / (ratio - 1))
+  while (objective(upper) > 0) {
+    upper <- 2 * upper
+    if (upper > 1e12) {
+      stop("Could not bracket the HvMF concentration MLE.")
+    }
+  }
+  list(mu = mu,
+       kappa = uniroot(objective, lower = 1e-8, upper = upper,
+                       tol = 1e-10)$root)
 }
 
 hvmf_radial_density <- function(
   u,
   q,
   kappa,
-  chi,
-  log = FALSE
+  chi
 ) {
   chi <- as.numeric(chi)
 
@@ -203,7 +183,7 @@ hvmf_radial_density <- function(
       log_radial_jacobian + base_exponent + log_angular_integral
   }
 
-  if (log) log_density else exp(log_density)
+  exp(log_density)
 }
 hvmf_radial_cdf <- function(
   u,
@@ -242,48 +222,25 @@ hvmf_radial_cdf <- function(
   }
   pmin(pmax(output, 0), 1)
 }
-hvmf_build_radial_quantile_table <- function(q,
-                                             kappa,
-                                             chi,
-                                             p_max = 0.999,
-                                             probability_step = 0.01,
+# Radial quantiles at the probabilities 0, 0.01, ... and p_max, bracketed by
+# doubling `upper` until its CDF reaches p_max
+hvmf_build_radial_quantile_table <- function(q, kappa, chi, p_max = 0.999,
                                              upper = 3) {
-
-  cdf_u <- function(upper_bounds) {
-    hvmf_radial_cdf(
-      u = upper_bounds,
-      q = q,
-      kappa = kappa,
-      chi = chi,
-      rel.tol = 1e-8,
-      abs.tol = 1e-10
-    )
-  }
-
-  effective_upper <- upper
-  upper_cdf <- cdf_u(effective_upper)
-  while (upper_cdf < p_max) {
-    effective_upper <- 2 * effective_upper
-    if (!is.finite(effective_upper) || effective_upper > 96) {
+  while (hvmf_radial_cdf(upper, q, kappa, chi) < p_max) {
+    upper <- 2 * upper
+    if (upper > 96) {
       stop("Could not bracket the requested HvMF radial quantiles.")
     }
-    upper_cdf <- cdf_u(effective_upper)
   }
-
-  probabilities <- seq(0, p_max, by = probability_step)
-  if (tail(probabilities, 1L) < p_max) {
-    probabilities <- c(probabilities, p_max)
-  }
-  probabilities <- unique(pmin(probabilities, p_max))
-
+  probabilities <- unique(c(pmin(seq(0, p_max, by = 0.01), p_max), p_max))
   quantile_values <- vapply(probabilities, function(probability) {
     if (probability == 0) {
       return(0)
     }
     uniroot(
-      function(u) cdf_u(u) - probability,
+      function(u) hvmf_radial_cdf(u, q, kappa, chi) - probability,
       lower = 0,
-      upper = effective_upper,
+      upper = upper,
       extendInt = "upX"
     )$root
   }, numeric(1))
@@ -292,7 +249,7 @@ hvmf_build_radial_quantile_table <- function(q,
     base = probabilities,
     quantile_values = quantile_values
   )
-  attr(output, "upper") <- effective_upper
+  attr(output, "upper") <- upper
   output
 }
 # Radial part by inversion of a cached quantile table (one per q, kappa and
@@ -321,17 +278,11 @@ rhvmf_polar <- local({
       formatC(chi, digits = 17, format = "fg"),
       sep = "_"
     )
-    if (exists(cache_key, envir = quantile_cache, inherits = FALSE)) {
-      quantile_table <- get(cache_key, envir = quantile_cache, inherits = FALSE)
-    } else {
-      quantile_table <- hvmf_build_radial_quantile_table(
-        q = q,
-        kappa = kappa,
-        chi = chi,
-        p_max = p_max
-      )
-      assign(cache_key, quantile_table, envir = quantile_cache)
+    if (is.null(quantile_cache[[cache_key]])) {
+      quantile_cache[[cache_key]] <- hvmf_build_radial_quantile_table(
+        q = q, kappa = kappa, chi = chi, p_max = p_max)
     }
+    quantile_table <- quantile_cache[[cache_key]]
 
     radial_probability <- runif(n, min = 0, max = p_max)
     u <- approx(
@@ -368,24 +319,3 @@ rhvmf_polar <- local({
     cbind(cosh(u), sinh(u) * angular_part)
   }
 })
-hvmf_profile_hq_integral <- function(
-  omega,
-  mu,
-  kappa,
-  t_values,
-  rel.tol = 1e-8,
-  abs.tol = 1e-10
-) {
-  omega <- as.numeric(omega)
-  mu <- as.numeric(mu)
-  q <- length(mu) - 1L
-  chi <- acosh(pmax(-hvmf_minkowski_inner_product(mu, omega), 1))
-  hvmf_radial_cdf(
-    u = t_values,
-    q = q,
-    kappa = kappa,
-    chi = chi,
-    rel.tol = rel.tol,
-    abs.tol = abs.tol
-  )
-}

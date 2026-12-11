@@ -183,17 +183,16 @@ test_that("the direct Hq profile has the general radial-density formula", {
     omega <- c(1, rep.int(0, q))
     chi <- acosh(-hvmf_minkowski_inner_product(mu, omega))
     radii <- seq(0.1, 2.5, length.out = 7L)
-    direct <- hvmf_profile_hq_integral(
-      omega,
-      mu,
-      configuration$kappa,
-      radii
-    )
+    direct <- make_hvmf_spec()$profile_eval(
+      omega, radii, normalize_hvmf_theta(list(mu = mu,
+                                              kappa = configuration$kappa)))
     radial <- hvmf_radial_cdf(
       radii,
       q = q,
       kappa = configuration$kappa,
-      chi = chi
+      chi = chi,
+      rel.tol = if (q == 2L) 1e-6 else 1e-8,
+      abs.tol = if (q == 2L) 1e-8 else 1e-10
     )
     expect_equal(direct, radial, tolerance = 1e-12)
     expect_true(all(diff(direct) >= 0))
@@ -277,7 +276,6 @@ hvmf_regularised_population_distance <- function(
     kappa = kappa,
     chi = chi,
     p_max = p_max,
-    probability_step = 0.01,
     upper = 3
   )
   probability <- seq(0, p_max, length.out = 2001L)

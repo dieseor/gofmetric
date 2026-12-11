@@ -42,8 +42,8 @@ test_that("weighted vMF estimator satisfies the resultant equation", {
 test_that("fixed-kappa vMF MLE fits only the resultant direction", {
   set.seed(1401)
   x <- rotasym::r_vMF(80L, mu = c(1, 0, 0), kappa = 2)
-  theta <- fit_vmf_fixed_kappa_theta(x,
-                                     null = list(type = "composite", kappa = 2))
+  theta <- fit_vmf_fixed_kappa_theta(x, null = list(type = "composite"),
+                                     kappa = 2)
   expect_equal(theta$kappa, 2)
   expect_equal(sqrt(sum(theta$mu^2)), 1, tolerance = 1e-14)
   expect_equal(
@@ -57,24 +57,23 @@ test_that("fixed-kappa vMF MLE fits only the resultant direction", {
 })
 
 test_that("fixed-kappa vMF tangent score has the stated Fisher information", {
-  theta <- list(
-    mu = c(1, 0, 0, 0, 0, 0),
-    kappa = 1
-  )
+  theta <- normalize_vmf_theta(list(mu = c(1, 0, 0, 0, 0, 0), kappa = 1))
   basis <- vmf_fixed_kappa_tangent_basis(theta$mu)
   expect_equal(crossprod(basis), diag(5L), tolerance = 1e-12)
   expect_equal(drop(crossprod(theta$mu, basis)), rep(0, 5L), tolerance = 1e-12)
-  information <- vmf_fixed_kappa_information(
-    normalize_vmf_fixed_kappa_theta(theta, theta$kappa))
-  expect_identical(dim(information), c(5L, 5L))
-  expect_true(all(eigen(information, symmetric = TRUE, only.values = TRUE)$values > 0))
+  information <- prep_vmf_fixed_kappa_fast(rbind(theta$mu), theta, list(),
+                                           "geodesic")$Vhat
+  expect_equal(information, diag(theta$kappa * A_q(theta$kappa, 5L), 5L),
+               tolerance = 1e-12)
 })
 
 test_that("the canonical uniform information is the limit in every tested dimension", {
   for (q in c(1L, 2L, 5L)) {
-    expect_identical(A_q_prime(0, q), 1 / (q + 1L))
-    expect_identical(dot_psi_xi(numeric(q + 1L), q), -diag(q + 1L) / (q + 1L))
-    expect_equal(A_q(1e-4, q) / 1e-4, A_q_prime(0, q), tolerance = 5e-9)
+    uniform <- diag(q + 1L) / (q + 1L)
+    expect_identical(vmf_information(numeric(q + 1L), q), uniform)
+    expect_equal(vmf_information(c(1e-4, numeric(q)), q), uniform,
+                 tolerance = 1e-6)
+    expect_equal(A_q(1e-4, q) / 1e-4, 1 / (q + 1L), tolerance = 5e-9)
   }
 })
 
@@ -107,7 +106,8 @@ test_that("vMF fast multiplier preparation has the expected dimensions and sign 
   expect_equal(prep$Vhat, var_X, tolerance = 1e-8)
 
   correction_v <- prep$S_obs %*% solve(prep$Vhat) %*% t(D)
-  correction_a <- -prep$S_obs %*% solve(dot_psi_xi(theta_hat$xi, q)) %*% t(D)
+  correction_a <- prep$S_obs %*% solve(vmf_information(theta_hat$xi, q)) %*%
+    t(D)
   expect_equal(correction_v, correction_a, tolerance = 1e-8)
 })
 
@@ -220,7 +220,10 @@ test_that("simple fixed-kappa vMF uses the external concentration", {
 test_that("S1 uniform angular CDF and sphere distances match exact values", {
   cdf <- build_vmf_s1_cdf(c(1, 0), kappa = 0, n_grid = 101L)
   expect_equal(cdf$cdf, seq(0, 1, length.out = 101L), tolerance = 1e-12)
-  expect_equal(evaluate_vmf_s1_cdf(pi, cdf), 0.5, tolerance = 1e-12)
+  expect_equal(vmf_s1_segments_probability(rbind(c(0, pi)), cdf), 0.5,
+               tolerance = 1e-12)
+  expect_equal(vmf_s1_segments_probability(rbind(c(pi, 2 * pi)), cdf), 0.5,
+               tolerance = 1e-12)
   # A chordal ball of radius 1 is an arc of length 2 pi / 3
   arc <- s1_event_segments_chordal(c(1, 0), 1)
   expect_equal(vmf_s1_segments_probability(arc, cdf), 1 / 3, tolerance = 1e-12)

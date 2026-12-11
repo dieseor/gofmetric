@@ -1,58 +1,38 @@
 
-profile_deriv_cumtrapz <- function(grid, integrands) {
+# Trapezoidal integrals of the columns of `integrands` over `grid`, from its
+# start to each point of `xout` (constant beyond the grid)
+profile_deriv_moments <- function(grid, integrands, xout) {
   increments <- 0.5 * diff(grid) *
     (integrands[-1L, , drop = FALSE] +
        integrands[-nrow(integrands), , drop = FALSE])
-  rbind(0, apply(increments, 2L, cumsum))
-}
-profile_deriv_interpolate_columns <- function(grid, cumulative, xout) {
+  cumulative <- rbind(0, apply(increments, 2L, cumsum))
   matrix(apply(cumulative, 2L, function(y) {
     approx(grid, y, xout, rule = 2L, ties = "ordered")$y
   }), nrow = length(xout))
 }
+# Profile and derivative set to 0 at the radii `zero` and to 1 and 0 at the
+# radii `full`, with the profile clamped to [0, 1]
+profile_deriv_finish <- function(F_value, derivative, zero, full) {
+  F_value[zero] <- 0
+  F_value[full] <- 1
+  derivative[zero | full, ] <- 0
+  list(F = pmin(pmax(F_value, 0), 1), derivative = derivative)
+}
+# A_{q-1}(u) / u, by its series for small u
 bessel_ratio_over_u <- function(u, q) {
-  u <- as.numeric(u)
-  if (any(!is.finite(u)) || any(u < 0)) {
-    stop("Bessel-ratio arguments must be finite and nonnegative.")
-  }
-
-  output <- numeric(length(u))
-  small <- u <= 1e-3
-  if (any(small)) {
-    u2 <- u[small]^2
-    output[small] <- 1 / q - u2 / (q^2 * (q + 2))
-  }
-  if (any(!small)) {
-    u_regular <- u[!small]
-    numerator <- besselI(
-      u_regular,
-      nu = q / 2,
-      expon.scaled = TRUE
-    )
-    denominator <- besselI(
-      u_regular,
-      nu = q / 2 - 1,
-      expon.scaled = TRUE
-    )
-    ratio <- numerator / denominator
-    if (any(!is.finite(ratio)) || any(ratio <= 0)) {
-      stop("Could not evaluate a stable scaled-Bessel ratio.")
-    }
-    output[!small] <- ratio / u_regular
+  output <- ifelse(u <= 1e-3, 1 / q - u^2 / (q^2 * (q + 2)),
+                   A_q(u, q - 1L) / u)
+  if (any(!is.finite(output) | output <= 0)) {
+    stop("Could not evaluate a stable scaled-Bessel ratio.")
   }
   output
 }
-vmf_s1_deriv_table_xi <- function(omega, xi, grid_size) {
-  omega <- as.numeric(omega)
-  xi <- as.numeric(xi)
+vmf_s1_profile_and_deriv_xi <- function(omega, xi, t_values, distance_type,
+                                        grid_size) {
   omega <- omega / sqrt(sum(omega^2))
   tangent <- c(-omega[2L], omega[1L])
   kappa <- sqrt(sum(xi^2))
   normalizer <- 2 * pi * besselI(kappa, nu = 0, expon.scaled = TRUE)
-  if (!is.finite(normalizer) || normalizer <= 0) {
-    stop("Could not evaluate the scaled Bessel function for the circular vMF ",
-         "derivative.")
-  }
   a <- sum(xi * omega)
   b <- sum(xi * tangent)
   mean_angle <- atan2(b, a)
@@ -82,75 +62,35 @@ vmf_s1_deriv_table_xi <- function(omega, xi, grid_size) {
       panel_sum(weighted * (tangent_mean - mean_basis[2L]))
     )
   }
+  # Integrals over the panels, accumulated from 0 and from pi
   panels <- integrate_panels(grid[-grid_size], grid[-1L])
   reverse_order <- rev(seq_len(nrow(panels)))
-  list(q = 1L, grid = grid, integrate_panels = integrate_panels,
-       left = rbind(0, apply(panels, 2L, cumsum)),
-       right = rbind(apply(panels[reverse_order, , drop = FALSE], 2L, cumsum)[reverse_order, ], 0),
-       basis = rbind(omega, tangent))
-}
+  left <- rbind(0, apply(panels, 2L, cumsum))
+  right <- rbind(apply(panels[reverse_order, , drop = FALSE], 2L,
+                       cumsum)[reverse_order, ], 0)
 
-evaluate_vmf_s1_deriv_table_xi <- function(table, t_values, distance_type) {
   diameter <- sphere_diameter(distance_type)
   cdf <- as.numeric(t_values >= diameter)
-  derivative <- matrix(
-    0,
-    nrow = length(t_values),
-    ncol = 2L
-  )
+  derivative <- matrix(0, nrow = length(t_values), ncol = 2L)
   inside <- t_values > 0 & t_values < diameter
   if (any(inside)) {
     t <- t_values[inside]
     u <- if (distance_type == "geodesic") t else s1_chordal_half_width(t)
-    i <- pmin(findInterval(u, table$grid), length(table$grid) - 1L)
-    integral <- table$left[i, , drop = FALSE] + table$integrate_panels(
-      table$grid[i], u)
+    i <- pmin(findInterval(u, grid), grid_size - 1L)
+    integral <- left[i, , drop = FALSE] + integrate_panels(grid[i], u)
     use_tail <- integral[, 1L] > 0.5
     if (any(use_tail)) {
-      right <- i[use_tail] + 1L
-      tail <- table$right[right, , drop = FALSE] +
-        table$integrate_panels(u[use_tail], table$grid[right])
+      end <- i[use_tail] + 1L
+      tail <- right[end, , drop = FALSE] +
+        integrate_panels(u[use_tail], grid[end])
       # The integral of the score over the full circle is zero.
       integral[use_tail, ] <- cbind(1 - tail[, 1L], -tail[, -1L, drop = FALSE])
     }
     cdf[inside] <- integral[, 1L]
-    derivative[inside, ] <- integral[, -1L, drop = FALSE] %*% table$basis
+    derivative[inside, ] <- integral[, -1L, drop = FALSE] %*%
+      rbind(omega, tangent)
   }
   list(F = cdf, derivative = derivative)
-}
-
-vmf_profile_deriv_table_xi <- function(omega, xi, grid_size) {
-  grid_size <- as.integer(grid_size)
-  if (length(xi) == 2L) {
-    return(vmf_s1_deriv_table_xi(omega, xi, grid_size))
-  }
-  s_grid <- seq(-1, 1, length.out = grid_size)
-  projected <- vmf_projected_density_canonical(s_grid, xi = xi, omega = omega)
-  ratio_over_u <- bessel_ratio_over_u(
-    projected$u,
-    q = projected$q
-  )
-  C <- projected$one_minus_s2 * ratio_over_u
-  integrands <- cbind(
-    F = projected$density,
-    M1 = s_grid * projected$density,
-    MC = C * projected$density
-  )
-  cumulative <- profile_deriv_cumtrapz(s_grid, integrands)
-
-  list(
-    grid = s_grid,
-    cumulative = cumulative,
-    a = projected$a,
-    omega = projected$omega,
-    kappa = projected$kappa,
-    mu = if (projected$kappa > 0) {
-      as.numeric(xi) / projected$kappa
-    } else {
-      default_unit_vector(projected$q + 1L)
-    },
-    q = projected$q
-  )
 }
 vmf_profile_and_deriv_xi <- function(
   omega,
@@ -161,127 +101,54 @@ vmf_profile_and_deriv_xi <- function(
 ) {
   distance_type <- match.arg(distance_type)
   t_values <- as.numeric(t_values)
-  table <- vmf_profile_deriv_table_xi(
-    omega = omega,
-    xi = xi,
-    grid_size = grid_size
-  )
-  if (table$q == 1L) {
-    return(evaluate_vmf_s1_deriv_table_xi(table, t_values, distance_type))
+  if (length(xi) == 2L) {
+    return(vmf_s1_profile_and_deriv_xi(omega, xi, t_values, distance_type,
+                                       grid_size))
   }
-  below <- t_values <= 0
-  full <- t_values >= sphere_diameter(distance_type)
-  interior <- !below & !full
-  threshold <- rep.int(1, length(t_values))
-  threshold[full] <- -1
-  threshold[interior] <- sphere_distance_to_dot_threshold(t_values[interior],
-                                                          distance_type)
-  lower_moments <- profile_deriv_interpolate_columns(
-    table$grid,
-    table$cumulative,
-    threshold
-  )
-  totals <- table$cumulative[nrow(table$cumulative), ]
-  upper_moments <- matrix(
-    totals,
-    nrow = nrow(lower_moments),
-    ncol = length(totals),
-    byrow = TRUE
-  ) - lower_moments
-  F_value <- upper_moments[, 1L]
-  M1 <- upper_moments[, 2L]
-  MC <- upper_moments[, 3L]
-  A_value <- A_q(table$kappa, table$q)
-  derivative <- outer(M1 - table$a * MC, table$omega) +
-    outer(table$kappa * MC - A_value * F_value, table$mu)
-
-  if (any(below)) {
-    F_value[below] <- 0
-    derivative[below, ] <- 0
+  state <- vmf_projected_density_canonical_state(xi, omega)
+  s_grid <- seq(-1, 1, length.out = grid_size)
+  projected <- vmf_projected_density_canonical(s_grid, state)
+  density <- projected$density
+  C <- projected$one_minus_s2 * bessel_ratio_over_u(projected$u, state$q)
+  # Moments over the caps {s >= threshold}: the totals, at s = 1, minus the
+  # moments below
+  diameter <- sphere_diameter(distance_type)
+  threshold <- sphere_distance_to_dot_threshold(pmin(t_values, diameter),
+                                                distance_type)
+  moments <- profile_deriv_moments(
+    s_grid, cbind(density, s_grid * density, C * density), c(threshold, 1))
+  n_t <- length(t_values)
+  upper <- rep(moments[n_t + 1L, ], each = n_t) -
+    moments[seq_len(n_t), , drop = FALSE]
+  mu <- if (state$kappa > 0) {
+    xi / state$kappa
+  } else {
+    default_unit_vector(state$q + 1L)
   }
-  if (any(full)) {
-    F_value[full] <- 1
-    derivative[full, ] <- 0
-  }
-
-  list(
-    F = pmin(pmax(F_value, 0), 1),
-    derivative = derivative
-  )
+  derivative <- outer(upper[, 2L] - state$a * upper[, 3L], state$omega) +
+    outer(state$kappa * upper[, 3L] - A_q(state$kappa, state$q) * upper[, 1L],
+          mu)
+  profile_deriv_finish(upper[, 1L], derivative, t_values <= 0,
+                       t_values >= diameter)
+}
+# Canonical parameter xi = kappa mu of the HvMF law: q, kappa, mu, the mean
+# resultant ratio B and the signs of the Minkowski form
+hvmf_canonical_state <- function(xi) {
+  q <- length(xi) - 1L
+  kappa <- sqrt(-hvmf_minkowski_inner_product(xi, xi))
+  list(q = q, kappa = kappa, mu = xi / kappa,
+       B = hvmf_mean_resultant_ratio(q, kappa), sign = c(-1, rep.int(1, q)))
 }
 hvmf_canonical_score_matrix <- function(sample, xi) {
-  xi <- as.numeric(xi)
-  q <- length(xi) - 1L
-  kappa_sq <- -hvmf_minkowski_inner_product(xi, xi)
-  kappa <- sqrt(kappa_sq)
-  mu <- xi / kappa
-  B_value <- hvmf_mean_resultant_ratio(q, kappa)
-  score <- sweep(sample, 2L, B_value * mu, "-")
-  score[, 1L] <- -score[, 1L]
-  score
+  state <- hvmf_canonical_state(xi)
+  sweep(sample, 2L, state$B * state$mu) * rep(state$sign, each = nrow(sample))
 }
 hvmf_canonical_information <- function(xi) {
-  xi <- as.numeric(xi)
-  q <- length(xi) - 1L
-  kappa_sq <- -hvmf_minkowski_inner_product(xi, xi)
-  kappa <- sqrt(kappa_sq)
-  mu <- xi / kappa
-  J <- diag(c(-1, rep.int(1, q)))
-  J_mu <- drop(J %*% mu)
-  B_value <- hvmf_mean_resultant_ratio(q, kappa)
-  B_prime <- B_value^2 - 1 - q * B_value / kappa
-  information <- (B_value / kappa) * J +
-    (B_value / kappa - B_prime) * tcrossprod(J_mu)
-  (information + t(information)) / 2
-}
-hvmf_profile_deriv_table_xi <- function(omega, xi, upper, grid_size) {
-  omega <- as.numeric(omega)
-  xi <- as.numeric(xi)
-  q <- length(xi) - 1L
-  grid_size <- as.integer(grid_size)
-  upper <- as.numeric(upper)
-  kappa_sq <- -hvmf_minkowski_inner_product(xi, xi)
-  kappa <- sqrt(kappa_sq)
-  mu <- xi / kappa
-  a <- hvmf_minkowski_inner_product(xi, omega)
-  if (a > -kappa + 1e-10 * max(1, kappa)) {
-    stop("The HvMF center and canonical parameter violate the reverse ",
-         "Cauchy--Schwarz inequality.")
-  }
-  b_sq <- profile_deriv_nonnegative_square(
-    a^2 - kappa^2,
-    scale = max(a^2, kappa^2),
-    label = "HvMF b^2"
-  )
-  b <- sqrt(b_sq)
-  chi <- asinh(b / kappa)
-  r_grid <- if (upper == 0) c(0, 0) else seq(0, upper, length.out = grid_size)
-  density <- hvmf_radial_density(
-    r_grid,
-    q = q,
-    kappa = kappa,
-    chi = chi
-  )
-  sinh_r <- sinh(r_grid)
-  u <- b * sinh_r
-  D <- sinh_r^2 * bessel_ratio_over_u(u, q = q)
-  integrands <- cbind(
-    F = density,
-    N1 = cosh(r_grid) * density,
-    ND = D * density
-  )
-  cumulative <- profile_deriv_cumtrapz(r_grid, integrands)
-
-  list(
-    grid = r_grid,
-    cumulative = cumulative,
-    a = a,
-    b = b,
-    omega = omega,
-    kappa = kappa,
-    mu = mu,
-    q = q
-  )
+  state <- hvmf_canonical_state(xi)
+  B_over_kappa <- state$B / state$kappa
+  B_prime <- state$B^2 - 1 - state$q * state$B / state$kappa
+  B_over_kappa * diag(state$sign) +
+    (B_over_kappa - B_prime) * tcrossprod(state$sign * state$mu)
 }
 hvmf_profile_and_deriv_xi <- function(
   omega,
@@ -289,50 +156,30 @@ hvmf_profile_and_deriv_xi <- function(
   t_values,
   grid_size = 4097L
 ) {
-  t_values <- as.numeric(t_values)
-  finite_values <- t_values[is.finite(t_values)]
-  upper <- if (length(finite_values)) max(finite_values) else 0
-  table <- hvmf_profile_deriv_table_xi(
-    omega = omega,
-    xi = xi,
-    upper = upper,
-    grid_size = grid_size
-  )
-  moments <- profile_deriv_interpolate_columns(
-    table$grid,
-    table$cumulative,
-    pmin(t_values, max(table$grid))
-  )
+  state <- hvmf_canonical_state(xi)
+  kappa <- state$kappa
+  a <- hvmf_minkowski_inner_product(xi, omega)
+  if (a > -kappa + 1e-10 * max(1, kappa)) {
+    stop("The HvMF center and canonical parameter violate the reverse ",
+         "Cauchy--Schwarz inequality.")
+  }
+  b <- sqrt(profile_deriv_nonnegative_square(
+    a^2 - kappa^2,
+    scale = max(a^2, kappa^2),
+    label = "HvMF b^2"
+  ))
+  upper <- max(0, t_values[is.finite(t_values)])
+  r_grid <- if (upper == 0) c(0, 0) else seq(0, upper, length.out = grid_size)
+  density <- hvmf_radial_density(r_grid, q = state$q, kappa = kappa,
+                                 chi = asinh(b / kappa))
+  sinh_r <- sinh(r_grid)
+  D <- sinh_r^2 * bessel_ratio_over_u(b * sinh_r, q = state$q)
+  moments <- profile_deriv_moments(
+    r_grid, cbind(density, cosh(r_grid) * density, D * density), t_values)
   F_value <- moments[, 1L]
-  N1 <- moments[, 2L]
-  ND <- moments[, 3L]
-  B_value <- hvmf_mean_resultant_ratio(table$q, table$kappa)
-  J_omega <- table$omega
-  J_omega[[1L]] <- -J_omega[[1L]]
-  J_mu <- table$mu
-  J_mu[[1L]] <- -J_mu[[1L]]
-
-  if (table$b == 0) {
-    derivative <- outer(N1 - B_value * F_value, J_mu)
-  } else {
-    derivative <- outer(N1 + table$a * ND, J_omega) +
-      outer(table$kappa * ND - B_value * F_value, J_mu)
-  }
-  at_zero <- t_values == 0
-  at_infinity <- is.infinite(t_values) & t_values > 0
-  if (any(at_zero)) {
-    F_value[at_zero] <- 0
-    derivative[at_zero, ] <- 0
-  }
-  if (any(at_infinity)) {
-    F_value[at_infinity] <- 1
-    derivative[at_infinity, ] <- 0
-  }
-
-  list(
-    F = pmin(pmax(F_value, 0), 1),
-    derivative = derivative
-  )
+  derivative <- outer(moments[, 2L] + a * moments[, 3L], state$sign * omega) +
+    outer(kappa * moments[, 3L] - state$B * F_value, state$sign * state$mu)
+  profile_deriv_finish(F_value, derivative, t_values <= 0, t_values == Inf)
 }
 # Auxiliary sample of score Monte Carlo: control$derivative_mc_size draws
 # (default `size`) by `draw(size)`, with control$derivative_mc_seed if given;
