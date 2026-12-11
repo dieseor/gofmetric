@@ -1,4 +1,6 @@
-# gofmetric <img src="man/figures/logo.png" align="right" height="175" alt="gofmetric logo"/>
+<img src="man/figures/logo.png" align="right" height="175" alt="gofmetric logo"/>
+
+# gofmetric
 
 [![License:
 GPLv3](https://img.shields.io/badge/license-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
