@@ -1,5 +1,4 @@
 reference_cardioid_mle <- function(X, k, mu0, rho0, control) {
-  bounds <- cardioid_rho_bounds(k)
   objective <- function(par) {
     mu <- par[-1L] / sqrt(sum(par[-1L]^2))
     -sum(d_sph_car(X, mu, par[[1L]], k, log = TRUE))
@@ -8,8 +7,8 @@ reference_cardioid_mle <- function(X, k, mu0, rho0, control) {
     c(rho0, mu0),
     objective,
     method = "L-BFGS-B",
-    lower = c(bounds[["lower"]], rep(-Inf, length(mu0))),
-    upper = c(bounds[["upper"]], rep(Inf, length(mu0))),
+    lower = c(cardioid_rho_lower(k), rep(-Inf, length(mu0))),
+    upper = c(1, rep(Inf, length(mu0))),
     control = control
   )
   list(rho = fit$par[[1L]], mu = fit$par[-1L] / sqrt(sum(fit$par[-1L]^2)),
@@ -31,8 +30,7 @@ test_that("cardioid geodesic profile is the projected CDF, uniform at rho 0", {
     rho = theta$rho,
     k = theta$k,
     p = 3,
-    mu = theta$mu,
-    gamma = omega
+    gamma_mu = sum(theta$mu * omega)
   )
 
   observed <- spec$profile_eval(omega, t_values, theta, control = list())
@@ -68,22 +66,23 @@ test_that("cardioid projected CDF has analytical oblique Legendre cases", {
   x <- seq(-1, 1, length.out = 101)
   rho <- 0.4
   dot <- sum(mu * gamma)
-  expect_equal(p_proj_car_gamma(x, rho, 1L, 3L, mu, gamma),
+  expect_equal(p_proj_car_gamma(x, rho, 1L, 3L, dot),
                (x + 1) / 2 + rho * dot * (x^2 - 1) / 4, tolerance = 1e-13)
-  expect_equal(p_proj_car_gamma(x, rho, 2L, 3L, mu, gamma),
+  expect_equal(p_proj_car_gamma(x, rho, 2L, 3L, dot),
                (x + 1) / 2 - rho * (3 * dot^2 - 1) / 2 * (x - x^3) / 4,
                tolerance = 1e-13)
-  expect_equal(p_proj_car_gamma(x, 0, 3L, 3L, mu, gamma), (x + 1) / 2)
+  expect_equal(p_proj_car_gamma(x, 0, 3L, 3L, dot), (x + 1) / 2)
 })
 
 test_that("cardioid rho domain depends on the parity of k", {
   even_theta <- normalize_cardioid_theta(
-    list(mu = c(0, 0, 1), rho = -0.4, k = 2)
+    list(mu = c(0, 0, 1), rho = -0.4), k = 2L, ambient_dim = 3L
   )
   expect_equal(even_theta$rho, -0.4)
 
   expect_error(
-    normalize_cardioid_theta(list(mu = c(0, 0, 1), rho = -0.4, k = 3)),
+    normalize_cardioid_theta(list(mu = c(0, 0, 1), rho = -0.4), k = 3L,
+                             ambient_dim = 3L),
     "rho.*\\[0, 1\\]"
   )
 })
@@ -155,8 +154,7 @@ test_that("integer-weight cardioid MLE matches the replicated-sample MLE", {
     X = X,
     k = 1,
     weights = weights,
-    theta_start = common_start,
-    control = list(optim = list(maxit = 1000))
+    control = list(theta_start = common_start, optim = list(maxit = 1000))
   )
   fit_replicated <- reference_cardioid_mle(
     X = expanded_X,
@@ -198,13 +196,14 @@ test_that("cardioid starting values respect the external order", {
   x <- normalize_s2_data(rbind(c(0, 0, 1), c(0.1, 0, 1), c(0, 0.1, 1)),
                          common_radius = FALSE)
   start <- list(mu = c(0, 0, 1), rho = 0.25)
-  fit <- mle_sph_car_weighted(x, k = 1L, theta_start = start)
-  expect_identical(
-    fit, mle_sph_car_weighted(x, k = 1L, theta_start = c(start, list(k = 1))))
+  fit <- mle_sph_car_weighted(x, k = 1L, control = list(theta_start = start))
+  expect_identical(fit, mle_sph_car_weighted(
+    x, k = 1L, control = list(theta_start = c(start, list(k = 1)))))
   bad <- c(start, list(k = 2L))
-  expect_error(mle_sph_car_weighted(x, k = 1L, theta_start = bad),
+  expect_error(mle_sph_car_weighted(x, k = 1L,
+                                    control = list(theta_start = bad)),
                "theta\\$k.*inconsistent")
-  spec <- make_cardioid_spec(k = 1L)
+  spec <- make_cardioid_spec(k = 1L, distance_type = "geodesic")
   expect_identical(
     spec$fit_theta(x, null = list(type = "composite"),
                    control = list(theta_start = start)),
@@ -248,7 +247,7 @@ test_that("cardioid rho one uses the fast branch", {
 
 test_that("the cardioid FAST guard keeps its inclusive absolute boundary", {
   x <- diag(3)
-  spec <- make_cardioid_spec(k = 2)
+  spec <- make_cardioid_spec(k = 2, distance_type = "geodesic")
   theta <- list(
     mu = c(0, 0, 1),
     rho = -1e-8
@@ -269,7 +268,9 @@ test_that("cardioid fast score matches finite differences of the log density", {
   })
   for (k in 1:6) {
     for (rho in if (k %% 2L == 0L) c(-0.45, 0.45) else 0.45) {
-      prep <- prep_cardioid_fast(x, list(mu = mu, rho = rho), list(), k = k)
+      spec <- make_cardioid_spec(k, distance_type = "geodesic")
+      prep <- spec$fast_multiplier_prepare(x, list(mu = mu, rho = rho, k = k),
+                                           list())
       # Tangent coordinates of mu and rho
       par0 <- c(0, 0, rho)
       # mu moves along the tangent basis and is projected back to the sphere

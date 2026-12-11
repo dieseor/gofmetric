@@ -9,6 +9,10 @@ cpp_dp_legendre_matrix <- function(x, l_max) {
     .Call(`_gofmetric_cpp_dp_legendre_matrix`, x, l_max)
 }
 
+cpp_legendre_projection_cdf <- function(x, r, coefficients) {
+    .Call(`_gofmetric_cpp_legendre_projection_cdf`, x, r, coefficients)
+}
+
 cpp_fast_sample_ks_cvm_stats_contiguous_double <- function(centered_weights, score_block, obs_order_matrix, tie_end_matrix, correction_matrix) {
     .Call(`_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double`, centered_weights, score_block, obs_order_matrix, tie_end_matrix, correction_matrix)
 }

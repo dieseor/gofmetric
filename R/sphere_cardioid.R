@@ -1,179 +1,92 @@
-# k was validated by make_cardioid_spec()
-cardioid_rho_bounds <- function(k) {
-  c(lower = if (as.integer(k) %% 2L == 0L) -1 else 0, upper = 1)
-}
-clip_cardioid_dot_products <- function(dot_products) {
-  pmax(pmin(dot_products, 1), -1)
-}
-normalize_cardioid_theta <- function(
-  theta,
-  k = NULL,
-  ambient_dim = NULL
-) {
+# Lower end of the range of rho, [-1, 1] for even k and [0, 1] for odd k
+cardioid_rho_lower <- function(k) if (k %% 2L == 0L) -1 else 0
+normalize_cardioid_theta <- function(theta, k, ambient_dim) {
   if (!is.list(theta)) {
     stop("Cardioid theta must be a list containing mu and rho.")
   }
 
-  if (!is.null(k) && !is.null(theta$k) && !isTRUE(theta$k == k)) {
+  if (!is.null(theta$k) && !isTRUE(theta$k == k)) {
     stop("theta$k is inconsistent with the cardioid argument k.",
          call. = FALSE)
   }
-  theta_k <- k %||% theta$k
-
-  if (is.null(theta_k)) {
-    stop("Cardioid theta requires k.")
-  }
-  rho_bounds <- cardioid_rho_bounds(theta_k)
-
+  rho_lower <- cardioid_rho_lower(k)
   rho <- as.numeric(theta$rho)
-  mu <- as.numeric(theta$mu)
-  if (length(rho) != 1L || !is.finite(rho) ||
-      rho < rho_bounds[["lower"]] || rho > rho_bounds[["upper"]]) {
-    stop(sprintf(
-      "Cardioid theta requires rho in [%g, %g] for k = %d.",
-      rho_bounds[["lower"]],
-      rho_bounds[["upper"]],
-      as.integer(theta_k)
-    ))
+  if (length(rho) != 1L || !is.finite(rho) || rho < rho_lower || rho > 1) {
+    stop(sprintf("Cardioid theta requires rho in [%g, 1] for k = %d.",
+                 rho_lower, as.integer(k)))
   }
-  if (length(mu) < 2L || any(!is.finite(mu))) {
-    stop("Cardioid theta requires a finite vector mu of length at least 2.")
-  }
-  mu_norm <- sqrt(sum(mu^2))
-  if (mu_norm <= 0) {
-    stop("Cardioid theta requires mu with strictly positive norm.")
-  }
-  mu <- mu / mu_norm
-
-  if (!is.null(ambient_dim) && length(mu) != ambient_dim) {
+  mu <- jp_normalize_unit_vector(theta$mu, arg_name = "mu", min_length = 2L)
+  if (length(mu) != ambient_dim) {
     stop("Cardioid theta has incompatible ambient dimension.")
   }
 
   list(
     mu = mu,
     rho = rho,
-    k = theta_k,
+    k = k,
     p = length(mu)
   )
 }
-weighted_cardioid_resultant <- function(X, weights = NULL) {
-  if (is.null(weights)) {
-    return(colMeans(X))
-  }
-
-  prob_weights <- normalize_probability_weights(weights)
-  colSums(X * prob_weights)
-}
-weighted_cardioid_k2_moment_start <- function(X, scaled_weights) {
+mle_sph_car_weighted <- function(X, k, weights = NULL, control = list()) {
   p <- ncol(X)
-  probability_weights <- scaled_weights / sum(scaled_weights)
-  second_moment <- crossprod(X, X * probability_weights)
-  eig <- eigen(second_moment, symmetric = TRUE)
-  first_contrast <- abs(eig$values[[1L]] - mean(eig$values[-1L]))
-  last_index <- length(eig$values)
-  last_contrast <- abs(eig$values[[last_index]] - mean(eig$values[-last_index]))
-  selected_index <- if (first_contrast >= last_contrast) 1L else last_index
-
-  list(
-    mu = eig$vectors[, selected_index],
-    rho = (p + 2) / 2 * (p * eig$values[[selected_index]] - 1)
-  )
-}
-normalize_cardioid_mle_weights <- function(weights, n_expected) {
-  if (is.null(weights)) {
-    return(rep.int(1, n_expected))
-  }
-
-  weights <- as.numeric(weights)
-  weights / mean(weights)
-}
-mle_sph_car_weighted <- function(
-  X,
-  k,
-  weights = NULL,
-  theta_start = NULL,
-  control = list()
-) {
-  p <- ncol(X)
-  n <- nrow(X)
-  rho_bounds <- cardioid_rho_bounds(k)
-  scaled_weights <- normalize_cardioid_mle_weights(weights, n_expected = n)
-
-  # Start: theta_start, the moment estimator for k = 2, or the resultant below
-  mu0 <- rho0 <- NULL
-  if (!is.null(theta_start)) {
-    theta_start <- normalize_cardioid_theta(theta_start, k = k, ambient_dim = p)
-    mu0 <- theta_start$mu
-    rho0 <- theta_start$rho
-  } else if (as.integer(k) == 2L) {
-    moment_start <- weighted_cardioid_k2_moment_start(X, scaled_weights)
-    mu0 <- moment_start$mu
-    rho0 <- moment_start$rho
-  }
-
-  resultant <- weighted_cardioid_resultant(X, weights = weights)
-  resultant_norm <- sqrt(sum(resultant^2))
-  if (is.null(mu0)) {
-    if (resultant_norm <= 1e-12) {
-      mu0 <- rep(0, p)
-      mu0[[1L]] <- 1
-    } else {
-      mu0 <- resultant / resultant_norm
-    }
+  # L-BFGS-B can step past a bound by rounding
+  clamp_rho <- function(rho) min(max(rho, cardioid_rho_lower(k)), 1)
+  scaled_weights <- if (is.null(weights)) {
+    rep.int(1, nrow(X))
   } else {
-    mu0 <- mu0 / sqrt(sum(mu0^2))
+    as.numeric(weights) / mean(as.numeric(weights))
   }
 
-  if (is.null(rho0)) {
-    rho0 <- if (resultant_norm <= 1e-12) {
-      0
+  # Start: theta_start, the moment estimator for k = 2, or the resultant
+  if (is.null(control$theta_start) && k != 2L) {
+    resultant <- if (is.null(weights)) {
+      colMeans(X)
     } else {
-      min(max(resultant_norm, rho_bounds[["lower"]]), rho_bounds[["upper"]])
+      colSums(X * normalize_probability_weights(weights))
     }
+    resultant_norm <- sqrt(sum(resultant^2))
+    zero <- resultant_norm <= 1e-12
+    mu0 <- if (zero) replace(numeric(p), 1L, 1) else resultant / resultant_norm
+    rho0 <- if (zero) 0 else resultant_norm
   } else {
-    rho0 <- min(max(rho0, rho_bounds[["lower"]]), rho_bounds[["upper"]])
+    start <- if (!is.null(control$theta_start)) {
+      normalize_cardioid_theta(control$theta_start, k, p)
+    } else {
+      # The eigenvector of the second moment whose eigenvalue stands out from
+      # the mean of the others
+      eig <- eigen(crossprod(X, X * (scaled_weights / sum(scaled_weights))),
+                   symmetric = TRUE)
+      values <- eig$values
+      index <- if (abs(values[[1L]] - mean(values[-1L])) >=
+                     abs(values[[p]] - mean(values[-p]))) 1L else p
+      list(mu = eig$vectors[, index],
+           rho = (p + 2) / 2 * (p * values[[index]] - 1))
+    }
+    mu0 <- start$mu / sqrt(sum(start$mu^2))
+    rho0 <- start$rho
   }
 
-  objective <- function(par) {
-    rho <- min(max(par[[1L]], rho_bounds[["lower"]]), rho_bounds[["upper"]])
-    mu_raw <- par[-1L]
-    mu_norm <- sqrt(sum(mu_raw^2))
+  objective <- penalized(function(par) {
+    mu_norm <- sqrt(sum(par[-1L]^2))
     if (!is.finite(mu_norm) || mu_norm <= 0) {
-      return(.Machine$double.xmax / 100)
+      return(Inf)
     }
+    -sum(scaled_weights * d_sph_car(X, par[-1L] / mu_norm,
+                                    clamp_rho(par[[1L]]), k, log = TRUE))
+  })
 
-    mu <- mu_raw / mu_norm
-    logdens <- d_sph_car(
-      x = X,
-      mu = mu,
-      rho = rho,
-      k = k,
-      log = TRUE
-    )
-    if (any(!is.finite(logdens))) {
-      return(.Machine$double.xmax / 100)
-    }
-
-    -sum(scaled_weights * logdens)
-  }
-
-  optim_control <- control[["optim"]] %||% list()
   opt <- optim(
-    par = c(rho0, mu0),
+    par = c(clamp_rho(rho0), mu0),
     fn = objective,
     method = "L-BFGS-B",
-    lower = c(rho_bounds[["lower"]], rep(-Inf, p)),
-    upper = c(rho_bounds[["upper"]], rep(Inf, p)),
-    control = optim_control
+    lower = c(cardioid_rho_lower(k), rep(-Inf, p)),
+    upper = c(1, rep(Inf, p)),
+    control = control[["optim"]] %||% list()
   )
-  mu_hat <- opt$par[-1L]
-  mu_hat <- mu_hat / sqrt(sum(mu_hat^2))
-  rho_hat <- min(max(opt$par[[1L]], rho_bounds[["lower"]]),
-                 rho_bounds[["upper"]])
 
   list(
-    mu = mu_hat,
-    rho = rho_hat,
+    mu = opt$par[-1L] / sqrt(sum(opt$par[-1L]^2)),
+    rho = clamp_rho(opt$par[[1L]]),
     k = as.integer(k),
     p = p,
     ll = -opt$value,
@@ -188,83 +101,45 @@ fit_cardioid_theta <- function(
   control = list()
 ) {
   if (null$type == "simple") {
-    return(normalize_cardioid_theta(null$theta, k = k,
-                                    ambient_dim = ncol(data)))
+    return(normalize_cardioid_theta(null$theta, k, ncol(data)))
   }
 
-  fit <- mle_sph_car_weighted(
-    X = data,
-    k = k,
-    weights = weights,
-    theta_start = control$theta_start,
-    control = control
-  )
+  fit <- mle_sph_car_weighted(data, k, weights, control)
 
   if (is.null(weights)) warn_bootstrap_optim(fit$opt, "Observed cardioid fit")
   fit
 }
-prep_cardioid_fast <- function(data, theta_hat, control, k) {
-  mu <- theta_hat$mu
-  basis <- jp_orthonormal_complement(mu)
-  # Scores and draws use rho in the interior of its range
-  rho_bounds <- cardioid_rho_bounds(k)
-  rho <- min(max(theta_hat$rho,
-                 rho_bounds[["lower"]] + if (rho_bounds[["lower"]] < 0) 1e-10 else 0),
-             rho_bounds[["upper"]] - 1e-10)
-
-  # Scores in the tangent coordinates of mu and in rho
-  score_matrix_fn <- function(sample) {
-    angle <- acos(clip_cardioid_dot_products(as.numeric(sample %*% mu)))
-    # On S^2, q_k = P_k = C_k^{1/2} and P_k' = C_{k-1}^{3/2}
-    qk <- drop(Gegen_polyn(theta = angle, k = k, p = 3))
-    qk_prime <- drop(Gegen_polyn(theta = angle, k = k - 1L, p = 5))
-    denom <- 1 + rho * qk
-    cbind((sample %*% basis) * (rho * qk_prime / denom), qk / denom)
-  }
-
-  prep_fast_score_model(
-    data, control, score_matrix_fn,
-    sample_fn = function(n_aux) {
-      normalize_s2_data(r_sph_car(n = n_aux, mu = mu, rho = rho, k = k),
-                        common_radius = FALSE)
-    }
-  )
-}
-make_cardioid_spec <- function(
-  k,
-  distance_type = c("geodesic", "chordal")
-) {
-  distance_type <- match.arg(distance_type)
+make_cardioid_spec <- function(k, distance_type) {
   check_integer_argument(k, "k")
   k <- as.integer(k)
 
-  new_model_spec(
-    name = sprintf("cardioid_k%d_%s", k, distance_type),
+  make_rotational_spec(
+    sprintf("cardioid_k%d", k), distance_type,
     fit_theta = function(data, weights = NULL, null, control = list()) {
-      fit_cardioid_theta(
-        data = data,
-        k = k,
-        weights = weights,
-        null = null,
-        control = control
-      )
+      fit_cardioid_theta(data, k, weights, null, control)
     },
-    distance_matrix = function(data, omega, control = list()) {
-      sphere_distance_matrix_normalized(data, omega, distance_type)
+    profile_rows = function(x, r, theta, control) {
+      1 - p_proj_car_gamma(x, theta$rho, theta$k, length(theta$mu), r)
     },
-    profile_eval = function(omega, t, theta, control = list()) {
-      profile_cardioid(omega, t, theta, distance_type)
-    },
-    normalize_data = normalize_s2_data,
+    gram = FALSE,
     fast_multiplier_fallback = function(theta_hat) {
-      rho_boundary_eps <- 1e-8
-      if (abs(theta_hat$rho) <= rho_boundary_eps) {
-        return("cardioid_rho_zero_nonidentification")
-      }
-      NULL
+      if (abs(theta_hat$rho) <= 1e-8) "cardioid_rho_zero_nonidentification"
     },
-    fast_multiplier_prepare = function(...) {
-      prep_cardioid_fast(..., k = k)
+    # Scores in the tangent coordinates of mu and in rho
+    fast_multiplier_prepare = function(data, theta_hat, control) {
+      k <- theta_hat$k
+      # Scores and draws use rho in the interior of its range
+      lower <- cardioid_rho_lower(k)
+      rho <- min(max(theta_hat$rho, lower + if (lower < 0) 1e-10 else 0),
+                 1 - 1e-10)
+      prep_rotational_fast(data, theta_hat, control, function(z) {
+        angle <- acos(z)
+        # On S^2, q_k = P_k = C_k^{1/2} and P_k' = C_{k-1}^{3/2}
+        qk <- drop(Gegen_polyn(theta = angle, k = k, p = 3))
+        qk_prime <- drop(Gegen_polyn(theta = angle, k = k - 1L, p = 5))
+        denom <- 1 + rho * qk
+        cbind(rho * qk_prime / denom, qk / denom)
+      }, function(n) r_sph_car(n, theta_hat$mu, rho, k))
     }
   )
 }
@@ -280,89 +155,70 @@ d_sph_car <- function(x, mu, rho, k, log = FALSE) {
   stopifnot(k >= 1)
 
   C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
-  angles <- acos(clip_cardioid_dot_products(x %*% mu))
+  angles <- acos(pmin(pmax(x %*% mu, -1), 1))
   log_dens <-
     log1p(rho * drop(Gegen_polyn(theta = angles, k = k, p = p)) / C1) -
     rotasym::w_p(p = p, log = TRUE)
-  if (log) {
-
-    return(log_dens)
-
-  } else {
-
-    return(exp(log_dens))
-
-  }
+  switch(log + 1, exp(log_dens), log_dens)
 
 }
 r_sph_car <- function(n, mu, rho, k) {
 
   p <- length(mu)
-  if (k %% 2 == 1) {
+  if (k %% 2 == 1 || (p == 3 && k == 2 && rho > 0)) {
 
-    r_U <- function(n) rotasym::r_unif_sphere(n = n, p = p - 1)
-    r_V <- function(n) {
+    r_V <- if (k %% 2 == 1) {
+      function(n) {
 
-      # Draw from the symmetric base density
-      x <- r_proj_unif(n = n, p = p)
-      r <- abs(x)
+        # Draw from the symmetric base density
+        r <- abs(r_proj_unif(n = n, p = p))
 
-      # Sign-selection probability
-      q  <- drop(Gegen_polyn(theta = acos(r), k = k, p = p)) /
-        drop(Gegen_polyn(theta = 0, k = k, p = p))
-      p_plus <- (1 + rho * q) / 2
-      p_plus <- pmin(pmax(p_plus, 0), 1)
-      s <- ifelse(runif(n) <= p_plus, 1, -1)
-      return(s * r)
+        # Sign-selection probability
+        q  <- drop(Gegen_polyn(theta = acos(r), k = k, p = p)) /
+          drop(Gegen_polyn(theta = 0, k = k, p = p))
+        p_plus <- pmin(pmax((1 + rho * q) / 2, 0), 1)
+        ifelse(runif(n) <= p_plus, 1, -1) * r
 
+      }
+    } else {
+      function(n) {
+
+        u <- runif(n)
+        q3 <- 2 * (1 - 2 * u) / rho
+        p3 <- (2 - rho) / rho
+        delta <- (q3 / 2)^2 + (p3 / 3)^3
+        sqrt_1 <- -q3 / 2 + sqrt(delta)
+        sqrt_2 <- -q3 / 2 - sqrt(delta)
+        sign(sqrt_1) * abs(sqrt_1)^(1 / 3) + sign(sqrt_2) * abs(sqrt_2)^(1 / 3)
+
+      }
     }
-    samp <- rotasym::r_tang_norm(n = n, theta = mu, r_U = r_U, r_V = r_V)
-
-  } else if (p == 3 && k == 2 && rho > 0) {
-
-    r_U <- function(n) rotasym::r_unif_sphere(n = n, p = p - 1)
-    r_V <- function(n) {
-
-      u <- runif(n)
-      q3 <- 2 * (1 - 2 * u) / rho
-      p3 <- (2 - rho) / rho
-      delta <- (q3 / 2)^2 + (p3 / 3)^3
-      sqrt_1 <- -q3 / 2 + sqrt(delta)
-      sqrt_2 <- -q3 / 2 - sqrt(delta)
-      return(sign(sqrt_1) * abs(sqrt_1)^(1 / 3) +
-               sign(sqrt_2) * abs(sqrt_2)^(1 / 3))
-
-    }
-    samp <- rotasym::r_tang_norm(n = n, theta = mu, r_U = r_U, r_V = r_V)
-
-  } else {
-
-    M <- 1 + abs(rho)
-    X <- rotasym::r_unif_sphere(n = ceiling(1.25 * M * n + 10), p = p)
-    U <- runif(ceiling(1.25 * M * n + 10))
-    C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
-    dens <-
-      (1 + rho * drop(Gegen_polyn(theta = acos(X %*% mu), k = k, p = p)) / C1)
-    accept <- U <= dens / M
-    samp <- X[accept, , drop = FALSE]
-    samp <- samp[seq_len(min(n, nrow(samp))), , drop = FALSE]
-    if (nrow(samp) < n) {
-
-      message(paste("Rejection sampling: only",
-                    nrow(samp), "samples generated out of", n,
-                    "required. Generating extra samples."))
-      samp_extra <- r_sph_car(
-        n = n - nrow(samp),
-        mu = mu,
-        rho = rho,
-        k = k
-      )
-      samp <- rbind(samp, samp_extra)
-
-    }
+    return(rotasym::r_tang_norm(
+      n = n, theta = mu, r_V = r_V,
+      r_U = function(n) rotasym::r_unif_sphere(n = n, p = p - 1)
+    ))
 
   }
-  return(samp)
+
+  M <- 1 + abs(rho)
+  n_try <- ceiling(1.25 * M * n + 10)
+  X <- rotasym::r_unif_sphere(n = n_try, p = p)
+  U <- runif(n_try)
+  C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
+  dens <- 1 + rho * drop(Gegen_polyn(theta = acos(pmin(pmax(X %*% mu, -1), 1)),
+                                     k = k, p = p)) / C1
+  samp <- X[U <= dens / M, , drop = FALSE]
+  samp <- samp[seq_len(min(n, nrow(samp))), , drop = FALSE]
+  if (nrow(samp) < n) {
+
+    message(paste("Rejection sampling: only",
+                  nrow(samp), "samples generated out of", n,
+                  "required. Generating extra samples."))
+    samp <- rbind(samp, r_sph_car(n = n - nrow(samp), mu = mu, rho = rho,
+                                  k = k))
+
+  }
+  samp
 
 }
 
@@ -374,7 +230,6 @@ Gegen_polyn <- function(theta, k, p) {
             length(k) > 0L, all(is.finite(k)), all(k >= 0),
             all(k == as.integer(k)), length(theta) > 0L,
             all(is.finite(theta)), all(0 <= theta & theta <= pi))
-  p <- as.integer(p)
   cpp_gegen_polyn(as.numeric(theta), as.integer(k), p)
 }
 

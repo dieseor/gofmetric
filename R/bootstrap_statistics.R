@@ -9,13 +9,22 @@ warn_bootstrap_optim <- function(opt, context = NULL) {
                   collapse = ": "), call. = FALSE)
   }
 }
-# Reject nonfinite fits and the large finite penalty for invalid evaluations.
-# The penalty leaves room below double.xmax.
-# Select the lowest remaining objective regardless of convergence code.
+# Value of an invalid evaluation of an optim objective: large but finite, with
+# room below double.xmax
+optim_penalty <- .Machine$double.xmax / 100
+# The objective f with its nonfinite values replaced by the penalty
+penalized <- function(f) {
+  function(par) {
+    value <- f(par)
+    if (is.finite(value)) value else optim_penalty
+  }
+}
+# Reject nonfinite fits and the penalty for invalid evaluations. Select the
+# lowest remaining objective regardless of convergence code.
 select_optim_candidate <- function(fits) {
   valid <- which(vapply(fits, function(fit) {
     is.list(fit) && length(fit$value) == 1L && is.finite(fit$value) &&
-      fit$value < .Machine$double.xmax / 100 && length(fit$par) > 0L &&
+      fit$value < optim_penalty && length(fit$par) > 0L &&
         all(is.finite(fit$par))
   }, logical(1L)))
   if (!length(valid)) return(NULL)
@@ -26,6 +35,12 @@ select_optim_candidate <- function(fits) {
   list(index = valid[[best]], fit = fits[[valid[[best]]]],
        n_valid = length(valid), n_converged = sum(converged),
        selected_converged = converged[[best]])
+}
+# Selection among optim(start, ...) from each start; runs that fail are invalid
+optim_multistart <- function(starts, ...) {
+  select_optim_candidate(lapply(starts, function(start) {
+    try(optim(start, ...), silent = TRUE)
+  }))
 }
 
 run_bootstrap_chunk <- function(weight_chunk, replicate_indices, spec, data,

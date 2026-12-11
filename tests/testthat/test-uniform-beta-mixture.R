@@ -7,24 +7,15 @@ test_that("rotational uniform-beta-mixture coefficients and special profiles are
   ))
   coeffs <- uniform_beta_mixture_legendre_coefs(
     theta, list(profile_l_max = 40L, profile_quad_n = 1000L))
-  beta_part <- beta_mixture2_legendre_expectations_one_beta(
-    theta$alpha, theta$beta, l_max = 40L, quad_n = 1000L)
-  expect_lt(abs(beta_part[[1L]] - 1), 1e-10)
+  # The beta component has mass one under the rule of the coefficients
+  rule <- beta_mixture2_gauss_jacobi(1000L, theta$beta - 1, theta$alpha - 1)
+  expect_lt(abs(sum(rule$weights) - 1), 1e-10)
   expect_identical(coeffs[[1L]], 1)
 
   t_grid <- seq(0, pi, length.out = 31)
-  profile_mu <- profile_uniform_beta_mixture(
-    omega = theta$mu,
-    t_values = t_grid,
-    theta = theta,
-    distance_type = "geodesic"
-  )
-  profile_minus_mu <- profile_uniform_beta_mixture(
-    omega = -theta$mu,
-    t_values = t_grid,
-    theta = theta,
-    distance_type = "geodesic"
-  )
+  spec <- make_uniform_beta_mixture_spec("geodesic")
+  profile_mu <- spec$profile_eval(theta$mu, t_grid, theta)
+  profile_minus_mu <- spec$profile_eval(-theta$mu, t_grid, theta)
   thresholds <- cos(t_grid)
   expect_equal(
     profile_mu,

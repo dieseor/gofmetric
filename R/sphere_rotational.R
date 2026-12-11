@@ -10,6 +10,14 @@ gauss_legendre <- function(n) {
   }
   gauss_legendre_cache[[key]]
 }
+# Legendre coefficients (2 ell + 1) / 2 int_{-1}^1 P_ell(z) h(z) dz, ell = 0,
+# ..., l_max, by the quad_n-point Gauss-Legendre rule. h(z) is a vector, or a
+# matrix with one column per function and one coefficient column each.
+legendre_coefficients <- function(h, l_max, quad_n) {
+  quad <- gauss_legendre(quad_n)
+  (2 * (0:l_max) + 1) / 2 * crossprod(cpp_dp_legendre_matrix(quad$nodes, l_max),
+                                      quad$weights * h(quad$nodes))
+}
 softplus <- function(x) pmax(x, 0) + log1p(exp(-abs(x)))
 inverse_softplus <- function(x) x + log(-expm1(-x))
 rotational_logsumexp2 <- function(log_x, log_y) {
@@ -19,16 +27,49 @@ rotational_logsumexp2 <- function(log_x, log_y) {
   out[infinite] <- m[infinite]
   out
 }
-rotational_clamp_unit_interval <- function(x, eps = 1e-12) {
+# Posterior probability of the first of two mixture components, with log
+# terms log_a and log_b
+rotational_responsibility <- function(log_a, log_b) {
+  exp(log_a - rotational_logsumexp2(log_a, log_b))
+}
+rotational_clamp_unit_interval <- function(x, eps) {
   pmin(pmax(as.numeric(x), eps), 1 - eps)
 }
-rotational_bounded_weight <- function(eta, weight_eps = 1e-6) {
+# Margins of the open constraints of the small circle, the uniform-beta mixture
+# and the time mixture: nu in (0, 1), kappa > 0, mixture weights in (0, 1)
+# and positive beta shapes
+s2_nu_eps <- 1e-6
+s2_kappa_min <- 1e-8
+s2_kappa_max <- 1e6
+s2_weight_eps <- 0.01
+s2_shape_upper <- 1e3
+rotational_bounded_weight <- function(eta, weight_eps) {
   pmin(pmax(plogis(eta), weight_eps), 1 - weight_eps)
 }
-rotational_positive_parameter <- function(log_value,
-                                          lower = 1e-6,
-                                          upper = 1e6) {
-  pmin(pmax(exp(log_value), lower), upper)
+# Optimizer coordinates of a mixture weight and positive shapes, the logit and
+# the logs, and back with the weight in [s2_weight_eps, 1 - s2_weight_eps] and
+# the shapes in [shape_lower, s2_shape_upper]
+rotational_pack_weight_shapes <- function(weight, shapes) {
+  c(qlogis(weight), log(shapes))
+}
+rotational_unpack_weight_shapes <- function(par, shape_lower) {
+  c(rotational_bounded_weight(par[[1L]], s2_weight_eps),
+    pmin(pmax(exp(par[-1L]), shape_lower), s2_shape_upper))
+}
+# Beta shapes matching the mean m and the variance v, with v clamped to
+# [1e-6, m (1 - m) (1 - 1e-6)], the precision to [2 lower, precision_max] and
+# the shapes to [lower, upper]
+beta_moment_match <- function(m, v, lower, upper, precision_max) {
+  v <- min(max(v, 1e-6), m * (1 - m) * (1 - 1e-6))
+  precision <- min(max(m * (1 - m) / v - 1, 2 * lower), precision_max)
+  list(alpha = min(max(m * precision, lower), upper),
+       beta = min(max((1 - m) * precision, lower), upper))
+}
+# Scores of the log shapes of a Beta(alpha, beta) mixture component at y, with
+# responsibilities r
+beta_shape_scores <- function(y, r, alpha, beta) {
+  cbind(alpha * r * (log(y) - digamma(alpha) + digamma(alpha + beta)),
+        beta * r * (log1p(-y) - digamma(beta) + digamma(alpha + beta)))
 }
 # Data of the rotational S^2 models (cardioid, small circle, uniform-beta
 # mixture, and the spatial part of the time mixture) as unit rows
@@ -38,63 +79,67 @@ normalize_s2_data <- function(data, control = list(), common_radius = TRUE) {
   }
   jp_normalize_unit_matrix(data, "data", common_radius = common_radius)
 }
-rotational_weighted_quantile <- function(x, weights, prob) {
-  x <- as.numeric(x)
-  weights <- as.numeric(weights)
-  prob <- as.numeric(prob)
-
-  if (length(prob) != 1L || !is.finite(prob) || prob < 0 || prob > 1) {
-    stop("prob must be a finite scalar in [0, 1].")
-  }
-
-  ord <- order(x)
-  x_sorted <- x[ord]
-  w_sorted <- weights[ord]
-  cum_weights <- cumsum(w_sorted)
-  total <- cum_weights[[length(cum_weights)]]
-  x_sorted[[which(cum_weights >= prob * total)[[1L]]]]
-}
-rotational_weighted_covariance_matrix <- function(x, weights) {
-  x <- as.matrix(x)
-  weights <- as.numeric(weights)
-  center <- colSums(x * weights)
-  centered <- sweep(x, 2L, center, FUN = "-")
-  crossprod(sweep(centered, 1L, sqrt(weights), FUN = "*"))
-}
-rotational_unit_vector_fallback <- function(
-  x,
-  fallback = c(0, 0, 1),
-  tol = 1e-12
-) {
-  x <- as.numeric(x)
+rotational_unit_vector_fallback <- function(x) {
   norm_x <- sqrt(sum(x^2))
-  if (!is.finite(norm_x) || norm_x <= tol) {
-    fallback <- as.numeric(fallback)
-    fallback / sqrt(sum(fallback^2))
-  } else {
-    x / norm_x
-  }
+  if (!is.finite(norm_x) || norm_x <= 1e-12) c(0, 0, 1) else x / norm_x
 }
-rotational_unique_mu_candidates <- function(
-  mu_candidates,
-  tol = 1e-8
-) {
-  out <- list()
-  for (mu in mu_candidates) {
-    mu_vec <- rotational_unit_vector_fallback(mu)
-    keep <- TRUE
-    if (length(out) > 0L) {
-      for (existing in out) {
-        if (max(abs(mu_vec - existing)) <= tol ||
-            max(abs(mu_vec + existing)) <= tol) {
-          keep <- FALSE
-          break
-        }
-      }
-    }
-    if (keep) {
-      out[[length(out) + 1L]] <- mu_vec
+# Points of S^2 with coordinates z along the unit vector mu and longitudes phi
+# about it
+rotational_s2_points <- function(z, phi, mu) {
+  basis <- jp_orthonormal_complement(mu)
+  tangent <- tcrossprod(cos(phi), basis[, 1L]) +
+    tcrossprod(sin(phi), basis[, 2L])
+  tcrossprod(z, mu) + tangent * sqrt(pmax(0, 1 - z^2))
+}
+# Spec of a model on S^2 rotationally symmetric about theta$mu.
+# profile_rows(x, r, theta, control) gives its profiles at the dot-product
+# thresholds in the rows of x, for centers omega with omega'mu = r. With gram =
+# TRUE the sample profiles come from the Gram matrix: both distances decrease
+# in x'y.
+make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
+                                 gram = TRUE, ...) {
+  spec <- new_model_spec(
+    name = paste(name, distance_type, sep = "_"),
+    fit_theta = fit_theta,
+    distance_matrix = function(data, omega, control = list()) {
+      sphere_distance_matrix_normalized(data, omega, distance_type)
+    },
+    profile_eval = function(omega, t, theta, control = list()) {
+      r <- sum(as.numeric(omega) * theta$mu)
+      sphere_rotational_profile(t, distance_type, function(t, x) {
+        drop(profile_rows(matrix(x, nrow = 1L), r, theta, control))
+      })
+    },
+    normalize_data = normalize_s2_data,
+    ...
+  )
+  if (gram) {
+    spec$sample_profile_matrix_eval <- function(data, distance_matrix, theta,
+                                                control = list()) {
+      dot_products <- pmin(pmax(data %*% t(data), -1), 1)
+      sphere_sample_profile_clip(profile_rows(
+        dot_products, as.numeric(data %*% theta$mu), theta, control
+      ), dot_products)
     }
   }
-  out
+  spec
+}
+# Score Monte Carlo preparation of a model on S^2 rotationally symmetric about
+# theta_hat$mu. axial_scores(z) gives, at z = mu'x, the derivative of the log
+# density in z and the scores of the other parameters; mu has scores in the
+# coordinates of its tangent basis. sampler(n) draws from the fitted model.
+prep_rotational_fast <- function(data, theta_hat, control, axial_scores,
+                                 sampler) {
+  mu <- theta_hat$mu
+  basis <- jp_orthonormal_complement(mu)
+  prep_fast_score_model(
+    data, control,
+    score_matrix_fn = function(sample) {
+      scores <- axial_scores(pmin(pmax(as.numeric(sample %*% mu), -1), 1))
+      cbind((sample %*% basis) * scores[, 1L], scores[, -1L])
+    },
+    sample_fn = function(n_aux) {
+      normalize_s2_data(sampler(n_aux), common_radius = FALSE)
+    }
+  )
 }

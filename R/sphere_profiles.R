@@ -72,9 +72,8 @@ profile_vmf <- function(
 
 # Profile on S^2 at the radii t_values: 0 up to 0 and 1 from the diameter on.
 # In between it is value(t, x) at the radii t and their dot-product thresholds
-# x, made monotone in t if clip = TRUE.
-sphere_rotational_profile <- function(t_values, distance_type, value,
-                                      clip = TRUE) {
+# x, made monotone in t.
+sphere_rotational_profile <- function(t_values, distance_type, value) {
   t_values <- as.numeric(t_values)
   upper_bound <- if (identical(distance_type, "geodesic")) pi else 2
   out <- numeric(length(t_values))
@@ -87,11 +86,8 @@ sphere_rotational_profile <- function(t_values, distance_type, value,
   t <- t_values[active]
   out[active] <- value(t, sphere_distance_to_dot_threshold(
     t, distance_type = distance_type))
-  if (clip) {
-    out <- small_circle_monotone_clip(t_values = t_values, values = out,
-                                      upper_bound = upper_bound)
-  }
-  out
+  small_circle_monotone_clip(t_values = t_values, values = out,
+                             upper_bound = upper_bound)
 }
 # Sample profile matrix from its rows at the Gram matrix dot_products, made
 # monotone in the geodesic distances of each row
@@ -104,29 +100,11 @@ sphere_sample_profile_clip <- function(out, dot_products) {
   out
 }
 
-profile_cardioid <- function(
-  omega,
-  t_values,
-  theta,
-  distance_type = c("geodesic", "chordal")
-) {
-  distance_type <- match.arg(distance_type)
-  value <- function(t, x) {
-    1 - p_proj_car_gamma(
-      x = x,
-      rho = theta$rho,
-      k = theta$k,
-      p = length(theta$mu),
-      mu = theta$mu,
-      gamma = as.numeric(omega)
-    )
-  }
-  sphere_rotational_profile(t_values, distance_type, value, clip = FALSE)
-}
-p_proj_car_gamma <- function(x, rho, k, p, mu, gamma) {
-  gamma_mu <- max(min(sum(gamma * mu), 1), -1)
+p_proj_car_gamma <- function(x, rho, k, p, gamma_mu) {
+  gamma_mu <- max(min(gamma_mu, 1), -1)
   C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
-  cdf_1 <- drop(p_proj_unif(x = x, p = p))
+  # The projection of the uniform law is 2 Beta(a, a) - 1, a = (p - 1) / 2
+  cdf_1 <- pbeta((x + 1) / 2, (p - 1) / 2, (p - 1) / 2)
   lambda_k <- rho * rotasym::w_p(p = p - 1) / rotasym::w_p(p = p) *
     drop(Gegen_polyn(theta = acos(gamma_mu), k = k, p = p)) / C1^2
   G_k <- (p - 2) / (k * (k + p - 2)) *
@@ -136,222 +114,61 @@ p_proj_car_gamma <- function(x, rho, k, p, mu, gamma) {
 
 }
 
-# The projection of uniform measure on S^(p-1) is 2 Beta(a, a) - 1,
-# a = (p - 1) / 2. Keep sphunif's column-matrix CDF and vector draws.
-p_proj_unif <- function(x, p) {
-  p <- as.integer(p)
-  a <- (p - 1) / 2
-  cdf <- pbeta((as.numeric(x) + 1) / 2, a, a)
-  if (p <= 5L) cdf[is.na(cdf)] <- 0 # sphunif's low-dimensional edge case
-  matrix(cdf, ncol = 1L)
-}
-
 # Legendre coefficients of the density of mu'X, truncated at
 # control$profile_l_max with a control$profile_quad_n-point rule
-small_circle_legendre_coefs <- function(kappa, nu, control = list()) {
-  l_max <- as.integer(control$profile_l_max %||% 200L)
-  quad <- gauss_legendre(as.integer(control$profile_quad_n %||% 400L))
-  legendre_matrix <- cpp_dp_legendre_matrix(quad$nodes, l_max = l_max)
-  h_values <- exp(-kappa * (quad$nodes - nu)^2 -
-    small_circle_log_norm_constant(kappa, nu))
-  raw_moments <- as.numeric(crossprod(legendre_matrix, quad$weights * h_values))
-  ell <- 0:l_max
-  coeffs <- ((2 * ell + 1) / 2) * raw_moments
-  coeffs[[1L]] <- 1
-
-  a0_error <- abs(((1 / 2) * raw_moments[[1L]]) - 1)
+small_circle_legendre_coefs <- function(kappa, nu, control) {
+  log_norm <- small_circle_log_norm_constant(kappa, nu)
+  coeffs <- as.numeric(legendre_coefficients(
+    function(z) exp(-kappa * (z - nu)^2 - log_norm),
+    as.integer(control$profile_l_max %||% 200L),
+    as.integer(control$profile_quad_n %||% 400L)
+  ))
+  a0_error <- abs(coeffs[[1L]] - 1)
   if (a0_error > 1e-10) {
     stop(sprintf(
       "Small Circle Legendre coefficient check failed: |a0 - 1| = %.3e.",
       a0_error))
   }
+  coeffs[[1L]] <- 1
   coeffs
 }
-# CDF of the projection omega'X at the thresholds in each row of x_matrix,
-# with one r = omega'mu per row, from the Legendre coefficients of the
-# projected density about mu
-small_circle_projection_cdf_legendre <- function(
-  x_matrix,
-  r,
-  coefficients
-) {
-  x_matrix <- as.matrix(x_matrix)
-  r <- pmin(pmax(as.numeric(r), -1), 1)
-  coefficients <- as.numeric(coefficients)
-  l_max <- length(coefficients) - 1L
-
-  if (length(r) != nrow(x_matrix) || any(!is.finite(r))) {
-    stop("r must be a finite vector of length nrow(x_matrix).")
-  }
-
-  x_matrix <- pmin(pmax(x_matrix, -1), 1)
-  out <- (x_matrix + 1) / 2
-  if (l_max < 1L) {
-    return(out)
-  }
-
-  p_r <- cpp_dp_legendre_matrix(r, l_max = l_max)
-  p_x <- cpp_dp_legendre_matrix(as.numeric(x_matrix), l_max = l_max + 1L)
-
-  for (ell in seq_len(l_max)) {
-    basis_ell <- matrix(
-      (p_x[, ell + 2L] - p_x[, ell]) / (2 * (2 * ell + 1)),
-      nrow = nrow(x_matrix),
-      ncol = ncol(x_matrix)
-    )
-    out <- out + sweep(
-      basis_ell,
-      1L,
-      coefficients[[ell + 1L]] * p_r[, ell + 1L],
-      FUN = "*"
-    )
-  }
-
-  pmin(pmax(out, 0), 1)
-}
-profile_small_circle <- function(
-  omega,
-  t_values,
-  theta,
-  distance_type = c("geodesic", "chordal"),
-  control = list()
-) {
-  distance_type <- match.arg(distance_type)
-  if (theta$kappa <= 0) {
-    uniform <- function(t, x) {
-      if (identical(distance_type, "geodesic")) (1 - cos(t)) / 2 else t^2 / 4
-    }
-    return(sphere_rotational_profile(t_values, distance_type, uniform,
-                                     clip = FALSE))
-  }
-
-  value <- function(t, x) {
-    coeffs <- small_circle_legendre_coefs(theta$kappa, theta$nu, control)
-    1 - drop(small_circle_projection_cdf_legendre(
-      x_matrix = matrix(x, nrow = 1L),
-      r = sum(as.numeric(omega) * theta$mu),
-      coefficients = coeffs
-    ))
-  }
-  sphere_rotational_profile(t_values, distance_type, value)
-}
-profile_small_circle_cvm_grid <- function(X, theta, control = list()) {
-  dot_products <- pmin(pmax(X %*% t(X), -1), 1)
-  if (theta$kappa <= 0) {
-    return((1 - dot_products) / 2)
-  }
-
-  coeffs <- small_circle_legendre_coefs(theta$kappa, theta$nu, control)
-  mu <- jp_normalize_unit_vector(theta$mu, arg_name = "mu",
-                                 min_length = ncol(X))
-  sphere_sample_profile_clip(1 - small_circle_projection_cdf_legendre(
-    x_matrix = dot_products,
-    r = as.numeric(X %*% mu),
-    coefficients = coeffs
-  ), dot_products)
+small_circle_profile_rows <- function(x, r, theta, control) {
+  1 - cpp_legendre_projection_cdf(
+    x, r, small_circle_legendre_coefs(theta$kappa, theta$nu, control))
 }
 
-profile_uniform_beta_mixture <- function(
-  omega,
-  t_values,
-  theta,
-  distance_type = c("geodesic", "chordal"),
-  control = list()
-) {
-  distance_type <- match.arg(distance_type)
-  r_value <- sum(as.numeric(omega) * theta$mu)
-  value <- function(t, x) {
-    if (abs(r_value - 1) <= 1e-12) {
-      1 - uniform_beta_mixture_cdf_y(y = (x + 1) / 2,
-                                     weight_uniform = theta$weight_uniform,
-                                     alpha = theta$alpha, beta = theta$beta)
-    } else if (abs(r_value + 1) <= 1e-12) {
-      uniform_beta_mixture_cdf_y(y = (1 - x) / 2,
-                                 weight_uniform = theta$weight_uniform,
-                                 alpha = theta$alpha, beta = theta$beta)
-    } else {
-      1 - drop(small_circle_projection_cdf_legendre(
-        x_matrix = matrix(x, nrow = 1L),
-        r = r_value,
-        coefficients = uniform_beta_mixture_legendre_coefs(theta, control)
-      ))
-    }
+# At the poles r = 1 and r = -1 the profiles are the CDF of y = (mu'X + 1) / 2
+uniform_beta_mixture_profile_rows <- function(x, r, theta, control) {
+  out <- 1 - cpp_legendre_projection_cdf(
+    x, r, uniform_beta_mixture_legendre_coefs(theta, control))
+  cdf_y <- function(y) {
+    uniform_beta_mixture_cdf_y(y, theta$weight_uniform, theta$alpha, theta$beta)
   }
-  sphere_rotational_profile(t_values, distance_type, value)
+  pole <- abs(r - 1) <= 1e-12
+  out[pole, ] <- 1 - cdf_y((x[pole, , drop = FALSE] + 1) / 2)
+  pole <- abs(r + 1) <= 1e-12
+  out[pole, ] <- cdf_y((1 - x[pole, , drop = FALSE]) / 2)
+  out
 }
-profile_uniform_beta_mixture_cvm_grid <- function(X, theta, control = list()) {
-  dot_products <- pmin(pmax(X %*% t(X), -1), 1)
-  r_values <- as.numeric(X %*% theta$mu)
-  out <- 1 - small_circle_projection_cdf_legendre(
-    x_matrix = dot_products,
-    r = r_values,
-    coefficients = uniform_beta_mixture_legendre_coefs(theta, control)
-  )
-
-  pos_idx <- which(abs(r_values - 1) <= 1e-12)
-  out[pos_idx, ] <- 1 - uniform_beta_mixture_cdf_y(
-    y = (dot_products[pos_idx, , drop = FALSE] + 1) / 2,
-    weight_uniform = theta$weight_uniform,
-    alpha = theta$alpha,
-    beta = theta$beta
-  )
-  neg_idx <- which(abs(r_values + 1) <= 1e-12)
-  out[neg_idx, ] <- uniform_beta_mixture_cdf_y(
-    y = (1 - dot_products[neg_idx, , drop = FALSE]) / 2,
-    weight_uniform = theta$weight_uniform,
-    alpha = theta$alpha,
-    beta = theta$beta
-  )
-
-  sphere_sample_profile_clip(out, dot_products)
-}
-beta_mixture2_legendre_expectations_one_beta <- function(alpha, beta, l_max,
-                                                         quad_n) {
-  l_max <- as.integer(l_max)
-  quad_n <- as.integer(quad_n)
-
-  n_nodes <- max(quad_n, as.integer(ceiling((l_max + 1L) / 2)))
-  jacobi <- beta_mixture2_gauss_jacobi(
-    n = n_nodes,
-    alpha = beta - 1,
-    beta = alpha - 1
-  )
-  legendre_matrix <- cpp_dp_legendre_matrix(jacobi$nodes, l_max = l_max)
-  as.numeric(crossprod(legendre_matrix, jacobi$weights))
-}
-uniform_beta_mixture_cdf_y <- function(
-  y,
-  weight_uniform,
-  alpha,
-  beta
-) {
-  y <- as.numeric(y)
-  out <- numeric(length(y))
-  out[y <= 0] <- 0
-  out[y >= 1] <- 1
-  active <- which(y > 0 & y < 1)
-  if (length(active) == 0L) {
-    return(out)
-  }
-
-  out[active] <- weight_uniform * y[active] +
-    (1 - weight_uniform) * pbeta(
-      y[active], shape1 = alpha, shape2 = beta)
-  pmin(pmax(out, 0), 1)
+uniform_beta_mixture_cdf_y <- function(y, weight_uniform, alpha, beta) {
+  y <- pmin(pmax(y, 0), 1)
+  pmin(pmax(weight_uniform * y + (1 - weight_uniform) * pbeta(y, alpha, beta),
+            0), 1)
 }
 # Legendre coefficients of the density of mu'X, truncated at
-# control$profile_l_max with a control$profile_quad_n-node rule
-uniform_beta_mixture_legendre_coefs <- function(theta, control = list()) {
+# control$profile_l_max, with the expectations of P_ell under the beta
+# component by a Gauss-Jacobi rule of control$profile_quad_n nodes or more
+uniform_beta_mixture_legendre_coefs <- function(theta, control) {
   l_max <- as.integer(control$profile_l_max %||% 150L)
-
-  beta_part <- beta_mixture2_legendre_expectations_one_beta(
-    alpha = theta$alpha,
-    beta = theta$beta,
-    l_max = l_max,
-    quad_n = as.integer(control$profile_quad_n %||% 100L)
+  jacobi <- beta_mixture2_gauss_jacobi(
+    max(as.integer(control$profile_quad_n %||% 100L),
+        as.integer(ceiling((l_max + 1L) / 2))),
+    alpha = theta$beta - 1,
+    beta = theta$alpha - 1
   )
-  ell <- 0:l_max
-  coeffs <- (1 - theta$weight_uniform) * (2 * ell + 1) * beta_part
+  beta_part <- as.numeric(crossprod(
+    cpp_dp_legendre_matrix(jacobi$nodes, l_max = l_max), jacobi$weights))
+  coeffs <- (1 - theta$weight_uniform) * (2 * (0:l_max) + 1) * beta_part
 
   if (any(!is.finite(coeffs))) {
     stop("Uniform-beta-mixture Legendre coefficient computation produced ",
@@ -363,10 +180,6 @@ uniform_beta_mixture_legendre_coefs <- function(theta, control = list()) {
 }
 
 small_circle_monotone_clip <- function(t_values, values, upper_bound) {
-  if (length(values) <= 1L) {
-    return(pmin(pmax(values, 0), 1))
-  }
-
   order_idx <- order(t_values)
   sorted_values <- pmin(pmax(values[order_idx], 0), 1)
   sorted_values <- cummax(sorted_values)
@@ -377,43 +190,28 @@ small_circle_monotone_clip <- function(t_values, values, upper_bound) {
   out
 }
 
+# Golub-Welsch: the nodes and weights of the n-point Gauss-Jacobi rule are the
+# eigenvalues of the Jacobi matrix and the squared first components of its
+# eigenvectors
 beta_mixture2_gauss_jacobi <- function(n, alpha, beta) {
-  n <- as.integer(n)
-  alpha <- as.numeric(alpha)
-  beta <- as.numeric(beta)
-  if (length(alpha) != 1L || !is.finite(alpha) || alpha <= -1 ||
-      length(beta) != 1L || !is.finite(beta) || beta <= -1) {
+  shapes <- c(alpha, beta)
+  if (length(shapes) != 2L || !all(is.finite(shapes) & shapes > -1)) {
     stop("Gauss-Jacobi parameters must be finite and greater than -1.")
   }
 
   ab <- alpha + beta
-
-  diagonal <- numeric(n)
-  diagonal[[1L]] <- (beta - alpha) / (ab + 2)
-  if (n > 1L) {
-    k_diag <- seq_len(n - 1L)
-    diagonal[-1L] <- (beta^2 - alpha^2) /
-      ((2 * k_diag + ab) * (2 * k_diag + ab + 2))
-
-    k_off <- seq_len(n - 1L)
-    numerator <- 4 * k_off * (k_off + alpha) * (k_off + beta) * (k_off + ab)
-    denominator <- (2 * k_off + ab)^2 * ((2 * k_off + ab)^2 - 1)
-    # Cancel 1 + ab at k = 1 to avoid a removable singularity.
-    numerator[[1L]] <- 4 * (1 + alpha) * (1 + beta)
-    denominator[[1L]] <- (2 + ab)^2 * (3 + ab)
-    offdiag <- sqrt(numerator / denominator)
-  } else {
-    offdiag <- numeric(0L)
-  }
-
-  jacobi_matrix <- matrix(0, nrow = n, ncol = n)
-  diag(jacobi_matrix) <- diagonal
-  if (n > 1L) {
-    jacobi_matrix[cbind(seq_len(n - 1L), seq_len(n - 1L) + 1L)] <- offdiag
-    jacobi_matrix[cbind(seq_len(n - 1L) + 1L, seq_len(n - 1L))] <- offdiag
-  }
+  k <- seq_len(n - 1L)
+  numerator <- 4 * k * (k + alpha) * (k + beta) * (k + ab)
+  denominator <- (2 * k + ab)^2 * ((2 * k + ab)^2 - 1)
+  # Cancel 1 + ab at k = 1 to avoid a removable singularity
+  numerator[1L] <- 4 * (1 + alpha) * (1 + beta)
+  denominator[1L] <- (2 + ab)^2 * (3 + ab)
+  jacobi_matrix <- diag(c((beta - alpha) / (ab + 2),
+                          (beta^2 - alpha^2) /
+                            ((2 * k + ab) * (2 * k + ab + 2))), nrow = n)
+  jacobi_matrix[cbind(k, k + 1L)] <- jacobi_matrix[cbind(k + 1L, k)] <-
+    sqrt(numerator / denominator)[k]
 
   eig <- eigen(jacobi_matrix, symmetric = TRUE)
-  order_idx <- order(eig$values)
-  list(nodes = eig$values[order_idx], weights = eig$vectors[1L, order_idx]^2)
+  list(nodes = rev(eig$values), weights = rev(eig$vectors[1L, ]^2))
 }
