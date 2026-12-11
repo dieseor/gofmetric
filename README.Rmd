@@ -18,10 +18,13 @@ cat(
   badger::badge_license(license = "GPLv3", color = "blue",
                         url = "https://www.gnu.org/licenses/gpl-3.0"),
   badger::badge_github_actions(action = "R-CMD-check"),
+  "<br>\n",
   badger::badge_github_actions(action = "test-coverage"),
   badger::badge_codecov()
 )
 ```
+
+<br clear="right">
 
 ## Overview
 

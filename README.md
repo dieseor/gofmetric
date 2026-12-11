@@ -4,9 +4,12 @@
 GPLv3](https://img.shields.io/badge/license-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![R build
 status](https://github.com/dieseor/gofmetric/workflows/R-CMD-check/badge.svg)](https://github.com/dieseor/gofmetric/actions)
+<br>
 [![R build
 status](https://github.com/dieseor/gofmetric/workflows/test-coverage/badge.svg)](https://github.com/dieseor/gofmetric/actions)
 [![](https://codecov.io/gh/dieseor/gofmetric/branch/main/graph/badge.svg)](https://app.codecov.io/gh/dieseor/gofmetric)
+
+<br clear="right">
 
 ## Overview
 
