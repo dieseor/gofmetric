@@ -23,3 +23,17 @@ spherical_time_profile_block_r <- function(radii, rho, center_s, time_nodes,
   }
   pmin(pmax(out, 0), 1)
 }
+
+# Mean Gaussian log-likelihood of the rows of x under N(theta$mu, theta$Sigma):
+# the reference for the analytic scores of the restricted Gaussian models.
+gaussian_mean_loglik <- function(x, theta) {
+  mean(mvtnorm::dmvnorm(x, theta$mu, theta$Sigma, log = TRUE))
+}
+
+# Restricted single-spiked normal sample: N(theta, I + lambda u u'), with
+# u = theta / |theta|.
+rrestricted_spiked_normal <- function(n, theta, lambda) {
+  theta <- normalize_restricted_spiked_normal_theta(
+    list(theta = theta, lambda = lambda))
+  mvtnorm::rmvnorm(n, mean = theta$theta, sigma = theta$Sigma)
+}

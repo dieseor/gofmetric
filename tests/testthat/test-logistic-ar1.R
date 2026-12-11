@@ -168,7 +168,7 @@ test_that("AR(1) cubic roots contain the profile-likelihood maximizer", {
       centered <- sweep(z, 2L, colMeans(z), FUN = "-")
       weights <- rep(1 / nrow(z), nrow(z))
 
-      global <- fit_logistic_gaussian_ar1_rho_global(
+      rho <- fit_logistic_gaussian_ar1_rho_global(
         centered,
         weights
       )
@@ -186,14 +186,15 @@ test_that("AR(1) cubic roots contain the profile-likelihood maximizer", {
         )
 
       expect_gte(
-        global$objective + 1e-11,
+        logistic_gaussian_ar1_profile_loglik_from_moments(rho, moments) +
+          1e-11,
         optimize_loglik
       )
 
       # In ordinary interior cases both approaches should agree closely.
-      if (!global$at_boundary) {
+      if (abs(rho) < 0.995 - 1e-12) {
         expect_equal(
-          global$rho,
+          rho,
           optimize_fit$rho,
           tolerance = 1e-6
         )

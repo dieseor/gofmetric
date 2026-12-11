@@ -283,23 +283,21 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
     lg_theta, control = list(derivative_method = "quadrature"), light = TRUE,
     keep_profiles = FALSE, n_cores = 1L
   )
-  prep_n <- prep_mvnormal_fast(
+  prep_n <- normal_spec$fast_multiplier_prepare(
     normal_spec,
     z,
     normal_theta,
     ks_n,
     ks_n,
-    list(derivative_method = "quadrature"),
-    "both"
+    list(derivative_method = "quadrature")
   )
-  prep_l <- prep_logistic_gaussian_fast(
+  prep_l <- lg_spec$fast_multiplier_prepare(
     lg_spec,
     simplex_data,
     lg_theta,
     ks_l,
     ks_l,
-    list(derivative_method = "quadrature"),
-    "both"
+    list(derivative_method = "quadrature")
   )
   expect_equal(prep_l$D$derivative_sorted,
                prep_n$D$derivative_sorted, tolerance = 2e-12)

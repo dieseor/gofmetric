@@ -23,19 +23,14 @@ gaussian_score_matrix_vech <- function(
   Sigma_inv <- solve(0.5 * (Sigma + t(Sigma)))
   centered <- sweep(x, 2L, mu, FUN = "-")
   score_mu <- centered %*% Sigma_inv
-  transformed <- score_mu
+  # Column (i, j) of vech: 0.5 * (s_i s_j - Sigma_inv[i, j]), doubled off the
+  # diagonal (the factor 0.5 or 1 is exact).
   index <- which(lower.tri(Sigma, diag = TRUE), arr.ind = TRUE)
-  score_sigma <- vapply(seq_len(nrow(index)), function(k) {
-    i <- index[k, 1L]
-    j <- index[k, 2L]
-    symmetry_factor <- if (i == j) 1 else 2
-    0.5 * symmetry_factor * (
-      transformed[, i] * transformed[, j] - Sigma_inv[i, j]
-    )
-  }, numeric(nrow(x)))
-  if (is.null(dim(score_sigma))) {
-    score_sigma <- matrix(score_sigma, nrow = nrow(x))
-  }
+  score_sigma <- sweep(
+    sweep(score_mu[, index[, 1L], drop = FALSE] *
+            score_mu[, index[, 2L], drop = FALSE], 2L, Sigma_inv[index]),
+    2L, 0.5 * vech(2 - diag(nrow(Sigma))), FUN = "*"
+  )
   switch(
     unknown_param,
     mu = score_mu,
@@ -66,16 +61,6 @@ gaussian_fisher_information_vech <- function(
       output
     }
   )
-}
-gaussian_mle_influence_matrix_vech <- function(
-  x,
-  mu,
-  Sigma,
-  unknown_param = "both"
-) {
-  score <- gaussian_score_matrix_vech(x, mu, Sigma, unknown_param)
-  information <- gaussian_fisher_information_vech(Sigma, unknown_param)
-  score %*% solve(information)
 }
 # Fixed numerical settings; gof_test() only lets the user change, and
 # validates, the Monte Carlo tolerance and batch size (control$quadform_control)
@@ -125,8 +110,10 @@ gaussian_fast_prep <- function(
   # S_obs contains the Gaussian MLE influence for the free mean and covariance
   # coordinates. It already includes the inverse information applied to the
   # score, so the generic fast correction uses the identity for Vhat.
-  S_obs <- gaussian_mle_influence_matrix_vech(
-    z, theta_hat$mu, theta_hat$Sigma, unknown_param = unknown_param)
+  S_obs <- gaussian_score_matrix_vech(z, theta_hat$mu, theta_hat$Sigma,
+                                      unknown_param = unknown_param) %*%
+    solve(gaussian_fisher_information_vech(theta_hat$Sigma,
+                                           unknown_param = unknown_param))
   Vhat <- diag(ncol(S_obs))
 
   if (identical(derivative_control$derivative_method, "quadrature")) {
@@ -195,7 +182,7 @@ make_gaussian_spec <- function(name, label,
     fit_theta = fit_theta,
     distance_matrix = distance_matrix,
     profile_eval = function(omega, t, theta, control = list()) {
-      omega <- point(omega, theta, control)
+      omega <- point(omega, theta)
       g <- gauss(theta)
       drop(evaluate_mvnorm_profile(
         shift_matrix = matrix(g$mu - omega, nrow = 1L),
@@ -217,7 +204,7 @@ make_gaussian_spec <- function(name, label,
       ) {
         # Profiles at the sample points, one row of thresholds per center
         g <- gauss(theta)
-        z <- coords(data, control)
+        z <- coords(data)
         shift_matrix <- matrix(rep(g$mu, each = nrow(z)), nrow = nrow(z),
                                ncol = length(g$mu)) - z
         evaluate_mvnorm_profile(

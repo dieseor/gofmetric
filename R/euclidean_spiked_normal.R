@@ -15,13 +15,10 @@ normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL) 
     stop("Restricted-spiked normal theta requires a finite non-empty theta ",
          "vector.")
   }
-  ambient_dim <-
-    as.integer(ambient_dim %||% theta$ambient_dim %||% length(theta_vector))
-  if (length(ambient_dim) != 1L || !is.finite(ambient_dim) ||
-      ambient_dim < 1L ||
-      length(theta_vector) != ambient_dim) {
-    stop("Restricted-spiked normal theta has incompatible ambient dimension.")
-  }
+  ambient_dim <- theta_ambient_dim(
+    ambient_dim, theta, n_coords = length(theta_vector),
+    message = paste("Restricted-spiked normal theta has incompatible",
+                    "ambient dimension."))
   if (length(lambda) != 1L || !is.finite(lambda) || lambda < 0 ||
       (lambda == 0 && !allow_boundary_lambda_zero)) {
     stop("Restricted-spiked normal lambda must be a strictly positive ",
@@ -43,27 +40,6 @@ normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL) 
     Sigma = Sigma,
     ambient_dim = ambient_dim
   )
-}
-rrestricted_spiked_normal <- function(n, theta, lambda) {
-  n <- as.integer(n)
-  normalized <- normalize_restricted_spiked_normal_theta(
-    list(theta = theta, lambda = lambda)
-  )
-  mvtnorm::rmvnorm(n, mean = normalized$theta, sigma = normalized$Sigma)
-}
-restricted_spiked_normal_loglik <- function(x, theta, weights = NULL) {
-  prob_weights <- if (is.null(weights)) {
-    rep.int(1 / nrow(x), nrow(x))
-  } else {
-    normalize_probability_weights(weights)
-  }
-  centered <- sweep(x, 2L, theta$theta, FUN = "-")
-  projections <- drop(centered %*% theta$u)
-  quadratic <- rowSums(centered^2) -
-    theta$lambda / (1 + theta$lambda) * projections^2
-  sum(prob_weights * (
-    -0.5 * (ncol(x) * log(2 * pi) + log1p(theta$lambda) + quadratic)
-  ))
 }
 restricted_spiked_normal_score_matrix <- function(x, theta) {
   y <- sweep(x, 2L, theta$theta, FUN = "-")
@@ -137,12 +113,10 @@ restricted_spiked_normal_profile_at_tau <- function(tau, xbar, S) {
   projection <- drop(crossprod(u, xbar))
   if (projection < 0) u <- -u
   list(
-    tau = tau,
     lambda = expm1(tau),
     value = eig$values[[1L]] - tau,
     u = u,
-    r = drop(crossprod(u, xbar)),
-    leading_eigenvalue = eig$values[[1L]]
+    r = drop(crossprod(u, xbar))
   )
 }
 restricted_spiked_normal_profile_upper_tau <- function(xbar, S) {
@@ -157,28 +131,26 @@ restricted_spiked_normal_profile_upper_tau <- function(xbar, S) {
     stop("The restricted-spiked profile requires a lambda beyond ",
          "floating-point range.")
   }
-  list(tau_upper = tau_upper, q0 = q0, tail_bound_constant = C)
+  tau_upper
 }
 restricted_spiked_normal_profile_maximize <- function(
   xbar,
   S,
-  grid_size = 401L,
-  tol = sqrt(.Machine$double.eps)
+  grid_size = 401L
 ) {
-  grid_size <- as.integer(grid_size)
-  bound <- restricted_spiked_normal_profile_upper_tau(xbar, S)
+  tau_upper <- restricted_spiked_normal_profile_upper_tau(xbar, S)
   # A linear scan resolves interior maxima, while the quadratic scan also
   # diagnoses a profile maximum at the excluded boundary lambda = 0.  This is
   # necessary because a narrow positive-lambda maximum can lie before the
   # first point of a purely linear grid.
   grid_fraction <- seq(0, 1, length.out = grid_size)
   tau_grid <- sort(c(
-    bound$tau_upper * grid_fraction,
-    bound$tau_upper * grid_fraction^2
+    tau_upper * grid_fraction,
+    tau_upper * grid_fraction^2
   ))
   tau_grid <- tau_grid[c(
     TRUE,
-    diff(tau_grid) > sqrt(.Machine$double.eps) * max(1, bound$tau_upper)
+    diff(tau_grid) > sqrt(.Machine$double.eps) * max(1, tau_upper)
   )]
   n_grid <- length(tau_grid)
   profile_grid <- lapply(tau_grid, restricted_spiked_normal_profile_at_tau, xbar = xbar, S = S)
@@ -194,26 +166,13 @@ restricted_spiked_normal_profile_maximize <- function(
     optimum <- optimize(
       f = function(tau) -restricted_spiked_normal_profile_at_tau(tau, xbar, S)$value,
       interval = c(tau_grid[[index - 1L]], tau_grid[[index + 1L]]),
-      tol = tol
+      tol = sqrt(.Machine$double.eps)
     )
     restricted_spiked_normal_profile_at_tau(optimum$minimum, xbar, S)
   })
   all_candidates <- c(profile_grid[candidate_idx], refined)
   candidate_values <- vapply(all_candidates, `[[`, numeric(1L), "value")
-  best <- all_candidates[[which.max(candidate_values)]]
-  list(
-    best = best,
-    tau_grid = tau_grid,
-    profile_values = values,
-    local_candidate_indices = candidate_idx,
-    candidate_values = candidate_values,
-    tau_upper = bound$tau_upper,
-    q0 = bound$q0,
-    tail_bound_constant = bound$tail_bound_constant,
-    grid_size = grid_size,
-    profile_points_evaluated = n_grid,
-    tol = tol
-  )
+  all_candidates[[which.max(candidate_values)]]
 }
 fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, control = list()) {
   x <- data
@@ -223,48 +182,39 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, contr
       ambient_dim = ncol(x)
     ))
   }
-  prob_weights <- if (is.null(weights)) {
-    rep.int(1 / nrow(x), nrow(x))
-  } else {
-    normalize_probability_weights(weights)
-  }
+  prob_weights <- probability_weights(weights, nrow(x))
   xbar <- colSums(x * prob_weights)
   S <- mvnormal_weighted_covariance(x, prob_weights, xbar)
-  profile <- restricted_spiked_normal_profile_maximize(
-    xbar = xbar,
-    S = S,
-    grid_size = 401L,
-    tol = sqrt(.Machine$double.eps)
-  )
+  best <- restricted_spiked_normal_profile_maximize(xbar = xbar, S = S)
   radius_tolerance <- restricted_spiked_normal_radius_tolerance(x)
-  if (!is.finite(profile$best$r) || profile$best$r <= radius_tolerance) {
+  if (!is.finite(best$r) || best$r <= radius_tolerance) {
     stop(sprintf(
       paste0(
         "Restricted-spiked normal MLE stopped: the profiled radius r = u^T xbar ",
         "is numerically too close to zero (r = %.6e; tolerance = %.6e)."
       ),
-      profile$best$r, radius_tolerance
+      best$r, radius_tolerance
     ))
   }
   # Only bootstrap refits pass weights: a finite-sample weighted MLE may attain
   # its supremum at the excluded boundary lambda = 0, which is allowed there.
   allow_boundary_lambda_zero <- !is.null(weights)
-  if (profile$best$lambda == 0 && !allow_boundary_lambda_zero) {
+  if (best$lambda == 0 && !allow_boundary_lambda_zero) {
     stop(sprintf(
       paste0(
         "Restricted-spiked normal MLE stopped: the profiled lambda is numerically ",
         "at the excluded boundary lambda = 0 (lambda = %.6e)."
       ),
-      profile$best$lambda
+      best$lambda
     ))
   }
-  theta_hat <- profile$best$r * profile$best$u
+  theta_hat <- best$r * best$u
   normalize_restricted_spiked_normal_theta(
     list(
       theta = theta_hat,
-      lambda = profile$best$lambda,
+      lambda = best$lambda,
       allow_boundary_lambda_zero =
-        allow_boundary_lambda_zero && profile$best$lambda == 0
+        allow_boundary_lambda_zero && best$lambda == 0
     ),
     ambient_dim = ncol(x)
   )
@@ -281,7 +231,7 @@ make_restricted_spiked_normal_spec <- function() {
            positive_idx = rep(TRUE, theta$ambient_dim))
     },
     coords = normalize_mvnormal_data,
-    point = function(omega, theta, control) as.numeric(omega),
+    point = function(omega, theta) as.numeric(omega),
     distance_matrix = function(data, omega, control = list()) {
       cpp_euclidean_distance_matrix(data, normalize_mvnormal_data(omega, control))
     },

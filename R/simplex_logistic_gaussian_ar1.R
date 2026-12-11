@@ -26,13 +26,10 @@ normalize_logistic_gaussian_ar1_theta <- function(theta, ambient_dim = NULL) {
     stop("Logistic-Gaussian AR(1) rho must lie in (-1, 1).")
   }
 
-  ambient_dim <- as.integer(
-    ambient_dim %||% theta$ambient_dim %||% (length(mu_ilr) + 1L)
-  )
-  if (length(ambient_dim) != 1L || !is.finite(ambient_dim) ||
-      ambient_dim < 2L || length(mu_ilr) != ambient_dim - 1L) {
-    stop("Logistic-Gaussian AR(1) theta has incompatible dimension.")
-  }
+  ambient_dim <- theta_ambient_dim(
+    ambient_dim, theta, n_coords = length(mu_ilr),
+    message = "Logistic-Gaussian AR(1) theta has incompatible dimension.",
+    offset = 1L)
 
   d <- ambient_dim - 1L
   Sigma_ilr <- logistic_gaussian_ar1_covariance(d, rho)
@@ -137,11 +134,11 @@ logistic_gaussian_ar1_profile_loglik_from_moments <- function(rho, moments) {
 }
 fit_logistic_gaussian_ar1_rho_global <- function(
   centered,
-  probability_weights,
-  rho_bound = 0.995,
-  root_imag_tol = 1e-9
+  probability_weights
 ) {
-
+  # rho is searched in [-0.995, 0.995]: a bound is the estimate when no
+  # interior stationary root has a larger profile likelihood.
+  rho_bound <- 0.995
   centered <- as.matrix(centered)
   d <- ncol(centered)
 
@@ -166,7 +163,7 @@ fit_logistic_gaussian_ar1_rho_global <- function(
   roots <- polyroot(coefficients)
 
   real_roots <- Re(roots[
-    abs(Im(roots)) <= root_imag_tol *
+    abs(Im(roots)) <= 1e-9 *
       pmax(1, abs(Re(roots)))
   ])
 
@@ -188,18 +185,7 @@ fit_logistic_gaussian_ar1_rho_global <- function(
     moments = moments
   )
 
-  best <- which.max(objectives)
-
-  list(
-    rho = candidates[[best]],
-    objective = objectives[[best]],
-    method = "global_profile_cubic_roots",
-    stationary_roots = sort(interior_roots),
-    candidates = candidates,
-    candidate_objectives = objectives,
-    at_boundary = abs(candidates[[best]]) >= rho_bound - 1e-12,
-    moments = moments
-  )
+  candidates[[which.max(objectives)]]
 }
 fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control = list()) {
   z <- data$ilr
@@ -213,22 +199,18 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
     stop("The Logistic-Gaussian AR(1) model with unknown rho requires d >= 2.")
   }
 
-  probability_weights <- if (is.null(weights)) {
-    rep.int(1 / nrow(z), nrow(z))
-  } else {
-    normalize_probability_weights(weights)
-  }
+  prob_weights <- probability_weights(weights, nrow(z))
 
   # Exact profiled MLE:
   # for every fixed rho, the Gaussian MLE of mu is the weighted mean.
-  mu_hat <- colSums(z * probability_weights)
+  mu_hat <- colSums(z * prob_weights)
   centered <- sweep(z, 2L, mu_hat, FUN = "-")
 
-  rho_fit <- fit_logistic_gaussian_ar1_rho_global(centered = centered,
-                                 probability_weights = probability_weights)
+  rho_hat <- fit_logistic_gaussian_ar1_rho_global(
+    centered = centered, probability_weights = prob_weights)
 
   normalize_logistic_gaussian_ar1_theta(
-    list(mu_ilr = mu_hat, rho = rho_fit$rho),
+    list(mu_ilr = mu_hat, rho = rho_hat),
     ambient_dim = data$ambient_dim
   )
 }

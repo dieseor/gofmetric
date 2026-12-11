@@ -249,24 +249,12 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
       }
       gradient_mu[rows[[r]], ] <- drop(U %*% g)
       K <- 0.5 * U %*% H %*% t(U)
-      gradient_sigma[rows[[r]], ] <- sym_score_to_vech(K)
+      # Off-diagonal entries of vech(Sigma) appear twice in Sigma
+      gradient_sigma[rows[[r]], ] <- vech(K) * vech(2 - diag(q))
     }
   }
   list(F = F_value, derivative = cbind(gradient_mu, gradient_sigma))
 }
-sym_score_to_vech <- function(mat) {
-  mat <- as.matrix(mat)
-  idx <- which(lower.tri(mat, diag = TRUE), arr.ind = TRUE)
-  out <- numeric(nrow(idx))
-  for (i in seq_len(nrow(idx))) {
-    row_idx <- idx[i, 1L]
-    col_idx <- idx[i, 2L]
-    factor <- if (row_idx == col_idx) 1 else 2
-    out[[i]] <- factor * mat[row_idx, col_idx]
-  }
-  out
-}
-
 mvnormal_quadform_with_label <- function(control, label) {
   control$quadform_label <- control$quadform_label %||% label
   control
