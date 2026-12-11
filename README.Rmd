@@ -11,9 +11,7 @@ knitr::opts_chunk$set(
 )
 ```
 
-<img src="man/figures/logo.png" align="right" height="175" alt="gofmetric logo"/>
-
-# gofmetric
+# gofmetric <img src="man/figures/logo.png" align="right" height="175" alt="gofmetric logo"/>
 
 ```{r, badges, echo = FALSE, results = 'asis'}
 cat(
