@@ -69,35 +69,22 @@ fit_small_circle_theta <- function(
                        if (is.null(weights)) "Observed small-circle fit")
   list(mu = fit$mu, kappa = fit$kappa, nu = fit$nu, ambient_dim = 3L)
 }
-prep_small_circle_fast <- function(
-  spec,
-  data,
-  theta_hat,
-  ks_prep = NULL,
-  cvm_prep = NULL,
-  control = list()
-) {
+prep_small_circle_fast <- function(data, theta_hat, control) {
   mu <- theta_hat$mu
   kappa <- theta_hat$kappa
   nu <- theta_hat$nu
   basis <- jp_orthonormal_complement(mu)
 
   # Scores in the tangent coordinates of mu and in (kappa, nu)
-  score_matrix_fn <- function(sample, par) {
+  score_matrix_fn <- function(sample) {
     z <- pmin(pmax(as.numeric(sample %*% mu), -1), 1)
     cbind((sample %*% basis) * (-2 * kappa * (z - nu)),
           small_circle_component_scores(s = z, kappa = kappa, nu = nu))
   }
 
   prep_fast_score_model(
-    spec = spec,
-    data = data,
-    ks_prep = ks_prep,
-    cvm_prep = cvm_prep,
-    control = control,
-    par0 = c(0, 0, kappa, nu),
-    score_matrix_fn = score_matrix_fn,
-    sample_fn = function(n_aux, par) {
+    data, control, score_matrix_fn,
+    sample_fn = function(n_aux) {
       normalize_s2_data(r_sph_small_circle(n = n_aux, mu = mu, kappa = kappa,
                                            nu = nu), common_radius = FALSE)
     }
@@ -116,19 +103,17 @@ make_small_circle_spec <- function(distance_type = c("chordal", "geodesic")) {
       profile_small_circle(omega, t, theta, distance_type, control)
     },
     normalize_data = normalize_s2_data,
-    extras = list(
-      sample_profile_matrix_eval = function(
-        data,
-        distance_matrix,
-        theta,
-        control = list()
-      ) {
-        # Both distances are decreasing in x'y, so the profile at the sample
-        # depends only on the Gram matrix
-        profile_small_circle_cvm_grid(data, theta, control)
-      },
-      fast_multiplier_prepare = prep_small_circle_fast
-    )
+    sample_profile_matrix_eval = function(
+      data,
+      distance_matrix,
+      theta,
+      control = list()
+    ) {
+      # Both distances are decreasing in x'y, so the profile at the sample
+      # depends only on the Gram matrix
+      profile_small_circle_cvm_grid(data, theta, control)
+    },
+    fast_multiplier_prepare = prep_small_circle_fast
   )
 }
 

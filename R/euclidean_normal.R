@@ -82,15 +82,7 @@ fit_normal_theta <- function(
   mu_hat <- weighted_mean(x)
   list(mu = mu_hat, sigma = weighted_sigma(x, mu_hat))
 }
-prep_normal_fast <- function(
-  spec,
-  data,
-  theta_hat,
-  ks_prep = NULL,
-  cvm_prep = NULL,
-  control = list(),
-  unknown_param = "both"
-) {
+prep_normal_fast <- function(data, theta_hat, control, unknown_param) {
   par0 <- switch(
     unknown_param,
     mu = c(theta_hat$mu),
@@ -108,8 +100,10 @@ prep_normal_fast <- function(
     }
   }
 
-  score_matrix_fn <- function(sample, par) {
-    theta <- state_from_par(par)
+  # The fitted parameter as read back from par0: the auxiliary draws depend on
+  # the exp(log(sigma)) round trip
+  score_matrix_fn <- function(sample) {
+    theta <- state_from_par(par0)
     centered <- sample - theta$mu
     sigma_sq <- theta$sigma^2
 
@@ -126,23 +120,14 @@ prep_normal_fast <- function(
     )
   }
 
-  sample_fn <- function(n_aux, par) {
-    theta <- state_from_par(par)
+  sample_fn <- function(n_aux) {
+    theta <- state_from_par(par0)
     rnorm(n_aux, mean = theta$mu, sd = theta$sigma)
   }
 
-  prep_fast_score_model(
-    spec = spec,
-    data = data,
-    ks_prep = ks_prep,
-    cvm_prep = cvm_prep,
-    control = control,
-    par0 = par0,
-    score_matrix_fn = score_matrix_fn,
-    sample_fn = sample_fn
-  )
+  prep_fast_score_model(data, control, score_matrix_fn, sample_fn)
 }
-make_normal_spec <- function(unknown_param = NULL) {
+make_normal_spec <- function(unknown_param) {
   new_model_spec(
     name = "normal",
     fit_theta = function(data, weights = NULL, null, control = list()) {
@@ -161,13 +146,10 @@ make_normal_spec <- function(unknown_param = NULL) {
       )
     },
     normalize_data = normalize_normal_data,
-    n_obs = length,
     observation_at = function(data, idx) data[[idx]],
-    extras = list(
-      fast_multiplier_prepare = function(...) {
-        prep_normal_fast(..., unknown_param = unknown_param)
-      }
-    )
+    fast_multiplier_prepare = function(...) {
+      prep_normal_fast(..., unknown_param = unknown_param)
+    }
   )
 }
 
@@ -223,31 +205,23 @@ fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list
     ambient_dim = ncol(x)
   )
 }
-prep_normal_sigma_Id_fast <- function(spec, data, theta_hat, ks_prep = NULL,
-                          cvm_prep = NULL, control = list()) {
+prep_normal_sigma_Id_fast <- function(data, theta_hat, control) {
   d <- theta_hat$ambient_dim
   par0 <- c(theta_hat$mu, theta_hat$sigma)
   state_from_par <- function(par) {
     sigma <- par[[d + 1L]]
     list(mu = par[seq_len(d)], sigma = sigma, sigma2 = sigma^2)
   }
-  score_matrix_fn <- function(sample, par) {
-    normal_sigma_Id_score_matrix(sample, state_from_par(par))
+  score_matrix_fn <- function(sample) {
+    normal_sigma_Id_score_matrix(sample, state_from_par(par0))
   }
-  sample_fn <- function(n_aux, par) {
-    state <- state_from_par(par)
+  sample_fn <- function(n_aux) {
+    state <- state_from_par(par0)
     rnormal_sigma_Id(n_aux, state$mu, state$sigma)
   }
   fisher_hat <- normal_sigma_Id_fisher_information(theta_hat)
   prep_fast_score_model(
-    spec = spec,
-    data = data,
-    ks_prep = ks_prep,
-    cvm_prep = cvm_prep,
-    control = control,
-    par0 = par0,
-    score_matrix_fn = score_matrix_fn,
-    sample_fn = sample_fn,
+    data, control, score_matrix_fn, sample_fn,
     Vhat = fisher_hat,
     vhat_method = "normal_sigma_Id_analytic_fisher",
     default_mc_size = 10000L

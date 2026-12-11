@@ -254,21 +254,24 @@ test_that("the cardioid FAST guard keeps its inclusive absolute boundary", {
     rho = -1e-8
   )
   reason <- "cardioid_rho_zero_nonidentification"
-  expect_identical(spec$fast_multiplier_fallback(x, theta, list()), reason)
+  expect_identical(spec$fast_multiplier_fallback(theta), reason)
   theta$rho <- 2e-8
-  expect_null(spec$fast_multiplier_fallback(x, theta, list()))
+  expect_null(spec$fast_multiplier_fallback(theta))
 })
 
 test_that("cardioid fast score matches finite differences of the log density", {
   set.seed(3)
   x <- rotasym::r_unif_sphere(25L, p = 3L)
   mu <- c(0.3, -0.5, 0.8) / sqrt(0.98)
-  local_mocked_bindings(prep_fast_score_model = function(par0, score_matrix_fn, ...) {
-    list(par0 = par0, score = score_matrix_fn)
+  local_mocked_bindings(prep_fast_score_model = function(data, control,
+                                                         score_matrix_fn, ...) {
+    list(score = score_matrix_fn)
   })
   for (k in 1:6) {
     for (rho in if (k %% 2L == 0L) c(-0.45, 0.45) else 0.45) {
-      prep <- prep_cardioid_fast(NULL, x, list(mu = mu, rho = rho), k = k)
+      prep <- prep_cardioid_fast(x, list(mu = mu, rho = rho), list(), k = k)
+      # Tangent coordinates of mu and rho
+      par0 <- c(0, 0, rho)
       # mu moves along the tangent basis and is projected back to the sphere
       basis <- jp_orthonormal_complement(mu)
       loglik <- function(par) {
@@ -278,9 +281,9 @@ test_that("cardioid fast score matches finite differences of the log density", {
       h <- 1e-6
       numeric_score <- sapply(1:3, function(j) {
         e <- replace(numeric(3L), j, h)
-        (loglik(prep$par0 + e) - loglik(prep$par0 - e)) / (2 * h)
+        (loglik(par0 + e) - loglik(par0 - e)) / (2 * h)
       })
-      expect_equal(unname(prep$score(x, prep$par0)), numeric_score,
+      expect_equal(unname(prep$score(x)), numeric_score,
                    tolerance = 1e-7)
     }
   }

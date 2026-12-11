@@ -83,25 +83,21 @@ test_that("vMF fast multiplier preparation has the expected dimensions and sign 
   x <- normalize_vmf_data(rotasym::r_vMF(9, mu = c(1, 0, 0), kappa = 2))
   theta_hat <- fit_vmf_theta(x, weights = NULL, null = list(type = "composite"))
   spec <- make_vmf_spec("geodesic")
-  # KS and CvM share the sample preparation
-  ks_prep <- prep_sample_obs(x, x, spec, theta_hat, control = list(),
-                             light = TRUE, keep_profiles = FALSE, n_cores = 1L)
+  sorted <- prep_sample_obs(x, spec, theta_hat, control = list(),
+                            light = TRUE, keep_profiles = FALSE,
+                            n_cores = 1L)$sorted_distance_matrix
   prep <- spec$fast_multiplier_prepare(
-    spec = spec,
     data = x,
     theta_hat = theta_hat,
-    ks_prep = ks_prep,
-    cvm_prep = ks_prep,
-    control = list(
-      derivative_method = "quadrature",
-      derivative_mc_size = 3000L,
-      derivative_mc_seed = 123L
-    )
+    control = list(derivative_method = "quadrature")
   )
+  D <- do.call(rbind, lapply(seq_len(nrow(x)), function(i) {
+    prep$derivative(i, sorted[i, ])
+  }))
 
   expect_equal(dim(prep$S_obs), c(nrow(x), 3))
   expect_equal(dim(prep$Vhat), c(3, 3))
-  expect_equal(dim(prep$D$derivative_sorted), c(nrow(x)^2, 3L))
+  expect_equal(dim(D), c(nrow(x)^2, 3L))
 
   q <- length(theta_hat$mu) - 1L
   A_q_kappa <- A_q(theta_hat$kappa, q)
@@ -110,10 +106,8 @@ test_that("vMF fast multiplier preparation has the expected dimensions and sign 
     theta_hat$mu, theta_hat$mu)
   expect_equal(prep$Vhat, var_X, tolerance = 1e-8)
 
-  correction_v <-
-    prep$S_obs %*% solve(prep$Vhat) %*% t(prep$D$derivative_sorted)
-  correction_a <- -prep$S_obs %*% solve(dot_psi_xi(theta_hat$xi, q)) %*%
-    t(prep$D$derivative_sorted)
+  correction_v <- prep$S_obs %*% solve(prep$Vhat) %*% t(D)
+  correction_a <- -prep$S_obs %*% solve(dot_psi_xi(theta_hat$xi, q)) %*% t(D)
   expect_equal(correction_v, correction_a, tolerance = 1e-8)
 })
 
@@ -123,14 +117,9 @@ test_that("vMF score-MC derivative sign agrees with a finite-difference sanity c
   x <- normalize_vmf_data(rotasym::r_vMF(8, mu = theta_hat$mu,
                                          kappa = theta_hat$kappa))
   spec <- make_vmf_spec("geodesic")
-  ks_prep <- prep_sample_obs(x, x, spec, theta_hat, control = list(),
-                             light = TRUE, keep_profiles = FALSE, n_cores = 1L)
   prep <- spec$fast_multiplier_prepare(
-    spec = spec,
     data = x,
     theta_hat = theta_hat,
-    ks_prep = ks_prep,
-    cvm_prep = NULL,
     control = list(
       derivative_method = "score_mc",
       derivative_mc_size = 30000L,
@@ -142,8 +131,7 @@ test_that("vMF score-MC derivative sign agrees with a finite-difference sanity c
   # auxiliary scores within the ball
   omega <- x[1L, ]
   t <- 0.5
-  within <- prep$D$aux_sorted_distance_matrix[1L, ] <= t
-  inside <- prep$D$aux_order_matrix[1L, within]
+  inside <- spec$distance_matrix(prep$aux_sample, x)[, 1L] <= t
   derivative <- colSums(prep$Psi_aux[inside, , drop = FALSE]) /
     nrow(prep$Psi_aux)
 

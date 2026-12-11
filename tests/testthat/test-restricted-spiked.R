@@ -142,19 +142,8 @@ test_that("restricted-spiked fast preparation uses its own score and Fisher info
   x <- rrestricted_spiked_normal(80L, c(0.8, -0.3), 2)
   spec <- make_restricted_spiked_normal_spec()
   theta_hat <- spec$fit_theta(x, null = list(type = "composite"))
-  # KS and CvM share the sample preparation
-  ks_prep <- prep_sample_obs(
-    x,
-    build_sample_omega_grid(spec, x),
-    spec,
-    theta_hat,
-    control = list(),
-    light = TRUE,
-    keep_profiles = FALSE,
-    n_cores = 1L
-  )
   prep <- spec$fast_multiplier_prepare(
-    spec, x, theta_hat, ks_prep, ks_prep,
+    x, theta_hat,
     control = list(derivative_method = "score_mc", derivative_mc_size = 400L,
                    derivative_mc_seed = 4109L)
   )

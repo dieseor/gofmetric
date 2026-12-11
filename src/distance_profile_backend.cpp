@@ -129,9 +129,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     Rcpp::NumericMatrix score_block,
     Rcpp::IntegerMatrix obs_order_matrix,
     Rcpp::IntegerMatrix tie_end_matrix,
-    Rcpp::NumericMatrix correction_matrix,
-    const bool compute_ks,
-    const bool compute_cvm) {
+    Rcpp::NumericMatrix correction_matrix) {
   const int n_reps = centered_weights.nrow();
   const int n = centered_weights.ncol();
   const int n_centers = obs_order_matrix.nrow();
@@ -177,9 +175,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
 
     // Running sums of the weights
     std::fill(running.begin(), running.end(), 0.0);
-    if (compute_cvm) {
-      std::fill(center_cvm_sum.begin(), center_cvm_sum.end(), 0.0);
-    }
+    std::fill(center_cvm_sum.begin(), center_cvm_sum.end(), 0.0);
     int threshold = 0;
 
     // Add the observations by increasing distance to the center
@@ -202,24 +198,18 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
           const double process =
             (running[static_cast<std::size_t>(rep)] - correction_column[rep]) /
             root_n;
-          if (compute_ks) {
-            const double absolute_process = std::abs(process);
-            if (absolute_process > ks[rep]) {
-              ks[rep] = absolute_process;
-            }
+          const double absolute_process = std::abs(process);
+          if (absolute_process > ks[rep]) {
+            ks[rep] = absolute_process;
           }
-          if (compute_cvm) {
-            center_cvm_sum[static_cast<std::size_t>(rep)] += process * process;
-          }
+          center_cvm_sum[static_cast<std::size_t>(rep)] += process * process;
         }
         ++threshold;
       }
     }
     // CvM: sum over centers
-    if (compute_cvm) {
-      for (int rep = 0; rep < n_reps; ++rep) {
-        cvm_sum[rep] += center_cvm_sum[static_cast<std::size_t>(rep)];
-      }
+    for (int rep = 0; rep < n_reps; ++rep) {
+      cvm_sum[rep] += center_cvm_sum[static_cast<std::size_t>(rep)];
     }
   }
 

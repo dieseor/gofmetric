@@ -62,23 +62,9 @@ test_that("logistic Gaussian fast preparation uses Gaussian MLE influence correc
     null = list(type = "composite"),
     control = list()
   )
-  # KS and CvM share the sample preparation
-  ks_prep <- prep_sample_obs(
-    x_data,
-    build_sample_omega_grid(spec, x_data),
-    spec,
-    theta_hat,
-    control = list(),
-    light = TRUE,
-    keep_profiles = FALSE,
-    n_cores = 1L
-  )
   prep <- spec$fast_multiplier_prepare(
-    spec = spec,
     data = x_data,
     theta_hat = theta_hat,
-    ks_prep = ks_prep,
-    cvm_prep = ks_prep,
     control = list(
       derivative_mc_size = 700L,
       derivative_mc_seed = 1102L
@@ -101,10 +87,10 @@ test_that("logistic Gaussian fast preparation uses Gaussian MLE influence correc
   expect_equal(dim(prep$S_obs), c(nrow(x), d + p_sigma))
   expect_equal(dim(prep$Psi_aux), c(700, d + p_sigma))
   expect_equal(dim(prep$Vhat), c(d + p_sigma, d + p_sigma))
-  expect_equal(dim(prep$D$aux_order_matrix), c(nrow(x), 700L))
+  expect_equal(dim(prep$aux_sample), c(700L, ncol(x)))
   expect_equal(prep$S_obs, expected_if, tolerance = 1e-12)
   expect_equal(prep$Vhat, diag(d + p_sigma), tolerance = 1e-12)
-  expect_lt(prep$vhat_diagnostics$score_mean_aux_norm, 0.35)
+  expect_lt(sqrt(sum(colMeans(prep$Psi_aux)^2)), 0.35)
 })
 
 test_that("AR(1) covariance has the intended structure and derivative", {

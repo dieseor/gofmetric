@@ -77,7 +77,7 @@ test_that("bootstrap inference counts ties and rejects at the inclusive cutoff",
   inference <- inference_summary(
     c(ks = 1, cvm = 2),
     list(ks = c(0.5, 1, 1.5), cvm = c(0.5, 1, 1.5)),
-    alpha = 1 / 4
+    alpha = 1 / 4, label = "test"
   )
 
   expect_identical(inference$ks$p_value, 3 / 4)
@@ -93,7 +93,6 @@ test_that("sample-based KS preparation uses the Proposition 3.4 candidate set", 
 
   ks_prep <- prep_sample_obs(
     data = x,
-    centers = build_sample_omega_grid(spec, x),
     spec = spec,
     theta_hat = theta_hat,
     control = list(),
@@ -127,17 +126,15 @@ test_that("lightweight and dense preparations give the same statistics", {
   normal <- make_normal_spec(unknown_param = "both")
   cases <- list(
     # 220 centers make four blocks of the lightweight preparation
-    list(data = x, spec = normal, centers = build_sample_omega_grid(normal, x)),
-    # CvM alone uses the data object as centers
-    list(data = y, spec = make_mvnormal_spec(unknown_param = "both"),
-         centers = y)
+    list(data = x, spec = normal),
+    list(data = y, spec = make_mvnormal_spec(unknown_param = "both"))
   )
   for (case in cases) {
     theta_hat <- case$spec$fit_theta(data = case$data, weights = NULL,
                                      null = list(type = "composite"),
                                      control = list())
     run <- function(light) {
-      prep_sample_obs(data = case$data, centers = case$centers,
+      prep_sample_obs(data = case$data,
                       spec = case$spec, theta_hat = theta_hat,
                       control = list(), light = light, keep_profiles = FALSE,
                       n_cores = 1L)
@@ -154,7 +151,8 @@ test_that("weighted profiles follow each center's distance order and ties", {
                                          c(0.5, 1, 1.5))
   expect_equal(result, rbind(c(1, 3, 6), c(6, 5, 3)) / 6)
   # One value for each tied distance
-  tied <- build_sorted_tie_end_matrix(rbind(c(0, 1, 1), c(0, 0, 2)))
+  tied <- sort_distance_matrix_rows(
+    rbind(c(0, 1, 1), c(0, 0, 2)))$tie_end_matrix
   result <- 3 * weighted_sample_profile_rows(rbind(1:3, 3:1), tied,
                                              c(-2, 0.5, 1.5))
   expect_equal(result, rbind(c(-2, 0, 0), c(2, 2, 0)))
@@ -185,35 +183,20 @@ test_that("the fast score Vhat defaults to the auxiliary score outer product", {
   spec <- make_normal_spec(unknown_param = "both")
   theta_hat <- spec$fit_theta(data = x, weights = NULL,
                               null = list(type = "composite"), control = list())
-  par0 <- c(theta_hat$mu, log(theta_hat$sigma))
+  mu <- theta_hat$mu
+  sigma <- theta_hat$sigma
 
-  score_matrix_fn <- function(sample, par) {
-    mu <- par[[1L]]
-    sigma <- exp(par[[2L]])
+  score_matrix_fn <- function(sample) {
     cbind((sample - mu) / sigma^2, -1 + ((sample - mu)^2) / sigma^2)
   }
 
-  sample_fn <- function(n_aux, par) {
-    stats::rnorm(n_aux, mean = par[[1L]], sd = exp(par[[2L]]))
+  sample_fn <- function(n_aux) {
+    stats::rnorm(n_aux, mean = mu, sd = sigma)
   }
 
-  ks_prep <- prep_sample_obs(
-    data = x,
-    centers = build_sample_omega_grid(spec, x),
-    spec = spec,
-    theta_hat = theta_hat,
-    control = list(),
-    light = TRUE,
-    keep_profiles = FALSE,
-    n_cores = 1L
-  )
   prep <- prep_fast_score_model(
-    spec = spec,
     data = x,
-    ks_prep = ks_prep,
-    cvm_prep = NULL,
     control = list(derivative_mc_size = 2000L, derivative_mc_seed = 901L),
-    par0 = par0,
     score_matrix_fn = score_matrix_fn,
     sample_fn = sample_fn
   )
@@ -224,24 +207,22 @@ test_that("the fast score Vhat defaults to the auxiliary score outer product", {
   expect_equal(dim(prep$S_obs), c(length(x), 2))
   expect_equal(dim(prep$Psi_aux), c(2000, 2))
   expect_equal(dim(prep$Vhat), c(2, 2))
-  expect_equal(dim(prep$D$aux_sorted_distance_matrix), c(length(x), 2000))
-  expect_lt(prep$vhat_diagnostics$score_mean_aux_norm, 0.12)
-  expect_gt(min(prep$vhat_diagnostics$Vhat_eigenvalues), 0)
+  expect_length(prep$aux_sample, 2000L)
+  expect_identical(prep$derivative_mc_size, 2000L)
+  expect_identical(prep$derivative_mc_seed, 901L)
+  expect_lt(sqrt(sum(colMeans(prep$Psi_aux)^2)), 0.12)
+  expect_gt(min(eigen(prep$Vhat, symmetric = TRUE)$values), 0)
 
   # An interior singular Vhat errors instead of falling back
   expect_error(
     prep_fast_score_model(
-      spec = spec,
       data = x,
-      ks_prep = NULL,
-      cvm_prep = NULL,
       control = list(derivative_mc_size = 400L, derivative_mc_seed = 79L),
-      par0 = par0,
       score_matrix_fn = score_matrix_fn,
       sample_fn = sample_fn,
       Vhat = matrix(1, 2L, 2L)
     ),
-    "singular or indefinite Vhat"
+    "singular, indefinite or ill-conditioned Vhat"
   )
 })
 
@@ -285,7 +266,7 @@ test_that("fast corrections are unchanged by caching and workers", {
     expect_identical(uncached$inference, cached$inference)
     cached
   }
-  # Deterministic corrections
+  # Deterministic corrections, always precomputed
   set.seed(1310L)
   x <- mvtnorm::rmvnorm(n = 10L, mean = c(0, 0), sigma = diag(2))
   sphere <- cbind(x, 2)
@@ -382,22 +363,11 @@ test_that("the compiled fast kernel matches the R reference with ties and extrem
                                         seed = 20260811L + extreme,
                                         extreme_weights = extreme)
     reference <- fast_kernel_reference(case$centered_weights, case$stream_prep)
-    for (requested in list(c(TRUE, TRUE), c(TRUE, FALSE), c(FALSE, TRUE))) {
-      compiled <- fast_sample_ks_cvm_stats_cpp(
-        centered_weight_block = case$centered_weights,
-        stream_prep = case$stream_prep,
-        compute_ks = requested[1], compute_cvm = requested[2])
-      if (requested[1]) {
-        expect_equal(compiled$ks, reference$ks, tolerance = 1e-12)
-      } else {
-        expect_null(compiled$ks)
-      }
-      if (requested[2]) {
-        expect_equal(compiled$cvm, reference$cvm, tolerance = 1e-12)
-      } else {
-        expect_null(compiled$cvm)
-      }
-    }
+    compiled <- fast_sample_ks_cvm_stats_cpp(
+      centered_weight_block = case$centered_weights,
+      stream_prep = case$stream_prep)
+    expect_equal(compiled$ks, reference$ks, tolerance = 1e-12)
+    expect_equal(compiled$cvm, reference$cvm, tolerance = 1e-12)
   }
 })
 

@@ -10,7 +10,7 @@ test_that("gof_test checks h0 and the names in its list arguments", {
   expect_error(gof_test(x, "normal", keep = list(), keep = NULL),
                "keep at most once")
   expect_error(gof_test(x, "normal", NULL, "fast", 2L, "ks", 7L, 1L, TRUE),
-               "arguments must be named")
+               "of \\.\\.\\. must be named")
   expect_error(gof_test(x, "normal", control = FALSE),
                "control must be a named list")
   expect_error(gof_test(x, "normal", control = list(derivative_mc_szie = NULL)),
@@ -85,7 +85,7 @@ test_that("gof_test checks the null hypothesis", {
                      "multiplier bootstrap"))
   s <- cbind(rbind(c(0, 0, 1), c(0, 1, 0), c(1, 0, 0)), c(.2, .5, .8))
   expect_error(gof_test(s, "spherical_time_mixture", bootstrap = "reestimated"),
-               "only.*fast")
+               "requires.*fast")
   expect_error(gof_test(s, "spherical_time_mixture", theta = list()),
                "requires.*composite")
   v <- rbind(c(1, 0, 0), c(0, 1, 0), c(0, 0, 1), c(.6, .8, 0))

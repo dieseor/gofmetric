@@ -177,26 +177,26 @@ test_that("the compiled joint profile matches the R reference and a cap", {
 
   # Rows of a prepared sample
   fixture <- sorted_cpp_fixture()
-  prepared <- fixture$spec$sample_profile_sorted_prepare(
-    data = fixture$spec$normalize_data(fixture$z, fixture$control),
+  data <- fixture$spec$normalize_data(fixture$z, fixture$control)
+  evaluate <- fixture$spec$sample_profile_sorted_block(
+    data = data,
     theta = fixture$fit,
     control = fixture$control
   )
   rows <- 1:4
-  radii <- fixture$sorted_distances[rows, , drop = FALSE]
-
-  optimized <- cpp_spherical_time_profile_block_sorted(radii = radii, rho = prepared$rho[rows],
-                                        center_s = prepared$center_s[rows],
-                                        time_nodes = prepared$time_nodes,
-                                        time_weights = prepared$time_weights,
-                                        coefficients = prepared$coefficients)
+  optimized <- evaluate(fixture$sorted_distances, rows)
+  quadrature <- spherical_time_temporal_quadrature(
+    fixture$fit$beta, n_nodes = fixture$control$time_quad_n)
   reference_r <- spherical_time_profile_block_r(
-    radii = radii,
-    rho = prepared$rho[rows],
-    center_s = prepared$center_s[rows],
-    time_nodes = prepared$time_nodes,
-    time_weights = prepared$time_weights,
-    coefficients = prepared$coefficients
+    radii = fixture$sorted_distances[rows, , drop = FALSE],
+    rho = data$x[rows, 3L],
+    center_s = data$s[rows],
+    time_nodes = quadrature$nodes,
+    time_weights = quadrature$weights,
+    coefficients = spherical_time_conditional_legendre_coefs(
+      fixture$fit$gamma, quadrature$nodes,
+      l_max = fixture$control$profile_l_max,
+      quad_n = fixture$control$profile_quad_n)
   )
 
   expect_equal(optimized, reference_r, tolerance = 1e-12)
@@ -220,7 +220,6 @@ test_that("parallel lightweight observed statistics equal serial statistics", {
   fixture <- sorted_cpp_fixture(n = 20L, seed = 20260806L)
   run <- function(n_cores) prep_sample_obs(
     data = fixture$spec$normalize_data(fixture$z, fixture$control),
-    centers = fixture$z,
     spec = fixture$spec,
     theta_hat = fixture$fit,
     control = fixture$control,

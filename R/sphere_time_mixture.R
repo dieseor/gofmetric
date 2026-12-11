@@ -58,11 +58,10 @@ spherical_time_spec_distance_matrix <- function(data, omega, control = list()) {
 
   out
 }
-spherical_time_spec_sample_profile_sorted_prepare <- function(
-  data,
-  theta,
-  control = list()
-) {
+# Evaluator of the profiles at the sample points `rows` with their sorted
+# radii, the rows of `radii`
+spherical_time_spec_sample_profile_sorted_block <- function(data, theta,
+                                                            control) {
   quadrature <- spherical_time_temporal_quadrature(
     theta$beta,
     n_nodes = as.integer(control$time_quad_n %||% 64L)
@@ -73,48 +72,28 @@ spherical_time_spec_sample_profile_sorted_prepare <- function(
     l_max = as.integer(control$profile_l_max %||% 100L),
     quad_n = as.integer(control$profile_quad_n %||% 400L)
   )
-
-  list(
-    rho = as.numeric(data$x[, 3L]),
-    center_s = as.numeric(data$s),
-    time_nodes = quadrature$nodes,
-    time_weights = quadrature$weights,
-    coefficients = coefficients
-  )
+  function(radii, rows) {
+    cpp_spherical_time_profile_block_sorted(
+      radii[rows, , drop = FALSE],
+      as.numeric(data$x[rows, 3L]),
+      as.numeric(data$s[rows]),
+      quadrature$nodes,
+      quadrature$weights,
+      coefficients
+    )
+  }
 }
-spherical_time_spec_sample_profile_sorted_block_eval <- function(
-  sorted_distance_matrix,
-  row_indices,
-  prepared
-) {
-  cpp_spherical_time_profile_block_sorted(
-    sorted_distance_matrix[row_indices, , drop = FALSE],
-    prepared$rho[row_indices],
-    prepared$center_s[row_indices],
-    prepared$time_nodes,
-    prepared$time_weights,
-    prepared$coefficients
-  )
-}
-prep_spherical_time_fast <- function(
-  spec,
-  data,
-  theta_hat,
-  ks_prep = NULL,
-  cvm_prep = NULL,
-  control = list()
-) {
+prep_spherical_time_fast <- function(data, theta_hat, control) {
   # Scores in the optimizer coordinates of both fits
+  par0 <- spherical_time_pack_par(theta_hat)
   prep_fast_score_model(
-    spec = spec,
-    data = data,
-    ks_prep = ks_prep,
-    cvm_prep = cvm_prep,
-    control = control,
-    par0 = spherical_time_pack_par(theta_hat),
-    score_matrix_fn = spherical_time_score_matrix,
-    sample_fn = function(n_aux, par) {
-      normalize_spherical_time_spec_data(sample_spherical_time_mixture(n_aux, par))
+    data, control,
+    score_matrix_fn = function(sample) {
+      spherical_time_score_matrix(sample, par0)
+    },
+    sample_fn = function(n_aux) {
+      normalize_spherical_time_spec_data(sample_spherical_time_mixture(n_aux,
+                                                                       par0))
     }
   )
 }
@@ -128,21 +107,14 @@ make_spherical_time_mixture_spec <- function() {
                                                       control = control))
     },
     distance_matrix = spherical_time_spec_distance_matrix,
-    # Fast bootstrap only: the sorted-block hooks give every observed profile
+    # Fast bootstrap only: the sorted-block hook gives every observed profile
     profile_eval = NULL,
     normalize_data = function(data, control = list()) {
       normalize_spherical_time_spec_data(data, common_radius = TRUE)
     },
-    n_obs = function(data) nrow(data$x),
-    observation_at = function(data, idx) c(data$x[idx, , drop = TRUE],
-                                           data$s[idx]),
-    extras = list(
-      sample_profile_sorted_prepare =
-        spherical_time_spec_sample_profile_sorted_prepare,
-      sample_profile_sorted_block_eval =
-        spherical_time_spec_sample_profile_sorted_block_eval,
-      fast_multiplier_prepare = prep_spherical_time_fast
-    )
+    sample_profile_sorted_block =
+      spherical_time_spec_sample_profile_sorted_block,
+    fast_multiplier_prepare = prep_spherical_time_fast
   )
 }
 

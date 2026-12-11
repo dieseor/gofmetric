@@ -162,18 +162,15 @@ make_mvnormal_spec <- function(unknown_param = "both") {
       cpp_euclidean_distance_matrix(data, normalize_mvnormal_data(omega, control))
     },
     normalize_data = normalize_mvnormal_data,
-    fast_prepare = function(spec, data, theta_hat, ks_prep = NULL,
-                            cvm_prep = NULL, control = list()) {
+    fast_prepare = function(data, theta_hat, control) {
       gaussian_fast_prep(
-        spec, data, data, theta_hat,
-        ks_coordinates = normalize_mvnormal_data,
+        data, data, theta_hat,
         sample_aux = function(n) {
           x <- mvtnorm::rmvnorm(n = n, mean = theta_hat$mu,
                                 sigma = theta_hat$Sigma)
           list(sample = x, z = x)
         },
-        ks_prep = ks_prep, cvm_prep = cvm_prep, control = control,
-        unknown_param = unknown_param
+        control = control, unknown_param = unknown_param
       )
     }
   )

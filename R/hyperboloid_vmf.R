@@ -29,37 +29,24 @@ fit_hvmf_theta <- function(data, weights = NULL, null,
     list(mu = fit$mu, kappa = fit$kappa)
   )
 }
-prep_hvmf_fast <- function(
-  spec,
-  data,
-  theta_hat,
-  ks_prep = NULL,
-  cvm_prep = NULL,
-  control = list()
-) {
-  derivative_control <- fast_parse_deriv_control(
-    control,
-    default_method = "quadrature"
-  )
-  if (identical(derivative_control$derivative_method, "quadrature")) {
+# Quadrature unless control$derivative_method asks for score Monte Carlo
+prep_hvmf_fast <- function(data, theta_hat, control) {
+  if (!identical(control$derivative_method, "score_mc")) {
     xi_hat <- theta_hat$xi
     S_obs <- hvmf_canonical_score_matrix(data, xi = xi_hat)
-
+    Vhat <- hvmf_canonical_information(xi_hat)
+    check_fast_vhat(Vhat, "HvMF quadrature fast multiplier preparation")
     grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
-    evaluate_derivative <- function(omega, thresholds) {
-      hvmf_profile_and_deriv_xi(
-        omega = omega,
-        xi = xi_hat,
-        t_values = thresholds,
-        grid_size = grid_size
-      )$derivative
-    }
-
-    return(prep_fast_quadrature_model(
-      S_obs, hvmf_canonical_information(xi_hat), xi_hat,
-      "analytic_fisher_information", ks_prep, cvm_prep, ks_prep$omega_grid,
-      data, evaluate_derivative,
-      validate_label = "HvMF quadrature fast multiplier preparation"
+    return(list(
+      S_obs = S_obs, Vhat = Vhat, vhat_method = "analytic_fisher_information",
+      derivative = function(i, thresholds) {
+        hvmf_profile_and_deriv_xi(
+          omega = data[i, ],
+          xi = xi_hat,
+          t_values = thresholds,
+          grid_size = grid_size
+        )$derivative
+      }
     ))
   }
 
@@ -69,7 +56,7 @@ prep_hvmf_fast <- function(
   eta <- mu[-1L]
 
   # Scores in (eta, log kappa), with mu = (sqrt(1 + |eta|^2), eta)
-  score_matrix_fn <- function(sample, par) {
+  score_matrix_fn <- function(sample) {
     minkowski_mu <- -sample[, 1L] * mu[[1L]] +
       rowSums(sample[, -1L, drop = FALSE] * rep(eta, each = nrow(sample)))
     location_score <- kappa * (
@@ -80,14 +67,8 @@ prep_hvmf_fast <- function(
   }
 
   prep_fast_score_model(
-    spec = spec,
-    data = data,
-    ks_prep = ks_prep,
-    cvm_prep = cvm_prep,
-    control = control,
-    par0 = c(eta, log(kappa)),
-    score_matrix_fn = score_matrix_fn,
-    sample_fn = function(n_aux, par) rhvmf_polar(n_aux, mu = mu, kappa = kappa)
+    data, control, score_matrix_fn,
+    sample_fn = function(n_aux) rhvmf_polar(n_aux, mu = mu, kappa = kappa)
   )
 }
 make_hvmf_spec <- function() {
@@ -111,9 +92,7 @@ make_hvmf_spec <- function() {
     normalize_data = function(data, control) {
       normalize_hvmf_hq_data(data, common_scale = TRUE)
     },
-    extras = list(
-      fast_multiplier_prepare = prep_hvmf_fast
-    )
+    fast_multiplier_prepare = prep_hvmf_fast
   )
 }
 

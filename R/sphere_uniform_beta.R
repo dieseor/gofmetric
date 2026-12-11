@@ -1,11 +1,4 @@
-prep_uniform_beta_mixture_fast <- function(
-  spec,
-  data,
-  theta_hat,
-  ks_prep = NULL,
-  cvm_prep = NULL,
-  control = list()
-) {
+prep_uniform_beta_mixture_fast <- function(data, theta_hat, control) {
   mu <- theta_hat$mu
   weight <- theta_hat$weight_uniform
   alpha <- theta_hat$alpha
@@ -14,7 +7,7 @@ prep_uniform_beta_mixture_fast <- function(
 
   # Scores in the tangent coordinates of mu and in (logit weight, log alpha,
   # log beta)
-  score_matrix_fn <- function(sample, par) {
+  score_matrix_fn <- function(sample) {
     z <- pmin(pmax(as.numeric(sample %*% mu), -1), 1)
     y <- rotational_clamp_unit_interval((z + 1) / 2, eps = 1e-12)
     log_b <- dbeta(y, alpha, beta, log = TRUE)
@@ -31,14 +24,8 @@ prep_uniform_beta_mixture_fast <- function(
   }
 
   prep_fast_score_model(
-    spec = spec,
-    data = data,
-    ks_prep = ks_prep,
-    cvm_prep = cvm_prep,
-    control = control,
-    par0 = c(0, 0, qlogis(weight), log(alpha), log(beta)),
-    score_matrix_fn = score_matrix_fn,
-    sample_fn = function(n_aux, par) {
+    data, control, score_matrix_fn,
+    sample_fn = function(n_aux) {
       normalize_s2_data(r_sph_uniform_beta_mixture(
         n = n_aux, mu = mu, weight_uniform = weight, alpha = alpha, beta = beta
       ), common_radius = FALSE)
@@ -79,27 +66,25 @@ make_uniform_beta_mixture_spec <- function(distance_type = c("chordal",
       profile_uniform_beta_mixture(omega, t, theta, distance_type, control)
     },
     normalize_data = normalize_s2_data,
-    extras = list(
-      # Refits start from the observed estimate unless a refit start is given
-      refit_from_estimate = TRUE,
-      sample_profile_matrix_eval = function(
-        data,
-        distance_matrix,
-        theta,
-        control = list()
-      ) {
-        # Both distances are decreasing in x'y, so the profile at the sample
-        # depends only on the Gram matrix
-        profile_uniform_beta_mixture_cvm_grid(data, theta, control)
-      },
-      fast_multiplier_fallback = function(data, theta_hat, control) {
-        if (min(theta_hat$alpha, theta_hat$beta) <= 1) {
-          return("uniform_beta_mixture_shape_nonregular")
-        }
-        NULL
-      },
-      fast_multiplier_prepare = prep_uniform_beta_mixture_fast
-    )
+    # Refits start from the observed estimate unless a refit start is given
+    refit_from_estimate = TRUE,
+    sample_profile_matrix_eval = function(
+      data,
+      distance_matrix,
+      theta,
+      control = list()
+    ) {
+      # Both distances are decreasing in x'y, so the profile at the sample
+      # depends only on the Gram matrix
+      profile_uniform_beta_mixture_cvm_grid(data, theta, control)
+    },
+    fast_multiplier_fallback = function(theta_hat) {
+      if (min(theta_hat$alpha, theta_hat$beta) <= 1) {
+        return("uniform_beta_mixture_shape_nonregular")
+      }
+      NULL
+    },
+    fast_multiplier_prepare = prep_uniform_beta_mixture_fast
   )
 }
 

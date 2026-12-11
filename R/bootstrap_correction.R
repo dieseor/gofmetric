@@ -1,31 +1,14 @@
 
 profile_deriv_cumtrapz <- function(grid, integrands) {
-  grid <- as.numeric(grid)
-  integrands <- as.matrix(integrands)
   increments <- 0.5 * diff(grid) *
     (integrands[-1L, , drop = FALSE] +
        integrands[-nrow(integrands), , drop = FALSE])
-  rbind(rep.int(0, ncol(integrands)), apply(increments, 2L, cumsum))
+  rbind(0, apply(increments, 2L, cumsum))
 }
 profile_deriv_interpolate_columns <- function(grid, cumulative, xout) {
-  grid <- as.numeric(grid)
-  cumulative <- as.matrix(cumulative)
-  xout <- as.numeric(xout)
-  values <- vapply(seq_len(ncol(cumulative)), function(j) {
-    approx(
-      x = grid,
-      y = cumulative[, j],
-      xout = xout,
-      rule = 2L,
-      ties = "ordered"
-    )$y
-  }, numeric(length(xout)))
-  matrix(
-    values,
-    nrow = length(xout),
-    ncol = ncol(cumulative),
-    dimnames = list(NULL, colnames(cumulative))
-  )
+  matrix(apply(cumulative, 2L, function(y) {
+    approx(grid, y, xout, rule = 2L, ties = "ordered")$y
+  }), nrow = length(xout))
 }
 bessel_ratio_over_u <- function(u, q) {
   u <- as.numeric(u)
@@ -136,11 +119,7 @@ evaluate_vmf_s1_deriv_table_xi <- function(table, t_values, distance_type) {
   list(F = cdf, derivative = derivative)
 }
 
-vmf_profile_deriv_table_xi <- function(
-  omega,
-  xi,
-  grid_size = 4097L
-) {
+vmf_profile_deriv_table_xi <- function(omega, xi, grid_size) {
   grid_size <- as.integer(grid_size)
   if (length(xi) == 2L) {
     return(vmf_s1_deriv_table_xi(omega, xi, grid_size))
@@ -158,7 +137,6 @@ vmf_profile_deriv_table_xi <- function(
     MC = C * projected$density
   )
   cumulative <- profile_deriv_cumtrapz(s_grid, integrands)
-  colnames(cumulative) <- colnames(integrands)
 
   list(
     grid = s_grid,
@@ -256,12 +234,7 @@ hvmf_canonical_information <- function(xi) {
     (B_value / kappa - B_prime) * tcrossprod(J_mu)
   (information + t(information)) / 2
 }
-hvmf_profile_deriv_table_xi <- function(
-  omega,
-  xi,
-  upper,
-  grid_size = 4097L
-) {
+hvmf_profile_deriv_table_xi <- function(omega, xi, upper, grid_size) {
   omega <- as.numeric(omega)
   xi <- as.numeric(xi)
   q <- length(xi) - 1L
@@ -298,7 +271,6 @@ hvmf_profile_deriv_table_xi <- function(
     ND = D * density
   )
   cumulative <- profile_deriv_cumtrapz(r_grid, integrands)
-  colnames(cumulative) <- colnames(integrands)
 
   list(
     grid = r_grid,
@@ -362,220 +334,62 @@ hvmf_profile_and_deriv_xi <- function(
     derivative = derivative
   )
 }
-fast_parse_deriv_control <- function(control = list(),
-                                     default_method = "score_mc",
-                                     default_mc_size = 1000L) {
-  derivative_method <- control$derivative_method %||% "auto"
-  if (derivative_method == "auto") derivative_method <- default_method
+# Auxiliary sample of score Monte Carlo: control$derivative_mc_size draws
+# (default `size`) by `draw(size)`, with control$derivative_mc_seed if given;
+# the caller's RNG state is restored afterwards
+draw_derivative_sample <- function(control, size, draw) {
+  size <- as.integer(control$derivative_mc_size %||% size)
   seed <- control$derivative_mc_seed
-  list(
-    derivative_method = derivative_method,
-    derivative_mc_size = as.integer(control$derivative_mc_size %||%
-                                      default_mc_size),
-    derivative_mc_seed = if (is.null(seed)) NULL else as.integer(seed)
-  )
-}
-# Diagnostics of Vhat read by fast_validate_vhat(); Psi_aux holds the
-# auxiliary scores of score-MC and is NULL for an analytic Vhat
-fast_vhat_diagnostics <- function(Vhat, par0, Psi_aux = NULL) {
-  Vhat <- as.matrix(Vhat)
-  # eigen() and rcond() only fail on non-finite entries, which fast_validate_vhat() reports
-  finite <- all(is.finite(Vhat))
-  eigenvalues <- if (finite) {
-    eigen((Vhat + t(Vhat)) / 2, symmetric = TRUE, only.values = TRUE)$values
-  } else rep.int(NA_real_, ncol(Vhat))
-  rcond_value <- if (finite) rcond(Vhat) else NA_real_
-  list(
-    score_mean_aux_norm = if (is.null(Psi_aux)) 0 else
-      sqrt(sum(colMeans(as.matrix(Psi_aux))^2)),
-    Vhat_eigenvalues = as.numeric(eigenvalues),
-    Vhat_rcond = as.numeric(rcond_value),
-    Vhat_condition_number = if (is.finite(rcond_value) && rcond_value > 0) {
-      1 / rcond_value
-    } else {
-      Inf
-    },
-    par0 = as.numeric(par0)
-  )
-}
-# Draw the auxiliary sample of score-MC, with control$derivative_mc_seed if
-# given; the caller's RNG state is restored afterwards
-draw_derivative_sample <- function(seed, draw) {
   if (!is.null(seed)) {
+    seed <- as.integer(seed)
     restore_rng <- save_rng_state()
     on.exit(restore_rng(), add = TRUE)
     set.seed(seed)
   }
-  draw()
+  list(aux_sample = draw(size), derivative_mc_size = size,
+       derivative_mc_seed = seed)
 }
-fast_validate_vhat <- function(
-  Vhat,
-  diagnostics,
-  label = "fast multiplier preparation",
-  # Aim to retain at least four significant digits in double precision.
-  rcond_tol = 1e-12
-) {
+# Stop unless Vhat is finite, positive definite and well conditioned: its
+# reciprocal condition number must exceed 1e-12, to retain about four
+# significant digits in double precision
+check_fast_vhat <- function(Vhat, label) {
   if (any(!is.finite(Vhat))) {
-    stop(sprintf(
-      "The %s produced a non-finite Vhat. par0 = %s",
-      label,
-      paste(signif(diagnostics$par0, 8), collapse = ", ")
-    ))
+    stop("The ", label, " produced a non-finite Vhat.", call. = FALSE)
   }
-
-  min_eig <- min(diagnostics$Vhat_eigenvalues)
-  if (min_eig <= 0) {
-    stop(sprintf(
-      paste(
-        "The %s produced a singular or indefinite Vhat.",
-        "min_eigenvalue = %.6e, rcond = %.6e, condition_number = %.6e,",
-        "score_mean_norm = %.6e, par0 = %s"
-      ),
-      label,
-      min_eig,
-      diagnostics$Vhat_rcond,
-      diagnostics$Vhat_condition_number,
-      diagnostics$score_mean_aux_norm,
-      paste(signif(diagnostics$par0, 8), collapse = ", ")
-    ))
-  }
-
-  if (!is.finite(diagnostics$Vhat_rcond) ||
-      diagnostics$Vhat_rcond <= rcond_tol) {
-    stop(sprintf(
-      paste(
-        "The %s produced an ill-conditioned Vhat.",
-        "rcond = %.6e <= %.6e, min_eigenvalue = %.6e, condition_number = %.6e,",
-        "score_mean_norm = %.6e, par0 = %s"
-      ),
-      label,
-      diagnostics$Vhat_rcond,
-      rcond_tol,
-      min_eig,
-      diagnostics$Vhat_condition_number,
-      diagnostics$score_mean_aux_norm,
-      paste(signif(diagnostics$par0, 8), collapse = ", ")
-    ))
+  min_eigenvalue <- min(eigen((Vhat + t(Vhat)) / 2, symmetric = TRUE,
+                              only.values = TRUE)$values)
+  rcond_value <- rcond(Vhat)
+  if (min_eigenvalue <= 0 || rcond_value <= 1e-12) {
+    stop(sprintf(paste("The %s produced a singular, indefinite or",
+                       "ill-conditioned Vhat: min_eigenvalue = %.6e,",
+                       "rcond = %.6e."),
+                 label, min_eigenvalue, rcond_value), call. = FALSE)
   }
 }
-# Score Monte Carlo derivative table: the auxiliary distances to each
-# center, sorted, with their orders (one row per center). The centers are the
-# KS centers, or the sample points when CvM is requested alone: the only
-# table the fast bootstrap reads.
-fast_score_mc_derivs <- function(spec, aux_sample, data, ks_prep, control) {
-  centers <- if (is.null(ks_prep)) data else ks_prep$omega_grid
-  aux_distances <- spec$distance_matrix(aux_sample, centers, control)
-  n_aux <- nrow(aux_distances)
-  n_centers <- ncol(aux_distances)
-  order_matrix <- t(vapply(seq_len(n_centers), function(j) {
-    as.integer(order(aux_distances[, j]))
-  }, integer(n_aux)))
-  sorted_distances <- matrix(0, nrow = n_centers, ncol = n_aux)
-  for (j in seq_len(n_centers)) {
-    sorted_distances[j, ] <- aux_distances[order_matrix[j, ], j]
-  }
-  list(aux_order_matrix = order_matrix,
-       aux_sorted_distance_matrix = sorted_distances)
-}
-prep_fast_score_model <- function(
-  spec,
-  data,
-  ks_prep = NULL,
-  cvm_prep = NULL,
-  control = list(),
-  par0,
-  score_matrix_fn,
-  sample_fn,
-  Vhat = NULL,
-  vhat_method = "score_outer_product",
-  default_mc_size = 1000L
-) {
-  derivative_control <- fast_parse_deriv_control(
-    control, default_mc_size = default_mc_size)
-  par0 <- as.numeric(par0)
-
-  S_obs <- as.matrix(score_matrix_fn(data, par0))
-
-  # The profile derivative is E[1{d(omega, X) <= t} psi(X)] under the fitted
-  # model. The auxiliary sample also estimates E[psi psi'] when needed.
-  aux_sample <- draw_derivative_sample(
-    derivative_control$derivative_mc_seed,
-    function() sample_fn(derivative_control$derivative_mc_size, par0)
-  )
-  Psi_aux <- as.matrix(score_matrix_fn(aux_sample, par0))
-
-  Vhat <- if (is.null(Vhat)) {
-    crossprod(Psi_aux) / nrow(Psi_aux)
-  } else {
-    as.matrix(Vhat)
-  }
-
-  vhat_diagnostics <- fast_vhat_diagnostics(Vhat, par0, Psi_aux)
-  fast_validate_vhat(
-    Vhat = Vhat,
-    diagnostics = vhat_diagnostics,
-    label = sprintf("fast multiplier preparation for model '%s'", spec$name)
-  )
-
-  list(
-    S_obs = S_obs,
-    Vhat = Vhat,
-    Psi_aux = Psi_aux,
-    vhat_method = vhat_method,
-    vhat_diagnostics = vhat_diagnostics,
-    derivative_mc_size = derivative_control$derivative_mc_size,
-    derivative_mc_seed = derivative_control$derivative_mc_seed %||% NA_integer_,
-    D = fast_score_mc_derivs(spec, aux_sample, data, ks_prep, control)
-  )
+# Score Monte Carlo preparation: the profile derivative is
+# E[1{d(omega, X) <= t} psi(X)] under the fitted model, estimated with an
+# auxiliary sample that also estimates Vhat = E[psi psi'] when not given
+prep_fast_score_model <- function(data, control, score_matrix_fn, sample_fn,
+                                  Vhat = NULL,
+                                  vhat_method = "score_outer_product",
+                                  default_mc_size = 1000L) {
+  S_obs <- as.matrix(score_matrix_fn(data))
+  aux <- draw_derivative_sample(control, default_mc_size, sample_fn)
+  Psi_aux <- as.matrix(score_matrix_fn(aux$aux_sample))
+  Vhat <- Vhat %||% (crossprod(Psi_aux) / nrow(Psi_aux))
+  check_fast_vhat(Vhat, "fast multiplier preparation")
+  c(aux, list(S_obs = S_obs, Vhat = Vhat, Psi_aux = Psi_aux,
+              vhat_method = vhat_method))
 }
 
-profile_deriv_nonnegative_square <- function(
-  value,
-  scale,
-  label,
-  relative_tolerance = 1e-10
-) {
-  value <- as.numeric(value)
-  scale <- max(1, abs(as.numeric(scale)))
+profile_deriv_nonnegative_square <- function(value, scale, label) {
   if (!is.finite(value)) {
     stop(sprintf("The computed %s is not finite.", label))
   }
-  if (value < -relative_tolerance * scale) {
-    stop(sprintf(
-      "The computed %s = %.17g is substantially negative; the supplied parameters are incompatible.",
-      label,
-      value
-    ))
+  if (value < -1e-10 * max(1, abs(scale))) {
+    stop(sprintf(paste("The computed %s = %.17g is substantially negative;",
+                       "the supplied parameters are incompatible."),
+                 label, value))
   }
   max(value, 0)
-}
-
-# Fast preparation of the deterministic (quadrature) routes: derivative
-# tables at the sorted sample distances of each center, evaluated by
-# `evaluator(center, thresholds)`. The centers are the KS centers, or the
-# sample points when CvM is requested alone. Vhat is validated only when
-# `validate_label` names the route.
-prep_fast_quadrature_model <- function(S_obs, Vhat, par0, vhat_method,
-                                       ks_prep, cvm_prep, ks_centers,
-                                       data_centers, evaluator,
-                                       validate_label = NULL) {
-  vhat_diagnostics <- fast_vhat_diagnostics(Vhat, par0)
-  if (!is.null(validate_label)) {
-    fast_validate_vhat(Vhat = Vhat, diagnostics = vhat_diagnostics,
-                       label = validate_label)
-  }
-  centers <- as.matrix(if (is.null(ks_prep)) data_centers else ks_centers)
-  thresholds <- (ks_prep %||% cvm_prep)$sorted_distance_matrix
-  list(
-    S_obs = S_obs,
-    Vhat = Vhat,
-    vhat_method = vhat_method,
-    vhat_diagnostics = vhat_diagnostics,
-    derivative_mc_size = NA_integer_,
-    derivative_mc_seed = NA_integer_,
-    D = list(derivative_sorted = do.call(rbind, lapply(
-      seq_len(nrow(centers)), function(i) {
-        evaluator(centers[i, ], thresholds[i, ])
-      })))
-  )
 }

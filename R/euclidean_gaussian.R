@@ -77,36 +77,12 @@ mvnormal_quadform_settings <- function(control = list()) {
        mc_label = as.character(control$quadform_label %||%
                                  "unspecified MVN/LG profile")[1L])
 }
-# Work in Gaussian coordinates (ilr for compositions).
-# Keep auxiliary data in the original space to evaluate distances.
-gaussian_fast_prep <- function(
-  spec,
-  normalized,
-  z,
-  theta_hat,
-  ks_coordinates,
-  sample_aux,
-  ks_prep = NULL,
-  cvm_prep = NULL,
-  control = list(),
-  unknown_param = "both"
-) {
+# Work in Gaussian coordinates z (ilr for compositions), with the profile
+# derivatives centered at the rows of `centers`. `sample_aux(n)` gives the
+# auxiliary sample in the original space, to evaluate distances, and in z.
+gaussian_fast_prep <- function(z, centers, theta_hat, sample_aux, control,
+                               unknown_param) {
   d <- length(theta_hat$mu)
-  sigma_vech_hat <- vech(theta_hat$Sigma)
-
-  par0 <- switch(
-    unknown_param,
-    mu = theta_hat$mu,
-    sigma = sigma_vech_hat,
-    both = c(theta_hat$mu, sigma_vech_hat)
-  )
-
-  # Score-MC is the default; quadrature only on explicit request.
-  derivative_control <- fast_parse_deriv_control(
-    control,
-    default_method = "score_mc",
-    default_mc_size = 10000L
-  )
   # S_obs contains the Gaussian MLE influence for the free mean and covariance
   # coordinates. It already includes the inverse information applied to the
   # score, so the generic fast correction uses the identity for Vhat.
@@ -114,9 +90,11 @@ gaussian_fast_prep <- function(
                                       unknown_param = unknown_param) %*%
     solve(gaussian_fisher_information_vech(theta_hat$Sigma,
                                            unknown_param = unknown_param))
-  Vhat <- diag(ncol(S_obs))
+  output <- list(S_obs = S_obs, Vhat = diag(ncol(S_obs)),
+                 vhat_method = "fitted_gaussian_influence_reparameterization")
 
-  if (identical(derivative_control$derivative_method, "quadrature")) {
+  # Score-MC is the default; quadrature only on explicit request.
+  if (identical(control$derivative_method, "quadrature")) {
     parameter_index <- switch(
       unknown_param,
       mu = seq_len(d),
@@ -127,9 +105,9 @@ gaussian_fast_prep <- function(
       values = theta_hat$eigenvalues_full,
       vectors = theta_hat$eigenvectors_full
     )
-    evaluator <- function(omega, thresholds) {
+    output$derivative <- function(i, thresholds) {
       result <- gaussian_ball_profile_quadrature(
-        omega = omega,
+        omega = centers[i, ],
         mu = theta_hat$mu,
         Sigma = theta_hat$Sigma,
         t_values = thresholds,
@@ -138,41 +116,22 @@ gaussian_fast_prep <- function(
       )
       result$derivative[, parameter_index, drop = FALSE]
     }
-    return(prep_fast_quadrature_model(
-      S_obs, Vhat, par0, "fitted_gaussian_influence_reparameterization",
-      ks_prep, cvm_prep,
-      ks_centers = if (is.null(ks_prep)) NULL else
-        as.matrix(ks_coordinates(ks_prep$omega_grid)),
-      data_centers = as.matrix(z),
-      evaluator = evaluator
-    ))
+    return(output)
   }
 
-  aux <- draw_derivative_sample(
-    derivative_control$derivative_mc_seed,
-    function() sample_aux(derivative_control$derivative_mc_size)
-  )
-  aux_sample <- aux$sample
+  aux <- draw_derivative_sample(control, 10000L, sample_aux)
   # Auxiliary scores estimate the profile derivative.
-  Psi_aux <- gaussian_score_matrix_vech(aux$z, theta_hat$mu, theta_hat$Sigma,
-                                        unknown_param = unknown_param)
-
-  list(
-    S_obs = S_obs,
-    Vhat = Vhat,
-    Psi_aux = Psi_aux,
-    vhat_method = "fitted_gaussian_influence_reparameterization",
-    vhat_diagnostics = fast_vhat_diagnostics(Vhat, par0, Psi_aux),
-    derivative_mc_size = derivative_control$derivative_mc_size,
-    derivative_mc_seed = derivative_control$derivative_mc_seed %||% NA_integer_,
-    D = fast_score_mc_derivs(spec, aux_sample, normalized, ks_prep, control)
-  )
+  output$Psi_aux <- gaussian_score_matrix_vech(
+    aux$aux_sample$z, theta_hat$mu, theta_hat$Sigma,
+    unknown_param = unknown_param)
+  aux$aux_sample <- aux$aux_sample$sample
+  c(output, aux)
 }
 # Model spec shared by the Gaussian models. `theta` is a fitted parameter.
 # `gauss(theta)` gives the fit in the coordinates where the model is
 # N(mu, Sigma), `coords(data)` the data in those coordinates and
 # `point(omega, theta)` one center; `label` names the quadratic-form messages.
-# `...` passes n_obs and observation_at for data that are not a matrix.
+# `...` passes observation_at for data that are not a matrix.
 make_gaussian_spec <- function(name, label,
                                fit_theta, gauss, coords, point,
                                distance_matrix, normalize_data, fast_prepare,
@@ -195,27 +154,25 @@ make_gaussian_spec <- function(name, label,
     },
     normalize_data = normalize_data,
     ...,
-    extras = list(
-      sample_profile_matrix_eval = function(
-        data,
-        distance_matrix,
-        theta,
-        control = list()
-      ) {
-        # Profiles at the sample points, one row of thresholds per center
-        g <- gauss(theta)
-        z <- coords(data)
-        shift_matrix <- matrix(rep(g$mu, each = nrow(z)), nrow = nrow(z),
-                               ncol = length(g$mu)) - z
-        evaluate_mvnorm_profile(
-          shift_matrix = shift_matrix, t_matrix = distance_matrix,
-          eigenvalues_full = g$eigenvalues_full,
-          eigenvectors_full = g$eigenvectors_full,
-          positive_idx = g$positive_idx,
-          control = mvnormal_quadform_with_label(
-            control, paste(label, "sample distance-profile grid")))
-      },
-      fast_multiplier_prepare = fast_prepare
-    )
+    sample_profile_matrix_eval = function(
+      data,
+      distance_matrix,
+      theta,
+      control = list()
+    ) {
+      # Profiles at the sample points, one row of thresholds per center
+      g <- gauss(theta)
+      z <- coords(data)
+      shift_matrix <- matrix(rep(g$mu, each = nrow(z)), nrow = nrow(z),
+                             ncol = length(g$mu)) - z
+      evaluate_mvnorm_profile(
+        shift_matrix = shift_matrix, t_matrix = distance_matrix,
+        eigenvalues_full = g$eigenvalues_full,
+        eigenvectors_full = g$eigenvectors_full,
+        positive_idx = g$positive_idx,
+        control = mvnormal_quadform_with_label(
+          control, paste(label, "sample distance-profile grid")))
+    },
+    fast_multiplier_prepare = fast_prepare
   )
 }

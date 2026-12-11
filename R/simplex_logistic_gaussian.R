@@ -179,30 +179,25 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
       logistic_gaussian_point_to_ilr(omega, ambient_dim = theta$ambient_dim)
     },
     distance_matrix = function(data, omega, control = list()) {
-      x <- normalize_logistic_gaussian_data(data)
-      # Sample centers are already closed. Reuse their ilr coordinates to
-      # avoid rounding the same observations twice at their own centers.
-      centers <- if (identical(omega, x$simplex)) x else
-        normalize_logistic_gaussian_data(omega)
-      cpp_euclidean_distance_matrix(x$ilr, centers$ilr)
+      cpp_euclidean_distance_matrix(logistic_gaussian_ilr_matrix(data),
+                                    logistic_gaussian_ilr_matrix(omega))
     },
     normalize_data = function(data, control) {
       normalize_logistic_gaussian_data(data, common_scale = TRUE)
     },
-    n_obs = function(data) nrow(data$simplex),
     observation_at = function(data, idx) data$simplex[idx, , drop = TRUE],
-    fast_prepare = function(spec, data, theta_hat, ks_prep = NULL,
-                            cvm_prep = NULL, control = list()) {
+    # The derivatives are centered at the re-closed observations, as the
+    # observed profiles
+    fast_prepare = function(data, theta_hat, control) {
       gaussian_fast_prep(
-        spec, data, data$ilr, gauss(theta_hat),
-        ks_coordinates = logistic_gaussian_ilr_matrix,
+        data$ilr, logistic_gaussian_ilr_matrix(data$simplex),
+        gauss(theta_hat),
         sample_aux = function(n) {
           x <- rlogistic_gaussian_simplex(n, mu_ilr = theta_hat$mu_ilr,
                                           Sigma_ilr = theta_hat$Sigma_ilr)
           list(sample = x, z = logistic_gaussian_ilr_matrix(x))
         },
-        ks_prep = ks_prep, cvm_prep = cvm_prep, control = control,
-        unknown_param = unknown_param
+        control = control, unknown_param = unknown_param
       )
     }
   )

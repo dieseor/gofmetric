@@ -28,46 +28,35 @@ select_optim_candidate <- function(fits) {
        selected_converged = converged[[best]])
 }
 
-run_bootstrap_chunk <- function(
-  weight_chunk,
-  replicate_indices,
-  spec,
-  data,
-  null,
-  control,
-  prep,
-  want_ks,
-  want_cvm,
-  keep_bootstrap_thetas,
-  theta_start
-) {
+run_bootstrap_chunk <- function(weight_chunk, replicate_indices, spec, data,
+                                null, control, prep, keep_thetas,
+                                theta_start) {
   n_reps <- nrow(weight_chunk)
+  n <- ncol(weight_chunk)
   composite_null <- null$type == "composite"
-  ks_values <- if (want_ks) numeric(n_reps) else NULL
-  cvm_values <- if (want_cvm) numeric(n_reps) else NULL
-  theta_values <- if (keep_bootstrap_thetas && composite_null) {
-    vector("list", n_reps)
-  } else {
-    NULL
-  }
-  n <- spec$n_obs(data)
+  ks_values <- cvm_values <- numeric(n_reps)
+  theta_values <- if (keep_thetas && composite_null) vector("list", n_reps)
+  # Refits read their start and optim options from optim_control$refit.
+  # Some models start them from the observed estimate by default.
+  bootstrap_control <- control
+  bootstrap_control$theta_start <-
+    control$optim_control$refit$theta_start %||%
+      if (isTRUE(spec$refit_from_estimate)) theta_start
+  bootstrap_control$optim <- control$optim_control$refit$optim
+  # Re-estimated process at the sample points: the centered difference
+  # (F_n^* - F_{theta_hat^*}) - (F_n - F_{theta_hat}) scaled by sqrt(n). A
+  # simple null subtracts no null profiles.
+  observed_difference <- prep$empirical_profile -
+    if (composite_null) prep$theoretical_profile else 0
 
   fit_warnings <- list()
   tryCatch(for (b in seq_len(n_reps)) {
     replicate_index <- replicate_indices[[b]]
     normalized_weights <- weight_chunk[b, ]
 
-    theta_star <- NULL
-    bootstrap_fit_warnings <- character()
     stage <- "reestimation"
     if (composite_null) {
-      # Refits read their start and optim options from optim_control$refit.
-      # Some models start them from the observed estimate by default.
-      bootstrap_control <- control
-      bootstrap_control$theta_start <-
-        control$optim_control$refit$theta_start %||%
-          if (isTRUE(spec$refit_from_estimate)) theta_start
-      bootstrap_control$optim <- control$optim_control$refit$optim
+      bootstrap_fit_warnings <- character()
       theta_star <- withCallingHandlers({
         fit <- spec$fit_theta(data = data, weights = normalized_weights,
                               null = null, control = bootstrap_control)
@@ -83,35 +72,22 @@ run_bootstrap_chunk <- function(
           replicate = replicate_index, message = bootstrap_fit_warnings,
           stringsAsFactors = FALSE)
       }
-    }
-    if (!is.null(theta_values)) {
-      theta_values[[b]] <- theta_star
+      if (!is.null(theta_values)) {
+        theta_values[[b]] <- theta_star
+      }
     }
 
-    # Re-estimated process at the sample points: the centered difference
-    # (F_n^* - F_{theta_hat^*}) - (F_n - F_{theta_hat}) scaled by sqrt(n)
     stage <- "profile/statistic evaluation"
     f_star_sample <- weighted_sample_profile_rows(
-      order_matrix = prep$order_matrix,
-      rank_matrix = prep$rank_matrix,
-      normalized_weights = normalized_weights
-    )
-    if (!composite_null) {
-      process_star_sample <- sqrt(n) * (f_star_sample - prep$empirical_profile)
-    } else {
-      f_theta_star_sample <- if (is.function(spec$sample_profile_matrix_eval)) {
-        spec$sample_profile_matrix_eval(data, prep$distance_matrix, theta_star,
-                                        control)
-      } else {
-        profile_rows(spec, data, prep$distance_matrix, theta_star, control)
-      }
-      process_star_sample <- sqrt(n) * (
-        (f_star_sample - f_theta_star_sample) -
-          (prep$empirical_profile - prep$theoretical_profile)
-      )
-    }
-    if (want_ks) ks_values[b] <- max(abs(process_star_sample))
-    if (want_cvm) cvm_values[b] <- mean(process_star_sample^2)
+      prep$order_matrix, prep$rank_matrix, normalized_weights)
+    f_theta_star_sample <- if (composite_null) {
+      spec$sample_profile_matrix_eval(data, prep$distance_matrix, theta_star,
+                                      control)
+    } else 0
+    process_star_sample <- sqrt(n) *
+      ((f_star_sample - f_theta_star_sample) - observed_difference)
+    ks_values[b] <- max(abs(process_star_sample))
+    cvm_values[b] <- mean(process_star_sample^2)
   }, error = function(e) {
     stop(sprintf("%s bootstrap replicate %d (%s): %s", spec$name, replicate_index,
                  stage, conditionMessage(e)), call. = FALSE)
@@ -124,45 +100,21 @@ run_bootstrap_chunk <- function(
     theta = theta_values
   )
 }
-inference_summary <- function(
-  observed_statistics, bootstrap_statistics, alpha) {
-  output <- list()
-
-  for (stat_name in names(observed_statistics)) {
-    stat_obs <- observed_statistics[[stat_name]]
-    stat_boot <- bootstrap_statistics[[stat_name]]
-
-    critical_value <- as.numeric(quantile(
-      stat_boot,
-      probs = 1 - alpha,
-      names = FALSE,
-      type = 8
-    ))
-    # Include the observed statistic in the Monte Carlo rank
-    p_value <-
-      (1 + sum(stat_boot >= stat_obs)) /
-        (length(stat_boot) + 1)
-
-    output[[stat_name]] <- list(
-      observed = stat_obs,
-      critical_value = critical_value,
-      p_value = p_value,
-      reject = isTRUE(p_value <= alpha)
-    )
-  }
-
-  output
-}
-build_observed_output <- function(theta_hat, ks_prep, cvm_prep, keep_profiles) {
-  output <- list(theta_hat = theta_hat)
-  if (keep_profiles) {
-    for (stat in c("ks", "cvm")) {
-      prep <- if (stat == "ks") ks_prep else cvm_prep
-      fields <- intersect(c("empirical_profile", "theoretical_profile"),
-                          names(prep))
-      profiles <- Filter(Negate(is.null), prep[fields])
-      if (length(profiles)) output[[stat]] <- profiles
+# p-values and critical values. Stop if a replicate is not finite, as the
+# p-value would be wrong.
+inference_summary <- function(observed, bootstrap, alpha, label) {
+  Map(function(stat, value, replicates) {
+    invalid <- which(!is.finite(replicates))
+    if (length(invalid)) {
+      stop(sprintf("%s bootstrap replicate %d (%s statistic): %s", label,
+                   invalid[[1L]], stat, "non-finite value."), call. = FALSE)
     }
-  }
-  output
+    # Include the observed statistic in the Monte Carlo rank
+    p_value <- (1 + sum(replicates >= value)) / (length(replicates) + 1)
+    list(observed = value,
+         critical_value = quantile(replicates, probs = 1 - alpha,
+                                   names = FALSE, type = 8),
+         p_value = p_value,
+         reject = p_value <= alpha)
+  }, names(observed), observed, bootstrap[names(observed)])
 }

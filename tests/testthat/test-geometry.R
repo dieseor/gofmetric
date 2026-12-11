@@ -138,7 +138,7 @@ test_that("normal and simplex adapters use direct distances to arbitrary centers
                     make_logistic_gaussian_ar1_spec())) {
     expect_equal(as.numeric(spec$distance_matrix(z, external)), reference,
                  tolerance = 1e-14)
-    D <- spec$distance_matrix(z, build_sample_omega_grid(spec, z))
+    D <- spec$distance_matrix(z, z)
     expect_identical(diag(D), numeric(nrow(z)))
     expect_identical(D, t(D))
   }

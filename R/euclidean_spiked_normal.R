@@ -65,8 +65,7 @@ restricted_spiked_normal_fisher_information <- function(theta) {
   information[d + 1L, d + 1L] <- 1 / (2 * (1 + lambda)^2)
   0.5 * (information + t(information))
 }
-prep_restricted_spiked_normal_fast <- function(spec, data, theta_hat, ks_prep = NULL,
-                          cvm_prep = NULL, control = list()) {
+prep_restricted_spiked_normal_fast <- function(data, theta_hat, control) {
   d <- theta_hat$ambient_dim
   par0 <- c(theta_hat$theta, theta_hat$lambda)
 
@@ -79,11 +78,11 @@ prep_restricted_spiked_normal_fast <- function(spec, data, theta_hat, ks_prep = 
     list(theta = theta, lambda = lambda, u = u, radius = radius,
          Sigma = diag(d) + lambda * tcrossprod(u))
   }
-  score_matrix_fn <- function(sample, par) {
-    restricted_spiked_normal_score_matrix(sample, state_from_par(par))
+  score_matrix_fn <- function(sample) {
+    restricted_spiked_normal_score_matrix(sample, state_from_par(par0))
   }
-  sample_fn <- function(n_aux, par) {
-    state <- state_from_par(par)
+  sample_fn <- function(n_aux) {
+    state <- state_from_par(par0)
     mvtnorm::rmvnorm(n_aux, mean = state$theta, sigma = state$Sigma)
   }
   fisher_hat <- restricted_spiked_normal_fisher_information(theta_hat)
@@ -93,14 +92,7 @@ prep_restricted_spiked_normal_fast <- function(spec, data, theta_hat, ks_prep = 
   # y - psi I^{-1} dotF.  Since V_paper = -I, this equals
   # y + dotF^T V_paper^{-1} psi after transposition.
   prep_fast_score_model(
-    spec = spec,
-    data = data,
-    ks_prep = ks_prep,
-    cvm_prep = cvm_prep,
-    control = control,
-    par0 = par0,
-    score_matrix_fn = score_matrix_fn,
-    sample_fn = sample_fn,
+    data, control, score_matrix_fn, sample_fn,
     Vhat = fisher_hat,
     vhat_method = "restricted_spiked_analytic_fisher"
   )

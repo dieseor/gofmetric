@@ -214,8 +214,7 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
     ambient_dim = data$ambient_dim
   )
 }
-prep_logistic_gaussian_ar1_fast <- function(spec, data, theta_hat, ks_prep = NULL,
-                           cvm_prep = NULL, control = list()) {
+prep_logistic_gaussian_ar1_fast <- function(data, theta_hat, control) {
   d <- theta_hat$ilr_dim
   par0 <- c(theta_hat$mu_ilr, theta_hat$rho)
 
@@ -230,12 +229,12 @@ prep_logistic_gaussian_ar1_fast <- function(spec, data, theta_hat, ks_prep = NUL
     )
   }
 
-  score_matrix_fn <- function(sample, par) {
-    logistic_gaussian_ar1_score_matrix(sample, state_from_par(par))
+  score_matrix_fn <- function(sample) {
+    logistic_gaussian_ar1_score_matrix(sample, state_from_par(par0))
   }
 
-  sample_fn <- function(n_aux, par) {
-    state <- state_from_par(par)
+  sample_fn <- function(n_aux) {
+    state <- state_from_par(par0)
     rlogistic_gaussian_simplex(n_aux, mu_ilr = state$mu_ilr,
                                Sigma_ilr = state$Sigma_ilr)
   }
@@ -243,14 +242,7 @@ prep_logistic_gaussian_ar1_fast <- function(spec, data, theta_hat, ks_prep = NUL
   fisher_hat <- logistic_gaussian_ar1_fisher_information(theta_hat)
 
   prep_fast_score_model(
-    spec = spec,
-    data = data$simplex,
-    ks_prep = ks_prep,
-    cvm_prep = cvm_prep,
-    control = control,
-    par0 = par0,
-    score_matrix_fn = score_matrix_fn,
-    sample_fn = sample_fn,
+    data$simplex, control, score_matrix_fn, sample_fn,
     Vhat = fisher_hat,
     vhat_method = "logistic_gaussian_ar1_analytic_fisher",
     default_mc_size = 10000L

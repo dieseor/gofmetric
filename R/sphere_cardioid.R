@@ -203,15 +203,7 @@ fit_cardioid_theta <- function(
   if (is.null(weights)) warn_bootstrap_optim(fit$opt, "Observed cardioid fit")
   fit
 }
-prep_cardioid_fast <- function(
-  spec,
-  data,
-  theta_hat,
-  ks_prep = NULL,
-  cvm_prep = NULL,
-  control = list(),
-  k
-) {
+prep_cardioid_fast <- function(data, theta_hat, control, k) {
   mu <- theta_hat$mu
   basis <- jp_orthonormal_complement(mu)
   # Scores and draws use rho in the interior of its range
@@ -221,7 +213,7 @@ prep_cardioid_fast <- function(
              rho_bounds[["upper"]] - 1e-10)
 
   # Scores in the tangent coordinates of mu and in rho
-  score_matrix_fn <- function(sample, par) {
+  score_matrix_fn <- function(sample) {
     angle <- acos(clip_cardioid_dot_products(as.numeric(sample %*% mu)))
     # On S^2, q_k = P_k = C_k^{1/2} and P_k' = C_{k-1}^{3/2}
     qk <- drop(Gegen_polyn(theta = angle, k = k, p = 3))
@@ -231,14 +223,8 @@ prep_cardioid_fast <- function(
   }
 
   prep_fast_score_model(
-    spec = spec,
-    data = data,
-    ks_prep = ks_prep,
-    cvm_prep = cvm_prep,
-    control = control,
-    par0 = c(0, 0, theta_hat$rho),
-    score_matrix_fn = score_matrix_fn,
-    sample_fn = function(n_aux, par) {
+    data, control, score_matrix_fn,
+    sample_fn = function(n_aux) {
       normalize_s2_data(r_sph_car(n = n_aux, mu = mu, rho = rho, k = k),
                         common_radius = FALSE)
     }
@@ -270,18 +256,16 @@ make_cardioid_spec <- function(
       profile_cardioid(omega, t, theta, distance_type)
     },
     normalize_data = normalize_s2_data,
-    extras = list(
-      fast_multiplier_fallback = function(data, theta_hat, control) {
-        rho_boundary_eps <- 1e-8
-        if (abs(theta_hat$rho) <= rho_boundary_eps) {
-          return("cardioid_rho_zero_nonidentification")
-        }
-        NULL
-      },
-      fast_multiplier_prepare = function(...) {
-        prep_cardioid_fast(..., k = k)
+    fast_multiplier_fallback = function(theta_hat) {
+      rho_boundary_eps <- 1e-8
+      if (abs(theta_hat$rho) <= rho_boundary_eps) {
+        return("cardioid_rho_zero_nonidentification")
       }
-    )
+      NULL
+    },
+    fast_multiplier_prepare = function(...) {
+      prep_cardioid_fast(..., k = k)
+    }
   )
 }
 

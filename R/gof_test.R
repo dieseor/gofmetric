@@ -5,26 +5,28 @@ gof_test_families <- function() {
     "uniform_beta_mixture", "spherical_time_mixture")
 }
 
-check_gof_argument_names <- function(args, allowed, label) {
-  if (!length(args)) return(invisible(NULL))
+# `args` must be a list with unique names among `allowed`
+check_gof_argument_names <- function(args, allowed, name) {
+  if (!is.list(args) || is.data.frame(args)) {
+    stop(name, " must be a named list.", call. = FALSE)
+  }
   keys <- names(args)
-  if (is.null(keys) || anyNA(keys) || any(!nzchar(keys))) {
-    stop("All ", label, " must be named.", call. = FALSE)
+  if (length(args) && (is.null(keys) || anyNA(keys) || any(!nzchar(keys)))) {
+    stop("All elements of ", name, " must be named.", call. = FALSE)
   }
   duplicate <- anyDuplicated(keys)
   if (duplicate) {
-    stop("Supply ", keys[[duplicate]], " at most once in ", label, ".",
+    stop("Supply ", keys[[duplicate]], " at most once in ", name, ".",
          call. = FALSE)
   }
   unknown <- setdiff(keys, allowed)
   if (length(unknown)) {
-    stop("Unknown name ", unknown[[1L]], " in ", label, ".", call. = FALSE)
+    stop("Unknown name ", unknown[[1L]], " in ", name, ".", call. = FALSE)
   }
 }
 
 infer_gof_unknown_param <- function(fixed, h0, simple) {
-  if (is.null(fixed)) return(NULL)
-  if (!is.list(fixed)) stop("null$fixed must be a named list.", call. = FALSE)
+  if (is.null(fixed)) return("both")
   if (simple) stop("null$fixed requires a composite null.", call. = FALSE)
 
   parameters <- switch(h0,
@@ -37,7 +39,7 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
       "null$fixed is not supported for h0 = \"", h0, "\".", call. = FALSE)
   }
   check_gof_argument_names(fixed, unlist(parameters, use.names = FALSE),
-                           "null$fixed fields")
+                           "null$fixed")
   supplied <- names(fixed)[!vapply(fixed, is.null, logical(1L))]
   fixed_mean <- any(supplied %in% parameters$mu)
   fixed_dispersion <- any(supplied %in% parameters$sigma)
@@ -45,7 +47,7 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
     stop("To fix both the mean and dispersion, specify a simple null with ",
          "theta or null$theta.", call. = FALSE)
   }
-  if (fixed_mean) "sigma" else if (fixed_dispersion) "mu" else NULL
+  if (fixed_mean) "sigma" else if (fixed_dispersion) "mu" else "both"
 }
 
 #' @title Goodness-of-fit tests on metric spaces
@@ -373,19 +375,19 @@ gof_test <- function(data,
   advanced <- c("null", "alpha", "keep", "control",
                 if (h0 %in% spherical) "distance_type",
                 if (h0 == "cardioid") "k", if (h0 == "vmf_fixed_kappa") "kappa")
-  check_gof_argument_names(extra, advanced, "... arguments")
+  check_gof_argument_names(extra, advanced, "...")
   control <- extra[["control"]]
   if (!is.null(control)) {
-    if (!is.list(control) || is.data.frame(control)) {
-      stop("control must be a named list.", call. = FALSE)
-    }
-    check_gof_argument_names(control, gof_test_control_names(),
-                             "control options")
+    check_gof_argument_names(control, c(
+      "derivative_grid_size", "derivative_mc_seed", "derivative_mc_size",
+      "derivative_method", "gaussian_quadrature_abs_tol", "optim_control",
+      "profile_l_max", "profile_quad_n", "progress_bar", "quadform_control",
+      "theta_start", "time_quad_n"), "control")
   }
   # Bootstrap size, workers, level and seed
   check_integer_argument(B, "B")
   check_integer_argument(n_cores, "n_cores")
-  alpha <- if ("alpha" %in% names(extra)) extra[["alpha"]] else 0.05
+  alpha <- extra[["alpha"]] %||% 0.05
   if (!is_finite_numeric_scalar(alpha) || alpha <= 0 || alpha >= 1) {
     stop("alpha must be a single number in (0, 1).", call. = FALSE)
   }
@@ -395,34 +397,21 @@ gof_test <- function(data,
   ## Null hypothesis
   # Simple null if theta is given, composite otherwise
   null <- extra[["null"]]
-  extra[["null"]] <- NULL
   if (!is.null(null) && !is.null(theta)) {
     stop("Supply either theta or null to specify the null hypothesis.",
          call. = FALSE)
   }
-  if (is.null(null)) {
-    null <- if (is.null(theta)) list(type = "composite") else list(
-      type = "simple", theta = theta)
-  }
-  if (is.list(null)) {
-    check_gof_argument_names(null, c("type", "theta", "fixed"), "null fields")
-  }
-  null <- validate_null_object(null)
-  if (h0 == "vmf_fixed_kappa" && is.null(extra[["kappa"]])) {
-    stop('Supply kappa through ... for h0 = "vmf_fixed_kappa".',
-         call. = FALSE)
-  }
+  null <- null %||% if (is.null(theta)) list(type = "composite") else
+    list(type = "simple", theta = theta)
+  check_gof_argument_names(null, c("type", "theta", "fixed"), "null")
+  check_selector(null$type, "null$type", c("simple", "composite"))
   simple_null <- null$type == "simple"
-  if (simple_null && h0 == "spherical_time_mixture") {
-    stop("The spherical time mixture test requires a composite null.",
+  if (simple_null == is.null(null[["theta"]])) {
+    stop("null$theta must be supplied for a simple null and only for it.",
          call. = FALSE)
-  }
-  if (!simple_null && !is.null(null[["theta"]])) {
-    stop("null$theta requires a simple null.", call. = FALSE)
   }
   # Parameters to estimate under a partially specified composite null
   unknown_param <- infer_gof_unknown_param(null[["fixed"]], h0, simple_null)
-  if (!simple_null && h0 == "normal") unknown_param <- unknown_param %||% "both"
 
   ## Bootstrap and statistics
   # A simple null has nothing to estimate, so there is no fast bootstrap
@@ -435,26 +424,30 @@ gof_test <- function(data,
          "simple null uses the standard multiplier bootstrap (bootstrap = ",
          "\"reestimated\").", call. = FALSE)
   }
-  statistics <- normalize_requested_statistics(statistics)
   if (h0 == "spherical_time_mixture" && bootstrap != "fast") {
-    stop("The spherical time mixture model supports only bootstrap = 'fast'.",
+    stop("The spherical time mixture model requires a composite null and ",
+         "bootstrap = 'fast'.", call. = FALSE)
+  }
+  statistics <- unique(as.character(statistics))
+  if (!length(statistics) || !all(statistics %in% c("ks", "cvm"))) {
+    stop("statistics must be a nonempty subset of c('ks', 'cvm').",
          call. = FALSE)
   }
   # Outputs to keep
-  keep_defaults <- list(observed_profiles = FALSE, bootstrap_statistics = TRUE,
-                        bootstrap_thetas = FALSE)
-  keep <- extra[["keep"]]
-  if (!is.null(keep)) {
-    if (!is.list(keep)) stop("keep must be a named list.", call. = FALSE)
-    check_gof_argument_names(keep, names(keep_defaults), "keep options")
-    for (name in names(keep)) {
-      if (!isTRUE(keep[[name]]) && !isFALSE(keep[[name]])) {
-        stop("keep$", name, " must be TRUE or FALSE.", call. = FALSE)
-      }
+  keep <- list(observed_profiles = FALSE, bootstrap_statistics = TRUE,
+               bootstrap_thetas = FALSE)
+  if (!is.null(extra[["keep"]])) {
+    check_gof_argument_names(extra[["keep"]], names(keep), "keep")
+    for (name in names(extra[["keep"]])) {
+      check_flag(extra[["keep"]][[name]], paste0("keep$", name))
     }
-    keep_defaults[names(keep)] <- keep
+    keep[names(extra[["keep"]])] <- extra[["keep"]]
   }
   if (h0 == "vmf_fixed_kappa") {
+    if (is.null(extra[["kappa"]])) {
+      stop('Supply kappa through ... for h0 = "vmf_fixed_kappa".',
+           call. = FALSE)
+    }
     kappa <- vmf_fixed_kappa_validate(extra[["kappa"]])
   }
   check_gof_control(control, h0, simple_null, bootstrap, data)
@@ -463,13 +456,13 @@ gof_test <- function(data,
                              c("chordal", "geodesic"))
   spec <- switch(h0,
     normal = make_normal_spec(unknown_param),
-    mvnormal = make_mvnormal_spec(unknown_param %||% "both"),
+    mvnormal = make_mvnormal_spec(unknown_param),
     restricted_spiked_normal = make_restricted_spiked_normal_spec(),
     normal_sigma_Id = make_normal_sigma_Id_spec(),
     vmf = make_vmf_spec(distance_type),
     vmf_fixed_kappa = make_vmf_fixed_kappa_spec(kappa, distance_type),
     hvmf = make_hvmf_spec(),
-    logistic_gaussian = make_logistic_gaussian_spec(unknown_param %||% "both"),
+    logistic_gaussian = make_logistic_gaussian_spec(unknown_param),
     logistic_gaussian_ar1 = make_logistic_gaussian_ar1_spec(),
     cardioid = make_cardioid_spec(extra[["k"]], distance_type),
     small_circle = make_small_circle_spec(distance_type),
@@ -481,21 +474,10 @@ gof_test <- function(data,
     data = data, spec = spec, null = null, statistics = statistics,
     B = B, alpha = alpha, n_cores = n_cores, seed = seed,
     bootstrap_method = bootstrap,
-    keep = keep_defaults, control = control %||% list()
+    keep = keep, control = control %||% list()
   )
 
   ## Result
-  # Diagnostics that are meaningful for the bootstrap used
-  diagnostics <- result$diagnostics
-  fields <- c("n", "alpha", "null_type", "spec_name", "bootstrap_fit_warnings")
-  if (result$bootstrap$used == "fast") {
-    fields <- c(fields, "vhat_method", "Vhat_rcond", "derivative_mc_size",
-                "derivative_mc_seed")
-  }
-  result$diagnostics <- Filter(
-    function(value) length(value) > 0L && !all(is.na(value)),
-    diagnostics[intersect(fields, names(diagnostics))]
-  )
   # Parameters without the spectral and basis fields used internally
   internal <- c("eigenvalues_full", "eigenvectors_full", "positive_idx", "rank",
                 "basis", "dSigma_drho")
@@ -537,23 +519,6 @@ print.gofmetric_test <- function(x, ...) {
   invisible(x)
 }
 
-gof_test_control_names <- function() {
-  c(
-    "derivative_grid_size",
-    "derivative_mc_seed",
-    "derivative_mc_size",
-    "derivative_method",
-    "gaussian_quadrature_abs_tol",
-    "optim_control",
-    "profile_l_max",
-    "profile_quad_n",
-    "progress_bar",
-    "quadform_control",
-    "theta_start",
-    "time_quad_n"
-  )
-}
-
 # Validate explicitly supplied options for the requested procedure.
 check_gof_control <- function(control, h0, simple_null, bootstrap, data) {
   control <- Filter(Negate(is.null), control)
@@ -571,9 +536,8 @@ check_gof_control <- function(control, h0, simple_null, bootstrap, data) {
   legendre <- h0 %in% c("small_circle", "uniform_beta_mixture",
                         "spherical_time_mixture")
   optim_fit <- !simple_null && (legendre || h0 == "cardioid")
-  if (!is.null(control$progress_bar) && !isTRUE(control$progress_bar) &&
-      !isFALSE(control$progress_bar)) {
-    error("progress_bar", "must be TRUE or FALSE.")
+  if (!is.null(control$progress_bar)) {
+    check_flag(control$progress_bar, "control$progress_bar")
   }
   if (!is.null(control$derivative_method)) {
     check_selector(control$derivative_method, "control$derivative_method",
@@ -633,21 +597,15 @@ check_gof_control <- function(control, h0, simple_null, bootstrap, data) {
   # optim options of the observed fit and of the refits
   optim <- control$optim_control
   if (!is.null(optim)) {
-    if (!is.list(optim) || is.data.frame(optim)) {
-      error("optim_control", "must be a list with 'observed' and/or 'refit'.")
-    }
     check_gof_argument_names(optim, c("observed", "refit"),
-                             "control$optim_control fields")
+                             "control$optim_control")
     if (!is.null(optim$refit)) {
       if (h0 == "spherical_time_mixture" || (fast && h0 == "small_circle")) {
         error("optim_control$refit", "requires a route that can refit the model.")
       }
-      if (!is.list(optim$refit) || is.data.frame(optim$refit)) {
-        error("optim_control$refit", "must be a named list.")
-      }
       fields <- c("optim", if (h0 != "uniform_beta_mixture") "theta_start")
       check_gof_argument_names(optim$refit, fields,
-                               "control$optim_control$refit fields")
+                               "control$optim_control$refit")
     }
     options <- list(observed = optim$observed,
                     "refit$optim" = optim$refit$optim)
@@ -655,13 +613,10 @@ check_gof_control <- function(control, h0, simple_null, bootstrap, data) {
       label <- paste0("optim_control$", name)
       value <- options[[name]]
       if (is.null(value)) next
-      if (!is.list(value) || is.data.frame(value)) {
-        error(label, "must be a named list of optim options.")
-      }
       allowed <- c("trace", "fnscale", "parscale", "ndeps", "maxit", "REPORT",
                    if (h0 == "cardioid") c("lmm", "factr", "pgtol") else
                      c("reltol", "abstol"))
-      check_gof_argument_names(value, allowed, paste0("control$", label, " options"))
+      check_gof_argument_names(value, allowed, paste0("control$", label))
       if (!is.null(value$maxit)) {
         check_integer_argument(value$maxit, paste0("control$", label, "$maxit"),
                                lower = 0L)
@@ -670,11 +625,8 @@ check_gof_control <- function(control, h0, simple_null, bootstrap, data) {
   }
   quadform <- control$quadform_control
   if (!is.null(quadform)) {
-    if (!is.list(quadform) || is.data.frame(quadform)) {
-      error("quadform_control", "must be a named list.")
-    }
     check_gof_argument_names(quadform, c("mc_abs_error", "mc_batch_size"),
-                             "control$quadform_control fields")
+                             "control$quadform_control")
     value <- quadform$mc_abs_error
     if (!is.null(value) && (!is_finite_numeric_scalar(value) || value <= 0)) {
       error("quadform_control$mc_abs_error", "must be positive and finite.")

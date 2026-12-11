@@ -135,9 +135,9 @@ test_that("the uniform-beta FAST guard keeps its inclusive shape threshold", {
     beta = 1.4
   )
   reason <- "uniform_beta_mixture_shape_nonregular"
-  expect_identical(spec$fast_multiplier_fallback(x, theta, list()), reason)
+  expect_identical(spec$fast_multiplier_fallback(theta), reason)
   theta$alpha <- 1.125
-  expect_null(spec$fast_multiplier_fallback(x, theta, list()))
+  expect_null(spec$fast_multiplier_fallback(theta))
 })
 
 test_that("uniform-beta chordal sample profiles match row-wise evaluation", {

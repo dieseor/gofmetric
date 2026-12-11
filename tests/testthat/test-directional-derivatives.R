@@ -493,21 +493,16 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
     mu = c(1, 0, 0),
     kappa = 3
   )
-  spec <- make_vmf_spec("geodesic")
   theta_hat <- fit_vmf_theta(x, null = list(type = "composite"))
   default_prep <- prep_vmf_fast(
     data = x,
     theta_hat = theta_hat,
-    spec = spec,
-    ks_prep = prep_sample_obs(data = x, centers = x, spec = spec,
-                              theta_hat = theta_hat, control = list(),
-                              light = TRUE, keep_profiles = FALSE,
-                              n_cores = 1L),
     control = list(),
     distance_type = "geodesic"
   )
-  # Quadrature tables carry the derivative itself
-  expect_named(default_prep$D, "derivative_sorted")
+  # Quadrature gives the derivative itself
+  expect_true(is.function(default_prep$derivative))
+  expect_null(default_prep$aux_sample)
   run <- function(control) {
     gof_test(x, "vmf", B = 3L, seed = 732L, distance_type = "geodesic",
              control = control)
@@ -526,19 +521,14 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
 
   h_mu <- hyperboloid_point(0.5, 0.1)
   h_data <- rhvmf_polar(14, h_mu, 8)
-  h_spec <- make_hvmf_spec()
   h_theta_hat <- normalize_hvmf_theta(hvmf_mle_hq(h_data))
   h_default_prep <- prep_hvmf_fast(
-    spec = h_spec,
     data = h_data,
     theta_hat = h_theta_hat,
-    ks_prep = prep_sample_obs(data = h_data, centers = h_data, spec = h_spec,
-                              theta_hat = h_theta_hat, control = list(),
-                              light = TRUE, keep_profiles = FALSE,
-                              n_cores = 1L),
     control = list()
   )
-  expect_named(h_default_prep$D, "derivative_sorted")
+  expect_true(is.function(h_default_prep$derivative))
+  expect_null(h_default_prep$aux_sample)
   h_result <- gof_test(h_data, "hvmf", B = 3L, seed = 734L)
   expect_null(h_result$diagnostics$derivative_mc_size)
 })
@@ -552,13 +542,11 @@ test_that("HvMF score_mc uses the same Cartesian scores in H² and higher dimens
     kappa <- if (q == 2L) 3 else 10
     set.seed(data_seed)
     data <- rhvmf_polar(24L, mu = mu, kappa = kappa)
-    spec <- make_hvmf_spec()
     theta_hat <- fit_hvmf_theta(
       data,
       null = list(type = "composite")
     )
     prep <- prep_hvmf_fast(
-      spec = spec,
       data = data,
       theta_hat = theta_hat,
       control = list(

@@ -202,23 +202,9 @@ test_that("mvnormal fast preparation uses Gaussian MLE influence correction", {
     null = list(type = "composite"),
     control = list()
   )
-  # KS and CvM share the sample preparation
-  ks_prep <- prep_sample_obs(
-    x,
-    build_sample_omega_grid(spec, x),
-    spec,
-    theta_hat,
-    control = list(),
-    light = TRUE,
-    keep_profiles = FALSE,
-    n_cores = 1L
-  )
   prep <- spec$fast_multiplier_prepare(
-    spec = spec,
     data = x,
     theta_hat = theta_hat,
-    ks_prep = ks_prep,
-    cvm_prep = ks_prep,
     control = list(
       derivative_mc_size = 600L,
       derivative_mc_seed = 1204L
@@ -241,10 +227,10 @@ test_that("mvnormal fast preparation uses Gaussian MLE influence correction", {
   expect_equal(dim(prep$S_obs), c(nrow(x), d + p_sigma))
   expect_equal(dim(prep$Psi_aux), c(600, d + p_sigma))
   expect_equal(dim(prep$Vhat), c(d + p_sigma, d + p_sigma))
-  expect_equal(dim(prep$D$aux_order_matrix), c(nrow(x), 600L))
+  expect_equal(dim(prep$aux_sample), c(600L, ncol(x)))
   expect_equal(prep$S_obs, expected_if, tolerance = 1e-12)
   expect_equal(prep$Vhat, diag(d + p_sigma), tolerance = 1e-12)
-  expect_lt(prep$vhat_diagnostics$score_mean_aux_norm, 0.35)
+  expect_lt(sqrt(sum(colMeans(prep$Psi_aux)^2)), 0.35)
 })
 
 test_that("mvnormal auto and default derivative selection use score_mc", {

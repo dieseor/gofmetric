@@ -94,9 +94,7 @@ test_that("general HvMF MLE respects integer weights and solves all score equati
   expect_lt(abs(hvmf_minkowski_inner_product(weighted$mu, weighted$mu) + 1),
             1e-8)
 
-  spec <- make_hvmf_spec()
   prep <- prep_hvmf_fast(
-    spec = spec,
     data = x,
     theta_hat = fit_hvmf_theta(x, null = list(type = "composite")),
     control = list(

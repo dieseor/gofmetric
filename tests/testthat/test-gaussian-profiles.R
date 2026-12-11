@@ -254,40 +254,26 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
     tolerance = 2e-9
   )
 
-  # KS and CvM share the sample preparation
-  ks_n <- prep_sample_obs(
-    z, build_sample_omega_grid(normal_spec, z), normal_spec, normal_theta,
-    control = list(derivative_method = "quadrature"), light = TRUE,
-    keep_profiles = FALSE, n_cores = 1L
-  )
-  ks_l <- prep_sample_obs(
-    simplex_data, build_sample_omega_grid(lg_spec, simplex_data), lg_spec,
-    lg_theta, control = list(derivative_method = "quadrature"), light = TRUE,
-    keep_profiles = FALSE, n_cores = 1L
-  )
-  prep_n <- normal_spec$fast_multiplier_prepare(
-    normal_spec,
-    z,
-    normal_theta,
-    ks_n,
-    ks_n,
-    list(derivative_method = "quadrature")
-  )
-  prep_l <- lg_spec$fast_multiplier_prepare(
-    lg_spec,
-    simplex_data,
-    lg_theta,
-    ks_l,
-    ks_l,
-    list(derivative_method = "quadrature")
-  )
-  expect_equal(prep_l$D$derivative_sorted,
-               prep_n$D$derivative_sorted, tolerance = 2e-12)
+  # Derivative tables at the sorted sample distances of each center
+  control <- list(derivative_method = "quadrature")
+  derivative_table <- function(spec, data, theta) {
+    sorted <- prep_sample_obs(data, spec, theta, control = control,
+                              light = TRUE, keep_profiles = FALSE,
+                              n_cores = 1L)$sorted_distance_matrix
+    prep <- spec$fast_multiplier_prepare(data, theta, control)
+    prep$D <- do.call(rbind, lapply(seq_len(nrow(sorted)), function(i) {
+      prep$derivative(i, sorted[i, ])
+    }))
+    prep
+  }
+  prep_n <- derivative_table(normal_spec, z, normal_theta)
+  prep_l <- derivative_table(lg_spec, simplex_data, lg_theta)
+  expect_equal(prep_l$D, prep_n$D, tolerance = 2e-12)
   expect_equal(prep_l$S_obs, prep_n$S_obs, tolerance = 2e-12)
   expect_equal(prep_l$Vhat, prep_n$Vhat, tolerance = 2e-12)
   expect_equal(
-    prep_l$D$derivative_sorted %*% t(solve(prep_l$Vhat)),
-    prep_n$D$derivative_sorted %*% t(solve(prep_n$Vhat)),
+    prep_l$D %*% t(solve(prep_l$Vhat)),
+    prep_n$D %*% t(solve(prep_n$Vhat)),
     tolerance = 2e-12
   )
 })

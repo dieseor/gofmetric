@@ -1,17 +1,4 @@
 
-normalize_requested_statistics <- function(statistics) {
-  statistics <- unique(as.character(statistics))
-  valid_statistics <- c("ks", "cvm")
-
-  if (length(statistics) == 0) {
-    stop("statistics cannot be empty.")
-  }
-  if (!all(statistics %in% valid_statistics)) {
-    stop("statistics must be a subset of c('ks', 'cvm').")
-  }
-
-  statistics
-}
 check_selector <- function(value, name, choices) {
   if (!is.character(value) || length(value) != 1L || !is.null(dim(value)) ||
       !value %in% choices) {
@@ -19,21 +6,10 @@ check_selector <- function(value, name, choices) {
          call. = FALSE)
   }
 }
-
-validate_null_object <- function(null) {
-  if (!is.list(null) || is.null(null[["type"]])) {
-    stop("null must be a list with a field type.", call. = FALSE)
+check_flag <- function(x, name) {
+  if (!isTRUE(x) && !isFALSE(x)) {
+    stop(name, " must be TRUE or FALSE.", call. = FALSE)
   }
-
-  if (!is.character(null$type) || length(null$type) != 1L ||
-      !null$type %in% c("simple", "composite")) {
-    stop("null$type must be either simple or composite.", call. = FALSE)
-  }
-  if (identical(null$type, "simple") && is.null(null[["theta"]])) {
-    stop("Simple nulls require null$theta.", call. = FALSE)
-  }
-
-  null
 }
 is_finite_numeric_scalar <- function(x) {
   is.numeric(x) && is.null(dim(x)) && length(x) == 1L && is.finite(x)
@@ -60,72 +36,22 @@ save_rng_state <- function() {
     }
   }
 }
-build_sample_omega_grid <- function(spec, data) {
-  if (is.matrix(data)) return(data)
-  do.call(rbind, lapply(seq_len(spec$n_obs(data)), function(i) {
-    as.numeric(spec$observation_at(data, i))
-  }))
-}
-sorted_tie_end_positions <- function(sorted_values) {
-  sorted_values <- as.numeric(sorted_values)
-  as.integer(findInterval(sorted_values, sorted_values))
-}
-build_sorted_tie_end_matrix <- function(sorted_distance_matrix) {
-  sorted_distance_matrix <- as.matrix(sorted_distance_matrix)
-  t(vapply(seq_len(nrow(sorted_distance_matrix)), function(i) {
-    sorted_tie_end_positions(sorted_distance_matrix[i, ])
-  }, integer(ncol(sorted_distance_matrix))))
-}
+# Order of the distances in each row, the sorted distances and, for each
+# sorted distance, the position of the last distance tied with it: the number
+# of distances in the row that do not exceed it
 sort_distance_matrix_rows <- function(distance_matrix) {
-  distance_matrix <- as.matrix(distance_matrix)
-  n_rows <- nrow(distance_matrix)
-  n_cols <- ncol(distance_matrix)
-
-  order_matrix <- t(vapply(seq_len(n_rows), function(i) {
-    as.integer(order(distance_matrix[i, ]))
-  }, integer(n_cols)))
-
-  sorted_distance_matrix <- matrix(0, nrow = n_rows, ncol = n_cols)
-  for (i in seq_len(n_rows)) {
-    sorted_distance_matrix[i, ] <- distance_matrix[i, order_matrix[i, ]]
-  }
-
-  list(
-    order_matrix = order_matrix,
-    sorted_distance_matrix = sorted_distance_matrix
-  )
-}
-sorted_empirical_profile_block <- function(sorted_distance_matrix,
-                                                   row_indices) {
-  sorted_block <- sorted_distance_matrix[row_indices, , drop = FALSE]
-  n_total <- ncol(sorted_block)
-  output <- matrix(
-    0,
-    nrow = nrow(sorted_block),
-    ncol = n_total
-  )
-
-  for (k in seq_len(nrow(sorted_block))) {
-    output[k, ] <- sorted_tie_end_positions(sorted_block[k, ]) / n_total
-  }
-
-  output
-}
-# Null profiles at the sample points in `rows`, each with the radii in its row
-# of `radii`, by profile_eval; models with a faster route supply a hook
-profile_rows <- function(spec, data, radii, theta, control,
-                         rows = seq_len(nrow(radii))) {
-  output <- matrix(0, nrow = length(rows), ncol = ncol(radii))
-  for (k in seq_along(rows)) {
-    i <- rows[[k]]
-    output[k, ] <- as.numeric(spec$profile_eval(
-      spec$observation_at(data, i), radii[i, ], theta, control))
-  }
-  output
+  order_matrix <- t(apply(distance_matrix, 1L, order))
+  sorted <- matrix(distance_matrix[cbind(c(row(order_matrix)),
+                                         c(order_matrix))],
+                   nrow = nrow(order_matrix))
+  list(order_matrix = order_matrix, sorted_distance_matrix = sorted,
+       tie_end_matrix = t(apply(sorted, 1L, function(x) findInterval(x, x))))
 }
 
-map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
-                               mc_set_seed = TRUE) {
+# Workers never draw from the global RNG stream: forked workers keep the
+# caller's state (mc.set.seed = FALSE)
+map_checked_blocks <- function(blocks, worker, n_cores, label,
+                               progress = FALSE) {
   ids <- seq_along(blocks)
   sizes <- lengths(blocks)
   cores <- min(n_cores, length(ids))
@@ -181,8 +107,7 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
     waves <- if (progress) split(ids, ceiling(seq_along(ids) / cores)) else list(ids)
     for (wave in waves) {
       batch <- if (is.null(cl)) {
-        parallel::mclapply(wave, run, mc.cores = cores,
-                           mc.set.seed = mc_set_seed)
+        parallel::mclapply(wave, run, mc.cores = cores, mc.set.seed = FALSE)
       } else {
         parallel::parLapply(cl, wave, run)
       }
@@ -193,31 +118,24 @@ map_checked_blocks <- function(blocks, worker, n_cores, label, progress = FALSE,
 }
 
 # Observed KS and CvM statistics on the sample grid: balls centered at the
-# rows of `centers` (the sample points) with the observed distances as radii.
-# The light preparation of the fast bootstrap works by blocks of 64 centers
-# (in parallel with n_cores), so the n x n profiles are only stored with
-# keep_profiles. The full preparation keeps the ranks and profiles used by
-# re-estimation.
-prep_sample_obs <- function(data, centers, spec, theta_hat, control, light,
+# sample points with the observed distances as radii. The light preparation
+# of the fast bootstrap works by blocks of 64 centers (in parallel with
+# n_cores), so the n x n profiles are only stored with keep_profiles. The full
+# preparation keeps the ranks and profiles used by re-estimation.
+prep_sample_obs <- function(data, spec, theta_hat, control, light,
                             keep_profiles, n_cores) {
-  distance_matrix <- spec$distance_matrix(data, centers, control)
-  sorted_rows <- sort_distance_matrix_rows(distance_matrix)
-  order_matrix <- sorted_rows$order_matrix
-  sorted_distance_matrix <- sorted_rows$sorted_distance_matrix
+  distance_matrix <- spec$distance_matrix(data, data, control)
+  prep <- sort_distance_matrix_rows(distance_matrix)
   n <- nrow(distance_matrix)
-  prep <- list(omega_grid = centers, order_matrix = order_matrix,
-               sorted_distance_matrix = sorted_distance_matrix)
+  # Back from the sorted to the original order of each row
+  unsorted <- c(row(distance_matrix) + (prep$order_matrix - 1L) * n)
+  unsort <- function(x) replace(x, unsorted, x)
 
   if (!light) {
-    rank_matrix <- t(vapply(seq_len(n), function(i) {
-      as.integer(rank(distance_matrix[i, ], ties.method = "max"))
-    }, integer(n)))
+    rank_matrix <- unsort(prep$tie_end_matrix)
     empirical_profile <- rank_matrix / n
-    theoretical_profile <- if (is.function(spec$sample_profile_matrix_eval)) {
-      spec$sample_profile_matrix_eval(data, distance_matrix, theta_hat, control)
-    } else {
-      profile_rows(spec, data, distance_matrix, theta_hat, control)
-    }
+    theoretical_profile <- spec$sample_profile_matrix_eval(
+      data, distance_matrix, theta_hat, control)
     process_matrix <- sqrt(n) * (empirical_profile - theoretical_profile)
     return(c(prep, list(
       distance_matrix = distance_matrix,
@@ -229,76 +147,37 @@ prep_sample_obs <- function(data, centers, spec, theta_hat, control, light,
     )))
   }
 
-  prepared <- if (is.function(spec$sample_profile_sorted_prepare)) {
-    spec$sample_profile_sorted_prepare(
-      data = data,
-      theta = theta_hat,
-      control = control
-    )
-  }
+  evaluate <- spec$sample_profile_sorted_block(data, theta_hat, control)
   row_blocks <- split(seq_len(n), ceiling(seq_len(n) / 64L))
   observed_block <- function(i) {
     rows <- row_blocks[[i]]
-    empirical <- sorted_empirical_profile_block(sorted_distance_matrix, rows)
-    theoretical <- if (is.function(spec$sample_profile_sorted_block_eval)) {
-      spec$sample_profile_sorted_block_eval(
-        sorted_distance_matrix = sorted_distance_matrix,
-        row_indices = rows,
-        prepared = prepared
-      )
-    } else {
-      profile_rows(spec, data, sorted_distance_matrix, theta_hat, control,
-                   rows = rows)
-    }
-    process <- sqrt(n) * (empirical - theoretical)
+    theoretical <- evaluate(prep$sorted_distance_matrix, rows)
+    process <- sqrt(n) * (prep$tie_end_matrix[rows, , drop = FALSE] / n -
+                            theoretical)
     list(ks = max(abs(process)), cvm_sum = sum(process^2),
-         empirical = if (keep_profiles) empirical,
          theoretical = if (keep_profiles) theoretical)
   }
   blocks <- map_checked_blocks(row_blocks, observed_block, n_cores,
-                               "Observed-profile", mc_set_seed = FALSE)
+                               "Observed-profile")
   prep$ks <- max(vapply(blocks, `[[`, numeric(1L), "ks"))
   prep$cvm <- sum(vapply(blocks, `[[`, numeric(1L), "cvm_sum")) / (n * n)
-  if (!keep_profiles) return(prep)
-
-  empirical_profile <- theoretical_profile <- matrix(0, n, n)
-  for (i in seq_along(row_blocks)) {
-    rows <- row_blocks[[i]]
-    for (j in seq_along(rows)) {
-      columns <- order_matrix[rows[[j]], ]
-      empirical_profile[rows[[j]], columns] <- blocks[[i]]$empirical[j, ]
-      theoretical_profile[rows[[j]], columns] <- blocks[[i]]$theoretical[j, ]
-    }
+  if (keep_profiles) {
+    prep$empirical_profile <- unsort(prep$tie_end_matrix / n)
+    prep$theoretical_profile <- unsort(do.call(rbind, lapply(
+      blocks, `[[`, "theoretical")))
   }
-  c(prep, list(empirical_profile = empirical_profile,
-               theoretical_profile = theoretical_profile))
+  prep
 }
-weighted_sample_profile_rows <- function(
-  order_matrix,
-  rank_matrix,
-  normalized_weights
-) {
-  n_rows <- nrow(order_matrix)
-  n_total <- ncol(order_matrix)
-
-  cumulative_weights_matrix <- matrix(
-    normalized_weights[order_matrix],
-    nrow = n_rows,
-    ncol = n_total
-  )
-  if (n_total >= 2L) {
-    for (j in 2:n_total) {
-      cumulative_weights_matrix[, j] <- cumulative_weights_matrix[, j] +
-        cumulative_weights_matrix[, j - 1L]
-    }
+# Weighted empirical profiles at the sample points: running sums of `weights`
+# along the distance order of each row, read at the ranks. The running sum
+# goes column by column, as cumsum would accumulate in long double.
+weighted_sample_profile_rows <- function(order_matrix, rank_matrix, weights) {
+  n <- ncol(order_matrix)
+  cumulative <- matrix(weights[order_matrix], nrow = nrow(order_matrix))
+  for (j in seq_len(n - 1L)) {
+    cumulative[, j + 1L] <- cumulative[, j + 1L] + cumulative[, j]
   }
-
-  row_index <- matrix(rep.int(seq_len(n_rows), n_total), nrow = n_rows,
-                      ncol = n_total)
-  linear_index <- row_index + (rank_matrix - 1L) * n_rows
-  matrix(
-    cumulative_weights_matrix[linear_index] / n_total,
-    nrow = n_rows,
-    ncol = n_total
-  )
+  rows <- nrow(rank_matrix)
+  matrix(cumulative[c(row(rank_matrix) + (rank_matrix - 1L) * rows)] / n,
+         nrow = rows)
 }
