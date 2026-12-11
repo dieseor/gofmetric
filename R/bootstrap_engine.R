@@ -67,7 +67,8 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   }
   # Exp(1) multipliers zeta_1, ..., zeta_n of the paper, one bootstrap
   # replicate per row, drawn row by row
-  zeta <- matrix(rexp(B * n), nrow = B, ncol = n, byrow = TRUE)
+  # The length is a double: B * n can overflow an integer
+  zeta <- matrix(rexp(as.double(B) * n), nrow = B, ncol = n, byrow = TRUE)
   # Weights zeta_i / zeta_bar of the bootstrap measure P_n^*
   W <- zeta / rowMeans(zeta)
 

@@ -147,7 +147,8 @@ mle_sph_car_weighted <- function(
       x = X,
       mu = mu,
       rho = rho,
-      k = k
+      k = k,
+      log = TRUE
     )
     if (any(!is.finite(logdens))) {
       return(.Machine$double.xmax / 100)
@@ -286,8 +287,7 @@ make_cardioid_spec <- function(
 
 # Cardioid routines by Eduardo García-Portugués, adapted with permission.
 
-# Log-density
-d_sph_car <- function(x, mu, rho, k) {
+d_sph_car <- function(x, mu, rho, k, log = FALSE) {
 
   # Checks
   p <- length(mu)
@@ -297,8 +297,18 @@ d_sph_car <- function(x, mu, rho, k) {
 
   C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
   angles <- acos(clip_cardioid_dot_products(x %*% mu))
-  log1p(rho * drop(Gegen_polyn(theta = angles, k = k, p = p)) / C1) -
+  log_dens <-
+    log1p(rho * drop(Gegen_polyn(theta = angles, k = k, p = p)) / C1) -
     rotasym::w_p(p = p, log = TRUE)
+  if (log) {
+
+    return(log_dens)
+
+  } else {
+
+    return(exp(log_dens))
+
+  }
 
 }
 r_sph_car <- function(n, mu, rho, k) {

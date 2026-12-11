@@ -106,7 +106,7 @@ test_that("rotational uniform-beta-mixture sampler and weighted MLE behave coher
 })
 
 test_that("uniform-beta densities and pole profiles handle shapes below one", {
-  log_density <- uniform_beta_mixture_density_y(
+  log_density <- uniform_beta_mixture_log_density_y(
     y = c(0, 1),
     weight_uniform = 0.2,
     alpha = 0.4,

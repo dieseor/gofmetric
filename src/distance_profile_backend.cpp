@@ -68,6 +68,9 @@ Rcpp::NumericMatrix legendre_matrix_impl(const Rcpp::NumericVector& x,
 Rcpp::NumericMatrix cpp_euclidean_distance_matrix(const Rcpp::NumericMatrix& x,
                                                   const Rcpp::NumericMatrix& centers) {
   const int n = x.nrow(), d = x.ncol(), m = centers.nrow();
+  if (centers.ncol() != d) {
+    Rcpp::stop("x and centers have incompatible dimensions.");
+  }
   Rcpp::NumericMatrix out(n, m);
   const double tiny = d * std::numeric_limits<double>::min();
   for (int j = 0; j < m; ++j) {

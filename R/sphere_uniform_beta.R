@@ -159,7 +159,7 @@ uniform_beta_mixture_pars <- function(mu, weight_uniform, alpha, beta) {
   )
 }
 # Log-density of y = (mu'x + 1) / 2
-uniform_beta_mixture_density_y <- function(
+uniform_beta_mixture_log_density_y <- function(
   y,
   weight_uniform,
   alpha,
@@ -185,7 +185,7 @@ uniform_beta_mixture_weighted_loglik_s2 <- function(
   prob_weights <- probability_weights(prob_weights, nrow(x))
 
   y <- (as.numeric(x %*% mu) + 1) / 2
-  sum(prob_weights * uniform_beta_mixture_density_y(
+  sum(prob_weights * uniform_beta_mixture_log_density_y(
     y = y,
     weight_uniform = weight_uniform,
     alpha = alpha,

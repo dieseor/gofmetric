@@ -33,12 +33,10 @@ rotational_positive_parameter <- function(log_value,
 # Data of the rotational S^2 models (cardioid, small circle, uniform-beta
 # mixture, and the spatial part of the time mixture) as unit rows
 normalize_s2_data <- function(data, control = list(), common_radius = TRUE) {
-  x <- jp_normalize_unit_matrix(data, "data", min_ncol = 2L,
-                                common_radius = common_radius)
-  if (ncol(x) != 3L) {
+  if (ncol(rbind(data)) != 3L) {
     stop("data must be a non-empty S^2 sample with three columns.")
   }
-  x
+  jp_normalize_unit_matrix(data, "data", common_radius = common_radius)
 }
 rotational_weighted_quantile <- function(x, weights, prob) {
   x <- as.numeric(x)
