@@ -21,15 +21,13 @@ test_that("HvMF H^2 MLE matches the closed-form unweighted formula", {
   xi_hat <- S / R
   kappa_hat <- nrow(data) / (R - nrow(data))
 
-  expect_equal(fit$xi, xi_hat, tolerance = 1e-12)
   expect_equal(fit$mu, xi_hat, tolerance = 1e-12)
   expect_equal(fit$kappa, kappa_hat, tolerance = 1e-12)
-  expect_equal(fit$R, R, tolerance = 1e-12)
-  expect_equal(fit$W, nrow(data), tolerance = 1e-12)
-  expect_equal(fit$xi_inner, -1, tolerance = 1e-10)
-  expect_true(fit$xi[1] > 0)
+  expect_equal(hvmf_minkowski_inner_product(fit$mu, fit$mu), -1,
+               tolerance = 1e-10)
+  expect_true(fit$mu[1] > 0)
   # It solves the general likelihood equation K_{3/2}/K_{1/2} = R/W
-  expect_equal(hvmf_mean_resultant_ratio(2, fit$kappa), fit$R / fit$W,
+  expect_equal(hvmf_mean_resultant_ratio(2, fit$kappa), R / nrow(data),
                tolerance = 1e-12)
 })
 
@@ -50,14 +48,13 @@ test_that("HvMF H^2 weighted MLE matches the closed-form weighted formula", {
   xi_hat_w <- S_w / R_w
   kappa_hat_w <- W / (R_w - W)
 
-  expect_equal(fit$xi, xi_hat_w, tolerance = 1e-12)
+  expect_equal(fit$mu, xi_hat_w, tolerance = 1e-12)
   expect_equal(fit$kappa, kappa_hat_w, tolerance = 1e-12)
-  expect_equal(fit$R, R_w, tolerance = 1e-12)
-  expect_equal(fit$W, W, tolerance = 1e-12)
-  expect_equal(fit$xi_inner, -1, tolerance = 1e-10)
+  expect_equal(hvmf_minkowski_inner_product(fit$mu, fit$mu), -1,
+               tolerance = 1e-10)
 
   fit_rescaled <- hvmf_mle_hq(data, weights = 10 * weights)
-  expect_equal(fit_rescaled$xi, fit$xi, tolerance = 1e-12)
+  expect_equal(fit_rescaled$mu, fit$mu, tolerance = 1e-12)
   expect_equal(
     fit_rescaled$kappa,
     fit$kappa,

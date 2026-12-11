@@ -108,7 +108,7 @@ vmf_s1_deriv_table_xi <- function(omega, xi, grid_size) {
 }
 
 evaluate_vmf_s1_deriv_table_xi <- function(table, t_values, distance_type) {
-  diameter <- if (distance_type == "geodesic") pi else 2
+  diameter <- sphere_diameter(distance_type)
   cdf <- as.numeric(t_values >= diameter)
   derivative <- matrix(
     0,
@@ -133,7 +133,7 @@ evaluate_vmf_s1_deriv_table_xi <- function(table, t_values, distance_type) {
     cdf[inside] <- integral[, 1L]
     derivative[inside, ] <- integral[, -1L, drop = FALSE] %*% table$basis
   }
-  list(F = cdf, derivative = derivative, table = table)
+  list(F = cdf, derivative = derivative)
 }
 
 vmf_profile_deriv_table_xi <- function(
@@ -164,18 +164,14 @@ vmf_profile_deriv_table_xi <- function(
     grid = s_grid,
     cumulative = cumulative,
     a = projected$a,
-    b = projected$b,
     omega = projected$omega,
-    xi = as.numeric(xi),
     kappa = projected$kappa,
     mu = if (projected$kappa > 0) {
       as.numeric(xi) / projected$kappa
     } else {
-      c(1, rep.int(0, projected$q))
+      default_unit_vector(projected$q + 1L)
     },
-    q = projected$q,
-    density = projected$density,
-    C = C
+    q = projected$q
   )
 }
 vmf_profile_and_deriv_xi <- function(
@@ -183,32 +179,25 @@ vmf_profile_and_deriv_xi <- function(
   xi,
   t_values,
   distance_type = c("geodesic", "chordal"),
-  grid_size = 4097L,
-  table = NULL
+  grid_size = 4097L
 ) {
   distance_type <- match.arg(distance_type)
   t_values <- as.numeric(t_values)
-  if (is.null(table)) {
-    table <- vmf_profile_deriv_table_xi(
-      omega = omega,
-      xi = xi,
-      grid_size = grid_size
-    )
-  }
+  table <- vmf_profile_deriv_table_xi(
+    omega = omega,
+    xi = xi,
+    grid_size = grid_size
+  )
   if (table$q == 1L) {
     return(evaluate_vmf_s1_deriv_table_xi(table, t_values, distance_type))
   }
   below <- t_values <= 0
-  full <- vmf_full_profile_radius(t_values, distance_type)
+  full <- t_values >= sphere_diameter(distance_type)
   interior <- !below & !full
   threshold <- rep.int(1, length(t_values))
   threshold[full] <- -1
-  threshold[interior] <- if (identical(distance_type, "geodesic")) {
-    cos(t_values[interior])
-  } else {
-    1 - t_values[interior]^2 / 2
-  }
-  threshold <- pmin(pmax(threshold, -1), 1)
+  threshold[interior] <- sphere_distance_to_dot_threshold(t_values[interior],
+                                                          distance_type)
   lower_moments <- profile_deriv_interpolate_columns(
     table$grid,
     table$cumulative,
@@ -224,7 +213,7 @@ vmf_profile_and_deriv_xi <- function(
   F_value <- upper_moments[, 1L]
   M1 <- upper_moments[, 2L]
   MC <- upper_moments[, 3L]
-  A_value <- if (table$kappa == 0) 0 else A_q(table$kappa, table$q)
+  A_value <- A_q(table$kappa, table$q)
   derivative <- outer(M1 - table$a * MC, table$omega) +
     outer(table$kappa * MC - A_value * F_value, table$mu)
 
@@ -239,10 +228,7 @@ vmf_profile_and_deriv_xi <- function(
 
   list(
     F = pmin(pmax(F_value, 0), 1),
-    derivative = derivative,
-    M1 = M1,
-    MC = MC,
-    table = table
+    derivative = derivative
   )
 }
 hvmf_canonical_score_matrix <- function(sample, xi) {
@@ -320,32 +306,26 @@ hvmf_profile_deriv_table_xi <- function(
     a = a,
     b = b,
     omega = omega,
-    xi = xi,
     kappa = kappa,
     mu = mu,
-    q = q,
-    density = density,
-    D = D
+    q = q
   )
 }
 hvmf_profile_and_deriv_xi <- function(
   omega,
   xi,
   t_values,
-  grid_size = 4097L,
-  table = NULL
+  grid_size = 4097L
 ) {
   t_values <- as.numeric(t_values)
   finite_values <- t_values[is.finite(t_values)]
   upper <- if (length(finite_values)) max(finite_values) else 0
-  if (is.null(table)) {
-    table <- hvmf_profile_deriv_table_xi(
-      omega = omega,
-      xi = xi,
-      upper = upper,
-      grid_size = grid_size
-    )
-  }
+  table <- hvmf_profile_deriv_table_xi(
+    omega = omega,
+    xi = xi,
+    upper = upper,
+    grid_size = grid_size
+  )
   moments <- profile_deriv_interpolate_columns(
     table$grid,
     table$cumulative,
@@ -379,10 +359,7 @@ hvmf_profile_and_deriv_xi <- function(
 
   list(
     F = pmin(pmax(F_value, 0), 1),
-    derivative = derivative,
-    N1 = N1,
-    ND = ND,
-    table = table
+    derivative = derivative
   )
 }
 fast_parse_deriv_control <- function(control = list(),

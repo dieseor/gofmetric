@@ -32,10 +32,10 @@ test_that("general HvMF MLE respects integer weights and solves all score equati
   expect_equal(weighted$kappa, replicated$kappa, tolerance = 1e-9)
 
   spec <- make_hvmf_spec()
-  prep <- prep_hvmf_hq_fast(
+  prep <- prep_hvmf_fast(
     spec = spec,
     data = x,
-    theta_hat = hvmf_mle_hq(x),
+    theta_hat = fit_hvmf_theta(x, null = list(type = "composite")),
     control = list(
       derivative_method = "score_mc",
       derivative_mc_size = 80L,

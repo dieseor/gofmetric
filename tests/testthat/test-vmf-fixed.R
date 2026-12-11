@@ -7,7 +7,7 @@ test_that("fixed-kappa vMF MLE fits only the resultant direction", {
   expect_equal(sqrt(sum(theta$mu^2)), 1, tolerance = 1e-14)
   expect_equal(
     theta$mu, colSums(x) / sqrt(sum(colSums(x)^2)), tolerance = 1e-12)
-  score <- vmf_fixed_kappa_score_matrix(x, theta)
+  score <- theta$kappa * x %*% vmf_fixed_kappa_tangent_basis(theta$mu)
   expect_identical(dim(score), c(80L, 2L))
   expect_lt(
     max(abs(colSums(score))),

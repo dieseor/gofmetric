@@ -100,7 +100,6 @@ test_that("general HvMF MLE works in H^10", {
   x <- rhvmf_polar(180L, mu = mu, kappa = 10)
   fit <- hvmf_mle_hq(x)
 
-  expect_identical(fit$q, q)
   expect_true(is.finite(fit$kappa) && fit$kappa > 0)
   expect_lt(abs(hvmf_minkowski_inner_product(fit$mu, fit$mu) + 1), 1e-8)
 })

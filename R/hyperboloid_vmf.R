@@ -29,7 +29,7 @@ fit_hvmf_theta <- function(data, weights = NULL, null,
     list(mu = fit$mu, kappa = fit$kappa)
   )
 }
-prep_hvmf_hq_fast <- function(
+prep_hvmf_fast <- function(
   spec,
   data,
   theta_hat,
@@ -37,6 +37,32 @@ prep_hvmf_hq_fast <- function(
   cvm_prep = NULL,
   control = list()
 ) {
+  derivative_control <- fast_parse_deriv_control(
+    control,
+    default_method = "quadrature"
+  )
+  if (identical(derivative_control$derivative_method, "quadrature")) {
+    xi_hat <- theta_hat$xi
+    S_obs <- hvmf_canonical_score_matrix(data, xi = xi_hat)
+
+    grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
+    evaluate_derivative <- function(omega, thresholds) {
+      hvmf_profile_and_deriv_xi(
+        omega = omega,
+        xi = xi_hat,
+        t_values = thresholds,
+        grid_size = grid_size
+      )$derivative
+    }
+
+    return(prep_fast_quadrature_model(
+      S_obs, hvmf_canonical_information(xi_hat), xi_hat,
+      "analytic_fisher_information", ks_prep, cvm_prep, ks_prep$omega_grid,
+      data, evaluate_derivative,
+      validate_label = "HvMF quadrature fast multiplier preparation"
+    ))
+  }
+
   q <- theta_hat$q
   mu <- theta_hat$mu
   kappa <- theta_hat$kappa
@@ -62,56 +88,6 @@ prep_hvmf_hq_fast <- function(
     par0 = c(eta, log(kappa)),
     score_matrix_fn = score_matrix_fn,
     sample_fn = function(n_aux, par) rhvmf_polar(n_aux, mu = mu, kappa = kappa)
-  )
-}
-prep_hvmf_quadrature_fast <- function(data, theta_hat, ks_prep = NULL,
-                                      cvm_prep = NULL, control = list()) {
-  x <- data
-  xi_hat <- theta_hat$xi
-  S_obs <- hvmf_canonical_score_matrix(x, xi = xi_hat)
-
-  grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
-  evaluate_derivative <- function(omega, thresholds) {
-    hvmf_profile_and_deriv_xi(
-      omega = omega,
-      xi = xi_hat,
-      t_values = thresholds,
-      grid_size = grid_size
-    )$derivative
-  }
-
-  prep_fast_quadrature_model(
-    S_obs, hvmf_canonical_information(xi_hat), xi_hat,
-    "analytic_fisher_information", ks_prep, cvm_prep, ks_prep$omega_grid, x,
-    evaluate_derivative,
-    validate_label = "HvMF quadrature fast multiplier preparation"
-  )
-}
-prep_hvmf_fast <- function(
-  spec,
-  data,
-  theta_hat,
-  ks_prep = NULL,
-  cvm_prep = NULL,
-  control = list()
-) {
-  derivative_control <- fast_parse_deriv_control(
-    control,
-    default_method = "quadrature"
-  )
-  if (identical(derivative_control$derivative_method, "quadrature")) {
-    return(prep_hvmf_quadrature_fast(data = data,
-                                     theta_hat = theta_hat, ks_prep = ks_prep,
-                                     cvm_prep = cvm_prep, control = control))
-  }
-
-  prep_hvmf_hq_fast(
-    spec = spec,
-    data = data,
-    theta_hat = theta_hat,
-    ks_prep = ks_prep,
-    cvm_prep = cvm_prep,
-    control = control
   )
 }
 make_hvmf_spec <- function() {
@@ -180,15 +156,13 @@ hvmf_kappa_from_mean_resultant_ratio <- function(q, ratio) {
   uniroot(objective, lower = lower, upper = upper, tol = 1e-10)$root
 }
 hvmf_mle_hq <- function(data, weights = NULL) {
-  x <- data
-  q <- ncol(x) - 1L
+  q <- ncol(data) - 1L
 
-  n <- nrow(x)
-  if (is.null(weights)) weights <- rep.int(1, n)
+  if (is.null(weights)) weights <- rep.int(1, nrow(data))
   weights <- as.numeric(weights)
   W <- sum(weights)
 
-  resultant <- colSums(x * weights)
+  resultant <- colSums(data * weights)
   resultant_norm_sq <- -hvmf_minkowski_inner_product(resultant, resultant)
   if (!is.finite(resultant_norm_sq) || resultant_norm_sq <= 0) {
     stop("The weighted resultant has non-positive or non-finite hyperbolic ",
@@ -208,17 +182,7 @@ hvmf_mle_hq <- function(data, weights = NULL) {
   } else {
     hvmf_kappa_from_mean_resultant_ratio(q, ratio)
   }
-  list(
-    xi = mu,
-    mu = mu,
-    kappa = kappa,
-    q = q,
-    R = R,
-    W = W,
-    resultant = resultant,
-    resultant_ratio = ratio,
-    xi_inner = hvmf_minkowski_inner_product(mu, mu)
-  )
+  list(mu = mu, kappa = kappa)
 }
 
 hvmf_radial_density <- function(
@@ -369,7 +333,7 @@ rhvmf_polar <- local({
     mean_direction <- if (spatial_norm > sqrt(.Machine$double.eps)) {
       mu[-1L] / spatial_norm
     } else {
-      c(1, rep.int(0, q - 1L))
+      default_unit_vector(q)
     }
 
     cache_key <- paste(

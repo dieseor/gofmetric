@@ -31,7 +31,7 @@ build_vmf_s1_cdf <- function(mu, kappa, n_grid = 16385) {
 }
 evaluate_vmf_s1_cdf <- function(phi, cdf_object, tol = 1e-12) {
   phi <- as.numeric(phi)
-  phi_wrapped <- phi %% (2 * pi)
+  phi_wrapped <- wrap_angle_2pi(phi)
   is_full_turn <- abs(phi_wrapped) < tol & phi > 0
   phi_wrapped[is_full_turn] <- 2 * pi
   approx(
@@ -106,7 +106,7 @@ profile_vmf <- function(
   }
   t_values <- as.numeric(t_values)
   if (anyNA(t_values)) stop("t_values cannot contain missing values.")
-  full <- vmf_full_profile_radius(t_values, distance_type)
+  full <- t_values >= sphere_diameter(distance_type)
   profile <- as.numeric(full)
   inside <- t_values > 0 & !full
   if (!any(inside)) return(profile)

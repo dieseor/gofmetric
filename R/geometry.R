@@ -58,22 +58,19 @@ sphere_distance_matrix_normalized <- function(data, centers, distance_type) {
     acos(dot_products)
   }
 }
+# Diameter of the unit sphere: pi (geodesic) or 2 (chordal)
+sphere_diameter <- function(distance_type) {
+  if (identical(distance_type, "geodesic")) pi else 2
+}
 sphere_distance_to_dot_threshold <- function(t, distance_type = "chordal") {
   distance_type <- match.arg(distance_type, choices = c("chordal", "geodesic"))
-  input_is_matrix <- is.matrix(t)
-  t_dims <- if (input_is_matrix) dim(t) else NULL
   t <- as.numeric(t)
   if (distance_type == "chordal") {
     threshold <- 1 - (t^2) / 2
   } else {
     threshold <- cos(t)
   }
-  threshold <- pmin(pmax(threshold, -1), 1)
-  if (input_is_matrix) {
-    matrix(threshold, nrow = t_dims[[1L]], ncol = t_dims[[2L]])
-  } else {
-    threshold
-  }
+  pmin(pmax(threshold, -1), 1)
 }
 jp_normalize_unit_vector <- function(x, arg_name = "x", min_length = 3L) {
   x <- as.numeric(x)
@@ -148,26 +145,9 @@ s1_event_segments_chordal <- function(omega, t, tol = 1e-12) {
   }
   theta <- circle_angle_from_point(omega)
   delta <- s1_chordal_half_width(t)
-  s1_interval_to_segments(theta - delta, theta + delta, tol = tol)
-}
-
-wrap_angle_2pi <- function(theta) theta %% (2 * pi)
-circle_angle_from_point <- function(omega) {
-  wrap_angle_2pi(atan2(omega[2], omega[1]))
-}
-s1_interval_to_segments <- function(start, end, tol = 1e-12) {
-  width <- end - start
-  if (width <= tol) {
-    return(matrix(
-      numeric(0), ncol = 2, dimnames = list(NULL, c("start", "end"))))
-  }
-  if (width >= 2 * pi - tol) {
-    return(matrix(c(0, 2 * pi), ncol = 2, byrow = TRUE,
-                  dimnames = list(NULL, c("start", "end"))))
-  }
-
-  start_wrapped <- wrap_angle_2pi(start)
-  end_wrapped <- wrap_angle_2pi(end)
+  # The arc is nonempty and shorter than the circle, as tol < t < 2 - tol
+  start_wrapped <- wrap_angle_2pi(theta - delta)
+  end_wrapped <- wrap_angle_2pi(theta + delta)
   if (start_wrapped < end_wrapped) {
     return(matrix(c(start_wrapped, end_wrapped), ncol = 2, byrow = TRUE,
                   dimnames = list(NULL, c("start", "end"))))
@@ -177,4 +157,9 @@ s1_interval_to_segments <- function(start, end, tol = 1e-12) {
     c(0, end_wrapped),
     c(start_wrapped, 2 * pi)
   )
+}
+
+wrap_angle_2pi <- function(theta) theta %% (2 * pi)
+circle_angle_from_point <- function(omega) {
+  wrap_angle_2pi(atan2(omega[2], omega[1]))
 }

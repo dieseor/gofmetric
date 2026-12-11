@@ -43,8 +43,7 @@ test_that("circular derivatives agree with independent angular references", {
                               pi - 1e-5, abs(delta) + c(-1, 0, 1) / scale)))))
       chordal <- 2 * sin(radii / 2)
       value <- vmf_profile_and_deriv_xi(omega, xi, radii)
-      chord <- vmf_profile_and_deriv_xi(omega, xi, chordal, "chordal",
-                                        table = value$table)
+      chord <- vmf_profile_and_deriv_xi(omega, xi, chordal, "chordal")
       coarse <- vmf_profile_and_deriv_xi(omega, xi, radii, grid_size = 17L)
       gradient <- t(vapply(radii, function(r) {
         vapply(1:2, function(j) angular_vmf_integral(xi, omega_angle, r, j),
@@ -67,11 +66,9 @@ test_that("circular derivatives agree with independent angular references", {
         max(abs(value$derivative - chord$derivative)),
         max(abs(coarse$derivative - gradient))))
       if (kappa > 0) {
-        theta <- list(mu = mu, kappa = kappa)
         B <- vmf_fixed_kappa_tangent_basis(mu)
         orientation <- sum(B[, 1L] * c(-mu[2L], mu[1L]))
-        fixed <- drop(vmf_fixed_kappa_profile_deriv(omega, radii, theta,
-                                                    "geodesic", 4097L))
+        fixed <- drop(value$derivative %*% (kappa * B))
         density <- function(phi) {
           exp(-2 * kappa * sin((phi - alpha) / 2)^2) / (2 * pi * besselI(
             kappa, 0, TRUE))

@@ -292,7 +292,8 @@ test_that("vMF b=0, parallel and antiparallel centers are stable", {
       "geodesic",
       8193L
     )
-    expect_equal(result$table$b, 0, tolerance = 2e-7)
+    expect_equal(vmf_projected_density_canonical_state(xi, omega)$b, 0,
+                 tolerance = 2e-7)
     expect_true(all(is.finite(result$derivative)))
     numerical <- det_componentwise_difference(
       function(value) det_vmf_strict_F(
@@ -520,7 +521,7 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
     kappa = 3
   )
   spec <- make_vmf_spec("geodesic")
-  theta_hat <- normalize_vmf_theta(mle_xi(x))
+  theta_hat <- fit_vmf_theta(x, null = list(type = "composite"))
   default_prep <- prep_vmf_fast(
     data = x,
     theta_hat = theta_hat,
