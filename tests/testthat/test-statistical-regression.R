@@ -5,7 +5,10 @@ test_that("selected compositional and directional fits reproduce the archived st
     logistic_gaussian = list(
       data = composition,
       bootstrap = "fast",
-      control = list(derivative_mc_size = 600L, derivative_mc_seed = 13L)
+      control = list(
+        derivative_mc_size = 600L,
+        derivative_mc_seed = 13L
+      )
     ),
     logistic_gaussian_ar1 = list(data = composition, bootstrap = "reestimated"),
     vmf_fixed_kappa = list(
@@ -38,7 +41,8 @@ test_that("selected compositional and directional fits reproduce the archived st
       inference <- fit$inference[[stat]]
       expect_identical(length(statistics), 3L, info = case)
       actual <- c(inference$observed, statistics, inference$critical_value)
-      expect_lt(max(abs(actual - expected[1:5])), tolerances[[model]], label = case)
+      expect_lt(max(abs(actual - expected[1:5])), tolerances[[model]],
+                label = case)
       expect_identical(inference$p_value, expected[[6L]], info = case)
     }
   }

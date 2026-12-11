@@ -2,8 +2,11 @@ test_that("AR(1) covariance has the intended structure", {
   R <- logistic_gaussian_ar1_covariance(5, 0.5)
 
   expect_equal(diag(R), rep(1, 5), tolerance = 0)
-  expect_equal(R[1, ], c(1, 0.5, 0.25, 0.125, 0.0625),
-               tolerance = 1e-14)
+  expect_equal(
+    R[1, ],
+    c(1, 0.5, 0.25, 0.125, 0.0625),
+    tolerance = 1e-14
+  )
   expect_gt(min(eigen(R, symmetric = TRUE, only.values = TRUE)$values), 0)
 })
 
@@ -12,7 +15,7 @@ test_that("analytic AR(1) covariance derivative matches finite differences", {
   rho <- 0.35
   h <- 1e-6
 
-  analytic <- logistic_gaussian_ar1_covariance_derivative(d, rho)
+  analytic <- logistic_gaussian_ar1_covariance_deriv(d, rho)
   numeric <- (
     logistic_gaussian_ar1_covariance(d, rho + h) -
       logistic_gaussian_ar1_covariance(d, rho - h)
@@ -36,7 +39,7 @@ test_that("AR(1) MLE estimates weighted mean and gives nearly zero score", {
   z <- logistic_gaussian_ilr_matrix(x)
 
   fit <- fit_logistic_gaussian_ar1_theta(
-    data = x,
+    data = normalize_logistic_gaussian_data(x),
     weights = weights,
     null = list(type = "composite")
   )
@@ -53,14 +56,17 @@ test_that("AR(1) MLE estimates weighted mean and gives nearly zero score", {
   weighted_score_mean <- colSums(
     sweep(score, 1L, probability_weights, FUN = "*")
   )
-  expect_lt(max(abs(weighted_score_mean)), 1e-5)
+  expect_lt(
+    max(abs(weighted_score_mean)),
+    1e-5
+  )
 })
 
 test_that("AR(1) Fisher information is positive definite", {
-  theta <- list(
+  theta <- normalize_logistic_gaussian_ar1_theta(list(
     mu_ilr = rep(0, 5),
     rho = 0.5
-  )
+  ))
 
   information <- logistic_gaussian_ar1_fisher_information(theta)
   eig <- eigen(information, symmetric = TRUE, only.values = TRUE)$values
@@ -77,30 +83,11 @@ test_that("AR(1) fast bootstrap runs in smoke size", {
     rho = 0.4
   )
 
-  result <- multiplier_bootstrap_logistic_gaussian_ar1(
-    data = x,
-    null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    ks_grid = make_sample_unique_distance_ks_grid(),
-    B = 5,
-    seed = 123,
-    n_cores = 1,
-    bootstrap_method = "fast_multiplier",
-    keep = list(
-      observed_process = FALSE,
-      bootstrap_statistics = FALSE,
-      bootstrap_thetas = FALSE
-    ),
-    control = list(
-      derivative_method = "score_mc",
-      derivative_mc_size = 100,
-      derivative_mc_seed = 321,
-      fast_multiplier_backend = "r"
-    ),
-    fast_multiplier_backend = "r",
-    fuse_ks_cvm = TRUE
-  )
+  result <- gof_test(x, "logistic_gaussian_ar1", B = 5, seed = 123,
+                     control = list(derivative_mc_size = 100,
+                                    derivative_mc_seed = 321))
 
+  expect_identical(result$bootstrap$used, "fast")
   expect_true(result$inference$ks$p_value >= 0 &&
               result$inference$ks$p_value <= 1)
   expect_true(result$inference$cvm$p_value >= 0 &&
@@ -109,7 +96,6 @@ test_that("AR(1) fast bootstrap runs in smoke size", {
   expect_true(is.finite(result$observed$theta_hat$rho))
   expect_lt(abs(result$observed$theta_hat$rho), 1)
 })
-
 test_that("AR(1) scalar profile likelihood equals the matrix likelihood", {
   set.seed(701)
 
@@ -136,10 +122,7 @@ test_that("AR(1) scalar profile likelihood equals the matrix likelihood", {
 
       matrix_value <- -0.5 * (
         as.numeric(determinant(Sigma, logarithm = TRUE)$modulus) +
-          sum(
-            weights *
-              rowSums((centered %*% Sigma_inv) * centered)
-          )
+          sum(weights * rowSums((centered %*% Sigma_inv) * centered))
       )
 
       scalar_value <-
@@ -156,6 +139,19 @@ test_that("AR(1) scalar profile likelihood equals the matrix likelihood", {
     }
   }
 })
+
+# Reference: maximize the matrix profile likelihood in rho with optimize().
+ar1_rho_by_optimize <- function(centered, weights, rho_bound = 0.995) {
+  d <- ncol(centered)
+  profile_loglik <- function(rho) {
+    Sigma <- logistic_gaussian_ar1_covariance(d, rho)
+    logdet <- as.numeric(determinant(Sigma, logarithm = TRUE)$modulus)
+    sum(weights *
+        (-0.5 * logdet - 0.5 * rowSums((centered %*% solve(Sigma)) * centered)))
+  }
+  list(rho = stats::optimize(profile_loglik, c(-rho_bound, rho_bound),
+                             maximum = TRUE, tol = 1e-9)$maximum)
+}
 
 test_that("AR(1) cubic roots contain the profile-likelihood maximizer", {
   set.seed(702)
@@ -177,34 +173,28 @@ test_that("AR(1) cubic roots contain the profile-likelihood maximizer", {
         weights
       )
 
-      legacy <- fit_logistic_gaussian_ar1_rho_optimize(
-        centered,
-        weights
-      )
+      optimize_fit <- ar1_rho_by_optimize(centered, weights)
 
-      # Global candidate evaluation cannot be worse than the legacy
-      # one-dimensional optimizer on the same interval.
-      moments <- logistic_gaussian_ar1_profile_moments(
-        centered,
-        weights
-      )
+      # Global candidate evaluation cannot be worse than a
+      # one-dimensional optimize() search on the same interval.
+      moments <- logistic_gaussian_ar1_profile_moments(centered, weights)
 
-      legacy_exact <-
+      optimize_loglik <-
         logistic_gaussian_ar1_profile_loglik_from_moments(
-          legacy$rho,
+          optimize_fit$rho,
           moments
         )
 
       expect_gte(
         global$objective + 1e-11,
-        legacy_exact
+        optimize_loglik
       )
 
       # In ordinary interior cases both approaches should agree closely.
       if (!global$at_boundary) {
         expect_equal(
           global$rho,
-          legacy$rho,
+          optimize_fit$rho,
           tolerance = 1e-6
         )
       }
@@ -223,11 +213,11 @@ test_that("AR(1) global MLE satisfies the rho score equation when interior", {
     )
 
     fit <- fit_logistic_gaussian_ar1_theta(
-      x,
+      normalize_logistic_gaussian_data(x),
       null = list(type = "composite")
     )
 
-    expect_false(fit$fit_diagnostics$rho_at_boundary)
+    expect_lt(abs(fit$rho), 0.995 - 1e-12)
 
     score <- logistic_gaussian_ar1_score_matrix(x, fit)
 
@@ -251,7 +241,7 @@ test_that("AR(1) weighted global MLE satisfies weighted score equations", {
     weights <- rexp(nrow(x))
 
     fit <- fit_logistic_gaussian_ar1_theta(
-      x,
+      normalize_logistic_gaussian_data(x),
       weights = weights,
       null = list(type = "composite")
     )
@@ -259,9 +249,7 @@ test_that("AR(1) weighted global MLE satisfies weighted score equations", {
     probability_weights <- weights / sum(weights)
     score <- logistic_gaussian_ar1_score_matrix(x, fit)
 
-    weighted_score <- colSums(
-      sweep(score, 1L, probability_weights, FUN = "*")
-    )
+    weighted_score <- colSums(sweep(score, 1L, probability_weights, FUN = "*"))
 
     expect_lt(
       max(abs(weighted_score)),

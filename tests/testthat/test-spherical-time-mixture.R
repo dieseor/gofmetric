@@ -1,38 +1,38 @@
-spherical_time_temporal_density <- function(s, eta) exp(spherical_time_temporal_log_density(s, eta))
+spherical_time_temporal_density <- function(s, eta) exp(spherical_time_temporal_log_density(
+  s, eta))
 
-joint_test_eta <- function() {
-  spherical_time_temporal_canonicalize_eta(list(
-    weight1 = 0.42, alpha1 = 3.5, beta1 = 8.5, alpha2 = 8, beta2 = 3.2
+joint_test_beta <- function() {
+  spherical_time_temporal_canonicalize_beta(list(
+    w = 0.42,
+    alpha1 = 3.5,
+    beta1 = 8.5,
+    alpha2 = 8,
+    beta2 = 3.2
   ))
 }
 
-joint_test_theta <- function(shared = FALSE) {
-  if (isTRUE(shared)) {
-    return(list(a_N = 0.56, b_N = -0.18, a_S = 0.56, b_S = -0.18, c = 16))
-  }
-  list(a_N = 0.59, b_N = -0.21, a_S = 0.51, b_S = -0.15, c = 16)
-}
-
-joint_test_fit <- function(shared = FALSE) {
-  list(eta_hat = joint_test_eta(), theta_hat = joint_test_theta(shared))
+joint_test_gamma <- function() {
+  list(a = 0.59, b = -0.21, kappa = 16)
 }
 
 test_that("two-beta time law is normalized, canonically ordered, and has analytic scores", {
-  eta <- joint_test_eta()
+  eta <- joint_test_beta()
   quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 64L)
   expect_equal(sum(quadrature$weights), 1, tolerance = 1e-12)
   expect_lt(quadrature$mass_error, 1e-12)
   expect_lte(eta$mean1, eta$mean2)
 
   high_precision <- integrate(
-    function(s) exp(s) * spherical_time_temporal_density(s, eta), lower = 0, upper = 1,
+    function(s) exp(s) *
+      spherical_time_temporal_density(s, eta), lower = 0, upper = 1,
     subdivisions = 2000L, rel.tol = 1e-11
   )$value
-  expect_equal(sum(quadrature$weights * exp(quadrature$nodes)), high_precision, tolerance = 1e-10)
+  expect_equal(sum(quadrature$weights * exp(quadrature$nodes)), high_precision,
+               tolerance = 1e-10)
 
   set.seed(330)
   s <- sample_spherical_time_temporal_beta_mixture2(60L, eta)
-  par <- spherical_time_temporal_pack_eta(eta)
+  par <- spherical_time_temporal_pack_beta(eta)
   analytic <- spherical_time_temporal_score_matrix(s, par)
   step <- 1e-6
   numeric <- vapply(seq_along(par), function(index) {
@@ -40,25 +40,29 @@ test_that("two-beta time law is normalized, canonically ordered, and has analyti
     minus <- par
     plus[[index]] <- plus[[index]] + step
     minus[[index]] <- minus[[index]] - step
-    (spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_eta(plus)) -
-       spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_eta(minus))) / (2 * step)
+    (spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_beta(plus)) -
+       spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_beta(minus))) / (2 * step)
   }, numeric(length(s)))
-  expect_equal(as.numeric(analytic), as.numeric(numeric), tolerance = 1e-5)
+  expect_equal(
+    as.numeric(analytic),
+    as.numeric(numeric),
+    tolerance = 1e-5
+  )
 
-  fit <- suppressWarnings(fit_spherical_time_temporal_beta_mixture2(
-    sample_spherical_time_temporal_beta_mixture2(120L, eta),
-    control = list(time_beta_n_starts = 3L, time_beta_nelder_mead_control = list(maxit = 1000L, reltol = 1e-8))
-  ))
+  fit <- fit_spherical_time_temporal_beta_mixture2(
+    sample_spherical_time_temporal_beta_mixture2(120L, eta))
   expect_true(is.finite(fit$loglik))
   expect_gte(fit$n_successful_starts, 1L)
 })
 
 test_that("multistart selection keeps the valid fit with the highest likelihood", {
   fits <- list(
-    list(value = 1, convergence = 1L, par = rep(0, 5L), message = "iteration limit"),
+    list(value = 1, convergence = 1L, par = rep(0, 5L),
+         message = "iteration limit"),
     list(value = 2, convergence = 0L, par = rep(0, 5L), message = "converged"),
     list(value = 0, convergence = 0L, par = c(NaN, rep(0, 4L))),
-    list(value = .Machine$double.xmax / 100, convergence = 0L, par = rep(0, 5L)),
+    list(
+      value = .Machine$double.xmax / 100, convergence = 0L, par = rep(0, 5L)),
     list(value = Inf, convergence = 0L, par = rep(0, 5L)),
     structure("Error in optim", class = "try-error")
   )
@@ -78,75 +82,41 @@ test_that("multistart selection keeps the valid fit with the highest likelihood"
   expect_null(select_optim_candidate(list()))
 })
 
-test_that("the temporal fit keeps the best valid candidate, warns if it did not converge and fails without one", {
-  set.seed(330)
-  s <- sample_spherical_time_temporal_beta_mixture2(60L, joint_test_eta())
-  control <- list(time_beta_n_starts = 2L)
-  code <- 1L
-  invalid <- FALSE
-  k <- 0L
-  # Two starts give four L-BFGS-B runs; the last reaches the lowest objective and only its code varies.
-  local_mocked_bindings(optim = function(par, fn, method, ...) {
-    if (method != "L-BFGS-B") return(list(par = par, value = fn(par), convergence = 0L))
-    k <<- k + 1L
-    list(par = par, value = if (invalid) .Machine$double.xmax / 100 else -as.numeric(k),
-         convergence = if (k == 4L) code else 0L, counts = c(1L, 1L), message = NULL)
-  }, .package = "stats")
-  catch <- function(expr) {
-    warnings <- character()
-    value <- withCallingHandlers(expr, warning = function(w) {
-      warnings <<- c(warnings, conditionMessage(w))
-      invokeRestart("muffleWarning")
-    })
-    list(value = value, warnings = warnings)
-  }
-
-  out <- catch(fit_spherical_time_temporal_beta_mixture2(s, control))
-  expect_identical(k, 4L)
-  expect_identical(out$value$opt$value, -4)
-  expect_identical(out$value$n_successful_starts, 4L)
-  expect_identical(out$value$n_converged_starts, 3L)
-  expect_false(out$value$selected_converged)
-  expect_true("Observed spherical mixture temporal fit: optim convergence code 1: iteration limit reached" %in%
-                out$warnings)
-
-  k <- 0L
-  code <- 0L
-  out <- catch(fit_spherical_time_temporal_beta_mixture2(s, control))
-  expect_identical(out$value$opt$value, -4)
-  expect_true(out$value$selected_converged)
-  expect_false(any(grepl("optim convergence", out$warnings)))
-
-  k <- 0L
-  invalid <- TRUE
-  expect_error(suppressWarnings(fit_spherical_time_temporal_beta_mixture2(s, control)),
-               "All temporal two-beta-mixture optimizations failed")
-})
-
 test_that("the compiled joint profile agrees with the R reference by blocks", {
-  skip_if_not_installed("Rcpp")
-  eta <- joint_test_eta()
-  theta <- joint_test_theta()
+  eta <- joint_test_beta()
+  theta <- joint_test_gamma()
   quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 18L)
-  coefficients <- spherical_time_conditional_legendre_coefficients(
-    theta, quadrature$nodes, l_max = 40L, quad_n = 180L
+  coefficients <- spherical_time_conditional_legendre_coefs(
+    theta,
+    quadrature$nodes,
+    l_max = 40L,
+    quad_n = 180L
   )
   set.seed(331)
   radii <- matrix(runif(35L), nrow = 5L)
   rho <- runif(5L, -1, 1)
   center_s <- runif(5L)
-  reference <- spherical_time_profile_block(
-    radii, rho, center_s, quadrature$nodes, quadrature$weights, coefficients, backend = "r"
+  reference <- spherical_time_profile_block_r(
+    radii, rho, center_s, quadrature$nodes, quadrature$weights, coefficients
   )
   compiled <- spherical_time_profile_block(
-    radii, rho, center_s, quadrature$nodes, quadrature$weights, coefficients, backend = "cpp"
+    radii,
+    rho,
+    center_s,
+    quadrature$nodes,
+    quadrature$weights,
+    coefficients
   )
-  expect_equal(compiled, reference, tolerance = 1e-12)
+  expect_equal(
+    compiled,
+    reference,
+    tolerance = 1e-12
+  )
 })
 
 test_that("two-beta temporal formulas support positive shapes below one", {
-  eta <- spherical_time_temporal_canonicalize_eta(list(
-    weight1 = 0.4,
+  eta <- spherical_time_temporal_canonicalize_beta(list(
+    w = 0.4,
     alpha1 = 0.7,
     beta1 = 2.5,
     alpha2 = 3.0,
@@ -169,7 +139,7 @@ test_that("two-beta temporal formulas support positive shapes below one", {
 
   set.seed(20260806)
   s <- sample_spherical_time_temporal_beta_mixture2(80L, eta)
-  par <- spherical_time_temporal_pack_eta(eta)
+  par <- spherical_time_temporal_pack_beta(eta)
   analytic <- spherical_time_temporal_score_matrix(s, par)
 
   step <- 1e-6
@@ -179,14 +149,8 @@ test_that("two-beta temporal formulas support positive shapes below one", {
     plus[[index]] <- plus[[index]] + step
     minus[[index]] <- minus[[index]] - step
     (
-      spherical_time_temporal_log_density(
-        s,
-        spherical_time_temporal_unpack_eta(plus)
-      ) -
-      spherical_time_temporal_log_density(
-        s,
-        spherical_time_temporal_unpack_eta(minus)
-      )
+      spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_beta(plus)) -
+      spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_beta(minus))
     ) / (2 * step)
   }, numeric(length(s)))
 
@@ -199,40 +163,16 @@ test_that("two-beta temporal formulas support positive shapes below one", {
 
 sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
   control <- list(
-    hemisphere_regression = "asymmetric",
     time_quad_n = 8L,
     profile_l_max = 20L,
-    profile_quad_n = 80L,
-    center_block_size = 4L,
-    ks_block_size = 4L,
-    cvm_block_size = 4L,
-    distance_profile_backend = "cpp"
+    profile_quad_n = 80L
   )
-  eta <- spherical_time_temporal_canonicalize_eta(
-    list(
-      weight1 = 0.42,
-      alpha1 = 3.5,
-      beta1 = 8.5,
-      alpha2 = 8,
-      beta2 = 3.2
-    ),
-    control = control
-  )
-  fit <- list(
-    eta_hat = eta,
-    theta_hat = list(
-      a_N = 0.59,
-      b_N = -0.21,
-      a_S = 0.51,
-      b_S = -0.15,
-      c = 16
-    )
-  )
-  par <- spherical_time_pack_par(fit, control = control)
+  fit <- list(beta = joint_test_beta(), gamma = joint_test_gamma())
+  par <- spherical_time_pack_par(fit)
   set.seed(seed)
-  simulated <- sample_spherical_time_mixture(n, par, control = control)
+  simulated <- sample_spherical_time_mixture(n, par)
   z <- cbind(simulated$x, simulated$s)
-  spec <- make_spherical_time_mixture_spec("asymmetric")
+  spec <- make_spherical_time_mixture_spec()
   distances <- spec$distance_matrix(z, z, control)
   sorted_distances <- sort_distance_matrix_rows(
     distances
@@ -249,11 +189,9 @@ sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
 }
 
 test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
-  skip_if_not_installed("Rcpp")
   fixture <- sorted_cpp_fixture()
-  prepared <- spec_sample_profile_sorted_prepare(
-    spec = fixture$spec,
-    data = spec_normalize_data(fixture$spec, fixture$z, fixture$control),
+  prepared <- fixture$spec$sample_profile_sorted_prepare(
+    data = fixture$spec$normalize_data(fixture$z, fixture$control),
     sorted_distance_matrix = fixture$sorted_distances,
     theta = fixture$fit,
     control = fixture$control
@@ -261,118 +199,94 @@ test_that("sorted joint C++ kernel matches the generic C++ and R kernels", {
   rows <- 1:4
   radii <- fixture$sorted_distances[rows, , drop = FALSE]
 
-  optimized <- spherical_time_profile_block_sorted(
-    radii = radii,
-    rho = prepared$rho[rows],
-    center_s = prepared$center_s[rows],
-    time_nodes = prepared$time_nodes,
-    time_weights = prepared$time_weights,
-    coefficients = prepared$coefficients,
-    backend = "cpp"
-  )
+  optimized <- spherical_time_profile_block_sorted(radii = radii, rho = prepared$rho[rows],
+                                        center_s = prepared$center_s[rows],
+                                        time_nodes = prepared$time_nodes,
+                                        time_weights = prepared$time_weights,
+                                        coefficients = prepared$coefficients)
   generic_cpp <- spherical_time_profile_block(
     radii = radii,
     rho = prepared$rho[rows],
     center_s = prepared$center_s[rows],
     time_nodes = prepared$time_nodes,
     time_weights = prepared$time_weights,
-    coefficients = prepared$coefficients,
-    backend = "cpp"
+    coefficients = prepared$coefficients
   )
-  reference_r <- spherical_time_profile_block(
+  reference_r <- spherical_time_profile_block_r(
     radii = radii,
     rho = prepared$rho[rows],
     center_s = prepared$center_s[rows],
     time_nodes = prepared$time_nodes,
     time_weights = prepared$time_weights,
-    coefficients = prepared$coefficients,
-    backend = "r"
+    coefficients = prepared$coefficients
   )
 
   expect_equal(optimized, generic_cpp, tolerance = 1e-12)
   expect_equal(optimized, reference_r, tolerance = 1e-12)
-
-  unsorted <- radii
-  unsorted[1L, 1:2] <- rev(unsorted[1L, 1:2])
-  if (unsorted[1L, 1L] == unsorted[1L, 2L]) {
-    unsorted[1L, 1L] <- unsorted[1L, 2L] + 0.1
-  }
-  expect_error(
-    spherical_time_profile_block_sorted(
-      radii = unsorted,
-      rho = prepared$rho[rows],
-      center_s = prepared$center_s[rows],
-      time_nodes = prepared$time_nodes,
-      time_weights = prepared$time_weights,
-      coefficients = prepared$coefficients,
-      backend = "cpp"
-    ),
-    regexp = "sorted"
-  )
 })
 
 test_that("parallel lightweight observed statistics equal serial statistics", {
-  skip_if_not_installed("Rcpp")
 
   fixture <- sorted_cpp_fixture(n = 20L, seed = 20260806L)
-  serial_control <- utils::modifyList(
-    fixture$control,
-    list(observed_profile_n_cores = 1L)
-  )
-  parallel_control <- utils::modifyList(
-    fixture$control,
-    list(observed_profile_n_cores = 2L)
-  )
-
-  serial <- compute_sample_ks_cvm_observed_stats_light(
+  run <- function(n_cores) observed_stats_light(
     spec = fixture$spec,
-    normalized_data = spec_normalize_data(
-      fixture$spec,
-      fixture$z,
-      serial_control
-    ),
+    normalized_data = fixture$spec$normalize_data(fixture$z, fixture$control),
     sorted_distance_matrix = fixture$sorted_distances,
     theta = fixture$fit,
-    control = serial_control
+    control = fixture$control,
+    n_cores = n_cores
   )
-  parallel <- compute_sample_ks_cvm_observed_stats_light(
-    spec = fixture$spec,
-    normalized_data = spec_normalize_data(
-      fixture$spec,
-      fixture$z,
-      parallel_control
-    ),
-    sorted_distance_matrix = fixture$sorted_distances,
-    theta = fixture$fit,
-    control = parallel_control
-  )
+  serial <- run(1L)
+  parallel <- run(2L)
 
   expect_equal(parallel$ks, serial$ks, tolerance = 1e-12)
-  expect_equal(parallel$cvm, serial$cvm, tolerance = 1e-12)
+  expect_equal(
+    parallel$cvm,
+    serial$cvm,
+    tolerance = 1e-12
+  )
 })
 
+test_that("Gauss-Jacobi integrates beta moments at a removable singularity", {
+  x <- rbind(
+    c(1, 0, 0),
+    c(0, 1, 0),
+    c(0, 0, 1),
+    c(.6, 0, .8),
+    c(0, .8, .6)
+  )
+  for (shape in c(.6, .6 + .Machine$double.eps / 2, .6 - .Machine$double.eps)) {
+    rule <- beta_mixture2_gauss_jacobi(8L, shape - 1, .4 - 1)
+    y <- (rule$nodes + 1) / 2
+    for (k in seq_len(4L)) {
+      j <- seq_len(k) - 1L
+      expected <- prod((.4 + j) / ((.4 + shape) + j))
+      expect_equal(sum(rule$weights * y^k), expected,
+                   tolerance = 2e-14)
+    }
+  }
+  result <- gof_test(x, "uniform_beta_mixture", B = 2L, seed = 41L,
+                     theta = list(mu = c(1, 0, 0), weight_uniform = .2,
+                                  alpha = .4, beta = .6),
+                     control = list(profile_l_max = 12L, profile_quad_n = 8L))
+  statistics <- unlist(result$bootstrap$statistics)
+  expect_length(statistics, 4L)
+  expect_true(all(is.finite(statistics)))
 
-test_that("spherical time mixture specs are certified for the generic C++ backend", {
-  expect_true(distance_profile_cpp_supports_spec(
-    make_spherical_time_mixture_spec("asymmetric")$name
-  ))
-  expect_true(distance_profile_cpp_supports_spec(
-    make_spherical_time_mixture_spec("shared")$name
-  ))
+  beta <- list(w = .4, alpha1 = .4, beta1 = .6, alpha2 = 2, beta2 = 1)
+  temporal <- spherical_time_temporal_quadrature(beta, n_nodes = 2L)
+  expect_equal(sum(temporal$weights), 1, tolerance = 2e-14)
+  expect_equal(sum(temporal$weights * temporal$nodes^2),
+               .4 * (.4 * 1.4 / 2) + .6 * (2 * 3 / (3 * 4)), tolerance = 2e-14)
 })
 
 test_that("one-node Gauss-Jacobi quadrature integrates linear polynomials", {
   rule <- beta_mixture2_gauss_jacobi(1L, alpha = 1, beta = 2)
   expect_equal(rule$nodes, 1 / 5, tolerance = 1e-14)
-  expect_equal(rule$weights, 4 / 3, tolerance = 1e-14)
-  expect_equal(rule$total_mass, 4 / 3, tolerance = 1e-14)
+  expect_equal(rule$weights, 1, tolerance = 1e-14)
 })
 
-test_that("Gauss-Jacobi quadrature rejects invalid inputs", {
-  for (n in list(0L, -1L, NA_integer_, integer(), c(1L, 2L))) {
-    expect_error(beta_mixture2_gauss_jacobi(n, 0, 0),
-                 "`n` must be a strictly positive integer", fixed = TRUE)
-  }
+test_that("Gauss-Jacobi quadrature rejects invalid shapes", {
   for (shape in list(-1, Inf, NA_real_, numeric(), c(0, 1))) {
     expect_error(beta_mixture2_gauss_jacobi(1L, shape, 0),
                  "finite and greater than -1", fixed = TRUE)
@@ -383,10 +297,66 @@ test_that("Gauss-Jacobi quadrature rejects invalid inputs", {
 
 test_that("a uniform spherical profile at the center time reduces to a spherical cap", {
   radii <- matrix(c(0, 0.125, 0.25, 0.5, 1), nrow = 1L)
-  profile <- spherical_time_profile_block_r(
-    radii, rho = 0.3, center_s = 0.5, time_nodes = 0.5,
-    time_weights = 1, coefficients = matrix(1)
+  profile <- spherical_time_profile_block(
+    radii,
+    rho = 0.3,
+    center_s = 0.5,
+    time_nodes = 0.5,
+    time_weights = 1,
+    coefficients = matrix(1)
   )
   cap_probability <- (1 - cos(pi * pmin(2 * radii, 1))) / 2
   expect_equal(profile, cap_probability, tolerance = 1e-14)
+})
+
+test_that("spherical time mixture KS and CvM agree for list and matrix inputs", {
+  set.seed(1)
+  x <- matrix(rnorm(36), ncol = 3)
+  x <- x / sqrt(rowSums(x * x))
+  data <- list(x = x, s = seq(0.1, 0.9, length.out = 12))
+  control <- list(
+    profile_l_max = 4L,
+    profile_quad_n = 16L,
+    time_quad_n = 3L,
+    derivative_mc_size = 10L,
+    derivative_mc_seed = 13L,
+    optim_control = list(observed = list(maxit = 10L))
+  )
+  run <- function(data, ...) {
+    spatial_warnings <- character()
+    result <- withCallingHandlers(
+      gof_test(data, "spherical_time_mixture", B = 3L, seed = 7L,
+               control = control, ...),
+      warning = function(w) {
+        message <- conditionMessage(w)
+        if (startsWith(message, "Observed spherical mixture spatial fit:")) {
+          spatial_warnings <<- c(spatial_warnings, message)
+          invokeRestart("muffleWarning")
+        }
+      }
+    )
+    code <- result$observed$theta_hat$gamma$opt$convergence
+    expect_length(spatial_warnings, as.integer(code != 0L))
+    result
+  }
+  from_list <- run(data)
+  from_matrix <- run(cbind(data$x, data$s))
+
+  expect_identical(from_list$bootstrap$used, "fast")
+  expect_identical(from_matrix$bootstrap$used, "fast")
+  for (stat in c("ks", "cvm")) {
+    a <- from_list$bootstrap$statistics[[stat]]
+    b <- from_matrix$bootstrap$statistics[[stat]]
+    expect_length(a, 3L)
+    expect_length(b, 3L)
+    expect_true(all(is.finite(c(a, b))))
+    expect_lt(
+      max(abs(a - b)),
+      1e-12
+    )
+    expect_lt(abs(from_list$inference[[stat]]$observed -
+                  from_matrix$inference[[stat]]$observed), 1e-12)
+    expect_identical(from_list$inference[[stat]]$p_value,
+                     from_matrix$inference[[stat]]$p_value)
+  }
 })

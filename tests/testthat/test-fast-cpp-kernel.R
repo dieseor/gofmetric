@@ -22,171 +22,60 @@ make_cpp_kernel_stream_prep <- function(B, n, p, n_centers, seed,
       S_obs = S_obs,
       obs_order_matrix = order,
       tie_end_matrix = tie_end,
-      correction_cache = list(
-        values = matrix(
-          stats::rnorm(n_centers * n * p),
-          nrow = n_centers * n,
-          ncol = p
-        )
+      correction_cache = matrix(
+        stats::rnorm(n_centers * n * p),
+        nrow = n_centers * n,
+        ncol = p
       ),
       n = n
     )
   )
 }
 
-test_that("the cache-friendly C++ kernel is the explicit default", {
-  expect_identical(normalize_fast_multiplier_cpp_kernel(), "contiguous_double")
-  expect_identical(
-    normalize_fast_multiplier_cpp_kernel("contiguous_double"),
-    "contiguous_double"
-  )
-  expect_error(
-    normalize_fast_multiplier_cpp_kernel("structured"),
-    "fast_multiplier_cpp_kernel"
-  )
-})
 
-test_that("contiguous-double C++ kernel matches legacy with ties and extremes", {
-  ensure_distance_profile_cpp_loaded()
-  cases <- list(
-    make_cpp_kernel_stream_prep(
-      B = 13L, n = 17L, p = 4L, n_centers = 17L,
-      seed = 20260811L, extreme_weights = FALSE
-    ),
-    make_cpp_kernel_stream_prep(
-      B = 13L, n = 17L, p = 4L, n_centers = 17L,
-      seed = 20260812L, extreme_weights = TRUE
-    )
-  )
+# Direct R version of the compiled fast kernel: cumulative weights along each
+# center's distance order, read at the end of each tie, minus the correction.
+fast_kernel_reference <- function(weights, prep, scale_factor) {
+  n <- prep$n
+  score_block <- weights %*% prep$S_obs
+  ks <- cvm <- rep(0, nrow(weights))
+  for (j in seq_len(nrow(prep$obs_order_matrix))) {
+    empirical <- t(apply(weights[, prep$obs_order_matrix[j, ], drop = FALSE], 1,
+                         cumsum))
+    empirical <- empirical[, prep$tie_end_matrix[j, ], drop = FALSE]
+    correction <-
+      prep$correction_cache[(j - 1) * n + seq_len(n), , drop = FALSE]
+    process <-
+      scale_factor * (empirical - score_block %*% t(correction)) / sqrt(n)
+    ks <- pmax(ks, apply(abs(process), 1, max))
+    cvm <- cvm + rowSums(process^2)
+  }
+  list(ks = ks, cvm = cvm / n^2)
+}
 
-  for (case in cases) {
+test_that("the compiled fast kernel matches the R reference with ties and extreme weights", {
+  for (extreme in c(FALSE, TRUE)) {
+    case <- make_cpp_kernel_stream_prep(B = 13L, n = 17L, p = 4L,
+                                        n_centers = 17L,
+                                        seed = 20260811L + extreme,
+                                        extreme_weights = extreme)
+    reference <- fast_kernel_reference(case$centered_weights, case$stream_prep,
+                                       1.25)
     for (requested in list(c(TRUE, TRUE), c(TRUE, FALSE), c(FALSE, TRUE))) {
-      legacy <- compute_fast_sample_ks_cvm_stats_cpp(
+      compiled <- fast_sample_ks_cvm_stats_cpp(
         centered_weight_block = case$centered_weights,
-        stream_prep = case$stream_prep,
-        scale_factor = 1.25,
-        compute_ks = requested[[1L]],
-        compute_cvm = requested[[2L]],
-        cpp_kernel = "legacy"
-      )
-      candidate <- compute_fast_sample_ks_cvm_stats_cpp(
-        centered_weight_block = case$centered_weights,
-        stream_prep = case$stream_prep,
-        scale_factor = 1.25,
-        compute_ks = requested[[1L]],
-        compute_cvm = requested[[2L]],
-        cpp_kernel = "contiguous_double"
-      )
-      if (requested[[1L]]) {
-        ks_difference <- max(abs(legacy$ks - candidate$ks))
-        expect_lte(ks_difference, 1e-9)
-        expect_lte(
-          ks_difference / max(1, max(abs(legacy$ks))),
-          1e-12
-        )
+        stream_prep = case$stream_prep, scale_factor = 1.25,
+        compute_ks = requested[1], compute_cvm = requested[2])
+      if (requested[1]) {
+        expect_equal(compiled$ks, reference$ks, tolerance = 1e-12)
       } else {
-        expect_null(legacy$ks)
-        expect_null(candidate$ks)
+        expect_null(compiled$ks)
       }
-      if (requested[[2L]]) {
-        cvm_difference <- max(abs(legacy$cvm - candidate$cvm))
-        expect_lte(
-          cvm_difference / max(1, max(abs(legacy$cvm))),
-          1e-12
-        )
-        if (!isTRUE(case$extreme_weights)) {
-          expect_lte(cvm_difference, 1e-9)
-        }
+      if (requested[2]) {
+        expect_equal(compiled$cvm, reference$cvm, tolerance = 1e-12)
       } else {
-        expect_null(legacy$cvm)
-        expect_null(candidate$cvm)
+        expect_null(compiled$cvm)
       }
     }
   }
-})
-
-test_that("production C++ kernel preserves paired vMF and HvMF bootstraps", {
-  compare_runs <- function(run) {
-    legacy <- run("legacy")
-    candidate <- run("contiguous_double")
-    expect_identical(
-      legacy$diagnostics$fast_multiplier_cpp_kernel_effective,
-      "legacy"
-    )
-    expect_identical(
-      candidate$diagnostics$fast_multiplier_cpp_kernel_effective,
-      "contiguous_double"
-    )
-    expect_equal(
-      candidate$bootstrap$statistics$ks,
-      legacy$bootstrap$statistics$ks,
-      tolerance = 1e-12
-    )
-    expect_equal(
-      candidate$bootstrap$statistics$cvm,
-      legacy$bootstrap$statistics$cvm,
-      tolerance = 1e-12
-    )
-    expect_equal(candidate$inference$ks, legacy$inference$ks, tolerance = 1e-12)
-    expect_equal(candidate$inference$cvm, legacy$inference$cvm, tolerance = 1e-12)
-  }
-
-  set.seed(20260813L)
-  vmf_data <- normalize_vmf_data(
-    rotasym::r_vMF(14L, mu = c(1, 0, 0), kappa = 4)
-  )
-  compare_runs(function(kernel) {
-    multiplier_bootstrap_vmf(
-      data = vmf_data,
-      null = list(type = "composite"),
-      statistics = c("ks", "cvm"),
-      ks_grid = make_sample_unique_distance_ks_grid(),
-      B = 13L,
-      seed = 20260814L,
-      n_cores = 1L,
-      distance_type = "geodesic",
-      unknown_param = "xi",
-      bootstrap_method = "fast_multiplier",
-      keep = list(
-        observed_process = FALSE,
-        bootstrap_statistics = TRUE,
-        bootstrap_thetas = FALSE
-      ),
-      control = list(
-        derivative_method = "quadrature",
-        fast_multiplier_backend = "cpp",
-        fast_bootstrap_chunk_size = 13L,
-        fast_multiplier_cpp_kernel = kernel
-      )
-    )
-  })
-
-  set.seed(20260815L)
-  hvmf_data <- rhvmf_h2_polar(
-    14L, mu = c(cosh(0.25), sinh(0.25), 0), kappa = 4
-  )
-  compare_runs(function(kernel) {
-    multiplier_bootstrap_hvmf(
-      data = hvmf_data,
-      null = list(type = "composite"),
-      statistics = c("ks", "cvm"),
-      ks_grid = make_sample_unique_distance_ks_grid(),
-      B = 13L,
-      seed = 20260816L,
-      n_cores = 1L,
-      unknown_param = "both",
-      bootstrap_method = "fast_multiplier",
-      fast_multiplier_backend = "cpp",
-      keep = list(
-        observed_process = FALSE,
-        bootstrap_statistics = TRUE,
-        bootstrap_thetas = FALSE
-      ),
-      control = list(
-        derivative_method = "quadrature",
-        fast_bootstrap_chunk_size = 13L,
-        fast_multiplier_cpp_kernel = kernel
-      )
-    )
-  })
 })

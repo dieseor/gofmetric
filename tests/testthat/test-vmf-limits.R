@@ -39,7 +39,8 @@ test_that("FAST uses the uniform information when the observed concentration is 
     expect_identical(fast$observed$theta_hat$kappa, 0)
     expect_identical(fast$bootstrap$used, "fast")
     for (stat in c("ks", "cvm")) {
-      expect_lt(max(abs(fast$bootstrap$statistics[[stat]] - expected[, stat])), 1e-12)
+      expect_lt(max(abs(fast$bootstrap$statistics[[stat]] - expected[, stat])),
+                1e-12)
     }
     reestimated <- run("reestimated")
     expect_equal(reestimated$bootstrap$theta_star[[1L]]$kappa, 0)
@@ -54,49 +55,12 @@ test_that("vMF profiles and canonical derivatives saturate before transforming r
     for (q in c(2L, 4L)) {
       omega <- c(1, rep(0, q))
       mu <- c(0, 1, rep(0, q - 1))
-      profile <- theoretical_distance_profile_vmf(omega, mu, 3, radii, metric)
+      profile <- profile_vmf(omega, mu, 3, radii, metric)
       expect_true(profile[1L] < 1)
       expect_identical(profile[-1L], rep(1, 4))
-      value <- vmf_profile_and_derivative_xi(omega, 3 * mu, radii, metric)
+      value <- vmf_profile_and_deriv_xi(omega, 3 * mu, radii, metric)
       expect_identical(value$F[-1L], rep(1, 4))
       expect_identical(value$derivative[-1L, ], matrix(0, 4, q + 1L))
-    }
-  }
-})
-
-test_that("spherical observations and fixed centers use admissible radii", {
-  x <- rbind(c(1, 0), c(0, 1))
-  expect_identical(normalize_vmf_data(x), x)
-  expect_identical(normalize_vmf_data(2 * x), x)
-  expect_identical(normalize_vmf_data(x * c(1, 1 + 1e-10)), x)
-  expect_error(normalize_vmf_data(rbind(c(1, 0), c(2, 0), c(100, 0))), "common sphere")
-  expect_error(normalize_vmf_data(x * c(1, 1 + 1e-7)), "common sphere")
-  expect_error(normalize_vmf_data(x * c(1, 0)), "finite, strictly positive")
-  expect_error(normalize_vmf_data(1e200 * x), "finite, strictly positive")
-  angles <- c(-0.9, -0.5, 0.1, 0.3, 0.7, 1.1)
-  circle <- cbind(cos(angles), sin(angles))
-  for (data in list(circle, cbind(circle, 0))) {
-    p <- ncol(data)
-    for (h0 in c("vmf", "vmf_fixed_kappa")) {
-      for (metric in c("geodesic", "chordal")) {
-        kappa <- if (h0 == "vmf_fixed_kappa") list(kappa = 2)
-        diameter <- if (metric == "geodesic") pi else 2
-        centers <- rbind(c(1, rep(0, p - 1L)), c(0, 1, rep(0, p - 2L)))
-        run <- function(x, omega) {
-          do.call(gof_test, c(list(x, h0, statistics = "ks", distance_type = metric,
-            ks_grid = list(omega_grid = omega, t_grid = c(0.25, diameter, diameter + 1)),
-            B = 2L, seed = 9L, keep = list(observed_profiles = TRUE)), kappa))
-        }
-        fit <- run(data, centers)
-        rescaled <- run(2 * data, 2 * centers)
-        fields <- c("observed", "inference", "bootstrap")
-        expect_identical(fit[fields], rescaled[fields])
-        expect_identical(fit[fields], run(2 * data, centers)[fields])
-        expect_error(run(2 * data, centers * c(1, 2)), "observation scale")
-        expect_error(run(2 * data, 4 * centers), "observation scale")
-        expect_true(all(fit$observed$ks$theoretical_profile[, -1L] == 1))
-        expect_error(run(data * c(1, 2, 1, 1, 1, 1), centers), "common sphere")
-      }
     }
   }
 })

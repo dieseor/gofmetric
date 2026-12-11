@@ -1,0 +1,692 @@
+
+profile_deriv_cumtrapz <- function(grid, integrands) {
+  grid <- as.numeric(grid)
+  integrands <- as.matrix(integrands)
+  increments <- 0.5 * diff(grid) *
+    (integrands[-1L, , drop = FALSE] +
+       integrands[-nrow(integrands), , drop = FALSE])
+  rbind(rep.int(0, ncol(integrands)), apply(increments, 2L, cumsum))
+}
+profile_deriv_interpolate_columns <- function(grid, cumulative, xout) {
+  grid <- as.numeric(grid)
+  cumulative <- as.matrix(cumulative)
+  xout <- as.numeric(xout)
+  values <- vapply(seq_len(ncol(cumulative)), function(j) {
+    approx(
+      x = grid,
+      y = cumulative[, j],
+      xout = xout,
+      rule = 2L,
+      ties = "ordered"
+    )$y
+  }, numeric(length(xout)))
+  matrix(
+    values,
+    nrow = length(xout),
+    ncol = ncol(cumulative),
+    dimnames = list(NULL, colnames(cumulative))
+  )
+}
+bessel_ratio_over_u <- function(u, q) {
+  u <- as.numeric(u)
+  if (any(!is.finite(u)) || any(u < 0)) {
+    stop("Bessel-ratio arguments must be finite and nonnegative.")
+  }
+
+  output <- numeric(length(u))
+  small <- u <= 1e-3
+  if (any(small)) {
+    u2 <- u[small]^2
+    output[small] <- 1 / q - u2 / (q^2 * (q + 2))
+  }
+  if (any(!small)) {
+    u_regular <- u[!small]
+    numerator <- besselI(
+      u_regular,
+      nu = q / 2,
+      expon.scaled = TRUE
+    )
+    denominator <- besselI(
+      u_regular,
+      nu = q / 2 - 1,
+      expon.scaled = TRUE
+    )
+    ratio <- numerator / denominator
+    if (any(!is.finite(ratio)) || any(ratio <= 0)) {
+      stop("Could not evaluate a stable scaled-Bessel ratio.")
+    }
+    output[!small] <- ratio / u_regular
+  }
+  output
+}
+vmf_s1_deriv_table_xi <- function(omega, xi, grid_size) {
+  omega <- as.numeric(omega)
+  xi <- as.numeric(xi)
+  omega <- omega / sqrt(sum(omega^2))
+  tangent <- c(-omega[2L], omega[1L])
+  kappa <- sqrt(sum(xi^2))
+  normalizer <- 2 * pi * besselI(kappa, nu = 0, expon.scaled = TRUE)
+  if (!is.finite(normalizer) || normalizer <= 0) {
+    stop("Could not evaluate the scaled Bessel function for the circular vMF ",
+         "derivative.")
+  }
+  a <- sum(xi * omega)
+  b <- sum(xi * tangent)
+  mean_angle <- atan2(b, a)
+  mean_basis <- if (kappa > 0) (A_q(kappa, 1L) / kappa) * c(a, b) else c(0, 0)
+
+  # The angular scale near the mode is O(kappa^(-1/2)).
+  mode <- abs(mean_angle)
+  scale <- sqrt(max(1, kappa))
+  grid <- mode + sinh(seq(asinh(-scale * mode), asinh(scale * (pi - mode)),
+                         length.out = grid_size)) / scale
+  grid[c(1L, grid_size)] <- c(0, pi)
+  rule <- gauss_legendre(8L)
+  integrate_panels <- function(lower, upper) {
+    width <- (upper - lower) / 2
+    u <- rep(lower + width, each = 8L) + as.vector(outer(rule$nodes, width))
+    # After s = cos(u), the two conditional points on S^0 contribute
+    # their ordinary angular densities. The half-angle form avoids cancellation.
+    density <- (exp(-2 * (sqrt(kappa) * sin((u - mean_angle) / 2))^2) +
+      exp(-2 * (sqrt(kappa) * sin((u + mean_angle) / 2))^2)) / normalizer
+    # b*C(s) = sin(u)*tanh(b*sin(u)), including at a zero tangential projection.
+    tangent_mean <- sin(u) * tanh(b * sin(u))
+    weighted <- as.vector(outer(rule$weights, width)) * density
+    panel_sum <- function(x) colSums(matrix(x, nrow = 8L))
+    cbind(
+      panel_sum(weighted),
+      panel_sum(weighted * (cos(u) - mean_basis[1L])),
+      panel_sum(weighted * (tangent_mean - mean_basis[2L]))
+    )
+  }
+  panels <- integrate_panels(grid[-grid_size], grid[-1L])
+  reverse_order <- rev(seq_len(nrow(panels)))
+  list(q = 1L, grid = grid, integrate_panels = integrate_panels,
+       left = rbind(0, apply(panels, 2L, cumsum)),
+       right = rbind(apply(panels[reverse_order, , drop = FALSE], 2L, cumsum)[reverse_order, ], 0),
+       basis = rbind(omega, tangent))
+}
+
+evaluate_vmf_s1_deriv_table_xi <- function(table, t_values, distance_type) {
+  diameter <- if (distance_type == "geodesic") pi else 2
+  cdf <- as.numeric(t_values >= diameter)
+  derivative <- matrix(
+    0,
+    nrow = length(t_values),
+    ncol = 2L
+  )
+  inside <- t_values > 0 & t_values < diameter
+  if (any(inside)) {
+    t <- t_values[inside]
+    u <- if (distance_type == "geodesic") t else s1_chordal_half_width(t)
+    i <- pmin(findInterval(u, table$grid), length(table$grid) - 1L)
+    integral <- table$left[i, , drop = FALSE] + table$integrate_panels(
+      table$grid[i], u)
+    use_tail <- integral[, 1L] > 0.5
+    if (any(use_tail)) {
+      right <- i[use_tail] + 1L
+      tail <- table$right[right, , drop = FALSE] +
+        table$integrate_panels(u[use_tail], table$grid[right])
+      # The integral of the score over the full circle is zero.
+      integral[use_tail, ] <- cbind(1 - tail[, 1L], -tail[, -1L, drop = FALSE])
+    }
+    cdf[inside] <- integral[, 1L]
+    derivative[inside, ] <- integral[, -1L, drop = FALSE] %*% table$basis
+  }
+  list(F = cdf, derivative = derivative, table = table)
+}
+
+vmf_profile_deriv_table_xi <- function(
+  omega,
+  xi,
+  grid_size = 4097L
+) {
+  grid_size <- as.integer(grid_size)
+  if (length(xi) == 2L) {
+    return(vmf_s1_deriv_table_xi(omega, xi, grid_size))
+  }
+  s_grid <- seq(-1, 1, length.out = grid_size)
+  projected <- vmf_projected_density_canonical(s_grid, xi = xi, omega = omega)
+  ratio_over_u <- bessel_ratio_over_u(
+    projected$u,
+    q = projected$q
+  )
+  C <- projected$one_minus_s2 * ratio_over_u
+  integrands <- cbind(
+    F = projected$density,
+    M1 = s_grid * projected$density,
+    MC = C * projected$density
+  )
+  cumulative <- profile_deriv_cumtrapz(s_grid, integrands)
+  colnames(cumulative) <- colnames(integrands)
+
+  list(
+    grid = s_grid,
+    cumulative = cumulative,
+    a = projected$a,
+    b = projected$b,
+    omega = projected$omega,
+    xi = as.numeric(xi),
+    kappa = projected$kappa,
+    mu = if (projected$kappa > 0) {
+      as.numeric(xi) / projected$kappa
+    } else {
+      c(1, rep.int(0, projected$q))
+    },
+    q = projected$q,
+    density = projected$density,
+    C = C
+  )
+}
+vmf_profile_and_deriv_xi <- function(
+  omega,
+  xi,
+  t_values,
+  distance_type = c("geodesic", "chordal"),
+  grid_size = 4097L,
+  table = NULL
+) {
+  distance_type <- match.arg(distance_type)
+  t_values <- as.numeric(t_values)
+  if (is.null(table)) {
+    table <- vmf_profile_deriv_table_xi(
+      omega = omega,
+      xi = xi,
+      grid_size = grid_size
+    )
+  }
+  if (table$q == 1L) {
+    return(evaluate_vmf_s1_deriv_table_xi(table, t_values, distance_type))
+  }
+  below <- t_values <= 0
+  full <- vmf_full_profile_radius(t_values, distance_type)
+  interior <- !below & !full
+  threshold <- rep.int(1, length(t_values))
+  threshold[full] <- -1
+  threshold[interior] <- if (identical(distance_type, "geodesic")) {
+    cos(t_values[interior])
+  } else {
+    1 - t_values[interior]^2 / 2
+  }
+  threshold <- pmin(pmax(threshold, -1), 1)
+  lower_moments <- profile_deriv_interpolate_columns(
+    table$grid,
+    table$cumulative,
+    threshold
+  )
+  totals <- table$cumulative[nrow(table$cumulative), ]
+  upper_moments <- matrix(
+    totals,
+    nrow = nrow(lower_moments),
+    ncol = length(totals),
+    byrow = TRUE
+  ) - lower_moments
+  F_value <- upper_moments[, 1L]
+  M1 <- upper_moments[, 2L]
+  MC <- upper_moments[, 3L]
+  A_value <- if (table$kappa == 0) 0 else A_q(table$kappa, table$q)
+  derivative <- outer(M1 - table$a * MC, table$omega) +
+    outer(table$kappa * MC - A_value * F_value, table$mu)
+
+  if (any(below)) {
+    F_value[below] <- 0
+    derivative[below, ] <- 0
+  }
+  if (any(full)) {
+    F_value[full] <- 1
+    derivative[full, ] <- 0
+  }
+
+  list(
+    F = pmin(pmax(F_value, 0), 1),
+    derivative = derivative,
+    M1 = M1,
+    MC = MC,
+    table = table
+  )
+}
+hvmf_canonical_score_matrix <- function(sample, xi) {
+  xi <- as.numeric(xi)
+  q <- length(xi) - 1L
+  kappa_sq <- -hvmf_minkowski_inner_product(xi, xi)
+  kappa <- sqrt(kappa_sq)
+  mu <- xi / kappa
+  B_value <- hvmf_mean_resultant_ratio(q, kappa)
+  score <- sweep(sample, 2L, B_value * mu, "-")
+  score[, 1L] <- -score[, 1L]
+  score
+}
+hvmf_canonical_information <- function(xi) {
+  xi <- as.numeric(xi)
+  q <- length(xi) - 1L
+  kappa_sq <- -hvmf_minkowski_inner_product(xi, xi)
+  kappa <- sqrt(kappa_sq)
+  mu <- xi / kappa
+  J <- diag(c(-1, rep.int(1, q)))
+  J_mu <- drop(J %*% mu)
+  B_value <- hvmf_mean_resultant_ratio(q, kappa)
+  B_prime <- B_value^2 - 1 - q * B_value / kappa
+  information <- (B_value / kappa) * J +
+    (B_value / kappa - B_prime) * tcrossprod(J_mu)
+  (information + t(information)) / 2
+}
+hvmf_profile_deriv_table_xi <- function(
+  omega,
+  xi,
+  upper,
+  grid_size = 4097L
+) {
+  omega <- as.numeric(omega)
+  xi <- as.numeric(xi)
+  q <- length(xi) - 1L
+  grid_size <- as.integer(grid_size)
+  upper <- as.numeric(upper)
+  kappa_sq <- -hvmf_minkowski_inner_product(xi, xi)
+  kappa <- sqrt(kappa_sq)
+  mu <- xi / kappa
+  a <- hvmf_minkowski_inner_product(xi, omega)
+  if (a > -kappa + 1e-10 * max(1, kappa)) {
+    stop("The HvMF center and canonical parameter violate the reverse ",
+         "Cauchy--Schwarz inequality.")
+  }
+  b_sq <- profile_deriv_nonnegative_square(
+    a^2 - kappa^2,
+    scale = max(a^2, kappa^2),
+    label = "HvMF b^2"
+  )
+  b <- sqrt(b_sq)
+  chi <- asinh(b / kappa)
+  r_grid <- if (upper == 0) c(0, 0) else seq(0, upper, length.out = grid_size)
+  density <- hvmf_radial_density(
+    r_grid,
+    q = q,
+    kappa = kappa,
+    chi = chi
+  )
+  sinh_r <- sinh(r_grid)
+  u <- b * sinh_r
+  D <- sinh_r^2 * bessel_ratio_over_u(u, q = q)
+  integrands <- cbind(
+    F = density,
+    N1 = cosh(r_grid) * density,
+    ND = D * density
+  )
+  cumulative <- profile_deriv_cumtrapz(r_grid, integrands)
+  colnames(cumulative) <- colnames(integrands)
+
+  list(
+    grid = r_grid,
+    cumulative = cumulative,
+    a = a,
+    b = b,
+    omega = omega,
+    xi = xi,
+    kappa = kappa,
+    mu = mu,
+    q = q,
+    density = density,
+    D = D
+  )
+}
+hvmf_profile_and_deriv_xi <- function(
+  omega,
+  xi,
+  t_values,
+  grid_size = 4097L,
+  table = NULL
+) {
+  t_values <- as.numeric(t_values)
+  finite_values <- t_values[is.finite(t_values)]
+  upper <- if (length(finite_values)) max(finite_values) else 0
+  if (is.null(table)) {
+    table <- hvmf_profile_deriv_table_xi(
+      omega = omega,
+      xi = xi,
+      upper = upper,
+      grid_size = grid_size
+    )
+  }
+  moments <- profile_deriv_interpolate_columns(
+    table$grid,
+    table$cumulative,
+    pmin(t_values, max(table$grid))
+  )
+  F_value <- moments[, 1L]
+  N1 <- moments[, 2L]
+  ND <- moments[, 3L]
+  B_value <- hvmf_mean_resultant_ratio(table$q, table$kappa)
+  J_omega <- table$omega
+  J_omega[[1L]] <- -J_omega[[1L]]
+  J_mu <- table$mu
+  J_mu[[1L]] <- -J_mu[[1L]]
+
+  if (table$b == 0) {
+    derivative <- outer(N1 - B_value * F_value, J_mu)
+  } else {
+    derivative <- outer(N1 + table$a * ND, J_omega) +
+      outer(table$kappa * ND - B_value * F_value, J_mu)
+  }
+  at_zero <- t_values == 0
+  at_infinity <- is.infinite(t_values) & t_values > 0
+  if (any(at_zero)) {
+    F_value[at_zero] <- 0
+    derivative[at_zero, ] <- 0
+  }
+  if (any(at_infinity)) {
+    F_value[at_infinity] <- 1
+    derivative[at_infinity, ] <- 0
+  }
+
+  list(
+    F = pmin(pmax(F_value, 0), 1),
+    derivative = derivative,
+    N1 = N1,
+    ND = ND,
+    table = table
+  )
+}
+profile_deriv_stack_centers <- function(
+  centers,
+  thresholds,
+  evaluator
+) {
+  centers <- as.matrix(centers)
+  thresholds <- as.matrix(thresholds)
+  do.call(rbind, lapply(seq_len(nrow(centers)), function(i) {
+    evaluator(centers[i, ], thresholds[i, ])
+  }))
+}
+fast_parse_deriv_control <- function(control = list(),
+                                     default_method = "score_mc",
+                                     default_mc_size = 1000L) {
+  derivative_method <- control$derivative_method %||% "auto"
+  if (derivative_method == "auto") derivative_method <- default_method
+  seed <- control$derivative_mc_seed
+  list(
+    derivative_method = derivative_method,
+    derivative_mc_size = as.integer(control$derivative_mc_size %||%
+                                      default_mc_size),
+    derivative_mc_seed = if (is.null(seed)) NULL else as.integer(seed)
+  )
+}
+# Diagnostics of Vhat read by fast_validate_vhat(); Psi_aux holds the
+# auxiliary scores of score-MC and is NULL for an analytic Vhat
+fast_vhat_diagnostics <- function(Vhat, par0, Psi_aux = NULL) {
+  Vhat <- as.matrix(Vhat)
+  # eigen() and rcond() only fail on non-finite entries, which fast_validate_vhat() reports
+  finite <- all(is.finite(Vhat))
+  eigenvalues <- if (finite) {
+    eigen((Vhat + t(Vhat)) / 2, symmetric = TRUE, only.values = TRUE)$values
+  } else rep.int(NA_real_, ncol(Vhat))
+  rcond_value <- if (finite) rcond(Vhat) else NA_real_
+  list(
+    score_mean_aux_norm = if (is.null(Psi_aux)) 0 else
+      sqrt(sum(colMeans(as.matrix(Psi_aux))^2)),
+    Vhat_eigenvalues = as.numeric(eigenvalues),
+    Vhat_rcond = as.numeric(rcond_value),
+    Vhat_condition_number = if (is.finite(rcond_value) && rcond_value > 0) {
+      1 / rcond_value
+    } else {
+      Inf
+    },
+    par0 = as.numeric(par0)
+  )
+}
+# Draw the auxiliary sample of score-MC, with control$derivative_mc_seed if
+# given; the caller's RNG state is restored afterwards
+draw_derivative_sample <- function(seed, draw) {
+  if (!is.null(seed)) {
+    restore_rng <- save_rng_state()
+    on.exit(restore_rng(), add = TRUE)
+    set.seed(seed)
+  }
+  draw()
+}
+fast_validate_vhat <- function(
+  Vhat,
+  diagnostics,
+  label = "fast multiplier preparation",
+  # Aim to retain at least four significant digits in double precision.
+  rcond_tol = 1e-12
+) {
+  if (any(!is.finite(Vhat))) {
+    stop(sprintf(
+      "The %s produced a non-finite Vhat. par0 = %s",
+      label,
+      paste(signif(diagnostics$par0, 8), collapse = ", ")
+    ))
+  }
+
+  min_eig <- min(diagnostics$Vhat_eigenvalues)
+  if (min_eig <= 0) {
+    stop(sprintf(
+      paste(
+        "The %s produced a singular or indefinite Vhat.",
+        "min_eigenvalue = %.6e, rcond = %.6e, condition_number = %.6e,",
+        "score_mean_norm = %.6e, par0 = %s"
+      ),
+      label,
+      min_eig,
+      diagnostics$Vhat_rcond,
+      diagnostics$Vhat_condition_number,
+      diagnostics$score_mean_aux_norm,
+      paste(signif(diagnostics$par0, 8), collapse = ", ")
+    ))
+  }
+
+  if (!is.finite(diagnostics$Vhat_rcond) ||
+      diagnostics$Vhat_rcond <= rcond_tol) {
+    stop(sprintf(
+      paste(
+        "The %s produced an ill-conditioned Vhat.",
+        "rcond = %.6e <= %.6e, min_eigenvalue = %.6e, condition_number = %.6e,",
+        "score_mean_norm = %.6e, par0 = %s"
+      ),
+      label,
+      diagnostics$Vhat_rcond,
+      rcond_tol,
+      min_eig,
+      diagnostics$Vhat_condition_number,
+      diagnostics$score_mean_aux_norm,
+      paste(signif(diagnostics$par0, 8), collapse = ", ")
+    ))
+  }
+}
+# Store auxiliary distances in rows indexed by center.
+sort_aux_distances <- function(aux_distances, mode) {
+  n_aux <- nrow(aux_distances)
+  n_centers <- ncol(aux_distances)
+  order_matrix <- t(vapply(seq_len(n_centers), function(j) {
+    as.integer(order(aux_distances[, j]))
+  }, integer(n_aux)))
+  sorted_distances <- matrix(0, nrow = n_centers, ncol = n_aux)
+  for (j in seq_len(n_centers)) {
+    sorted_distances[j, ] <- aux_distances[order_matrix[j, ], j]
+  }
+  list(mode = mode, aux_order_matrix = order_matrix,
+       aux_sorted_distance_matrix = sorted_distances)
+}
+fast_D_ks <- function(
+  spec,
+  aux_sample,
+  Psi_aux,
+  ks_prep,
+  control = list()
+) {
+  if (is.null(ks_prep)) {
+    return(NULL)
+  }
+
+  aux_distance_matrix <- spec$distance_matrix(aux_sample, ks_prep$omega_grid,
+                                              control)
+  if (identical(ks_prep$ks_grid_mode %||% "fixed",
+                "sample_points_unique_distances")) {
+    return(sort_aux_distances(aux_distance_matrix,
+                              "sample_points_unique_distances"))
+  }
+
+  n_aux <- nrow(aux_distance_matrix)
+  threshold_matrix <- matrix(
+    rep(as.numeric(ks_prep$t_grid), each = n_aux),
+    nrow = n_aux,
+    ncol = length(ks_prep$t_grid)
+  )
+  indicator_blocks <- lapply(seq_len(ncol(aux_distance_matrix)), function(k) {
+    distance_block <- matrix(
+      rep.int(aux_distance_matrix[, k], length(ks_prep$t_grid)),
+      nrow = n_aux,
+      ncol = length(ks_prep$t_grid),
+      byrow = FALSE
+    )
+    (distance_block <= threshold_matrix) * 1
+  })
+
+  crossprod(do.call(cbind, indicator_blocks), Psi_aux) / nrow(Psi_aux)
+}
+fast_D_cvm <- function(spec, aux_sample, data, cvm_prep,
+                       control = list()) {
+  if (is.null(cvm_prep)) {
+    return(NULL)
+  }
+
+  aux_distance_matrix <- spec$distance_matrix(aux_sample, data, control)
+  sort_aux_distances(aux_distance_matrix,
+                     "sample_points_unique_distances_sorted_rows")
+}
+fast_reuse_sample_ks_deriv_for_cvm <- function(
+  D_ks,
+  cvm_prep
+) {
+  if (!isTRUE(cvm_prep$shared_with_ks) ||
+      !is.list(D_ks) ||
+      !identical(D_ks$mode %||% "", "sample_points_unique_distances")) {
+    return(NULL)
+  }
+
+  list(
+    mode = "sample_points_unique_distances_sorted_rows",
+    aux_order_matrix = D_ks$aux_order_matrix,
+    aux_sorted_distance_matrix = D_ks$aux_sorted_distance_matrix,
+    shared_with_ks = TRUE
+  )
+}
+prep_fast_score_model <- function(
+  spec,
+  data,
+  ks_prep = NULL,
+  cvm_prep = NULL,
+  control = list(),
+  par0,
+  score_matrix_fn,
+  sample_fn,
+  Vhat = NULL,
+  vhat_method = "score_outer_product",
+  default_mc_size = 1000L
+) {
+  derivative_control <- fast_parse_deriv_control(
+    control, default_mc_size = default_mc_size)
+  par0 <- as.numeric(par0)
+
+  S_obs <- as.matrix(score_matrix_fn(data, par0))
+
+  # The profile derivative is E[1{d(omega, X) <= t} psi(X)] under the fitted
+  # model. The auxiliary sample also estimates E[psi psi'] when needed.
+  aux_sample <- draw_derivative_sample(
+    derivative_control$derivative_mc_seed,
+    function() sample_fn(derivative_control$derivative_mc_size, par0)
+  )
+  Psi_aux <- as.matrix(score_matrix_fn(aux_sample, par0))
+
+  Vhat <- if (is.null(Vhat)) {
+    crossprod(Psi_aux) / nrow(Psi_aux)
+  } else {
+    as.matrix(Vhat)
+  }
+
+  vhat_diagnostics <- fast_vhat_diagnostics(Vhat, par0, Psi_aux)
+  fast_validate_vhat(
+    Vhat = Vhat,
+    diagnostics = vhat_diagnostics,
+    label = sprintf("fast multiplier preparation for model '%s'", spec$name),
+    rcond_tol = 1e-12
+  )
+  D_ks <- fast_D_ks(
+    spec = spec,
+    aux_sample = aux_sample,
+    Psi_aux = Psi_aux,
+    ks_prep = ks_prep,
+    control = control
+  )
+  D_cvm <- fast_reuse_sample_ks_deriv_for_cvm(D_ks, cvm_prep)
+  if (is.null(D_cvm)) {
+    D_cvm <- fast_D_cvm(
+      spec = spec,
+      aux_sample = aux_sample,
+      data = data,
+      cvm_prep = cvm_prep,
+      control = control
+    )
+  }
+
+  list(
+    S_obs = S_obs,
+    Vhat = Vhat,
+    Psi_aux = Psi_aux,
+    vhat_method = vhat_method,
+    vhat_diagnostics = vhat_diagnostics,
+    derivative_method = "score_mc",
+    derivative_mc_size = derivative_control$derivative_mc_size,
+    derivative_mc_seed = if (is.null(derivative_control$derivative_mc_seed)) NA_integer_ else derivative_control$derivative_mc_seed,
+    D_ks = D_ks,
+    D_cvm = D_cvm
+  )
+}
+
+profile_deriv_nonnegative_square <- function(
+  value,
+  scale,
+  label,
+  relative_tolerance = 1e-10
+) {
+  value <- as.numeric(value)
+  scale <- max(1, abs(as.numeric(scale)))
+  if (!is.finite(value)) {
+    stop(sprintf("The computed %s is not finite.", label))
+  }
+  if (value < -relative_tolerance * scale) {
+    stop(sprintf(
+      "The computed %s = %.17g is substantially negative; the supplied parameters are incompatible.",
+      label,
+      value
+    ))
+  }
+  max(value, 0)
+}
+
+stack_deterministic_profile_derivs <- function(
+    ks_prep, cvm_prep, ks_centers, data_centers, evaluator) {
+  D_ks <- if (is.null(ks_prep)) {
+    NULL
+  } else if (identical(ks_prep$ks_grid_mode %||% "fixed",
+                       "sample_points_unique_distances")) {
+    list(mode = "sample_points_unique_distances",
+         derivative_sorted = profile_deriv_stack_centers(
+           ks_centers, ks_prep$sorted_distance_matrix, evaluator))
+  } else {
+    do.call(rbind, lapply(seq_len(nrow(ks_centers)), function(i) {
+      evaluator(ks_centers[i, ], ks_prep$t_grid)
+    }))
+  }
+  D_cvm <- if (is.null(cvm_prep)) {
+    NULL
+  } else if (isTRUE(cvm_prep$shared_with_ks) &&
+             is.list(D_ks) && !is.null(D_ks$derivative_sorted)) {
+    list(mode = "sample_points_unique_distances_sorted_rows",
+         derivative_sorted = D_ks$derivative_sorted, shared_with_ks = TRUE)
+  } else {
+    list(mode = "sample_points_unique_distances_sorted_rows",
+         derivative_sorted = profile_deriv_stack_centers(
+           data_centers, cvm_prep$sorted_distance_matrix, evaluator))
+  }
+  list(D_ks = D_ks, D_cvm = D_cvm)
+}

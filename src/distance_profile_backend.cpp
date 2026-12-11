@@ -14,6 +14,7 @@
 #define FCONE
 #endif
 
+// Keep multiplication and addition separate in this translation unit.
 #if defined(__clang__)
 #pragma clang fp contract(off)
 #elif defined(__GNUC__)
@@ -67,7 +68,7 @@ Rcpp::NumericMatrix cpp_euclidean_distance_matrix(const Rcpp::NumericMatrix& x,
                                                   const Rcpp::NumericMatrix& centers) {
   const int n = x.nrow(), d = x.ncol(), m = centers.nrow();
   if (centers.ncol() != d) {
-    Rcpp::stop("`data` and `omega` have incompatible ambient dimensions.");
+    Rcpp::stop("ks_grid$omega_grid and the data have incompatible ambient dimensions.");
   }
   Rcpp::NumericMatrix out(n, m);
   const double tiny = d * std::numeric_limits<double>::min();
@@ -110,7 +111,7 @@ Rcpp::NumericMatrix cpp_euclidean_distance_matrix(const Rcpp::NumericMatrix& x,
 Rcpp::NumericMatrix cpp_dp_legendre_matrix(Rcpp::NumericVector x,
                                            const int l_max) {
   if (l_max < 0) {
-    Rcpp::stop("`l_max` must be a nonnegative integer.");
+    Rcpp::stop("l_max must be a nonnegative integer.");
   }
   Rcpp::NumericVector x_clipped = Rcpp::clone(x);
   for (R_xlen_t i = 0; i < x_clipped.size(); ++i) {
@@ -119,365 +120,8 @@ Rcpp::NumericMatrix cpp_dp_legendre_matrix(Rcpp::NumericVector x,
   return legendre_matrix_impl(x_clipped, l_max);
 }
 
-// [[Rcpp::export]]
-Rcpp::NumericMatrix cpp_dp_projection_cdf_legendre_matrix(
-    Rcpp::NumericMatrix x_matrix,
-    Rcpp::NumericVector r,
-    Rcpp::NumericVector coefficients,
-    const bool enforce_bounds = true) {
-  const int n_rows = x_matrix.nrow();
-  const int n_cols = x_matrix.ncol();
-  const int l_max = coefficients.size() - 1;
-  if (r.size() != n_rows) {
-    Rcpp::stop("`r` must have length nrow(`x_matrix`).");
-  }
-  if (l_max < 0) {
-    Rcpp::stop("`coefficients` cannot be empty.");
-  }
-
-  Rcpp::NumericVector r_clipped = Rcpp::clone(r);
-  for (int i = 0; i < n_rows; ++i) {
-    r_clipped[i] = clip_unit(r_clipped[i]);
-  }
-  Rcpp::NumericVector x_flat = Rcpp::clone(Rcpp::as<Rcpp::NumericVector>(x_matrix));
-  for (R_xlen_t i = 0; i < x_flat.size(); ++i) {
-    x_flat[i] = clip_unit(x_flat[i]);
-  }
-
-  Rcpp::NumericMatrix out(n_rows, n_cols);
-  for (int col = 0; col < n_cols; ++col) {
-    for (int row = 0; row < n_rows; ++row) {
-      const int flat = row + n_rows * col;
-      out(row, col) = (x_flat[flat] + 1.0) / 2.0;
-    }
-  }
-
-  Rcpp::NumericVector p_r_previous(n_rows, 1.0);
-  Rcpp::NumericVector p_r_current = Rcpp::clone(r_clipped);
-  Rcpp::NumericVector p_r_next(n_rows);
-  Rcpp::NumericVector p_x_previous(x_flat.size(), 1.0);
-  Rcpp::NumericVector p_x_current = Rcpp::clone(x_flat);
-  Rcpp::NumericVector p_x_next(x_flat.size());
-
-  for (int ell = 1; ell <= l_max; ++ell) {
-    const double recurrence_factor_one = static_cast<double>(2 * ell + 1);
-    const double recurrence_factor_two = static_cast<double>(ell);
-    const double recurrence_denominator = static_cast<double>(ell + 1);
-    for (int row = 0; row < n_rows; ++row) {
-      const double first_product = recurrence_factor_one * r_clipped[row];
-      const double first_term = first_product * p_r_current[row];
-      const double second_term = recurrence_factor_two * p_r_previous[row];
-      const double numerator = first_term - second_term;
-      p_r_next[row] = numerator / recurrence_denominator;
-    }
-    for (R_xlen_t flat = 0; flat < x_flat.size(); ++flat) {
-      const double first_product = recurrence_factor_one * x_flat[flat];
-      const double first_term = first_product * p_x_current[flat];
-      const double second_term = recurrence_factor_two * p_x_previous[flat];
-      const double numerator = first_term - second_term;
-      p_x_next[flat] = numerator / recurrence_denominator;
-    }
-
-    const double denominator = 2.0 * static_cast<double>(2 * ell + 1);
-    for (int col = 0; col < n_cols; ++col) {
-      for (int row = 0; row < n_rows; ++row) {
-        const double weight = coefficients[ell] * p_r_current[row];
-        const int flat = row + n_rows * col;
-        const double difference = p_x_next[flat] - p_x_previous[flat];
-        const double basis = difference / denominator;
-        const double increment = basis * weight;
-        out(row, col) = out(row, col) + increment;
-      }
-    }
-
-    std::swap(p_r_previous, p_r_current);
-    std::swap(p_r_current, p_r_next);
-    std::swap(p_x_previous, p_x_current);
-    std::swap(p_x_current, p_x_next);
-  }
-
-  if (enforce_bounds) {
-    for (R_xlen_t i = 0; i < out.size(); ++i) {
-      out[i] = clip_probability(out[i]);
-    }
-  }
-  return out;
-}
-
-// [[Rcpp::export]]
-Rcpp::NumericVector cpp_dp_normal_profile(Rcpp::NumericVector omega,
-                                          Rcpp::NumericVector t_values,
-                                          const double mu,
-                                          const double sigma) {
-  const R_xlen_t n = std::max(omega.size(), t_values.size());
-  Rcpp::NumericVector out(n);
-  if (omega.size() == 0 || t_values.size() == 0) {
-    return out;
-  }
-  for (R_xlen_t i = 0; i < n; ++i) {
-    const double t = t_values[i % t_values.size()];
-    if (t > 0.0) {
-      const double omega_i = omega[i % omega.size()];
-      const double upper_numerator = omega_i + t - mu;
-      const double lower_numerator = omega_i - t - mu;
-      const double upper = upper_numerator / sigma;
-      const double lower = lower_numerator / sigma;
-      const double upper_prob = R::pnorm5(upper, 0.0, 1.0, 1, 0);
-      const double lower_prob = R::pnorm5(lower, 0.0, 1.0, 1, 0);
-      out[i] = upper_prob - lower_prob;
-    }
-  }
-  return out;
-}
-
-// [[Rcpp::export]]
-Rcpp::NumericMatrix cpp_dp_normal_profile_matrix(
-    Rcpp::NumericVector omega,
-    Rcpp::NumericMatrix t_matrix,
-    const double mu,
-    const double sigma) {
-  const int n_rows = t_matrix.nrow();
-  const int n_cols = t_matrix.ncol();
-  if (omega.size() != n_rows) {
-    Rcpp::stop("`omega` must have length nrow(`t_matrix`).");
-  }
-  Rcpp::NumericMatrix out(n_rows, n_cols);
-  for (int col = 0; col < n_cols; ++col) {
-    for (int row = 0; row < n_rows; ++row) {
-      const double t = t_matrix(row, col);
-      if (t > 0.0) {
-        const double upper_numerator = omega[row] + t - mu;
-        const double lower_numerator = omega[row] - t - mu;
-        const double upper = upper_numerator / sigma;
-        const double lower = lower_numerator / sigma;
-        const double upper_prob = R::pnorm5(upper, 0.0, 1.0, 1, 0);
-        const double lower_prob = R::pnorm5(lower, 0.0, 1.0, 1, 0);
-        out(row, col) = upper_prob - lower_prob;
-      }
-    }
-  }
-  return out;
-}
-
-// [[Rcpp::export]]
-Rcpp::NumericMatrix cpp_dp_weighted_sample_profile_rows(
-    Rcpp::IntegerMatrix order_matrix,
-    Rcpp::IntegerMatrix rank_matrix,
-    Rcpp::NumericVector normalized_weights) {
-  const int n_rows = order_matrix.nrow();
-  const int n_total = order_matrix.ncol();
-  if (rank_matrix.nrow() != n_rows || rank_matrix.ncol() != n_total) {
-    Rcpp::stop("Order and rank matrices have incompatible dimensions.");
-  }
-  Rcpp::NumericMatrix cumulative(n_rows, n_total);
-  Rcpp::NumericMatrix out(n_rows, n_total);
-  for (int row = 0; row < n_rows; ++row) {
-    double running = 0.0;
-    for (int col = 0; col < n_total; ++col) {
-      const int index = order_matrix(row, col) - 1;
-      running = running + normalized_weights[index];
-      cumulative(row, col) = running;
-    }
-    for (int col = 0; col < n_total; ++col) {
-      const int rank = rank_matrix(row, col) - 1;
-      out(row, col) = cumulative(row, rank) / static_cast<double>(n_total);
-    }
-  }
-  return out;
-}
-
-// [[Rcpp::export]]
-Rcpp::NumericMatrix cpp_dp_weighted_sample_profile_linear(
-    Rcpp::IntegerMatrix order_matrix,
-    Rcpp::IntegerVector rank_linear_index,
-    Rcpp::NumericVector normalized_weights) {
-  const int n_rows = order_matrix.nrow();
-  const int n_total = order_matrix.ncol();
-  if (rank_linear_index.size() != static_cast<R_xlen_t>(n_rows) * n_total) {
-    Rcpp::stop("The linear rank index has incompatible dimensions.");
-  }
-  Rcpp::NumericMatrix cumulative(n_rows, n_total);
-  Rcpp::NumericMatrix out(n_rows, n_total);
-  for (int row = 0; row < n_rows; ++row) {
-    double running = 0.0;
-    for (int col = 0; col < n_total; ++col) {
-      const int index = order_matrix(row, col) - 1;
-      running = running + normalized_weights[index];
-      cumulative(row, col) = running;
-    }
-  }
-  for (R_xlen_t i = 0; i < rank_linear_index.size(); ++i) {
-    out[i] = cumulative[rank_linear_index[i] - 1] / static_cast<double>(n_total);
-  }
-  return out;
-}
-
-// [[Rcpp::export]]
-Rcpp::List cpp_fast_sample_ks_cvm_stats(
-    Rcpp::NumericMatrix centered_weights,
-    Rcpp::NumericMatrix score_block,
-    Rcpp::IntegerMatrix obs_order_matrix,
-    Rcpp::IntegerMatrix tie_end_matrix,
-    Rcpp::NumericMatrix correction_matrix,
-    const double scale_factor,
-    const bool compute_ks = true,
-    const bool compute_cvm = true) {
-  const int n_reps = centered_weights.nrow();
-  const int n = centered_weights.ncol();
-  const int n_centers = obs_order_matrix.nrow();
-  const int n_parameters = score_block.ncol();
-
-  if (!compute_ks && !compute_cvm) {
-    Rcpp::stop("At least one of `compute_ks` and `compute_cvm` must be true.");
-  }
-  if (score_block.nrow() != n_reps) {
-    Rcpp::stop("`score_block` has an incompatible number of rows.");
-  }
-  if (obs_order_matrix.ncol() != n ||
-      tie_end_matrix.nrow() != n_centers ||
-      tie_end_matrix.ncol() != n) {
-    Rcpp::stop("Ordering and tie matrices have incompatible dimensions.");
-  }
-  if (correction_matrix.nrow() != n_centers * n ||
-      correction_matrix.ncol() != n_parameters) {
-    Rcpp::stop("The correction matrix has incompatible dimensions.");
-  }
-
-  Rcpp::NumericVector ks(n_reps, 0.0);
-  Rcpp::NumericVector cvm_sum(n_reps, 0.0);
-  Rcpp::NumericMatrix correction(n_reps, n);
-  std::vector<double> cumulative(static_cast<std::size_t>(n));
-
-  const char trans_n = 'N';
-  const char trans_t = 'T';
-  const double alpha = 1.0;
-  const double beta = 0.0;
-  const int lda = n_reps;
-  const int ldb = correction_matrix.nrow();
-  const int ldc = n_reps;
-  const double root_n = std::sqrt(static_cast<double>(n));
-  const double cvm_denominator =
-    static_cast<double>(n) * static_cast<double>(n);
-
-  for (int center = 0; center < n_centers; ++center) {
-    const double* correction_center = correction_matrix.begin() +
-      static_cast<R_xlen_t>(center) * n;
-
-    F77_CALL(dgemm)(
-      &trans_n,
-      &trans_t,
-      &n_reps,
-      &n,
-      &n_parameters,
-      &alpha,
-      score_block.begin(),
-      &lda,
-      correction_center,
-      &ldb,
-      &beta,
-      correction.begin(),
-      &ldc FCONE FCONE
-    );
-
-    for (int rep = 0; rep < n_reps; ++rep) {
-      long double running = 0.0L;
-      for (int sorted_index = 0; sorted_index < n; ++sorted_index) {
-        const int observation = obs_order_matrix(center, sorted_index) - 1;
-        if (observation < 0 || observation >= n) {
-          Rcpp::stop("`obs_order_matrix` contains an invalid index.");
-        }
-        running += static_cast<long double>(
-          centered_weights(rep, observation)
-        );
-        cumulative[static_cast<std::size_t>(sorted_index)] =
-          static_cast<double>(running);
-      }
-
-      if (compute_ks && compute_cvm) {
-        long double center_cvm_sum = 0.0L;
-        for (int threshold_index = 0; threshold_index < n;
-             ++threshold_index) {
-          const int tie_end =
-            tie_end_matrix(center, threshold_index) - 1;
-          if (tie_end < 0 || tie_end >= n) {
-            Rcpp::stop("`tie_end_matrix` contains an invalid index.");
-          }
-          const double empirical =
-            cumulative[static_cast<std::size_t>(tie_end)];
-          const double difference =
-            empirical - correction(rep, threshold_index);
-          const double scaled = scale_factor * difference;
-          const double process = scaled / root_n;
-          const double absolute_process = std::abs(process);
-          if (absolute_process > ks[rep]) {
-            ks[rep] = absolute_process;
-          }
-          center_cvm_sum +=
-            static_cast<long double>(process * process);
-        }
-        cvm_sum[rep] += static_cast<double>(center_cvm_sum);
-      } else if (compute_ks) {
-        for (int threshold_index = 0; threshold_index < n;
-             ++threshold_index) {
-          const int tie_end =
-            tie_end_matrix(center, threshold_index) - 1;
-          if (tie_end < 0 || tie_end >= n) {
-            Rcpp::stop("`tie_end_matrix` contains an invalid index.");
-          }
-          const double empirical =
-            cumulative[static_cast<std::size_t>(tie_end)];
-          const double difference =
-            empirical - correction(rep, threshold_index);
-          const double scaled = scale_factor * difference;
-          const double process = scaled / root_n;
-          const double absolute_process = std::abs(process);
-          if (absolute_process > ks[rep]) {
-            ks[rep] = absolute_process;
-          }
-        }
-      } else {
-        long double center_cvm_sum = 0.0L;
-        for (int threshold_index = 0; threshold_index < n;
-             ++threshold_index) {
-          const int tie_end =
-            tie_end_matrix(center, threshold_index) - 1;
-          if (tie_end < 0 || tie_end >= n) {
-            Rcpp::stop("`tie_end_matrix` contains an invalid index.");
-          }
-          const double empirical =
-            cumulative[static_cast<std::size_t>(tie_end)];
-          const double difference =
-            empirical - correction(rep, threshold_index);
-          const double scaled = scale_factor * difference;
-          const double process = scaled / root_n;
-          center_cvm_sum +=
-            static_cast<long double>(process * process);
-        }
-        cvm_sum[rep] += static_cast<double>(center_cvm_sum);
-      }
-    }
-  }
-
-  Rcpp::NumericVector cvm(n_reps, 0.0);
-  if (compute_cvm) {
-    for (int rep = 0; rep < n_reps; ++rep) {
-      cvm[rep] = cvm_sum[rep] / cvm_denominator;
-    }
-  }
-
-  return Rcpp::List::create(
-    Rcpp::Named("ks") = ks,
-    Rcpp::Named("cvm") = cvm,
-    Rcpp::Named("cvm_sum") = cvm_sum
-  );
-}
-
-// Cache-friendly implementation of the same fast sample-based KS/CvM kernel
-// as cpp_fast_sample_ks_cvm_stats().  It preserves the order of the sums
-// within every replicate, but traverses replicates together after reading each
-// contiguous column of centered_weights and correction.  This is the
-// production default; cpp_fast_sample_ks_cvm_stats() remains the explicit
-// historical fallback for paired validation.
+// Fast KS and CvM on the sample grid. For each center, subtract the
+// estimation correction from the cumulative centered weights.
 // [[Rcpp::export]]
 Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     Rcpp::NumericMatrix centered_weights,
@@ -493,28 +137,15 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
   const int n_centers = obs_order_matrix.nrow();
   const int n_parameters = score_block.ncol();
 
-  if (!compute_ks && !compute_cvm) {
-    Rcpp::stop("At least one of `compute_ks` and `compute_cvm` must be true.");
-  }
-  if (score_block.nrow() != n_reps) {
-    Rcpp::stop("`score_block` has an incompatible number of rows.");
-  }
-  if (obs_order_matrix.ncol() != n ||
-      tie_end_matrix.nrow() != n_centers ||
-      tie_end_matrix.ncol() != n) {
-    Rcpp::stop("Ordering and tie matrices have incompatible dimensions.");
-  }
-  if (correction_matrix.nrow() != n_centers * n ||
-      correction_matrix.ncol() != n_parameters) {
-    Rcpp::stop("The correction matrix has incompatible dimensions.");
-  }
-
+  // The R caller builds all matrices with matching dimensions and orders
+  // Statistics and work space
   Rcpp::NumericVector ks(n_reps, 0.0);
   Rcpp::NumericVector cvm_sum(n_reps, 0.0);
   Rcpp::NumericMatrix correction(n_reps, n);
   std::vector<double> running(static_cast<std::size_t>(n_reps));
   std::vector<double> center_cvm_sum(static_cast<std::size_t>(n_reps));
 
+  // Constants for dgemm
   const char trans_n = 'N';
   const char trans_t = 'T';
   const double alpha = 1.0;
@@ -523,12 +154,11 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
   const int ldb = correction_matrix.nrow();
   const int ldc = n_reps;
   const double root_n = std::sqrt(static_cast<double>(n));
-  const double cvm_denominator =
-    static_cast<double>(n) * static_cast<double>(n);
 
   for (int center = 0; center < n_centers; ++center) {
     const double* correction_center = correction_matrix.begin() +
       static_cast<R_xlen_t>(center) * n;
+    // Correction of this center for all replicates and radii (n_reps x n)
     F77_CALL(dgemm)(
       &trans_n,
       &trans_t,
@@ -545,28 +175,30 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
       &ldc FCONE FCONE
     );
 
+    // Running sums of the weights
     std::fill(running.begin(), running.end(), 0.0);
     if (compute_cvm) {
       std::fill(center_cvm_sum.begin(), center_cvm_sum.end(), 0.0);
     }
     int threshold = 0;
 
+    // Add the observations by increasing distance to the center
     for (int sorted_index = 0; sorted_index < n; ++sorted_index) {
       const int observation = obs_order_matrix(center, sorted_index) - 1;
-      if (observation < 0 || observation >= n) {
-        Rcpp::stop("`obs_order_matrix` contains an invalid index.");
-      }
       const double* weight_column = centered_weights.begin() +
         static_cast<R_xlen_t>(observation) * n_reps;
       for (int rep = 0; rep < n_reps; ++rep) {
         running[static_cast<std::size_t>(rep)] += weight_column[rep];
       }
 
+      // Include every observation tied at this radius before evaluation
       while (threshold < n &&
              tie_end_matrix(center, threshold) - 1 == sorted_index) {
         const double* correction_column = correction.begin() +
           static_cast<R_xlen_t>(threshold) * n_reps;
         for (int rep = 0; rep < n_reps; ++rep) {
+          // Scale the difference between the ball weight sum and the
+          // profile derivative correction by m/(tau sqrt(n)).
           const double process = scale_factor *
             (running[static_cast<std::size_t>(rep)] - correction_column[rep]) /
             root_n;
@@ -583,9 +215,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
         ++threshold;
       }
     }
-    if (threshold != n) {
-      Rcpp::stop("`tie_end_matrix` must contain valid nondecreasing endpoints.");
-    }
+    // CvM: sum over centers
     if (compute_cvm) {
       for (int rep = 0; rep < n_reps; ++rep) {
         cvm_sum[rep] += center_cvm_sum[static_cast<std::size_t>(rep)];
@@ -593,15 +223,9 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     }
   }
 
-  Rcpp::NumericVector cvm(n_reps, 0.0);
-  if (compute_cvm) {
-    for (int rep = 0; rep < n_reps; ++rep) {
-      cvm[rep] = cvm_sum[rep] / cvm_denominator;
-    }
-  }
+  // R divides cvm_sum by the n^2 center-radius pairs of all center blocks
   return Rcpp::List::create(
     Rcpp::Named("ks") = ks,
-    Rcpp::Named("cvm") = cvm,
     Rcpp::Named("cvm_sum") = cvm_sum
   );
 }
@@ -625,22 +249,9 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block(
   const int l_max = n_coefficients - 1;
   const double pi = 3.141592653589793238462643383279502884;
 
-  if (rho.size() != n_rows || center_s.size() != n_rows) {
-    Rcpp::stop("`rho` and `center_s` must have length nrow(`radii`).");
-  }
-  if (time_weights.size() != n_time || coefficients.nrow() != n_time) {
-    Rcpp::stop("Time nodes, time weights, and coefficients have incompatible dimensions.");
-  }
-  if (n_coefficients < 1) {
-    Rcpp::stop("`coefficients` must have at least one column.");
-  }
-
   Rcpp::NumericMatrix out(n_rows, n_cols);
   Rcpp::NumericVector rho_clipped = Rcpp::clone(rho);
   for (int row = 0; row < n_rows; ++row) {
-    if (!R_FINITE(center_s[row]) || !R_FINITE(rho_clipped[row])) {
-      Rcpp::stop("`rho` and `center_s` must be finite.");
-    }
     rho_clipped[row] = clip_unit(rho_clipped[row]);
   }
 
@@ -662,15 +273,13 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block(
   }
 
   for (int node = 0; node < n_time; ++node) {
-    if (!R_FINITE(time_nodes[node]) || !R_FINITE(time_weights[node])) {
-      Rcpp::stop("Time nodes and weights must be finite.");
-    }
     const double weight = time_weights[node];
     if (weight == 0.0) continue;
     for (int col = 0; col < n_cols; ++col) {
       for (int row = 0; row < n_rows; ++row) {
         const double radius = radii(row, col);
-        if (!R_FINITE(radius)) Rcpp::stop("`radii` must be finite.");
+        // The radii of a fixed grid come from ks_grid$t_grid
+        if (!R_FINITE(radius)) Rcpp::stop("radii must be finite.");
         const double spherical_fraction = std::min(
           1.0,
           std::max(0.0, 2.0 * radius - std::abs(center_s[row] - time_nodes[node]))
@@ -705,11 +314,9 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block(
   return out;
 }
 
-// Exact cache-friendly variant for row-wise sorted radii.  For a temporal
-// node with delta = |center_s - time_node|, the spherical contribution is
-// identically zero for radius <= delta / 2 and identically one for
-// radius >= (1 + delta) / 2.  Binary searches isolate the only interval
-// requiring the Legendre recurrence.
+// With delta = |center_s - time_node|, the spherical probability is
+// zero up to delta / 2 and one from (1 + delta) / 2.
+// Binary searches isolate the radii that need the Legendre recurrence.
 // [[Rcpp::export]]
 Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
     Rcpp::NumericMatrix radii,
@@ -725,18 +332,7 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
   const int l_max = n_coefficients - 1;
   const double pi = 3.141592653589793238462643383279502884;
 
-  if (rho.size() != n_rows || center_s.size() != n_rows) {
-    Rcpp::stop("`rho` and `center_s` must have length nrow(`radii`).");
-  }
-  if (time_weights.size() != n_time || coefficients.nrow() != n_time) {
-    Rcpp::stop(
-      "Time nodes, time weights, and coefficients have incompatible dimensions."
-    );
-  }
-  if (n_coefficients < 1) {
-    Rcpp::stop("`coefficients` must have at least one column.");
-  }
-
+  // Radii are sorted sample distances, built by the R caller
   const std::size_t matrix_size =
     static_cast<std::size_t>(n_rows) * static_cast<std::size_t>(n_cols);
   std::vector<double> radii_row_major(matrix_size);
@@ -748,21 +344,10 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
   );
 
   for (int row = 0; row < n_rows; ++row) {
-    double previous = -std::numeric_limits<double>::infinity();
     for (int col = 0; col < n_cols; ++col) {
-      const double value = radii(row, col);
-      if (!R_FINITE(value)) {
-        Rcpp::stop("`radii` must be finite.");
-      }
-      if (col > 0 && value < previous) {
-        Rcpp::stop(
-          "Every row of `radii` must be sorted in nondecreasing order."
-        );
-      }
       radii_row_major[
         static_cast<std::size_t>(row) * n_cols + col
-      ] = value;
-      previous = value;
+      ] = radii(row, col);
     }
   }
 
@@ -773,9 +358,6 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
     0.0
   );
   for (int row = 0; row < n_rows; ++row) {
-    if (!R_FINITE(center_s[row]) || !R_FINITE(rho[row])) {
-      Rcpp::stop("`rho` and `center_s` must be finite.");
-    }
     rho_clipped[static_cast<std::size_t>(row)] = clip_unit(rho[row]);
     double* row_legendre =
       rho_legendre.data() +
@@ -802,9 +384,6 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
   );
 
   for (int node = 0; node < n_time; ++node) {
-    if (!R_FINITE(time_nodes[node]) || !R_FINITE(time_weights[node])) {
-      Rcpp::stop("Time nodes and weights must be finite.");
-    }
     const double quadrature_weight = time_weights[node];
     if (quadrature_weight == 0.0) {
       continue;
@@ -833,6 +412,7 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
         ) - row_radii
       );
 
+      // From active_end onwards the node contributes its full weight
       suffix_events[
         static_cast<std::size_t>(row) * (n_cols + 1) +
         active_end

@@ -1,0 +1,294 @@
+multiplier_bootstrap_gof <- function(data,
+                                     spec,
+                                     null,
+                                     statistics = c("ks", "cvm"),
+                                     ks_grid = NULL,
+                                     B = 5000,
+                                     alpha = 0.05,
+                                     multipliers = NULL,
+                                     n_cores = 1,
+                                     seed = NULL,
+                                     bootstrap_method = "reestimated",
+                                     keep = list(
+                                       observed_profiles = FALSE,
+                                       bootstrap_statistics = TRUE,
+                                       bootstrap_thetas = FALSE
+                                     ),
+                                     control = list()) {
+  # Arguments are validated by gof_test()
+  # Restore the caller's RNG state when a seed is supplied
+  if (!is.null(seed)) {
+    restore_rng <- save_rng_state()
+    on.exit(restore_rng(), add = TRUE)
+  }
+  keep_profiles <- keep$observed_profiles
+  B <- as.integer(B)
+  n_cores <- as.integer(n_cores)
+  # The derivative method concerns only the fast correction
+  if (bootstrap_method != "fast") control$derivative_method <- NULL
+  # optim options of the observed fit; run_bootstrap_chunk sets the refit ones.
+  # Fits read control[["optim"]], as control$optim partially matches
+  # optim_control.
+  control$optim <- control$optim_control$observed
+  want_ks <- "ks" %in% statistics
+  want_cvm <- "cvm" %in% statistics
+
+  admit_fixed_centers <- want_ks && !is.null(ks_grid) &&
+    !is_sample_unique_distance_ks_grid(ks_grid) &&
+      is.function(spec$normalize_centers)
+  data_normalized <- if (admit_fixed_centers) {
+    spec$normalize_data(data, control, keep_scale = TRUE)
+  } else {
+    spec$normalize_data(data, control)
+  }
+  n <- spec$n_obs(data_normalized)
+  # Default KS grid: centers at the sample points
+  if (want_ks && is.null(ks_grid)) {
+    ks_grid <- make_sample_unique_distance_ks_grid()
+  }
+
+  # Multiplier distribution; the bootstrap process is scaled by mean / sd
+  multiplier_spec <- resolve_multiplier_spec(multipliers)
+  scale_factor <- multiplier_spec$mean / multiplier_spec$sd
+
+  ## Observed statistics
+  # Normalize fixed centers with the data scale. Return the original grid.
+  ks_grid_admitted <- ks_grid
+  if (admit_fixed_centers) {
+    reference_scale <- attr(data_normalized, "input_scale", exact = TRUE)
+    attr(data_normalized, "input_scale") <- NULL
+    ks_grid_admitted$omega_grid <- spec$normalize_centers(
+      ks_grid[["omega_grid"]], control, reference_scale
+    )
+  }
+  # Distances from the data to the fixed centers, computed once
+  fixed_ks_distances <- if (want_ks && !is_sample_unique_distance_ks_grid(ks_grid)) {
+    fixed_ks_distance_matrix(data_normalized, spec,
+                             ks_grid_admitted[["omega_grid"]], control,
+                             omega_input = ks_grid[["omega_grid"]])
+  }
+  # Use the specified parameter under a simple null, or fit under a composite null
+  theta_hat <- spec$fit_theta(
+    data = data_normalized,
+    weights = NULL,
+    null = null,
+    control = control
+  )
+
+  # Refit when the fitted parameter makes the fast correction nonregular
+  requested_fast <- bootstrap_method == "fast"
+  fallback_reason <- NA_character_
+  if (requested_fast && null$type == "composite" &&
+      is.function(spec$fast_multiplier_fallback)) {
+    fallback_reason <-
+      spec$fast_multiplier_fallback(data_normalized, theta_hat, control) %||%
+      NA_character_
+  }
+  fallback <- !is.na(fallback_reason)
+  use_fast <- requested_fast && !fallback
+
+  # Fast sample-point grids use sorted distances instead of full processes
+  use_lightweight_sample_ks_prep <- use_fast && want_ks &&
+    is_sample_unique_distance_ks_grid(ks_grid)
+  use_lightweight_cvm_prep <- use_fast && want_cvm
+
+  ks_prep <- if (want_ks) {
+    prep_ks_obs(
+      data = data_normalized,
+      spec = spec,
+      theta_hat = theta_hat,
+      ks_grid = ks_grid_admitted,
+      control = control,
+      light = use_lightweight_sample_ks_prep,
+      fixed_distances = fixed_ks_distances,
+      keep_profiles = keep_profiles,
+      n_cores = n_cores
+    )
+  } else {
+    NULL
+  }
+
+  # Share profiles for KS and CvM on the sample grid
+  cvm_prep <- if (want_cvm) {
+    if (use_lightweight_cvm_prep && isTRUE(ks_prep$light)) {
+      prep_cvm_obs_from_sample_ks(ks_prep)
+    } else if (!use_fast && identical(ks_prep$ks_grid_mode %||% "",
+                                      "sample_points_unique_distances")) {
+      prep_cvm_obs_from_full_sample_ks(ks_prep)
+    } else {
+      prep_cvm_obs(
+        data = data_normalized,
+        spec = spec,
+        theta_hat = theta_hat,
+        control = control,
+        light = use_lightweight_cvm_prep,
+        keep_profiles = keep_profiles,
+        n_cores = n_cores
+      )
+    }
+  } else {
+    NULL
+  }
+
+  ## Bootstrap
+  # Auxiliary draws without their own seed continue the multiplier RNG stream
+  if (!is.null(seed)) {
+    set.seed(seed)
+  }
+  # Multipliers zeta_1, ..., zeta_n of the paper, one bootstrap replicate per row
+  zeta <- generate_multiplier_matrix(
+    B = B,
+    n = n,
+    multiplier_spec = multiplier_spec
+  )
+  zeta_bar <- rowMeans(zeta)
+  # An all-zero row of multipliers is the zero measure: keep it as zeros
+  zero_mean_rows <- which(zeta_bar == 0)
+  zero_multiplier_rows <- zero_mean_rows[
+    rowSums(zeta[zero_mean_rows, , drop = FALSE] != 0) == 0
+  ]
+  zeta_bar[zero_multiplier_rows] <- 1
+  # A custom generator can overflow or underflow the mean; Exp(1) cannot
+  if (!all(is.finite(zeta_bar) & zeta_bar > 0)) {
+    stop("The multiplier means are not positive and finite; rescale the generator.",
+         call. = FALSE)
+  }
+  # Weights zeta_i / zeta_bar of the bootstrap measure P_n^*
+  W <- zeta / zeta_bar
+
+  # No more workers than replicates
+  n_cores_effective <- min(n_cores, B)
+
+  # Bootstrap statistics: fast (one fit) or reestimated (one fit per replicate)
+  if (use_fast) {
+    chunk_results <- list(run_fast_bootstrap(
+      weight_matrix = W,
+      spec = spec,
+      data = data_normalized,
+      control = control,
+      scale_factor = scale_factor,
+      ks_prep = ks_prep,
+      cvm_prep = cvm_prep,
+      want_ks = want_ks,
+      want_cvm = want_cvm,
+      theta_hat = theta_hat,
+      n_cores = n_cores_effective
+    ))
+  } else {
+    chunk_results <- run_reestimated_bootstrap_chunks(
+      weight_matrix = W,
+      spec = spec,
+      data = data_normalized,
+      null = null,
+      control = control,
+      scale_factor = scale_factor,
+      ks_prep = ks_prep,
+      cvm_prep = cvm_prep,
+      want_ks = want_ks,
+      want_cvm = want_cvm,
+      keep_bootstrap_thetas = keep$bootstrap_thetas,
+      theta_hat = theta_hat,
+      n_cores = n_cores_effective,
+      zero_multiplier_rows = zero_multiplier_rows
+    )
+  }
+
+  ## Inference
+  # Gather the replicates of all workers
+  bootstrap_statistics_internal <- list()
+  if (want_ks) {
+    bootstrap_statistics_internal$ks <- unlist(
+      lapply(chunk_results, `[[`, "ks"), use.names = FALSE)
+  }
+  if (want_cvm) {
+    bootstrap_statistics_internal$cvm <- unlist(
+      lapply(chunk_results, `[[`, "cvm"), use.names = FALSE)
+  }
+  bootstrap_theta_internal <- if (keep$bootstrap_thetas &&
+    null$type == "composite" && !use_fast) {
+    unlist(lapply(chunk_results, `[[`, "theta"), recursive = FALSE,
+           use.names = FALSE)
+  } else {
+    NULL
+  }
+
+  # Observed statistics
+  observed_statistics <- list()
+  if (want_ks) {
+    observed_statistics$ks <- ks_prep$statistic
+  }
+  if (want_cvm) {
+    observed_statistics$cvm <- cvm_prep$statistic
+  }
+
+  # Stop if a replicate is missing or not finite, as the p-value would be wrong
+  for (stat in statistics) {
+    values <- bootstrap_statistics_internal[[stat]]
+    invalid <- which(!is.finite(values))
+    if (length(invalid)) {
+      stop(sprintf("%s bootstrap replicate %d (%s statistic): non-finite value.",
+                   spec$name, invalid[[1L]], stat), call. = FALSE)
+    }
+  }
+  # p-values and critical values
+  inference <- inference_summary(
+    observed_statistics = observed_statistics,
+    bootstrap_statistics = bootstrap_statistics_internal,
+    alpha = alpha
+  )
+
+  ## Result
+  result <- list(
+    observed = build_observed_output(
+      theta_hat = theta_hat,
+      ks_prep = ks_prep,
+      cvm_prep = cvm_prep,
+      keep_profiles = keep_profiles
+    ),
+    bootstrap = list(
+      statistics = if (keep$bootstrap_statistics) bootstrap_statistics_internal else NULL,
+      theta_star = bootstrap_theta_internal,
+      multiplier = list(
+        name = multiplier_spec$name,
+        mean = multiplier_spec$mean,
+        sd = multiplier_spec$sd
+      ),
+      B = B,
+      requested = bootstrap_method,
+      used = if (use_fast) "fast" else "reestimated",
+      fallback = fallback,
+      fallback_reason = fallback_reason
+    ),
+    inference = inference,
+    grid = if (want_ks) ks_grid else NULL,
+    diagnostics = list(
+      n = n,
+      alpha = alpha,
+      null_type = null$type,
+      spec_name = spec$name,
+      derivative_mc_size = chunk_results[[1L]]$derivative_mc_size %||%
+        NA_integer_,
+      derivative_mc_seed = chunk_results[[1L]]$derivative_mc_seed %||%
+        NA_integer_,
+      vhat_method = chunk_results[[1L]]$vhat_method %||% NA_character_,
+      Vhat_rcond = chunk_results[[1L]]$Vhat_rcond %||% NA_real_
+    )
+  )
+
+  # One warning for all refits; diagnostics keep every replicate and message
+  issues <- do.call(rbind, lapply(chunk_results, `[[`, "fit_warnings"))
+  fallback_note <- if (fallback) {
+    sprintf("The fast bootstrap could not be used (%s); ", fallback_reason)
+  } else ""
+  if (NROW(issues)) {
+    result$diagnostics$bootstrap_fit_warnings <- issues
+    warning(sprintf(
+      "%s%d/%d refits warned; first: %s; see diagnostics$bootstrap_fit_warnings",
+      fallback_note, length(unique(issues$replicate)), B, issues$message[[1L]]
+    ), call. = FALSE)
+  } else if (fallback) {
+    warning(fallback_note, "the re-estimated bootstrap was used instead.",
+            call. = FALSE)
+  }
+  result
+}

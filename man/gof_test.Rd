@@ -40,8 +40,9 @@ both (default).}
 RNG state is restored on exit.}
 
 \item{n_cores}{number of bootstrap workers, a positive integer. Defaults to
-\code{1} (serial). At most \code{B} workers and one worker per bootstrap
-block are used.}
+\code{1} (serial). The fast sample-grid preparation also uses this setting
+for the observed profiles. At most \code{B} workers and one worker per
+bootstrap block are used for bootstrap calibration.}
 
 \item{...}{named model arguments and options. See \sQuote{Models} and
 \sQuote{Advanced options}.}
@@ -88,18 +89,12 @@ are described below.
   not requested.}
   \item{\code{diagnostics}}{records the sample size (\code{n}), significance
   level (\code{alpha}), null type (\code{null_type}), model identifier
-  (\code{spec_name}) and profile backend
-  (\code{distance_profile_backend_effective}). Fast tests can also report
-  the replicate backend (\code{fast_multiplier_backend_effective}),
-  derivative method (\code{derivative_method_effective}), information
-  matrix method (\code{vhat_method}) and reciprocal condition number
+  (\code{spec_name}). Fast tests can also report the information matrix
+  method (\code{vhat_method}) and reciprocal condition number
   (\code{Vhat_rcond}). The score Monte Carlo settings are
   \code{derivative_mc_size} and \code{derivative_mc_seed} (if supplied).
-  \code{fast_multiplier_cache_corrections_effective} indicates whether
-  sample-based corrections were cached. \code{bootstrap_fit_warnings}
-  gives the indices and messages of refits that warned.
-  Inapplicable or unavailable fields are omitted. An applicable logical
-  flag keeps \code{FALSE} when the operation did not occur.}
+  \code{bootstrap_fit_warnings} gives the indices and messages of refits
+  that warned. Inapplicable or unavailable fields are omitted.}
 }
 }
 \description{
@@ -146,13 +141,14 @@ on the canonical space.
   \item{\code{"mvnormal"}}{Multivariate normal. Data are a matrix of
   dimension \code{c(n, p)}, including when \code{p = 1}. Parameters are
   \code{list(mu = ..., Sigma = ...)}, with a mean vector of length
-  \code{p} and a positive semidefinite covariance matrix of dimension
-  \code{c(p, p)}.}
+  \code{p} and a covariance matrix of dimension \code{c(p, p)}.
+  The covariance must be positive definite under a composite null.
+  A simple null allows a positive semidefinite covariance.}
   \item{\code{"restricted_spiked_normal"}}{Normal with covariance
   \eqn{I + \lambda uu^\top}, where \eqn{u} is the unit vector in the
   direction of the mean. Data are a matrix of dimension \code{c(n, p)}.
   Parameters are \code{list(theta = ..., lambda = ...)}, with a nonzero mean
-  vector and \eqn{\lambda > 0}. The mean can also be named \code{mu}.}
+  vector and \eqn{\lambda > 0}.}
   \item{\code{"normal_sigma_Id"}}{Normal with covariance \eqn{\sigma^2 I}.
   Data are a matrix of dimension \code{c(n, p)}. Parameters are
   \code{list(mu = ..., sigma = ...)}, with a mean vector and a positive
@@ -172,21 +168,20 @@ on the canonical space.
   hyperboloid and positive \code{kappa}.}
   \item{\code{"logistic_gaussian"}}{Gaussian in isometric log-ratio (ilr)
   coordinates. Data are an \eqn{n \times D} matrix with \code{D >= 2}. Use
-  \code{list(mu_ilr = ..., Sigma_ilr = ...)} with a positive semidefinite
-  covariance matrix of dimension \code{c(D - 1, D - 1)} in the ilr basis
-  below.}
+  \code{list(mu_ilr = ..., Sigma_ilr = ...)} with a covariance matrix of
+  dimension \code{c(D - 1, D - 1)} in the ilr basis below. The covariance
+  must be positive definite under a composite null. A simple null allows a
+  positive semidefinite covariance.}
   \item{\code{"logistic_gaussian_ar1"}}{Gaussian in ilr coordinates with
   AR(1) covariance and unit marginal variances, in the same ilr basis as
   \code{"logistic_gaussian"}. Specify \code{list(mu_ilr = ..., rho = ...)}
   with \eqn{-1 < \rho < 1}. A composite null requires \code{D >= 3}.}
-  \item{\code{"cardioid"}}{Spherical cardioid. Data are a matrix of
-  dimension \code{c(n, p)} with \code{p >= 2}. Pass the positive integer
-  order \code{k} through \code{...}. Use \code{list(mu = ..., rho = ...)}
-  with a nonzero direction and \code{rho} in \eqn{[-1,1]} for even orders or
-  \eqn{[0,1]} for odd orders. If \code{theta} also contains \code{k}, it must
-  agree with the argument. The fast linear correction is available for three
-  coordinates and orders 1 through 4. Use \code{"reestimated"} outside this
-  range.}
+  \item{\code{"cardioid"}}{Spherical cardioid on the two-dimensional
+  sphere. Data are a matrix of dimension \code{c(n, 3)}. Pass the positive
+  integer order \code{k} through \code{...}. Use
+  \code{list(mu = ..., rho = ...)} with a nonzero direction and \code{rho}
+  in \eqn{[-1,1]} for even orders or \eqn{[0,1]} for odd orders. If
+  \code{theta} also contains \code{k}, it must agree with the argument.}
   \item{\code{"small_circle"}}{Small-circle distribution on the
   two-dimensional sphere. Data are a matrix of dimension \code{c(n, 3)}.
   Parameters are \code{list(mu = ..., kappa = ..., nu = ...)} with a nonzero
@@ -202,6 +197,13 @@ on the canonical space.
   \item{\code{"spherical_time_mixture"}}{Joint model with a two-component
   beta mixture for time and a conditional symmetric small-circle mixture for
   position on the two-dimensional sphere, with a shared time regression.
+  Time has weight \code{w} and shapes \code{alpha1}, \code{beta1},
+  \code{alpha2}, \code{beta2}; given time \eqn{u}, the position follows
+  \eqn{\frac12 SC(e_3, \kappa, \nu(u)) + \frac12 SC(e_3, \kappa, -\nu(u))}
+  with \eqn{\nu(u) = a + bu \in (0,1)} on \eqn{[0,1]} and \eqn{b < 0}.
+  The fit is \code{list(beta = ..., gamma = ...)}, with
+  \code{beta = list(w, alpha1, beta1, alpha2, beta2)} and
+  \code{gamma = list(a, b, kappa)}.
   The metric averages geodesic distance divided by \eqn{\pi} and absolute
   time difference. Use \code{list(x = ..., s = ...)} with an
   \eqn{n \times 3} matrix of positions and \eqn{n} times in \eqn{(0,1)}, or
@@ -228,9 +230,7 @@ are rejected.
   normal, multivariate normal and logistic Gaussian nulls, use
   \code{list(type = "composite", fixed = ...)} to fix either the mean
   (\code{mu} or \code{mu_ilr}) or dispersion (\code{sigma}, \code{Sigma} or
-  \code{Sigma_ilr}, as appropriate). The other parameter is fitted. Logistic
-  Gaussian also accepts \code{mu} and \code{Sigma} for the ilr parameters.
-  Duplicate names for the same parameter must agree.}
+  \code{Sigma_ilr}, as appropriate). The other parameter is fitted.}
   \item{\code{alpha}}{nominal significance level in \eqn{(0,1)}, defaulting
   to 0.05. The level is applied separately to each requested test.}
   \item{\code{multipliers}}{defaults to \code{NULL}, for mean-one
@@ -239,17 +239,15 @@ are rejected.
   \code{mean} and \code{sd}, and optionally \code{name}. An all-zero
   draw is kept as a zero weighted measure and uses \code{theta_hat}
   when a composite null would otherwise be refitted.}
-  \item{\code{ks_grid}}{KS centers and radii. By default (\code{NULL} or
-  \code{list(mode = "sample_points_unique_distances")}), use sample centers
-  and their distinct observed distances. For a fixed grid, supply
-  \code{list(omega_grid = ..., t_grid = ...)} (optionally
-  \code{mode = "fixed"}). Use one center per row, or a numeric vector for
-  the univariate normal. Centers must satisfy the geometry and dimensions of
-  the data. Use the original observation scale or unit scale for the entire
-  grid, up to numerical tolerance. In the product space this applies to
-  positions, and center times must be in \eqn{(0,1)}. Supply a nonempty
-  numeric vector of nonnegative radii without missing values, in the units
-  of the canonical metric.}
+  \item{\code{ks_grid}}{KS centers and radii. By default (\code{NULL}), use
+  sample centers and their distinct observed distances. For a fixed grid,
+  supply \code{list(omega_grid = ..., t_grid = ...)}. Use one center per row,
+  or a numeric vector for the univariate normal. Centers must satisfy the
+  geometry and dimensions of the data. Use the original observation scale or
+  unit scale for the entire grid, up to numerical tolerance. In the product
+  space this applies to positions, and center times must be in \eqn{(0,1)}.
+  Supply a nonempty numeric vector of nonnegative radii without missing
+  values, in the units of the canonical metric.}
   \item{\code{keep}}{named logical flags for retaining
   \code{observed_profiles} (empirical and null, default \code{FALSE}),
   \code{bootstrap_statistics} (default \code{TRUE}) and
@@ -260,9 +258,8 @@ are rejected.
   \code{"vmf"}, \code{"vmf_fixed_kappa"}, \code{"cardioid"},
   \code{"small_circle"} and \code{"uniform_beta_mixture"}, choose
   \code{"chordal"} (the default) or \code{"geodesic"}.}
-  \item{\code{control}}{named list of applicable numerical and execution
-  options (default \code{NULL}). Rescue options apply if the corresponding
-  rescue is used. See \sQuote{Control options}.}
+  \item{\code{control}}{named list of numerical and execution options
+  (default \code{NULL}). See \sQuote{Control options}.}
 }
 
 The package uses numerical integration for vMF and HvMF profiles, and
@@ -271,71 +268,57 @@ Legendre expansions for Small Circle and uniform--beta profiles.
 
 \section{Control options}{
 
+Unknown names and non-NULL options incompatible with the selected model,
+null hypothesis or bootstrap are rejected.
 \describe{
-  \item{\code{progress_bar}, \code{bootstrap_chunk_size}}{
-  \code{progress_bar} shows bootstrap progress (default \code{FALSE}).
-  \code{bootstrap_chunk_size} is a positive integer giving replicates
-  per block (default chosen by the bootstrap method).}
-  \item{\code{observed_profile_n_cores},
-  \code{fast_multiplier_cache_corrections}}{
-  \code{observed_profile_n_cores} is a positive integer (default one)
-  for fast sample-based observed profiles. For the fast correction
-  cache, \code{"auto"} follows the route default, and \code{TRUE}
-  or \code{FALSE} requests or disables caching where possible.}
-  \item{\code{derivative_method}, \code{derivative_mc_size},
-  \code{derivative_mc_seed}, \code{derivative_grid_size}}{
-  In the fast bootstrap, \code{derivative_method} accepts \code{"auto"}
-  (default), \code{"score_mc"} or \code{"quadrature"} for MVN,
-  logistic Gaussian, free vMF and HvMF. The default is quadrature for
-  vMF and HvMF and score Monte Carlo for MVN and logistic Gaussian.
-  Fixed-concentration vMF uses quadrature.
-  For score Monte Carlo, \code{derivative_mc_size} is a positive integer.
-  It defaults to 10,000 for MVN, both logistic Gaussian families and the
-  isotropic normal, and 1,000 elsewhere. The integer
-  \code{derivative_mc_seed} defaults to \code{NULL} (bootstrap RNG stream).
-  For directional quadrature, \code{derivative_grid_size} defaults to
-  4097, with an odd minimum of 17 for vMF (33 with fixed concentration)
-  and a minimum of 3 for HvMF.}
-  \item{\code{profile_method}, \code{gaussian_quadrature_abs_tol}}{
-  For simple or re-estimated MVN and logistic Gaussian tests, use
-  \code{"auto"} (default), \code{"standard"} or
-  \code{"gaussian_quadrature"}. In fast tests, \code{derivative_method}
-  selects the matching preparation. \code{gaussian_quadrature_abs_tol} is
-  positive and defaults to \code{1e-5} for Gaussian quadrature with at least
-  two Gaussian coordinates.}
-  \item{\code{profile_l_max}, \code{profile_quad_n}, \code{time_quad_n}}{
-  Legendre degree and quadrature order default to 200 and 400 for
-  Small Circle, 150 and 1000 for uniform--beta, and 100 and 400 for the
-  spatial part of the spherical time mixture. The degree is nonnegative
-  and the order is positive, both integers.
-  The spherical time mixture uses \code{time_quad_n = 64L} temporal nodes
-  by default, with a minimum of two.}
-  \item{\code{covariance_tol}, \code{hvmf_tol}}{
-  Positive finite tolerances. \code{covariance_tol} defaults to
-  \code{1e-10} for admissibility and rank in eligible Gaussian profiles.
-  Gaussian quadrature uses the full spectrum subject to a relative
-  eigenvalue floor. \code{hvmf_tol} defaults to
-  \code{1e-10} for HvMF validation and fitting. Distance evaluation
-  also requires the canonical hyperboloid check.}
-  \item{\code{theta_start}, \code{optim_control}}{
-  Optional starting parameters and optimizer settings for a composite
-  cardioid, Small Circle, uniform--beta or spherical time mixture (spatial
-  fit). \code{theta_start} applies to the observed fit. Set
-  \code{optim_control$observed} or \code{optim_control$refit} to lists
-  of \code{optim} options. Available refits can be configured separately
-  and accept \code{theta_start} for cardioid and Small Circle.
-  Uniform--beta refits start from the observed estimate with
-  \code{maxit = 80L} and \code{reltol = 1e-6} by default.
-  \code{maxit} is a nonnegative integer. Cardioid uses L-BFGS-B
-  (\code{factr}, \code{pgtol}). The other fits use BFGS
-  (\code{reltol}, \code{abstol}).}
-  \item{\code{quadform_control}}{
-  Monte Carlo rescue options for Gaussian quadratic-form profiles.
-  They apply if rescue is needed and are unavailable for the isotropic
-  normal and one-coordinate Gaussian profiles. \code{mc_abs_error}
-  (default \code{1e-4}) is the positive target interval half-width.
-  \code{mc_batch_size} (default \code{1000000L}) is the positive integer
-  number of draws per batch.}
+  \item{\code{progress_bar}}{\code{TRUE} shows the bootstrap progress
+  (default \code{FALSE}). All models.}
+  \item{\code{derivative_method}}{\code{"auto"} (default),
+  \code{"score_mc"} or \code{"quadrature"}. Fast bootstrap of
+  \code{"mvnormal"}, \code{"logistic_gaussian"}, \code{"vmf"} and
+  \code{"hvmf"}. \code{"auto"} is score Monte Carlo for the Gaussian
+  families and quadrature for vMF and HvMF. The other models use score
+  Monte Carlo, except \code{"vmf_fixed_kappa"}, which uses quadrature.}
+  \item{\code{derivative_mc_size}, \code{derivative_mc_seed}}{Number of
+  score Monte Carlo draws, a positive integer (default 10,000 for
+  \code{"mvnormal"}, both logistic Gaussian families and
+  \code{"normal_sigma_Id"}, and 1,000 otherwise), and their integer seed
+  (default \code{NULL}: the bootstrap RNG stream). Fast bootstrap with score
+  Monte Carlo.}
+  \item{\code{derivative_grid_size}}{Grid size of the derivative quadrature
+  (default 4097), odd and at least 17 for \code{"vmf"}, odd and at least 33
+  for \code{"vmf_fixed_kappa"}, and at least 3 for \code{"hvmf"}. Fast
+  bootstrap with quadrature.}
+  \item{\code{gaussian_quadrature_abs_tol}}{Positive absolute tolerance of
+  the Gaussian quadrature (default \code{1e-5}). Fast \code{"mvnormal"} and
+  \code{"logistic_gaussian"} with \code{derivative_method = "quadrature"}
+  and at least two Gaussian coordinates.}
+  \item{\code{profile_l_max}, \code{profile_quad_n}}{Legendre degree, a
+  nonnegative integer, and quadrature order, a positive integer, of the
+  profiles. Defaults: 200 and 400 for \code{"small_circle"}, 150 and 100 for
+  \code{"uniform_beta_mixture"}, and 100 and 400 for the spatial part of
+  \code{"spherical_time_mixture"}.}
+  \item{\code{time_quad_n}}{Number of temporal quadrature nodes, at least 2
+  (default 64). \code{"spherical_time_mixture"}.}
+  \item{\code{theta_start}}{Starting parameters of the observed fit.
+  Composite \code{"cardioid"}, \code{"small_circle"},
+  \code{"uniform_beta_mixture"} and \code{"spherical_time_mixture"}
+  (spatial fit, \code{list(a = ..., b = ..., kappa = ...)}).}
+  \item{\code{optim_control}}{List with \code{observed}, the \code{optim}
+  options of the observed fit, and \code{refit}, a list with the
+  \code{optim} options and \code{theta_start} of the re-estimated bootstrap
+  refits. Same models as \code{theta_start}. \code{maxit} is a nonnegative
+  integer. Cardioid uses L-BFGS-B (\code{factr}, \code{pgtol}); the other
+  fits use BFGS (\code{reltol}, \code{abstol}). Uniform--beta refits always
+  start from the observed estimate, with \code{maxit = 80L} and
+  \code{reltol = 1e-6} by default.}
+  \item{\code{quadform_control}}{Monte Carlo rescue of Gaussian
+  quadratic-form profiles, used only if the deterministic methods fail.
+  \code{mc_abs_error} (default \code{1e-4}) is the positive target interval
+  half-width and \code{mc_batch_size} (default \code{1000000L}) the positive
+  integer number of draws per batch. \code{"mvnormal"},
+  \code{"restricted_spiked_normal"} and both logistic Gaussian families,
+  with at least two Gaussian coordinates.}
 }
 }
 
@@ -374,4 +357,7 @@ fit_alt$inference$ks[c("p_value", "reject")]
 Serrano, D., García-Portugués, E., and Van Keilegom, I. (2026).
 Goodness-of-fit for distributions on metric spaces.
 \emph{arXiv:2609.38158}. \doi{10.48550/arXiv.2609.38158}
+}
+\author{
+Diego Serrano
 }
