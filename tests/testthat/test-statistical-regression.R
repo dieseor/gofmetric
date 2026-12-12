@@ -36,7 +36,14 @@ test_that("selected compositional and directional fits reproduce the archived st
     args$sample <- NULL
     cases[[name]] <- c(args, list(data = data))
   }
-  tolerances <- c(logistic_gaussian = 1e-9, logistic_gaussian_ar1 = 1e-9)
+  # The references come from vecLib BLAS. Fits stopped by an optimizer's
+  # tolerance move with the BLAS rounding: R's reference BLAS shifts the
+  # restricted spiked statistics by 4e-8 and the uniform-beta ones by up to
+  # 1e-7 on other samples (refits stop at reltol = 1e-6)
+  tolerances <- c(logistic_gaussian = 1e-9, logistic_gaussian_ar1 = 1e-9,
+                  restricted_spiked_normal = 1e-6,
+                  restricted_spiked_normal_reestimated = 1e-6,
+                  uniform_beta_mixture = 1e-6)
 
   for (model in names(cases)) {
     args <- cases[[model]]
