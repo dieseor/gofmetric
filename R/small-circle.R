@@ -184,3 +184,26 @@ small_circle_mle_s2_weighted <- function(
     opt = opt
   )
 }
+
+# Legendre coefficients of the density of mu'X, truncated at
+# control$profile_l_max with a control$profile_quad_n-point rule
+small_circle_legendre_coefs <- function(kappa, nu, control) {
+  log_norm <- small_circle_log_norm_constant(kappa, nu)
+  coeffs <- as.numeric(legendre_coefficients(
+    function(z) exp(-kappa * (z - nu)^2 - log_norm),
+    as.integer(control$profile_l_max %||% 200L),
+    as.integer(control$profile_quad_n %||% 400L)
+  ))
+  a0_error <- abs(coeffs[[1L]] - 1)
+  if (a0_error > 1e-10) {
+    stop(sprintf(
+      "Small Circle Legendre coefficient check failed: |a0 - 1| = %.3e.",
+      a0_error))
+  }
+  coeffs[[1L]] <- 1
+  coeffs
+}
+small_circle_profile_rows <- function(x, r, theta, control) {
+  1 - cpp_legendre_projection_cdf(
+    x, r, small_circle_legendre_coefs(theta$kappa, theta$nu, control))
+}

@@ -235,3 +235,45 @@ r_sph_uniform_beta_mixture <- function(
                                         theta$mu)
   x
 }
+
+# At the poles r = 1 and r = -1 the profiles are the CDF of y = (mu'X + 1) / 2
+uniform_beta_mixture_profile_rows <- function(x, r, theta, control) {
+  out <- 1 - cpp_legendre_projection_cdf(
+    x, r, uniform_beta_mixture_legendre_coefs(theta, control))
+  cdf_y <- function(y) {
+    uniform_beta_mixture_cdf_y(y, theta$weight_uniform, theta$alpha, theta$beta)
+  }
+  pole <- abs(r - 1) <= 1e-12
+  out[pole, ] <- 1 - cdf_y((x[pole, , drop = FALSE] + 1) / 2)
+  pole <- abs(r + 1) <= 1e-12
+  out[pole, ] <- cdf_y((1 - x[pole, , drop = FALSE]) / 2)
+  out
+}
+uniform_beta_mixture_cdf_y <- function(y, weight_uniform, alpha, beta) {
+  y <- pmin(pmax(y, 0), 1)
+  pmin(pmax(weight_uniform * y + (1 - weight_uniform) * pbeta(y, alpha, beta),
+            0), 1)
+}
+# Legendre coefficients of the density of mu'X, truncated at
+# control$profile_l_max, with the expectations of P_ell under the beta
+# component by a Gauss-Jacobi rule of control$profile_quad_n nodes or more
+uniform_beta_mixture_legendre_coefs <- function(theta, control) {
+  l_max <- as.integer(control$profile_l_max %||% 150L)
+  jacobi <- beta_mixture2_gauss_jacobi(
+    max(as.integer(control$profile_quad_n %||% 100L),
+        as.integer(ceiling((l_max + 1L) / 2))),
+    alpha = theta$beta - 1,
+    beta = theta$alpha - 1
+  )
+  beta_part <- as.numeric(crossprod(
+    cpp_dp_legendre_matrix(jacobi$nodes, l_max = l_max), jacobi$weights))
+  coeffs <- (1 - theta$weight_uniform) * (2 * (0:l_max) + 1) * beta_part
+
+  if (any(!is.finite(coeffs))) {
+    stop("Uniform-beta-mixture Legendre coefficient computation produced ",
+         "nonfinite coefficients.")
+  }
+
+  coeffs[[1L]] <- 1
+  coeffs
+}

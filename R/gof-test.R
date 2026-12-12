@@ -636,3 +636,27 @@ check_gof_control <- function(control, h0, simple_null, bootstrap, data) {
     }
   }
 }
+
+check_selector <- function(value, name, choices) {
+  if (!is.character(value) || length(value) != 1L || !is.null(dim(value)) ||
+      !value %in% choices) {
+    stop(name, " must be one of: ", paste(choices, collapse = ", "), ".",
+         call. = FALSE)
+  }
+}
+check_flag <- function(x, name) {
+  if (!isTRUE(x) && !isFALSE(x)) {
+    stop(name, " must be TRUE or FALSE.", call. = FALSE)
+  }
+}
+is_finite_numeric_scalar <- function(x) {
+  is.numeric(x) && is.null(dim(x)) && length(x) == 1L && is.finite(x)
+}
+
+check_integer_argument <- function(x, name, lower = 1L) {
+  if (!is_finite_numeric_scalar(x) || x < lower || x > .Machine$integer.max ||
+      x != trunc(x)) {
+    stop(name, " must be a single integer between ", lower, " and ",
+         .Machine$integer.max, ".", call. = FALSE)
+  }
+}

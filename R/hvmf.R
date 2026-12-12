@@ -319,3 +319,105 @@ rhvmf_polar <- local({
     cbind(cosh(u), sinh(u) * angular_part)
   }
 })
+
+normalize_hvmf_hq_data <- function(data, common_scale = FALSE) {
+  if (is.vector(data)) {
+    data <- matrix(data, nrow = 1L)
+  } else {
+    data <- as.matrix(data)
+  }
+
+  if (nrow(data) == 0L || ncol(data) < 3L) {
+    stop("data must be a non-empty n x (q + 1) matrix with q >= 2.")
+  }
+
+  if (!is.numeric(data) || any(!is.finite(data))) {
+    stop("HvMF data must have finite numeric coordinates.")
+  }
+  if (any(data[, 1L] <= 0)) {
+    stop("HvMF data rows must satisfy x[1] > 0.")
+  }
+
+  squared_radii <- data[, 1L]^2 - rowSums(data[, -1L, drop = FALSE]^2)
+  if (any(!is.finite(squared_radii) | squared_radii <= 0)) {
+    stop("HvMF data must have a finite, negative squared Minkowski norm.",
+         call. = FALSE)
+  }
+  # Roundoff in the signed inner product of q + 1 coordinates.
+  rounding <- ncol(data) * .Machine$double.eps * data[, 1L]^2
+  if (any(rounding >= squared_radii)) {
+    stop("HvMF coordinates do not resolve a positive squared radius at this precision.",
+         call. = FALSE)
+  }
+  # Also allow relative discrepancies in the input radii.
+  tol <- 1e-12 * squared_radii + rounding
+  scale_range <- c(max(squared_radii - tol), min(squared_radii + tol))
+  unit <- scale_range[1L] <= 1 && scale_range[2L] >= 1
+  if (common_scale && scale_range[1L] > scale_range[2L]) {
+    stop("HvMF observations must lie on a common hyperboloid.", call. = FALSE)
+  } else if (!common_scale && !unit) {
+    stop("HvMF data rows must satisfy <x, x>_M = -1 up to tolerance.")
+  }
+
+  if (!unit) data <- data / sqrt(squared_radii)
+  data
+}
+hvmf_minkowski_inner_product <- function(x, y) {
+  -x[[1L]] * y[[1L]] + sum(x[-1L] * y[-1L])
+}
+hvmf_distance_matrix_normalized <- function(omega_matrix, data_matrix) {
+  minkowski_data <- data_matrix
+  minkowski_data[, 1L] <- -minkowski_data[, 1L]
+  acosh(pmax(-(omega_matrix %*% t(minkowski_data)), 1))
+}
+
+# Canonical parameter xi = kappa mu of the HvMF law: q, kappa, mu, the mean
+# resultant ratio B and the signs of the Minkowski form
+hvmf_canonical_state <- function(xi) {
+  q <- length(xi) - 1L
+  kappa <- sqrt(-hvmf_minkowski_inner_product(xi, xi))
+  list(q = q, kappa = kappa, mu = xi / kappa,
+       B = hvmf_mean_resultant_ratio(q, kappa), sign = c(-1, rep.int(1, q)))
+}
+hvmf_canonical_score_matrix <- function(sample, xi) {
+  state <- hvmf_canonical_state(xi)
+  sweep(sample, 2L, state$B * state$mu) * rep(state$sign, each = nrow(sample))
+}
+hvmf_canonical_information <- function(xi) {
+  state <- hvmf_canonical_state(xi)
+  B_over_kappa <- state$B / state$kappa
+  B_prime <- state$B^2 - 1 - state$q * state$B / state$kappa
+  B_over_kappa * diag(state$sign) +
+    (B_over_kappa - B_prime) * tcrossprod(state$sign * state$mu)
+}
+hvmf_profile_and_deriv_xi <- function(
+  omega,
+  xi,
+  t_values,
+  grid_size = 4097L
+) {
+  state <- hvmf_canonical_state(xi)
+  kappa <- state$kappa
+  a <- hvmf_minkowski_inner_product(xi, omega)
+  if (a > -kappa + 1e-10 * max(1, kappa)) {
+    stop("The HvMF center and canonical parameter violate the reverse ",
+         "Cauchy--Schwarz inequality.")
+  }
+  b <- sqrt(profile_deriv_nonnegative_square(
+    a^2 - kappa^2,
+    scale = max(a^2, kappa^2),
+    label = "HvMF b^2"
+  ))
+  upper <- max(0, t_values[is.finite(t_values)])
+  r_grid <- if (upper == 0) c(0, 0) else seq(0, upper, length.out = grid_size)
+  density <- hvmf_radial_density(r_grid, q = state$q, kappa = kappa,
+                                 chi = asinh(b / kappa))
+  sinh_r <- sinh(r_grid)
+  D <- sinh_r^2 * bessel_ratio_over_u(b * sinh_r, q = state$q)
+  moments <- profile_deriv_moments(
+    r_grid, cbind(density, cosh(r_grid) * density, D * density), t_values)
+  F_value <- moments[, 1L]
+  derivative <- outer(moments[, 2L] + a * moments[, 3L], state$sign * omega) +
+    outer(kappa * moments[, 3L] - state$B * F_value, state$sign * state$mu)
+  profile_deriv_finish(F_value, derivative, t_values <= 0, t_values == Inf)
+}

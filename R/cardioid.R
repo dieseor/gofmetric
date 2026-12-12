@@ -238,3 +238,17 @@ r_proj_unif <- function(n, p) {
   # Affine transform of the symmetric beta law
   2 * rbeta(n, (p - 1) / 2, (p - 1) / 2) - 1
 }
+
+p_proj_car_gamma <- function(x, rho, k, p, gamma_mu) {
+  gamma_mu <- max(min(gamma_mu, 1), -1)
+  C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
+  # The projection of the uniform law is 2 Beta(a, a) - 1, a = (p - 1) / 2
+  cdf_1 <- pbeta((x + 1) / 2, (p - 1) / 2, (p - 1) / 2)
+  lambda_k <- rho * rotasym::w_p(p = p - 1) / rotasym::w_p(p = p) *
+    drop(Gegen_polyn(theta = acos(gamma_mu), k = k, p = p)) / C1^2
+  G_k <- (p - 2) / (k * (k + p - 2)) *
+    drop(Gegen_polyn(theta = acos(x), k = k - 1, p = p + 2)) *
+    (1 - x^2)^((p - 1) / 2)
+  pmax(pmin(cdf_1 - lambda_k * G_k, 1), 0)
+
+}

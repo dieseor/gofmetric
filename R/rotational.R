@@ -1,15 +1,3 @@
-# Gauss-Legendre rules are the Gauss-Jacobi rules with alpha = beta = 0. They
-# are cached because the profiles reuse a few orders many times.
-gauss_legendre_cache <- new.env(parent = emptyenv())
-gauss_legendre <- function(n) {
-  key <- as.character(n)
-  if (is.null(gauss_legendre_cache[[key]])) {
-    rule <- beta_mixture2_gauss_jacobi(n, 0, 0)
-    rule$weights <- 2 * rule$weights
-    gauss_legendre_cache[[key]] <- rule
-  }
-  gauss_legendre_cache[[key]]
-}
 # Legendre coefficients (2 ell + 1) / 2 int_{-1}^1 P_ell(z) h(z) dz, ell = 0,
 # ..., l_max, by the quad_n-point Gauss-Legendre rule. h(z) is a vector, or a
 # matrix with one column per function and one coefficient column each.
@@ -142,4 +130,45 @@ prep_rotational_fast <- function(data, theta_hat, control, axial_scores,
       normalize_s2_data(sampler(n_aux), common_radius = FALSE)
     }
   )
+}
+
+# Profile on S^2 at the radii t_values: 0 up to 0 and 1 from the diameter on.
+# In between it is value(t, x) at the radii t and their dot-product thresholds
+# x, made monotone in t.
+sphere_rotational_profile <- function(t_values, distance_type, value) {
+  t_values <- as.numeric(t_values)
+  upper_bound <- if (identical(distance_type, "geodesic")) pi else 2
+  out <- numeric(length(t_values))
+  out[t_values >= upper_bound] <- 1
+  active <- which(t_values > 0 & t_values < upper_bound)
+  if (length(active) == 0L) {
+    return(out)
+  }
+
+  t <- t_values[active]
+  out[active] <- value(t, sphere_distance_to_dot_threshold(
+    t, distance_type = distance_type))
+  small_circle_monotone_clip(t_values = t_values, values = out,
+                             upper_bound = upper_bound)
+}
+# Sample profile matrix from its rows at the Gram matrix dot_products, made
+# monotone in the geodesic distances of each row
+sphere_sample_profile_clip <- function(out, dot_products) {
+  out <- pmin(pmax(out, 0), 1)
+  for (i in seq_len(nrow(out))) {
+    out[i, ] <- small_circle_monotone_clip(t_values = acos(dot_products[i, ]),
+                                           values = out[i, ], upper_bound = pi)
+  }
+  out
+}
+
+small_circle_monotone_clip <- function(t_values, values, upper_bound) {
+  order_idx <- order(t_values)
+  sorted_values <- pmin(pmax(values[order_idx], 0), 1)
+  sorted_values <- cummax(sorted_values)
+  sorted_values[t_values[order_idx] <= 0] <- 0
+  sorted_values[t_values[order_idx] >= upper_bound] <- 1
+  out <- numeric(length(sorted_values))
+  out[order_idx] <- sorted_values
+  out
 }

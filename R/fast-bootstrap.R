@@ -71,3 +71,83 @@ fast_sample_ks_cvm_stats_cpp <- function(centered_weight_block, stream_prep) {
   }
   list(ks = ks, cvm = cvm_sum / (stream_prep$n * stream_prep$n))
 }
+
+# Auxiliary sample of score Monte Carlo: control$derivative_mc_size draws
+# (default `size`) by `draw(size)`, with control$derivative_mc_seed if given;
+# the caller's RNG state is restored afterwards
+draw_derivative_sample <- function(control, size, draw) {
+  size <- as.integer(control$derivative_mc_size %||% size)
+  seed <- control$derivative_mc_seed
+  if (!is.null(seed)) {
+    seed <- as.integer(seed)
+    restore_rng <- save_rng_state()
+    on.exit(restore_rng(), add = TRUE)
+    set.seed(seed)
+  }
+  list(aux_sample = draw(size), derivative_mc_size = size,
+       derivative_mc_seed = seed)
+}
+# Stop unless Vhat is finite, positive definite and well conditioned: its
+# reciprocal condition number must exceed 1e-12, to retain about four
+# significant digits in double precision
+check_fast_vhat <- function(Vhat, label) {
+  if (any(!is.finite(Vhat))) {
+    stop("The ", label, " produced a non-finite Vhat.", call. = FALSE)
+  }
+  min_eigenvalue <- min(eigen((Vhat + t(Vhat)) / 2, symmetric = TRUE,
+                              only.values = TRUE)$values)
+  rcond_value <- rcond(Vhat)
+  if (min_eigenvalue <= 0 || rcond_value <= 1e-12) {
+    stop(sprintf(paste("The %s produced a singular, indefinite or",
+                       "ill-conditioned Vhat: min_eigenvalue = %.6e,",
+                       "rcond = %.6e."),
+                 label, min_eigenvalue, rcond_value), call. = FALSE)
+  }
+}
+# Score Monte Carlo preparation: the profile derivative is
+# E[1{d(omega, X) <= t} psi(X)] under the fitted model, estimated with an
+# auxiliary sample that also estimates Vhat = E[psi psi'] when not given
+prep_fast_score_model <- function(data, control, score_matrix_fn, sample_fn,
+                                  Vhat = NULL,
+                                  vhat_method = "score_outer_product",
+                                  default_mc_size = 1000L) {
+  S_obs <- as.matrix(score_matrix_fn(data))
+  aux <- draw_derivative_sample(control, default_mc_size, sample_fn)
+  Psi_aux <- as.matrix(score_matrix_fn(aux$aux_sample))
+  Vhat <- Vhat %||% (crossprod(Psi_aux) / nrow(Psi_aux))
+  check_fast_vhat(Vhat, "fast multiplier preparation")
+  c(aux, list(S_obs = S_obs, Vhat = Vhat, Psi_aux = Psi_aux,
+              vhat_method = vhat_method))
+}
+
+# Trapezoidal integrals of the columns of `integrands` over `grid`, from its
+# start to each point of `xout` (constant beyond the grid)
+profile_deriv_moments <- function(grid, integrands, xout) {
+  increments <- 0.5 * diff(grid) *
+    (integrands[-1L, , drop = FALSE] +
+       integrands[-nrow(integrands), , drop = FALSE])
+  cumulative <- rbind(0, apply(increments, 2L, cumsum))
+  matrix(apply(cumulative, 2L, function(y) {
+    approx(grid, y, xout, rule = 2L, ties = "ordered")$y
+  }), nrow = length(xout))
+}
+# Profile and derivative set to 0 at the radii `zero` and to 1 and 0 at the
+# radii `full`, with the profile clamped to [0, 1]
+profile_deriv_finish <- function(F_value, derivative, zero, full) {
+  F_value[zero] <- 0
+  F_value[full] <- 1
+  derivative[zero | full, ] <- 0
+  list(F = pmin(pmax(F_value, 0), 1), derivative = derivative)
+}
+
+profile_deriv_nonnegative_square <- function(value, scale, label) {
+  if (!is.finite(value)) {
+    stop(sprintf("The computed %s is not finite.", label))
+  }
+  if (value < -1e-10 * max(1, abs(scale))) {
+    stop(sprintf(paste("The computed %s = %.17g is substantially negative;",
+                       "the supplied parameters are incompatible."),
+                 label, value))
+  }
+  max(value, 0)
+}
