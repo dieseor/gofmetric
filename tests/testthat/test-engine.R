@@ -213,17 +213,10 @@ test_that("the fast score Vhat defaults to the auxiliary score outer product", {
   expect_lt(sqrt(sum(colMeans(prep$Psi_aux)^2)), 0.12)
   expect_gt(min(eigen(prep$Vhat, symmetric = TRUE)$values), 0)
 
-  # An interior singular Vhat errors instead of falling back
-  expect_error(
-    prep_fast_score_model(
-      data = x,
-      control = list(derivative_mc_size = 400L, derivative_mc_seed = 79L),
-      score_matrix_fn = score_matrix_fn,
-      sample_fn = sample_fn,
-      Vhat = matrix(1, 2L, 2L)
-    ),
-    "singular, indefinite or ill-conditioned Vhat"
-  )
+  # The engine stops on a singular Vhat instead of falling back
+  expect_error(check_fast_vhat(matrix(1, 2L, 2L), "test"),
+               "singular, indefinite or ill-conditioned Vhat")
+  expect_error(check_fast_vhat(diag(c(1, NaN)), "test"), "non-finite Vhat")
 })
 
 test_that("fast bootstrap chunking preserves fast multiplier results", {

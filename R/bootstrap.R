@@ -211,8 +211,14 @@ map_checked_blocks <- function(blocks, worker, n_cores, label,
   if (cores <= 1L) {
     for (i in ids) store(i, run(i))
   } else {
-    # With a progress bar, run `cores` blocks at a time so that the bar moves
-    waves <- if (progress) split(ids, ceiling(seq_along(ids) / cores)) else list(ids)
+    # With a progress bar, forks run `cores` blocks at a time so that the bar
+    # moves. Socket workers take all blocks in one call, so the bootstrap state
+    # is sent to each worker once, not once per wave.
+    waves <- if (progress && is.null(cl)) {
+      split(ids, ceiling(seq_along(ids) / cores))
+    } else {
+      list(ids)
+    }
     for (wave in waves) {
       batch <- if (is.null(cl)) {
         parallel::mclapply(wave, run, mc.cores = cores, mc.set.seed = FALSE)

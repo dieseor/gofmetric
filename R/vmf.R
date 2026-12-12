@@ -120,9 +120,6 @@ prep_vmf_fast <- function(data, theta_hat, control, distance_type) {
       Vhat = Vhat, vhat_method = "analytic_fisher_information"
     ))
   }
-  if (any(!is.finite(Vhat))) {
-    stop("The vMF fast multiplier preparation produced a non-finite Vhat.")
-  }
   grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
   list(
     S_obs = psi_xi(data, theta_hat$xi, q), Vhat = Vhat,
@@ -251,10 +248,6 @@ prep_vmf_fixed_kappa_fast <- function(data, theta_hat, control,
   B <- vmf_fixed_kappa_tangent_basis(theta_hat$mu)
   P <- theta_hat$kappa * B
   information <- theta_hat$kappa * A_q(theta_hat$kappa, theta_hat$q)
-  if (!is.finite(information) || information <= 0) {
-    stop("Fixed-kappa vMF Fisher information is non-positive or non-finite.",
-         call. = FALSE)
-  }
   grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
   list(
     S_obs = theta_hat$kappa * data %*% B,

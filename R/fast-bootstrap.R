@@ -26,6 +26,7 @@ build_fast_sample_correction_cache <- function(stream_prep) {
 }
 prep_fast_sample_stream <- function(fast_prep, prep, spec, data, control) {
   n <- nrow(prep$order_matrix)
+  check_fast_vhat(fast_prep$Vhat, "fast multiplier preparation")
   vhat_inverse <- solve(fast_prep$Vhat, diag(ncol(fast_prep$Vhat)))
   stream_prep <- list(S_obs = fast_prep$S_obs,
                       obs_order_matrix = prep$order_matrix,
@@ -115,7 +116,6 @@ prep_fast_score_model <- function(data, control, score_matrix_fn, sample_fn,
   aux <- draw_derivative_sample(control, default_mc_size, sample_fn)
   Psi_aux <- as.matrix(score_matrix_fn(aux$aux_sample))
   Vhat <- Vhat %||% (crossprod(Psi_aux) / nrow(Psi_aux))
-  check_fast_vhat(Vhat, "fast multiplier preparation")
   c(aux, list(S_obs = S_obs, Vhat = Vhat, Psi_aux = Psi_aux,
               vhat_method = vhat_method))
 }

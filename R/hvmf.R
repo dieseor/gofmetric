@@ -31,7 +31,6 @@ prep_hvmf_fast <- function(data, theta_hat, control) {
     xi_hat <- theta_hat$xi
     S_obs <- hvmf_canonical_score_matrix(data, xi = xi_hat)
     Vhat <- hvmf_canonical_information(xi_hat)
-    check_fast_vhat(Vhat, "HvMF quadrature fast multiplier preparation")
     grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
     return(list(
       S_obs = S_obs, Vhat = Vhat, vhat_method = "analytic_fisher_information",
