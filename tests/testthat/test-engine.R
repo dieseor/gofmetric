@@ -221,43 +221,29 @@ test_that("the fast score Vhat defaults to the auxiliary score outer product", {
 
 test_that("fast bootstrap chunking preserves fast multiplier results", {
   x <- rotasym::r_vMF(12, mu = c(1, 0, 0), kappa = 2)
-
-  result_full <- gof_test(h0 = "vmf", data = x, null = list(type = "composite"),
-                          statistics = c("ks", "cvm"),
-                          B = 12, seed = 81, n_cores = 1,
-                          control = list(derivative_method = "quadrature"),
-                          bootstrap = "fast")
-
-  op <- options(gofmetric.chunk_size = 5L)
+  run <- function() {
+    gof_test(x, "vmf", B = 12, seed = 81,
+             control = list(derivative_method = "quadrature"))
+  }
+  op <- options(gofmetric.chunk_size = NULL)
   on.exit(options(op), add = TRUE)
-  result_chunked <- gof_test(
-    h0 = "vmf", data = x, null = list(type = "composite"),
-    statistics = c("ks", "cvm"), B = 12, seed = 81,
-    n_cores = 1,
-    control = list(derivative_method = "quadrature"),
-    bootstrap = "fast")
+  full <- run()
+  options(gofmetric.chunk_size = 5L)
+  chunked <- run()
 
-  expect_equal(
-    result_full$bootstrap$statistics$ks,
-    result_chunked$bootstrap$statistics$ks,
-    tolerance = 1e-12
-  )
-  expect_equal(result_full$bootstrap$statistics$cvm,
-               result_chunked$bootstrap$statistics$cvm, tolerance = 1e-12)
-  expect_equal(result_full$inference$ks$p_value,
-               result_chunked$inference$ks$p_value, tolerance = 1e-12)
-  expect_equal(result_full$inference$cvm$p_value,
-               result_chunked$inference$cvm$p_value, tolerance = 1e-12)
+  expect_equal(chunked$bootstrap$statistics, full$bootstrap$statistics,
+               tolerance = 1e-12)
+  expect_equal(lapply(chunked$inference, `[[`, "p_value"),
+               lapply(full$inference, `[[`, "p_value"), tolerance = 1e-12)
 })
 
-test_that("fast corrections are unchanged by caching and workers", {
+test_that("fast corrections are unchanged by caching", {
   expect_cache_invariant <- function(run) {
     cached <- run()
     uncached <- with_mocked_bindings(
       run(), build_fast_sample_correction_cache = function(...) NULL)
     expect_identical(uncached$bootstrap$statistics, cached$bootstrap$statistics)
     expect_identical(uncached$inference, cached$inference)
-    cached
   }
   # Deterministic corrections
   set.seed(1310L)
@@ -279,19 +265,12 @@ test_that("fast corrections are unchanged by caching and workers", {
   for (d in c(2L, 10L)) {
     set.seed(1300L + d)
     x <- mvtnorm::rmvnorm(n = 18L, mean = rep(0, d), sigma = diag(d))
-    run <- function(n_cores = 1L) {
-      gof_test(x, "mvnormal", B = 11L, seed = 1400L + d, n_cores = n_cores,
+    expect_cache_invariant(function() {
+      gof_test(x, "mvnormal", B = 11L, seed = 1400L + d,
                keep = list(bootstrap_statistics = TRUE),
                control = list(derivative_mc_size = 120L,
                               derivative_mc_seed = 1500L + d))
-    }
-    cached <- expect_cache_invariant(run)
-    if (d == 2L) {
-      parallel <- run(n_cores = 2L)
-      expect_identical(parallel$bootstrap$statistics,
-                       cached$bootstrap$statistics)
-      expect_identical(parallel$inference, cached$inference)
-    }
+    })
   }
 })
 

@@ -94,7 +94,7 @@ make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
     },
     profile_eval = function(omega, t, theta, control = list()) {
       r <- sum(as.numeric(omega) * theta$mu)
-      sphere_rotational_profile(t, distance_type, function(t, x) {
+      sphere_rotational_profile(t, distance_type, function(x) {
         drop(profile_rows(matrix(x, nrow = 1L), r, theta, control))
       }, monotone = monotone)
     },
@@ -133,12 +133,12 @@ prep_rotational_fast <- function(data, theta_hat, control, axial_scores,
 }
 
 # Profile on S^2 at the radii t_values: 0 up to 0 and 1 from the diameter on.
-# In between it is value(t, x) at the radii t and their dot-product thresholds
-# x, made monotone in t.
+# In between it is value(x) at the corresponding dot-product thresholds,
+# with optional monotone clipping in radius.
 sphere_rotational_profile <- function(t_values, distance_type, value,
                                       monotone = TRUE) {
   t_values <- as.numeric(t_values)
-  upper_bound <- if (identical(distance_type, "geodesic")) pi else 2
+  upper_bound <- sphere_diameter(distance_type)
   out <- numeric(length(t_values))
   out[t_values >= upper_bound] <- 1
   active <- which(t_values > 0 & t_values < upper_bound)
@@ -146,15 +146,13 @@ sphere_rotational_profile <- function(t_values, distance_type, value,
     return(out)
   }
 
-  t <- t_values[active]
-  out[active] <- value(t, sphere_distance_to_dot_threshold(
-    t, distance_type = distance_type))
+  out[active] <- value(sphere_distance_to_dot_threshold(
+    t_values[active], distance_type = distance_type))
   if (monotone) small_circle_monotone_clip(t_values, out, upper_bound) else out
 }
 # Sample profile matrix from its rows at the Gram matrix dot_products, made
 # monotone in the geodesic distances of each row
 sphere_sample_profile_clip <- function(out, dot_products) {
-  out <- pmin(pmax(out, 0), 1)
   for (i in seq_len(nrow(out))) {
     out[i, ] <- small_circle_monotone_clip(t_values = acos(dot_products[i, ]),
                                            values = out[i, ], upper_bound = pi)

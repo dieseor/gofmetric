@@ -152,12 +152,11 @@ make_logistic_gaussian_spec <- function(unknown_param = "both") {
 }
 
 logistic_gaussian_ar1_covariance <- function(ilr_dim, rho) {
-  idx <- seq_len(ilr_dim)
-  rho ^ abs(outer(idx, idx, "-"))
+  stats::toeplitz(rho^(seq_len(ilr_dim) - 1L))
 }
 logistic_gaussian_ar1_covariance_deriv <- function(ilr_dim, rho) {
-  lag <- abs(outer(seq_len(ilr_dim), seq_len(ilr_dim), "-"))
-  lag * rho^pmax(lag - 1, 0)
+  lag <- seq_len(ilr_dim) - 1L
+  stats::toeplitz(lag * rho^pmax(lag - 1, 0))
 }
 normalize_logistic_gaussian_ar1_theta <- function(theta, ilr_dim = NULL) {
   if (!is.list(theta)) {

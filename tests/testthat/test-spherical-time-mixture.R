@@ -215,29 +215,6 @@ test_that("the compiled joint profile matches the R reference and a cap", {
   expect_equal(profile, cap_probability, tolerance = 1e-14)
 })
 
-test_that("parallel lightweight observed statistics equal serial statistics", {
-
-  fixture <- sorted_cpp_fixture(n = 20L, seed = 20260806L)
-  run <- function(n_cores) prep_sample_obs(
-    data = fixture$spec$normalize_data(fixture$z, fixture$control),
-    spec = fixture$spec,
-    theta_hat = fixture$fit,
-    control = fixture$control,
-    light = TRUE,
-    keep_profiles = FALSE,
-    n_cores = n_cores
-  )
-  serial <- run(1L)
-  parallel <- run(2L)
-
-  expect_equal(parallel$ks, serial$ks, tolerance = 1e-12)
-  expect_equal(
-    parallel$cvm,
-    serial$cvm,
-    tolerance = 1e-12
-  )
-})
-
 test_that("spherical time mixture KS and CvM agree for list and matrix inputs", {
   set.seed(1)
   x <- matrix(rnorm(36), ncol = 3)

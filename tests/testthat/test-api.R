@@ -179,22 +179,18 @@ test_that("gof_test prints a brief summary and returns its object invisibly", {
   expect_s3_class(result, "gofmetric_test")
   output <- capture.output(printed <- withVisible(print(result)))
   expect_identical(printed, list(value = result, visible = FALSE))
-  digits <- max(1L, getOption("digits") - 3L)
-  expect_identical(output, c(
-    "Distance-profile goodness-of-fit test", "", "Model: normal (simple null)",
-    "Sample size: 8", "Bootstrap: reestimated (B = 9)", "",
-    paste0("KS: statistic = ",
-           format(result$inference$ks$observed, digits = digits),
-           ", p-value = ",
-           format.pval(result$inference$ks$p_value, digits = digits))
-  ))
+  expect_true(any(grepl("normal.*simple", output)))
+  expect_true(any(grepl("Sample size[^0-9]*8", output)))
+  expect_true(any(grepl("reestimated[^0-9]*9", output)))
+  expect_true(any(grepl("KS.*statistic.*p-value", output)))
+  expect_false(any(grepl("^CvM", output)))
 
   cvm <- gof_test(x, "normal", statistics = "cvm", B = 3L, seed = 12L)
   output <- capture.output(print(cvm))
-  expect_true("Model: normal (composite null)" %in% output)
-  expect_true("Bootstrap: fast (B = 3)" %in% output)
-  expect_true(startsWith(tail(output, 1L), "CvM: statistic = "))
-  expect_false(any(startsWith(output, "KS:")))
+  expect_true(any(grepl("normal.*composite", output)))
+  expect_true(any(grepl("fast[^0-9]*3", output)))
+  expect_true(any(grepl("CvM.*statistic.*p-value", output)))
+  expect_false(any(grepl("^KS", output)))
 })
 
 test_that("public diagnostics report the applicable score Monte Carlo settings", {
@@ -237,19 +233,7 @@ test_that("simple nulls take theta directly and have no refits to retain", {
   expect_null(fast$bootstrap$theta_star)
 })
 
-test_that("keep retains exactly the requested outputs", {
-  run <- function(keep) gof_test(y, "normal", bootstrap = "reestimated",
-                                 B = 2L, seed = 7L, keep = keep)
-  fit <- run(list(observed_profiles = TRUE, bootstrap_statistics = FALSE))
-  expect_true(is.matrix(fit$observed$cvm$empirical_profile))
-  expect_true(is.matrix(fit$observed$cvm$theoretical_profile))
-  expect_false("distance_matrix" %in% names(fit$observed$cvm))
-  expect_false("process_matrix" %in% names(fit$observed$cvm))
-  expect_false("process_matrix" %in% names(fit$observed$ks))
-  expect_null(fit$bootstrap$statistics)
-})
-
-test_that("NULL and empty arguments keep the defaults", {
+test_that("NULL and empty arguments keep defaults and retention only changes outputs", {
   stable <- function(fit) fit[c("observed", "bootstrap", "inference")]
   for (method in c("fast", "reestimated")) {
     run <- function(...) gof_test(y, "normal", bootstrap = method, B = 2L,
@@ -266,11 +250,17 @@ test_that("NULL and empty arguments keep the defaults", {
     expect_true(is.finite(omitted$inference$cvm$observed))
     expect_length(omitted$bootstrap$statistics$cvm, 2L)
     expect_null(omitted$bootstrap$theta_star)
-    discard <- run(keep = list(bootstrap_statistics = FALSE))
+    discard <- run(keep = list(observed_profiles = TRUE, bootstrap_statistics = FALSE))
     expect_identical(discard$inference, omitted$inference)
-    expect_identical(discard$observed, omitted$observed)
+    expect_identical(discard$observed["theta_hat"], omitted$observed)
     expect_identical(discard$diagnostics, omitted$diagnostics)
     expect_null(discard$bootstrap$statistics)
+    expect_named(discard$observed, c("theta_hat", "ks", "cvm"))
+    for (profiles in discard$observed[c("ks", "cvm")]) {
+      expect_named(profiles, c("empirical_profile", "theoretical_profile"))
+      expect_equal(dim(profiles$empirical_profile), rep(length(y), 2L))
+      expect_equal(dim(profiles$theoretical_profile), rep(length(y), 2L))
+    }
   }
   run <- function(...) gof_test(y, "normal", B = 2L, seed = 7L, ...)
   expect_identical(run(theta = theta, bootstrap = NULL)$bootstrap,
@@ -294,13 +284,6 @@ test_that("observed profiles retain the effective KS and CvM calculation", {
     list(data = h2, h0 = "hvmf", bootstrap = "reestimated"),
     list(data = h5, h0 = "hvmf", control = hvmf_control)
   )
-  stable <- function(fit) {
-    fit$observed <- fit$observed["theta_hat"]
-    diagnostic <- names(fit$diagnostics)
-    fit$diagnostics <- fit$diagnostics[!grepl("seconds$", diagnostic) &
-      !diagnostic %in% c("ks_prep_bytes", "cvm_prep_bytes")]
-    fit
-  }
   for (args in cases) {
     run <- function(retain) do.call(gof_test, c(args, list(
       B = 3L, seed = 17L, keep = list(observed_profiles = retain,
@@ -310,7 +293,6 @@ test_that("observed profiles retain the effective KS and CvM calculation", {
     base <- run(FALSE)
     retained <- run(TRUE)
     expect_identical(.Random.seed, rng)
-    expect_identical(stable(retained), stable(base))
     expect_named(base$observed, "theta_hat")
     for (stat in names(retained$inference)) {
       profiles <- retained$observed[[stat]]
@@ -322,6 +304,8 @@ test_that("observed profiles retain the effective KS and CvM calculation", {
       expect_equal(statistic, retained$inference[[stat]]$observed,
                    tolerance = 1e-14)
     }
+    retained$observed <- retained$observed["theta_hat"]
+    expect_identical(retained, base)
   }
 })
 

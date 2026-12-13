@@ -93,7 +93,7 @@ test_that("logistic Gaussian fast preparation uses Gaussian MLE influence correc
   expect_lt(sqrt(sum(colMeans(prep$Psi_aux)^2)), 0.35)
 })
 
-test_that("AR(1) covariance has the intended structure and derivative", {
+test_that("AR(1) covariance, derivative and Fisher information agree with the model", {
   R <- logistic_gaussian_ar1_covariance(5, 0.5)
 
   expect_equal(diag(R), rep(1, 5), tolerance = 0)
@@ -115,19 +115,10 @@ test_that("AR(1) covariance has the intended structure and derivative", {
   ) / (2 * h)
 
   expect_equal(analytic, numeric, tolerance = 1e-7)
-})
-
-test_that("AR(1) Fisher information is positive definite", {
-  theta <- normalize_logistic_gaussian_ar1_theta(list(
-    mu_ilr = rep(0, 5),
-    rho = 0.5
-  ))
-
+  theta <- normalize_logistic_gaussian_ar1_theta(list(mu_ilr = rep(0, d), rho = 0.5))
   information <- restricted_gaussian_information(
     logistic_gaussian_ar1_gaussian(theta))
-  eig <- eigen(information, symmetric = TRUE, only.values = TRUE)$values
-
-  expect_gt(min(eig), 0)
+  expect_gt(min(eigen(information, symmetric = TRUE, only.values = TRUE)$values), 0)
 })
 
 test_that("AR(1) fast bootstrap runs in smoke size", {

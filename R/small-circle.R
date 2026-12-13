@@ -60,7 +60,10 @@ fit_small_circle_theta <- function(
 make_small_circle_spec <- function(distance_type) {
   make_rotational_spec(
     "small_circle", distance_type, fit_small_circle_theta,
-    small_circle_profile_rows,
+    profile_rows = function(x, r, theta, control) {
+      1 - cpp_legendre_projection_cdf(
+        x, r, small_circle_legendre_coefs(theta$kappa, theta$nu, control))
+    },
     fast_multiplier_prepare = function(data, theta_hat, control) {
       kappa <- theta_hat$kappa
       nu <- theta_hat$nu
@@ -204,8 +207,4 @@ small_circle_legendre_coefs <- function(kappa, nu, control) {
   }
   coeffs[[1L]] <- 1
   coeffs
-}
-small_circle_profile_rows <- function(x, r, theta, control) {
-  1 - cpp_legendre_projection_cdf(
-    x, r, small_circle_legendre_coefs(theta$kappa, theta$nu, control))
 }

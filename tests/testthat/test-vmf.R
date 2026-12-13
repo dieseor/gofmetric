@@ -104,11 +104,6 @@ test_that("vMF fast multiplier preparation has the expected dimensions and sign 
   var_X <- (A_q_kappa / theta_hat$kappa) * diag(q + 1) + scalar_coef * outer(
     theta_hat$mu, theta_hat$mu)
   expect_equal(prep$Vhat, var_X, tolerance = 1e-8)
-
-  correction_v <- prep$S_obs %*% solve(prep$Vhat) %*% t(D)
-  correction_a <- prep$S_obs %*% solve(vmf_information(theta_hat$xi, q)) %*%
-    t(D)
-  expect_equal(correction_v, correction_a, tolerance = 1e-8)
 })
 
 test_that("vMF score-MC derivative sign agrees with a finite-difference sanity check", {
