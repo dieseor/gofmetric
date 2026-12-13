@@ -10,7 +10,8 @@ logistic_gaussian_ilr_basis <- function(ambient_dim) {
 }
 row_softmax_matrix <- function(values) {
   values <- as.matrix(values)
-  row_max <- apply(values, 1L, max)
+  row_max <- do.call(pmax.int,
+                     lapply(seq_len(ncol(values)), function(j) values[, j]))
   shifted <- sweep(values, 1L, row_max, FUN = "-")
   exp_shifted <- exp(shifted)
   exp_shifted / rowSums(exp_shifted)

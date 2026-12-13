@@ -225,12 +225,15 @@ hvmf_radial_cdf <- function(
 # doubling `upper` until its CDF reaches p_max
 hvmf_build_radial_quantile_table <- function(q, kappa, chi, p_max = 0.999,
                                              upper = 3) {
-  while (hvmf_radial_cdf(upper, q, kappa, chi) < p_max) {
+  upper_probability <- hvmf_radial_cdf(upper, q, kappa, chi)
+  while (upper_probability < p_max) {
     upper <- 2 * upper
     if (upper > 96) {
       stop("Could not bracket the requested HvMF radial quantiles.")
     }
+    upper_probability <- hvmf_radial_cdf(upper, q, kappa, chi)
   }
+  lower_probability <- hvmf_radial_cdf(0, q, kappa, chi)
   probabilities <- unique(c(pmin(seq(0, p_max, by = 0.01), p_max), p_max))
   quantile_values <- vapply(probabilities, function(probability) {
     if (probability == 0) {
@@ -240,6 +243,8 @@ hvmf_build_radial_quantile_table <- function(q, kappa, chi, p_max = 0.999,
       function(u) hvmf_radial_cdf(u, q, kappa, chi) - probability,
       lower = 0,
       upper = upper,
+      f.lower = lower_probability - probability,
+      f.upper = upper_probability - probability,
       extendInt = "upX"
     )$root
   }, numeric(1))

@@ -2,18 +2,6 @@ vech <- function(mat) {
   mat <- as.matrix(mat)
   mat[lower.tri(mat, diag = TRUE)]
 }
-duplication_matrix <- function(dim_size) {
-  template <- matrix(0, dim_size, dim_size)
-  index <- which(lower.tri(template, diag = TRUE), arr.ind = TRUE)
-  D <- matrix(0, nrow = dim_size^2, ncol = nrow(index))
-  for (column in seq_len(nrow(index))) {
-    i <- index[column, 1L]
-    j <- index[column, 2L]
-    D[i + (j - 1L) * dim_size, column] <- 1
-    if (i != j) D[j + (i - 1L) * dim_size, column] <- 1
-  }
-  D
-}
 # Scores and Fisher information in (mu, vech(Sigma))
 gaussian_score_matrix_vech <- function(x, mu, Sigma) {
   Sigma_inv <- solve(0.5 * (Sigma + t(Sigma)))
@@ -32,13 +20,18 @@ gaussian_score_matrix_vech <- function(x, mu, Sigma) {
 gaussian_fisher_information_vech <- function(Sigma) {
   q <- nrow(Sigma)
   Sigma_inv <- solve(0.5 * (Sigma + t(Sigma)))
-  D <- duplication_matrix(q)
-  output <- matrix(0, q + ncol(D), q + ncol(D))
+  index <- which(lower.tri(Sigma, diag = TRUE), arr.ind = TRUE)
+  i <- index[, 1L]
+  j <- index[, 2L]
+  weights <- ifelse(i == j, 0.5, 1)
+  output <- matrix(0, q + length(weights), q + length(weights))
   output[seq_len(q), seq_len(q)] <- Sigma_inv
-  output[-seq_len(q), -seq_len(q)] <- 0.5 * crossprod(
-    D,
-    kronecker(Sigma_inv, Sigma_inv) %*% D
-  )
+  # For A = Sigma_inv, expanding D' (A %x% A) D / 2 gives the two
+  # pairings A[i,k] A[j,l] and A[i,l] A[j,k]. D duplicates only
+  # off-diagonal entries, so each diagonal pair contributes a factor of 1/2.
+  output[-seq_len(q), -seq_len(q)] <- tcrossprod(weights) *
+    (Sigma_inv[i, i, drop = FALSE] * Sigma_inv[j, j, drop = FALSE] +
+       Sigma_inv[i, j, drop = FALSE] * Sigma_inv[j, i, drop = FALSE])
   output
 }
 # Scores at the rows of z and Fisher information of N(mu, Sigma) in a
