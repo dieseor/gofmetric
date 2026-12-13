@@ -56,7 +56,7 @@ test_that("restricted-spiked custom MLE attains the grid-checked profile maximum
   expect_equal(fitted$lambda, diagnostic$lambda, tolerance = 2e-5)
 })
 
-test_that("restricted-spiked MLE stops at a null radius and at lambda = 0", {
+test_that("restricted-spiked lambda can reach zero only in bootstrap refits", {
   x <- rbind(
     c(-1, 0),
     c(1, 0),
@@ -67,15 +67,24 @@ test_that("restricted-spiked MLE stops at a null radius and at lambda = 0", {
     fit_restricted_spiked_normal_theta(x, null = list(type = "composite")),
     "profiled radius"
   )
-  expect_error(
-    normalize_restricted_spiked_normal_theta(list(theta = c(0.8, -0.2), lambda = 0)),
-    "strictly positive"
-  )
   x <- rbind(c(1.05, 0), c(0.55, 0), c(0.8, 0.25), c(0.8, -0.25))
+  theta <- list(theta = c(0.8, 0), lambda = 0, allow_boundary_lambda_zero = TRUE)
+  expect_error(gof_test(x, "restricted_spiked_normal", theta = theta),
+               "lambda must be a strictly positive")
   expect_error(
     fit_restricted_spiked_normal_theta(x, null = list(type = "composite")),
-    "excluded boundary"
+    "lambda must be a strictly positive"
   )
+
+  x <- rbind(x, c(5, 0))
+  fit <- gof_test(
+    x, "restricted_spiked_normal", bootstrap = "reestimated", B = 1L,
+    multipliers = list(generator = function(n) c(rep(1, n - 1L), 0),
+                       mean = 0.8, sd = 0.4),
+    keep = list(bootstrap_thetas = TRUE)
+  )
+  expect_gt(fit$observed$theta_hat$lambda, 0)
+  expect_identical(fit$bootstrap$theta_star[[1L]]$lambda, 0)
 })
 
 test_that("restricted-spiked model is orthogonally equivariant", {

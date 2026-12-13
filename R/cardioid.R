@@ -71,8 +71,8 @@ cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
     if (!is.finite(mu_norm) || mu_norm <= 0) {
       return(Inf)
     }
-    -sum(scaled_weights * d_sph_car(X, par[-1L] / mu_norm,
-                                    clamp_rho(par[[1L]]), k, log = TRUE))
+    -sum(scaled_weights * cardioid_log_density(X, par[-1L] / mu_norm,
+                                               clamp_rho(par[[1L]]), k))
   })
 
   opt <- optim(
@@ -146,21 +146,12 @@ make_cardioid_spec <- function(k, distance_type) {
 
 # Cardioid routines by Eduardo García-Portugués, adapted with permission.
 
-d_sph_car <- function(x, mu, rho, k, log = FALSE) {
-
-  # Checks
+cardioid_log_density <- function(x, mu, rho, k) {
   p <- length(mu)
-  stopifnot(length(mu) == ncol(rbind(x)))
-  stopifnot(-1 <= rho && rho <= 1)
-  stopifnot(k >= 1)
-
   C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
   angles <- acos(pmin(pmax(x %*% mu, -1), 1))
-  log_dens <-
-    log1p(rho * drop(Gegen_polyn(theta = angles, k = k, p = p)) / C1) -
+  log1p(rho * drop(Gegen_polyn(theta = angles, k = k, p = p)) / C1) -
     rotasym::w_p(p = p, log = TRUE)
-  switch(log + 1, exp(log_dens), log_dens)
-
 }
 r_sph_car <- function(n, mu, rho, k) {
 
@@ -210,13 +201,8 @@ r_sph_car <- function(n, mu, rho, k) {
   samp <- X[U <= dens / M, , drop = FALSE]
   samp <- samp[seq_len(min(n, nrow(samp))), , drop = FALSE]
   if (nrow(samp) < n) {
-
-    message(paste("Rejection sampling: only",
-                  nrow(samp), "samples generated out of", n,
-                  "required. Generating extra samples."))
     samp <- rbind(samp, r_sph_car(n = n - nrow(samp), mu = mu, rho = rho,
                                   k = k))
-
   }
   samp
 
@@ -234,7 +220,6 @@ Gegen_polyn <- function(theta, k, p) {
 }
 
 r_proj_unif <- function(n, p) {
-  if (length(p) != 1L || !is.finite(p) || p < 2) stop("p must be >= 2.")
   # Affine transform of the symmetric beta law
   2 * rbeta(n, (p - 1) / 2, (p - 1) / 2) - 1
 }

@@ -5,10 +5,9 @@ stm_shape_lower <- 1e-6
 normalize_spherical_time_spec_data <- function(data, common_radius = FALSE) {
   if (!is.list(data) || is.null(data$x) || is.null(data$s)) {
     mat <- as.matrix(data)
-    if (!is.matrix(mat) || ncol(mat) != 4L || nrow(mat) == 0L ||
-        any(!is.finite(mat))) {
-      stop("Spherical time mixture data must be a non-empty finite matrix ",
-           "with four columns (x1, x2, x3, s), or a list with fields x and s.")
+    if (ncol(mat) != 4L) {
+      stop("Spherical time mixture data must be a matrix with four columns ",
+           "(x1, x2, x3, s), or a list with fields x and s.")
     }
     data <- list(x = mat[, 1:3, drop = FALSE], s = mat[, 4L])
   }
@@ -21,32 +20,23 @@ normalize_spherical_time_spec_data <- function(data, common_radius = FALSE) {
   }
   list(x = x, s = as.numeric(s))
 }
-# Admitted data are a list with `x` and `s`; admitted centers are rows (x1, x2,
-# x3, s).
-spherical_time_spec_parts <- function(data) {
-  if (is.list(data)) return(data)
-  list(x = data[, 1:3, drop = FALSE], s = data[, 4L])
-}
+# Data and centers are normalized lists with x and s.
 spherical_time_spec_distance_matrix <- function(data, omega, control = list()) {
-
-  left <- spherical_time_spec_parts(data)
-  right <- spherical_time_spec_parts(omega)
-
   block_size <- 8L
 
-  n_left <- nrow(left$x)
-  n_right <- nrow(right$x)
+  n_left <- nrow(data$x)
+  n_right <- nrow(omega$x)
   out <- matrix(0, nrow = n_left, ncol = n_right)
 
   for (block_start in seq.int(1L, n_right, by = block_size)) {
     block_end <- min(block_start + block_size - 1L, n_right)
     idx <- block_start:block_end
 
-    dot_products <- left$x %*% t(right$x[idx, , drop = FALSE])
+    dot_products <- data$x %*% t(omega$x[idx, , drop = FALSE])
     dot_products <- pmin(pmax(dot_products, -1), 1)
 
     spatial <- acos(dot_products) / pi
-    temporal <- abs(outer(left$s, right$s[idx], FUN = "-"))
+    temporal <- abs(outer(data$s, omega$s[idx], FUN = "-"))
 
     out[, idx] <- 0.5 * (spatial + temporal)
   }
@@ -161,9 +151,7 @@ spherical_time_temporal_quadrature <- function(beta, n_nodes) {
   order_index <- order(c(first$nodes, second$nodes))
   list(
     nodes = c(first$nodes, second$nodes)[order_index],
-    weights = c(first$weights, second$weights)[order_index],
-    n_nodes_per_component = n_nodes,
-    mass_error = abs(sum(c(first$weights, second$weights)) - 1)
+    weights = c(first$weights, second$weights)[order_index]
   )
 }
 # Legendre coefficients of the conditional densities of x3 at the times
@@ -185,8 +173,7 @@ spherical_time_conditional_legendre_coefs <- function(gamma, time_nodes, l_max,
   coefficients
 }
 fit_spherical_time_temporal_beta_mixture2 <- function(s) {
-  s <- as.numeric(s)
-  if (length(s) < 4L || any(!is.finite(s)) || any(s <= 0 | s >= 1)) {
+  if (length(s) < 4L) {
     stop("s must contain at least four values in (0, 1).")
   }
   starts <- spherical_time_temporal_start_betas(s)
@@ -206,14 +193,13 @@ fit_spherical_time_temporal_beta_mixture2 <- function(s) {
       list(pmin(pmax(explored$par, lower), upper))
     })
   }), recursive = FALSE)
-  selection <- optim_multistart(
+  best <- optim_multistart(
     candidates, objective, method = "L-BFGS-B", lower = lower, upper = upper,
     control = list(maxit = 1500L, factr = 1e7, pgtol = 1e-8)
   )
-  if (is.null(selection)) {
+  if (is.null(best)) {
     stop("All temporal two-beta-mixture optimizations failed.", call. = FALSE)
   }
-  best <- selection$fit
   warn_bootstrap_optim(best, "Observed spherical mixture temporal fit")
   beta <- spherical_time_temporal_unpack_beta(best$par)
 
@@ -230,14 +216,7 @@ fit_spherical_time_temporal_beta_mixture2 <- function(s) {
       call. = FALSE
     )
   }
-  c(beta, list(
-    loglik = -best$value,
-    opt = best,
-    n_starts = length(starts),
-    n_successful_starts = selection$n_valid,
-    n_converged_starts = selection$n_converged,
-    selected_converged = selection$selected_converged
-  ))
+  c(beta, list(loglik = -best$value, opt = best))
 }
 fit_spherical_time_spatial_mixture <- function(x, u, control = list()) {
   u <- as.numeric(u)
@@ -255,21 +234,15 @@ fit_spherical_time_spatial_mixture <- function(x, u, control = list()) {
     -sum(spherical_time_spatial_log_density(
       x, u, spherical_time_spatial_unpack_par(par)))
   })
-  selection <- optim_multistart(
+  best <- optim_multistart(
     lapply(start_gammas, spherical_time_spatial_pack_gamma), objective,
     method = "BFGS",
     control = control[["optim"]] %||% list(maxit = 500L, reltol = 1e-10)
   )
-  if (is.null(selection)) stop("All time-varying mixture optimizations failed.")
-  best <- selection$fit
+  if (is.null(best)) stop("All time-varying mixture optimizations failed.")
   warn_bootstrap_optim(best, "Observed spherical mixture spatial fit")
-  c(spherical_time_spatial_unpack_par(best$par), list(
-    loglik = -best$value,
-    opt = best,
-    n_starts = length(start_gammas),
-    n_successful_starts = selection$n_valid,
-    gamma_start = base_start
-  ))
+  c(spherical_time_spatial_unpack_par(best$par),
+    list(loglik = -best$value, opt = best))
 }
 # Log terms of the two beta components of the time law at s, with their
 # weights

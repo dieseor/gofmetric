@@ -212,12 +212,7 @@ vmf_fixed_kappa_tangent_basis <- function(mu) {
   anchor <- which.max(abs(mu))
   canonical <- diag(ambient_dim)[, -anchor, drop = FALSE]
   projected <- canonical - tcrossprod(mu, drop(crossprod(mu, canonical)))
-  decomposition <- qr(projected, tol = 1e-12)
-  if (decomposition$rank != ambient_dim - 1L) {
-    stop("Could not construct a full-rank tangent basis for the fixed-kappa ",
-         "vMF model.", call. = FALSE)
-  }
-  qr.Q(decomposition, complete = FALSE)
+  qr.Q(qr(projected, tol = 1e-12), complete = FALSE)
 }
 # kappa was validated by gof_test()
 fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
@@ -357,7 +352,6 @@ profile_vmf <- function(
   distance_type = "chordal"
 ) {
   t_values <- as.numeric(t_values)
-  if (anyNA(t_values)) stop("t_values cannot contain missing values.")
   full <- t_values >= sphere_diameter(distance_type)
   profile <- as.numeric(full)
   inside <- t_values > 0 & !full

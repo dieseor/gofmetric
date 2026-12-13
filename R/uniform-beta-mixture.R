@@ -131,10 +131,7 @@ uniform_beta_mixture_start_thetas_s2 <- function(x, prob_weights,
       beta_group <- y > y[ord][[which(
         cum_weights >= split_prob * cum_weights[[length(cum_weights)]])[[1L]]]]
       weight_uniform0 <- sum(prob_weights[!beta_group])
-      if (all(beta_group) || !any(beta_group) || weight_uniform0 <= 1e-6 ||
-          weight_uniform0 >= 1 - 1e-6) {
-        next
-      }
+      if (weight_uniform0 >= 1 - 1e-6) next
 
       w_beta <- prob_weights[beta_group]
       w_beta <- normalize_probability_weights(w_beta / sum(w_beta))
@@ -195,11 +192,10 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
                                     c(theta$alpha, theta$beta)),
       theta$mu / sqrt(sum(theta$mu^2)))
   })
-  selection <- optim_multistart(starts, objective, method = "BFGS",
-                                control = optim_control)
+  best <- optim_multistart(starts, objective, method = "BFGS",
+                          control = optim_control)
 
-  if (warm_start &&
-      (is.null(selection) || selection$fit$convergence != 0L)) {
+  if (warm_start && (is.null(best) || best$convergence != 0L)) {
     control$optim <- optim_control
     return(uniform_beta_mixture_mle_s2_weighted(
       x = x,
@@ -209,12 +205,11 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
     ))
   }
 
-  if (is.null(selection)) {
+  if (is.null(best)) {
     stop("Uniform-beta-mixture weighted MLE failed for all starting values.")
   }
 
-  c(uniform_beta_mixture_unpack_par(selection$fit$par),
-    list(opt = selection$fit))
+  c(uniform_beta_mixture_unpack_par(best$par), list(opt = best))
 }
 r_sph_uniform_beta_mixture <- function(
   n,

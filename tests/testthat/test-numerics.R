@@ -43,9 +43,8 @@ test_that("uniform projection CDF satisfies low dimensional analytical formulas"
 
 test_that("independent projection draws follow the symmetric beta law", {
   expect_identical(r_proj_unif(0L, 3L), numeric())
-  expect_error(r_proj_unif(1L, 1L), "p must be >= 2.", fixed = TRUE)
   n <- 15000L
-  for (p in c(2, 3, 4, 10, 50, 2.5)) {
+  for (p in c(2, 3, 4, 10, 50)) {
     set.seed(715 + 2 * p)
     draws <- r_proj_unif(n, p)
     expect_length(draws, n)

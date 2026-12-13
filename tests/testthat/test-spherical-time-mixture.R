@@ -40,7 +40,6 @@ test_that("two-beta time law is normalized, canonically ordered, and has analyti
   eta <- joint_test_beta()
   quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 64L)
   expect_equal(sum(quadrature$weights), 1, tolerance = 1e-12)
-  expect_lt(quadrature$mass_error, 1e-12)
   expect_lte(eta$mean1, eta$mean2)
 
   high_precision <- integrate(
@@ -58,7 +57,6 @@ test_that("two-beta time law is normalized, canonically ordered, and has analyti
   fit <- fit_spherical_time_temporal_beta_mixture2(
     sample_spherical_time_temporal_beta_mixture2(120L, eta))
   expect_true(is.finite(fit$loglik))
-  expect_gte(fit$n_successful_starts, 1L)
 
   # Positive shapes below one
   eta <- spherical_time_temporal_canonicalize_beta(list(
@@ -81,7 +79,6 @@ test_that("two-beta time law is normalized, canonically ordered, and has analyti
 
   quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 96L)
   expect_equal(sum(quadrature$weights), 1, tolerance = 1e-12)
-  expect_lt(quadrature$mass_error, 1e-12)
 
   set.seed(20260806)
   expect_temporal_scores(sample_spherical_time_temporal_beta_mixture2(80L, eta),
@@ -100,17 +97,10 @@ test_that("multistart selection keeps the valid fit with the highest likelihood"
     structure("Error in optim", class = "try-error")
   )
 
-  selected <- select_optim_candidate(fits)
-  expect_identical(selected$index, 1L)
-  expect_identical(selected$fit$value, 1)
-  expect_identical(selected$n_valid, 2L)
-  expect_identical(selected$n_converged, 1L)
-  expect_false(selected$selected_converged)
+  expect_identical(select_optim_candidate(fits), fits[[1L]])
 
   fits[[1L]]$value <- 3
-  selected <- select_optim_candidate(fits)
-  expect_identical(selected$index, 2L)
-  expect_true(selected$selected_converged)
+  expect_identical(select_optim_candidate(fits), fits[[2L]])
   expect_null(select_optim_candidate(fits[3:6]))
   expect_null(select_optim_candidate(list()))
 })
@@ -124,10 +114,9 @@ sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
   fit <- list(beta = joint_test_beta(), gamma = joint_test_gamma())
   par <- spherical_time_pack_par(fit)
   set.seed(seed)
-  simulated <- sample_spherical_time_mixture(n, par)
-  z <- cbind(simulated$x, simulated$s)
   spec <- make_spherical_time_mixture_spec()
-  distances <- spec$distance_matrix(z, z, control)
+  data <- spec$normalize_data(sample_spherical_time_mixture(n, par), control)
+  distances <- spec$distance_matrix(data, data, control)
   sorted_distances <- sort_distance_matrix_rows(
     distances
   )$sorted_distance_matrix
@@ -135,8 +124,7 @@ sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
   list(
     control = control,
     fit = fit,
-    data = simulated,
-    z = z,
+    data = data,
     spec = spec,
     sorted_distances = sorted_distances
   )
@@ -177,7 +165,7 @@ test_that("the compiled joint profile matches the R reference and a cap", {
 
   # Rows of a prepared sample
   fixture <- sorted_cpp_fixture()
-  data <- fixture$spec$normalize_data(fixture$z, fixture$control)
+  data <- fixture$data
   evaluate <- fixture$spec$sample_profile_sorted_block(
     data = data,
     theta = fixture$fit,

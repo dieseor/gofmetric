@@ -22,10 +22,7 @@ coerce_logistic_gaussian_simplex_matrix <- function(data) {
   }
 
   if (is.list(data) && is.null(dim(data))) {
-    if (length(data) == 0L) {
-      stop("data cannot be empty.")
-    }
-    if (length(unique(lengths(data))) != 1L) {
+    if (length(unique(lengths(data))) > 1L) {
       stop("Logistic Gaussian observations must have the same dimension.")
     }
     data <- do.call(rbind, data)

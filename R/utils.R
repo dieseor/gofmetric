@@ -81,7 +81,7 @@ as_row_matrix <- function(x) {
 
 warn_bootstrap_optim <- function(opt, context = NULL) {
   code <- opt$convergence
-  if (length(code) == 1L && !is.na(code) && code != 0L) {
+  if (!is.null(opt) && code != 0L) {
     meaning <- switch(as.character(code),
       "1" = "iteration limit reached", "10" = "Nelder-Mead simplex degeneracy",
       "51" = "L-BFGS-B warning", "52" = "L-BFGS-B error", NULL)
@@ -104,18 +104,12 @@ penalized <- function(f) {
 # lowest remaining objective regardless of convergence code.
 select_optim_candidate <- function(fits) {
   valid <- which(vapply(fits, function(fit) {
-    is.list(fit) && length(fit$value) == 1L && is.finite(fit$value) &&
-      fit$value < optim_penalty && length(fit$par) > 0L &&
-        all(is.finite(fit$par))
+    is.list(fit) && is.finite(fit$value) && fit$value < optim_penalty &&
+      all(is.finite(fit$par))
   }, logical(1L)))
   if (!length(valid)) return(NULL)
-  converged <- vapply(fits[valid],
-                      function(fit) identical(as.integer(fit$convergence), 0L),
-                      logical(1L))
   best <- which.min(vapply(fits[valid], `[[`, numeric(1L), "value"))
-  list(index = valid[[best]], fit = fits[[valid[[best]]]],
-       n_valid = length(valid), n_converged = sum(converged),
-       selected_converged = converged[[best]])
+  fits[[valid[[best]]]]
 }
 # Selection among optim(start, ...) from each start; runs that fail are invalid
 optim_multistart <- function(starts, ...) {

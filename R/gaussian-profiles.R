@@ -241,9 +241,8 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
 # their maximum and the repeated ones merged into h degrees of freedom
 mvnormal_quadform_canonicalize <- function(q, lambda, delta) {
   if (any(!is.finite(q))) stop("Quadratic-form thresholds must be finite.")
-  if (any(!is.finite(lambda) | lambda <= 0) || any(!is.finite(delta))) {
-    stop("Quadratic-form eigenvalues must be positive and finite and ",
-         "noncentralities must be finite.")
+  if (any(!is.finite(lambda) | lambda <= 0)) {
+    stop("Quadratic-form eigenvalues must be positive and finite.")
   }
   scale <- max(lambda)
   lambda <- lambda / scale
@@ -267,15 +266,13 @@ mvnormal_quadform_canonicalize <- function(q, lambda, delta) {
     log_a0 = 0.5 * sum(h * log(lambda_min / lambda)) - 0.5 * sum(delta)
   )
 }
-# One CompQuadForm method at threshold q: its CDF value (NA if the method fails or the value
-# is not finite), ifault and abserr. A failed method only hands q to the next one, so its
-# warnings are not reported.
+# One CompQuadForm method at threshold q: its CDF value, ifault and abserr.
+# A failed method only hands q to the next one, so its warnings are not reported.
 mvnormal_quadform_try <- function(fun, q, canonical, ...) {
   result <- tryCatch(suppressWarnings(fun(q = q, lambda = canonical$lambda, h = canonical$h,
                                           delta = canonical$delta, ...)),
                      error = function(e) NULL)
-  p <- if (is.null(result$Qq)) NA_real_ else as.numeric(1 - result$Qq)[1L]
-  list(p = if (is.finite(p)) p else NA_real_,
+  list(p = as.numeric(1 - result$Qq)[1L],
        ifault = as.integer(result$ifault %||% NA_integer_),
        abserr = as.numeric(result$abserr)[1L])
 }

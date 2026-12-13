@@ -22,13 +22,9 @@ normalize_unit_vector <- function(x, arg_name = "x", min_length = 3L) {
   if (length(x) < min_length) {
     stop(sprintf("%s must have length at least %d.", arg_name, min_length))
   }
-  if (any(!is.finite(x))) {
-    stop(sprintf("%s must be finite.", arg_name))
-  }
-
   x_norm <- sqrt(sum(x^2))
   if (!is.finite(x_norm) || x_norm <= 0) {
-    stop(sprintf("%s must have strictly positive norm.", arg_name))
+    stop(sprintf("%s must have a finite, strictly positive norm.", arg_name))
   }
 
   x / x_norm
@@ -45,8 +41,8 @@ normalize_unit_matrix <- function(x, arg_name = "x", min_ncol = 3L,
     stop(sprintf("%s must be a non-empty matrix with at least %d columns.",
                  arg_name, min_ncol))
   }
-  if (!is.numeric(x) || any(!is.finite(x))) {
-    stop(sprintf("%s must have finite numeric coordinates.", arg_name))
+  if (!is.numeric(x)) {
+    stop(sprintf("%s must have numeric coordinates.", arg_name))
   }
 
   norms <- sqrt(rowSums(x^2))

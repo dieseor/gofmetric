@@ -198,27 +198,13 @@ hvmf_radial_cdf <- function(
   output <- numeric(length(u))
   output[is.infinite(u) & u > 0] <- 1
   finite_positive <- is.finite(u) & u > 0
-  if (any(finite_positive)) {
-    output[finite_positive] <- vapply(u[finite_positive], function(upper_bound) {
-      integral <- integrate(
-        hvmf_radial_density,
-        lower = 0,
-        upper = upper_bound,
-        q = q,
-        kappa = kappa,
-        chi = chi,
-        rel.tol = rel.tol,
-        abs.tol = abs.tol,
-        stop.on.error = FALSE
-      )
-      if (!identical(integral$message, "OK") || !is.finite(integral$value)) {
-        stop(sprintf(
-          "Could not integrate the HvMF radial density up to u = %.8g.",
-          upper_bound))
-      }
-      integral$value
-    }, numeric(1))
-  }
+  output[finite_positive] <- vapply(u[finite_positive], function(upper_bound) {
+    value <- integrate(hvmf_radial_density, lower = 0, upper = upper_bound,
+                       q = q, kappa = kappa, chi = chi,
+                       rel.tol = rel.tol, abs.tol = abs.tol)$value
+    if (!is.finite(value)) stop("The HvMF radial integral is not finite.")
+    value
+  }, numeric(1))
   pmin(pmax(output, 0), 1)
 }
 # Radial quantiles at the probabilities 0, 0.01, ... and p_max, bracketed by
@@ -233,7 +219,6 @@ hvmf_build_radial_quantile_table <- function(q, kappa, chi, p_max = 0.999,
     }
     upper_probability <- hvmf_radial_cdf(upper, q, kappa, chi)
   }
-  lower_probability <- hvmf_radial_cdf(0, q, kappa, chi)
   probabilities <- unique(c(pmin(seq(0, p_max, by = 0.01), p_max), p_max))
   quantile_values <- vapply(probabilities, function(probability) {
     if (probability == 0) {
@@ -243,9 +228,8 @@ hvmf_build_radial_quantile_table <- function(q, kappa, chi, p_max = 0.999,
       function(u) hvmf_radial_cdf(u, q, kappa, chi) - probability,
       lower = 0,
       upper = upper,
-      f.lower = lower_probability - probability,
-      f.upper = upper_probability - probability,
-      extendInt = "upX"
+      f.lower = -probability,
+      f.upper = upper_probability - probability
     )$root
   }, numeric(1))
 

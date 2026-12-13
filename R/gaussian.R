@@ -397,16 +397,16 @@ make_mvnormal_spec <- function(unknown_param = "both") {
   )
 }
 
-normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL) {
+normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL,
+                                                     allow_boundary = FALSE) {
   if (!is.list(theta)) {
     stop("Restricted-spiked normal theta must be a list containing theta ",
          "and lambda.")
   }
   theta_vector <- as.numeric(theta$theta)
   lambda <- as.numeric(theta$lambda)
-  allow_boundary_lambda_zero <- isTRUE(theta$allow_boundary_lambda_zero)
   if (length(lambda) != 1L || !is.finite(lambda) || lambda < 0 ||
-      (lambda == 0 && !allow_boundary_lambda_zero)) {
+      (lambda == 0 && !allow_boundary)) {
     stop("Restricted-spiked normal lambda must be a strictly positive ",
          "finite scalar.")
   }
@@ -419,8 +419,7 @@ normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL) 
   base <- normalize_mvnormal_theta(
     list(mu = theta_vector, Sigma = diag(length(u)) + lambda * tcrossprod(u)),
     ambient_dim, "Restricted-spiked normal")
-  c(list(theta = theta_vector, mu = base$mu, lambda = lambda,
-         allow_boundary_lambda_zero = allow_boundary_lambda_zero, u = u,
+  c(list(theta = theta_vector, mu = base$mu, lambda = lambda, u = u,
          radius = radius), base[-1L])
 }
 # The model as a Gaussian restricted to (theta, lambda), with
@@ -528,25 +527,9 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, contr
   }
   # Only bootstrap refits pass weights: a finite-sample weighted MLE may attain
   # its supremum at the excluded boundary lambda = 0, which is allowed there.
-  allow_boundary_lambda_zero <- !is.null(weights)
-  if (best$lambda == 0 && !allow_boundary_lambda_zero) {
-    stop(sprintf(
-      paste0(
-        "Restricted-spiked normal MLE stopped: the profiled lambda is numerically ",
-        "at the excluded boundary lambda = 0 (lambda = %.6e)."
-      ),
-      best$lambda
-    ))
-  }
-  theta_hat <- best$r * best$u
   normalize_restricted_spiked_normal_theta(
-    list(
-      theta = theta_hat,
-      lambda = best$lambda,
-      allow_boundary_lambda_zero =
-        allow_boundary_lambda_zero && best$lambda == 0
-    ),
-    ambient_dim = ncol(x)
+    list(theta = best$r * best$u, lambda = best$lambda),
+    ambient_dim = ncol(x), allow_boundary = !is.null(weights)
   )
 }
 make_restricted_spiked_normal_spec <- function() {

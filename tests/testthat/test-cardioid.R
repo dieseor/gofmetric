@@ -1,7 +1,7 @@
 reference_cardioid_mle <- function(X, k, mu0, rho0, control) {
   objective <- function(par) {
     mu <- par[-1L] / sqrt(sum(par[-1L]^2))
-    -sum(d_sph_car(X, mu, par[[1L]], k, log = TRUE))
+    -sum(cardioid_log_density(X, mu, par[[1L]], k))
   }
   fit <- optim(
     c(rho0, mu0),
@@ -277,7 +277,7 @@ test_that("cardioid fast score matches finite differences of the log density", {
       basis <- orthonormal_complement(mu)
       loglik <- function(par) {
         u <- mu + drop(basis %*% par[1:2])
-        d_sph_car(x, u / sqrt(sum(u^2)), par[[3L]], k, log = TRUE)
+        cardioid_log_density(x, u / sqrt(sum(u^2)), par[[3L]], k)
       }
       h <- 1e-6
       numeric_score <- sapply(1:3, function(j) {
@@ -307,13 +307,13 @@ test_that("cardioid density and fitting accommodate rounded unit products", {
   b <- c(1, 1, -2) / sqrt(6)
   poles <- rbind(u, -u)
   expected <- rep(log(1.3 / (4 * pi)), 2L)
-  expect_equal(as.numeric(d_sph_car(poles, u, .3, 2L, log = TRUE)), expected,
+  expect_equal(as.numeric(cardioid_log_density(poles, u, .3, 2L)), expected,
                tolerance = 1e-14)
   # Products rounded outside [-1, 1] whatever the summation order of the matrix
   # product.
   outside <- (1 + 8 * .Machine$double.eps) * poles
   expect_true(all(abs(outside %*% u) > 1))
-  expect_equal(as.numeric(d_sph_car(outside, u, .3, 2L, log = TRUE)),
+  expect_equal(as.numeric(cardioid_log_density(outside, u, .3, 2L)),
                expected,
                tolerance = 1e-14)
   x <- rbind(u, .8 * u + .6 * a, .8 * u - .6 * a, .8 * u + .6 * b,
