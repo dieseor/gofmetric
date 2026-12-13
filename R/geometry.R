@@ -17,7 +17,7 @@ sphere_distance_to_dot_threshold <- function(t, distance_type = "chordal") {
   threshold <- if (distance_type == "geodesic") cos(t) else 1 - t^2 / 2
   pmin(pmax(threshold, -1), 1)
 }
-jp_normalize_unit_vector <- function(x, arg_name = "x", min_length = 3L) {
+normalize_unit_vector <- function(x, arg_name = "x", min_length = 3L) {
   x <- as.numeric(x)
   if (length(x) < min_length) {
     stop(sprintf("%s must have length at least %d.", arg_name, min_length))
@@ -33,7 +33,7 @@ jp_normalize_unit_vector <- function(x, arg_name = "x", min_length = 3L) {
 
   x / x_norm
 }
-jp_normalize_unit_matrix <- function(x, arg_name = "x", min_ncol = 3L,
+normalize_unit_matrix <- function(x, arg_name = "x", min_ncol = 3L,
                                      common_radius = FALSE) {
   if (is.vector(x)) {
     x <- matrix(x, nrow = 1L)
@@ -63,12 +63,12 @@ jp_normalize_unit_matrix <- function(x, arg_name = "x", min_ncol = 3L,
 
   x / norms
 }
-jp_uniform_sphere <- function(n, ambient_dim) {
+sample_uniform_sphere <- function(n, ambient_dim) {
   z <- matrix(rnorm(n * ambient_dim), nrow = n, ncol = ambient_dim)
   z / sqrt(rowSums(z^2))
 }
-jp_orthonormal_complement <- function(mu) {
-  mu <- jp_normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
+orthonormal_complement <- function(mu) {
+  mu <- normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
   q_complete <- qr.Q(qr(cbind(mu, diag(length(mu)))), complete = TRUE)
   q_complete[, -1L, drop = FALSE]
 }

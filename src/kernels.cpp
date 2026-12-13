@@ -116,7 +116,7 @@ Rcpp::NumericMatrix cpp_euclidean_distance_matrix(const Rcpp::NumericMatrix& x,
 }
 
 // [[Rcpp::export]]
-Rcpp::NumericMatrix cpp_dp_legendre_matrix(Rcpp::NumericVector x,
+Rcpp::NumericMatrix cpp_legendre_matrix(Rcpp::NumericVector x,
                                            const int l_max) {
   if (l_max < 0) {
     Rcpp::stop("l_max must be a nonnegative integer.");
@@ -167,7 +167,7 @@ Rcpp::NumericMatrix cpp_legendre_projection_cdf(
 // [[Rcpp::export]]
 Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     Rcpp::NumericMatrix centered_weights,
-    Rcpp::NumericMatrix score_block,
+    Rcpp::NumericMatrix weighted_scores,
     Rcpp::IntegerMatrix obs_order_matrix,
     Rcpp::IntegerMatrix tie_end_matrix,
     Rcpp::NumericMatrix correction_matrix,
@@ -175,7 +175,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
   const int n_reps = centered_weights.nrow();
   const int n = centered_weights.ncol();
   const int n_centers = obs_order_matrix.nrow();
-  const int n_parameters = score_block.ncol();
+  const int n_parameters = weighted_scores.ncol();
 
   // The R caller builds all matrices with matching dimensions and orders
   // Statistics and work space
@@ -206,7 +206,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
       &n,
       &n_parameters,
       &alpha,
-      score_block.begin(),
+      weighted_scores.begin(),
       &lda,
       correction_center,
       &ldb,

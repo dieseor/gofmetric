@@ -83,7 +83,7 @@ test_that("Gauss-Jacobi integrates beta moments and rejects invalid shapes", {
     c(0, .8, .6)
   )
   for (shape in c(.6, .6 + .Machine$double.eps / 2, .6 - .Machine$double.eps)) {
-    rule <- beta_mixture2_gauss_jacobi(8L, shape - 1, .4 - 1)
+    rule <- gauss_jacobi_normalized(8L, shape - 1, .4 - 1)
     y <- (rule$nodes + 1) / 2
     for (k in seq_len(4L)) {
       j <- seq_len(k) - 1L
@@ -106,13 +106,13 @@ test_that("Gauss-Jacobi integrates beta moments and rejects invalid shapes", {
   expect_equal(sum(temporal$weights * temporal$nodes^2),
                .4 * (.4 * 1.4 / 2) + .6 * (2 * 3 / (3 * 4)), tolerance = 2e-14)
   # One node integrates linear polynomials
-  rule <- beta_mixture2_gauss_jacobi(1L, alpha = 1, beta = 2)
+  rule <- gauss_jacobi_normalized(1L, alpha = 1, beta = 2)
   expect_equal(rule$nodes, 1 / 5, tolerance = 1e-14)
   expect_equal(rule$weights, 1, tolerance = 1e-14)
   for (shape in list(-1, Inf, NA_real_, numeric(), c(0, 1))) {
-    expect_error(beta_mixture2_gauss_jacobi(1L, shape, 0),
+    expect_error(gauss_jacobi_normalized(1L, shape, 0),
                  "finite and greater than -1", fixed = TRUE)
-    expect_error(beta_mixture2_gauss_jacobi(1L, 0, shape),
+    expect_error(gauss_jacobi_normalized(1L, 0, shape),
                  "finite and greater than -1", fixed = TRUE)
   }
 })

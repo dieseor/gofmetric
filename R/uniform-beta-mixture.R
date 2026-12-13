@@ -53,7 +53,7 @@ normalize_uniform_beta_mixture_theta <- function(theta) {
   if (!is.list(theta)) {
     stop("Uniform-beta-mixture theta must be a list.")
   }
-  mu <- jp_normalize_unit_vector(theta$mu, arg_name = "mu", min_length = 3L)
+  mu <- normalize_unit_vector(theta$mu, arg_name = "mu", min_length = 3L)
   weight_uniform <- as.numeric(theta$weight_uniform)
   alpha <- as.numeric(theta$alpha)
   beta <- as.numeric(theta$beta)
@@ -228,7 +228,7 @@ r_sph_uniform_beta_mixture <- function(
 
   x <- matrix(0, nrow = n, ncol = 3L)
   uniform <- runif(n) <= theta$weight_uniform
-  x[uniform, ] <- jp_uniform_sphere(n = sum(uniform), ambient_dim = 3L)
+  x[uniform, ] <- sample_uniform_sphere(n = sum(uniform), ambient_dim = 3L)
   z <- pmin(pmax(2 * rbeta(n - sum(uniform), theta$alpha, theta$beta) - 1, -1),
             1)
   x[!uniform, ] <- rotational_s2_points(z, runif(length(z), 0, 2 * pi),
@@ -259,14 +259,14 @@ uniform_beta_mixture_cdf_y <- function(y, weight_uniform, alpha, beta) {
 # component by a Gauss-Jacobi rule of control$profile_quad_n nodes or more
 uniform_beta_mixture_legendre_coefs <- function(theta, control) {
   l_max <- as.integer(control$profile_l_max %||% 150L)
-  jacobi <- beta_mixture2_gauss_jacobi(
+  jacobi <- gauss_jacobi_normalized(
     max(as.integer(control$profile_quad_n %||% 100L),
         as.integer(ceiling((l_max + 1L) / 2))),
     alpha = theta$beta - 1,
     beta = theta$alpha - 1
   )
   beta_part <- as.numeric(crossprod(
-    cpp_dp_legendre_matrix(jacobi$nodes, l_max = l_max), jacobi$weights))
+    cpp_legendre_matrix(jacobi$nodes, l_max = l_max), jacobi$weights))
   coeffs <- (1 - theta$weight_uniform) * (2 * (0:l_max) + 1) * beta_part
 
   if (any(!is.finite(coeffs))) {

@@ -12,8 +12,8 @@ ivech <- function(values, q) {
 legendre_projection_cdf_r <- function(x_matrix, r, coefficients) {
   x_matrix <- pmin(pmax(as.matrix(x_matrix), -1), 1)
   l_max <- length(coefficients) - 1L
-  p_r <- cpp_dp_legendre_matrix(as.numeric(r), l_max = l_max)
-  p_x <- cpp_dp_legendre_matrix(as.numeric(x_matrix), l_max = l_max + 1L)
+  p_r <- cpp_legendre_matrix(as.numeric(r), l_max = l_max)
+  p_x <- cpp_legendre_matrix(as.numeric(x_matrix), l_max = l_max + 1L)
   out <- (x_matrix + 1) / 2
   for (ell in seq_len(l_max)) {
     out <- out + (p_x[, ell + 2L] - p_x[, ell]) / (2 * (2 * ell + 1)) *

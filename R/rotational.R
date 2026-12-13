@@ -3,7 +3,7 @@
 # matrix with one column per function and one coefficient column each.
 legendre_coefficients <- function(h, l_max, quad_n) {
   quad <- gauss_legendre(quad_n)
-  (2 * (0:l_max) + 1) / 2 * crossprod(cpp_dp_legendre_matrix(quad$nodes, l_max),
+  (2 * (0:l_max) + 1) / 2 * crossprod(cpp_legendre_matrix(quad$nodes, l_max),
                                       quad$weights * h(quad$nodes))
 }
 softplus <- function(x) pmax(x, 0) + log1p(exp(-abs(x)))
@@ -65,7 +65,7 @@ normalize_s2_data <- function(data, control = list(), common_radius = TRUE) {
   if (ncol(rbind(data)) != 3L) {
     stop("data must be a non-empty S^2 sample with three columns.")
   }
-  jp_normalize_unit_matrix(data, "data", common_radius = common_radius)
+  normalize_unit_matrix(data, "data", common_radius = common_radius)
 }
 rotational_unit_vector_fallback <- function(x) {
   norm_x <- sqrt(sum(x^2))
@@ -74,7 +74,7 @@ rotational_unit_vector_fallback <- function(x) {
 # Points of S^2 with coordinates z along the unit vector mu and longitudes phi
 # about it
 rotational_s2_points <- function(z, phi, mu) {
-  basis <- jp_orthonormal_complement(mu)
+  basis <- orthonormal_complement(mu)
   tangent <- tcrossprod(cos(phi), basis[, 1L]) +
     tcrossprod(sin(phi), basis[, 2L])
   tcrossprod(z, mu) + tangent * sqrt(pmax(0, 1 - z^2))
@@ -119,7 +119,7 @@ make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
 prep_rotational_fast <- function(data, theta_hat, control, axial_scores,
                                  sampler) {
   mu <- theta_hat$mu
-  basis <- jp_orthonormal_complement(mu)
+  basis <- orthonormal_complement(mu)
   prep_fast_score_model(
     data, control,
     score_matrix_fn = function(sample) {
@@ -148,19 +148,19 @@ sphere_rotational_profile <- function(t_values, distance_type, value,
 
   out[active] <- value(sphere_distance_to_dot_threshold(
     t_values[active], distance_type = distance_type))
-  if (monotone) small_circle_monotone_clip(t_values, out, upper_bound) else out
+  if (monotone) monotone_profile_clip(t_values, out, upper_bound) else out
 }
 # Sample profile matrix from its rows at the Gram matrix dot_products, made
 # monotone in the geodesic distances of each row
 sphere_sample_profile_clip <- function(out, dot_products) {
   for (i in seq_len(nrow(out))) {
-    out[i, ] <- small_circle_monotone_clip(t_values = acos(dot_products[i, ]),
+    out[i, ] <- monotone_profile_clip(t_values = acos(dot_products[i, ]),
                                            values = out[i, ], upper_bound = pi)
   }
   out
 }
 
-small_circle_monotone_clip <- function(t_values, values, upper_bound) {
+monotone_profile_clip <- function(t_values, values, upper_bound) {
   order_idx <- order(t_values)
   sorted_values <- pmin(pmax(values[order_idx], 0), 1)
   sorted_values <- cummax(sorted_values)

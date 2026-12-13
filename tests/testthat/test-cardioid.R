@@ -90,7 +90,7 @@ test_that("cardioid rho domain depends on the parity of k", {
 test_that("weighted C2 MLE can select the negative rho branch", {
   set.seed(923)
   x <- r_sph_car(n = 500L, mu = c(0, 0, 1), rho = -0.6, k = 2)
-  fit <- mle_sph_car_weighted(x, k = 2)
+  fit <- cardioid_mle_weighted(x, k = 2)
 
   expect_lt(fit$rho, 0)
 })
@@ -150,7 +150,7 @@ test_that("integer-weight cardioid MLE matches the replicated-sample MLE", {
   expanded_X <- X[rep(seq_len(nrow(X)), times = weights), , drop = FALSE]
   common_start <- list(mu = c(0, 0, 1), rho = 0.25, k = 1)
 
-  fit_weighted <- mle_sph_car_weighted(
+  fit_weighted <- cardioid_mle_weighted(
     X = X,
     k = 1,
     weights = weights,
@@ -196,11 +196,11 @@ test_that("cardioid starting values respect the external order", {
   x <- normalize_s2_data(rbind(c(0, 0, 1), c(0.1, 0, 1), c(0, 0.1, 1)),
                          common_radius = FALSE)
   start <- list(mu = c(0, 0, 1), rho = 0.25)
-  fit <- mle_sph_car_weighted(x, k = 1L, control = list(theta_start = start))
-  expect_identical(fit, mle_sph_car_weighted(
+  fit <- cardioid_mle_weighted(x, k = 1L, control = list(theta_start = start))
+  expect_identical(fit, cardioid_mle_weighted(
     x, k = 1L, control = list(theta_start = c(start, list(k = 1)))))
   bad <- c(start, list(k = 2L))
-  expect_error(mle_sph_car_weighted(x, k = 1L,
+  expect_error(cardioid_mle_weighted(x, k = 1L,
                                     control = list(theta_start = bad)),
                "theta\\$k.*inconsistent")
   spec <- make_cardioid_spec(k = 1L, distance_type = "geodesic")
@@ -274,7 +274,7 @@ test_that("cardioid fast score matches finite differences of the log density", {
       # Tangent coordinates of mu and rho
       par0 <- c(0, 0, rho)
       # mu moves along the tangent basis and is projected back to the sphere
-      basis <- jp_orthonormal_complement(mu)
+      basis <- orthonormal_complement(mu)
       loglik <- function(par) {
         u <- mu + drop(basis %*% par[1:2])
         d_sph_car(x, u / sqrt(sum(u^2)), par[[3L]], k, log = TRUE)

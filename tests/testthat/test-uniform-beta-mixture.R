@@ -8,7 +8,7 @@ test_that("rotational uniform-beta-mixture coefficients and special profiles are
   coeffs <- uniform_beta_mixture_legendre_coefs(
     theta, list(profile_l_max = 40L, profile_quad_n = 1000L))
   # The beta component has mass one under the rule of the coefficients
-  rule <- beta_mixture2_gauss_jacobi(1000L, theta$beta - 1, theta$alpha - 1)
+  rule <- gauss_jacobi_normalized(1000L, theta$beta - 1, theta$alpha - 1)
   expect_lt(abs(sum(rule$weights) - 1), 1e-10)
   expect_identical(coeffs[[1L]], 1)
 
@@ -47,7 +47,7 @@ test_that("rotational uniform-beta-mixture coefficients and special profiles are
 test_that("rotational uniform-beta-mixture sampler and weighted MLE behave coherently", {
   set.seed(20260602)
   theta <- normalize_uniform_beta_mixture_theta(list(
-    mu = jp_normalize_unit_vector(c(0.2, -0.35, 0.915), arg_name = "mu",
+    mu = normalize_unit_vector(c(0.2, -0.35, 0.915), arg_name = "mu",
                                   min_length = 3L),
     weight_uniform = 0.25,
     alpha = 10,

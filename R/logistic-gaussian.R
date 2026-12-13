@@ -107,11 +107,11 @@ normalize_logistic_gaussian_theta <- function(theta, ilr_dim = NULL) {
   if (!is.list(theta)) {
     stop("Logistic Gaussian theta must be a list.")
   }
-  lg_theta_from_mvnormal(normalize_mvnormal_theta(
+  logistic_gaussian_theta_from_mvnormal(normalize_mvnormal_theta(
     list(mu = theta[["mu_ilr"]], Sigma = theta[["Sigma_ilr"]]), ilr_dim,
     "Logistic Gaussian"))
 }
-lg_theta_from_mvnormal <- function(ilr) {
+logistic_gaussian_theta_from_mvnormal <- function(ilr) {
   c(list(mu_ilr = ilr$mu, Sigma_ilr = ilr$Sigma,
          ambient_dim = ilr$ambient_dim + 1L, ilr_dim = ilr$ambient_dim),
     ilr[c("eigenvalues_full", "eigenvectors_full", "positive_idx")])
@@ -128,7 +128,7 @@ fit_logistic_gaussian_theta <- function(data, weights = NULL, null,
   ilr <- fit_mvnormal_theta(data$ilr, weights = weights, null = null,
                             unknown_param = unknown_param,
                             label = "Logistic Gaussian")
-  lg_theta_from_mvnormal(ilr)
+  logistic_gaussian_theta_from_mvnormal(ilr)
 }
 make_logistic_gaussian_spec <- function(unknown_param = "both") {
   make_gaussian_spec(

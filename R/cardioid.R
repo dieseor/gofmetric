@@ -15,7 +15,7 @@ normalize_cardioid_theta <- function(theta, k, ambient_dim) {
     stop(sprintf("Cardioid theta requires rho in [%g, 1] for k = %d.",
                  rho_lower, as.integer(k)))
   }
-  mu <- jp_normalize_unit_vector(theta$mu, arg_name = "mu", min_length = 2L)
+  mu <- normalize_unit_vector(theta$mu, arg_name = "mu", min_length = 2L)
   if (length(mu) != ambient_dim) {
     stop("Cardioid theta has incompatible ambient dimension.")
   }
@@ -27,7 +27,7 @@ normalize_cardioid_theta <- function(theta, k, ambient_dim) {
     p = length(mu)
   )
 }
-mle_sph_car_weighted <- function(X, k, weights = NULL, control = list()) {
+cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
   p <- ncol(X)
   # L-BFGS-B can step past a bound by rounding
   clamp_rho <- function(rho) min(max(rho, cardioid_rho_lower(k)), 1)
@@ -104,7 +104,7 @@ fit_cardioid_theta <- function(
     return(normalize_cardioid_theta(null$theta, k, ncol(data)))
   }
 
-  fit <- mle_sph_car_weighted(data, k, weights, control)
+  fit <- cardioid_mle_weighted(data, k, weights, control)
 
   if (is.null(weights)) warn_bootstrap_optim(fit$opt, "Observed cardioid fit")
   fit

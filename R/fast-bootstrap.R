@@ -72,7 +72,7 @@ fast_sample_ks_cvm_stats_cpp <- function(centered_weight_block, stream_prep,
   for (rows in if (is.null(cache)) centers else list(centers)) {
     value <- cpp_fast_sample_ks_cvm_stats_contiguous_double(
       centered_weights = centered_weight_block,
-      score_block = weighted_scores,
+      weighted_scores = weighted_scores,
       obs_order_matrix = stream_prep$obs_order_matrix[rows, , drop = FALSE],
       tie_end_matrix = stream_prep$tie_end_matrix[rows, , drop = FALSE],
       correction_matrix = cache %||% fast_sample_correction(stream_prep, rows),

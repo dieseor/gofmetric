@@ -74,7 +74,7 @@ test_that("Small Circle special cases omega = +/- mu match the axis CDF", {
 
 test_that("Small Circle profile is invariant to the order of t_values", {
   mu <- c(0, 0, 1)
-  omega <- jp_normalize_unit_vector(c(0.3, -0.4, 0.85), arg_name = "omega",
+  omega <- normalize_unit_vector(c(0.3, -0.4, 0.85), arg_name = "omega",
                                     min_length = 3L)
   t_sorted <- seq(0.1, pi - 0.1, length.out = 17)
   permutation <- c(5, 1, 17, 3, 8, 2, 12, 6, 10, 14, 4, 11, 7, 15, 9, 13, 16)
@@ -97,7 +97,7 @@ test_that("Small Circle profile is invariant to the order of t_values", {
 })
 
 test_that("Small Circle sample profiles match row-wise Legendre evaluation", {
-  mu <- jp_normalize_unit_vector(c(0.2, -0.3, 0.93), arg_name = "mu",
+  mu <- normalize_unit_vector(c(0.2, -0.3, 0.93), arg_name = "mu",
                                  min_length = 3L)
   kappa <- 12
   nu <- 0.65
@@ -139,7 +139,7 @@ test_that("Small Circle sample profiles match row-wise Legendre evaluation", {
 
 test_that("Small Circle sampler returns unit vectors and MLE respects weighted replication", {
   set.seed(20260531)
-  mu <- jp_normalize_unit_vector(c(0.2, -0.3, 0.93), arg_name = "mu",
+  mu <- normalize_unit_vector(c(0.2, -0.3, 0.93), arg_name = "mu",
                                  min_length = 3L)
   sample <- r_sph_small_circle(n = 160, mu = mu, kappa = 20, nu = 0.7)
   expect_equal(dim(sample), c(160, 3))

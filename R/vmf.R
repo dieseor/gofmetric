@@ -1,5 +1,5 @@
 normalize_vmf_data <- function(data, control = list(), common_radius = TRUE) {
-  jp_normalize_unit_matrix(data, "vMF data", min_ncol = 2L,
+  normalize_unit_matrix(data, "vMF data", min_ncol = 2L,
                            common_radius = common_radius)
 }
 default_unit_vector <- function(dim) c(1, numeric(dim - 1L))
@@ -112,7 +112,7 @@ prep_vmf_fast <- function(data, theta_hat, control, distance_type) {
   if (identical(control$derivative_method, "score_mc")) {
     return(prep_fast_score_model(
       data, control,
-      score_matrix_fn = function(sample) psi_xi(sample, theta_hat$xi, q),
+      score_matrix_fn = function(sample) vmf_canonical_score_matrix(sample, theta_hat$xi, q),
       sample_fn = function(n_aux) {
         normalize_vmf_data(rotasym::r_vMF(n_aux, mu = theta_hat$mu,
                                           kappa = theta_hat$kappa), control)
@@ -122,7 +122,7 @@ prep_vmf_fast <- function(data, theta_hat, control, distance_type) {
   }
   grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
   list(
-    S_obs = psi_xi(data, theta_hat$xi, q), Vhat = Vhat,
+    S_obs = vmf_canonical_score_matrix(data, theta_hat$xi, q), Vhat = Vhat,
     vhat_method = "analytic_fisher_information",
     derivative = function(i, thresholds) {
       vmf_profile_and_deriv_xi(
@@ -180,7 +180,7 @@ A_q_prime <- function(kappa, q) {
   return(numerator / denominator)
 }
 # Scores of the rows of x
-psi_xi <- function(x, xi, q) {
+vmf_canonical_score_matrix <- function(x, xi, q) {
   kappa <- norm(xi, type = "2")
   if (kappa == 0) return(x)
   mu <- xi / kappa

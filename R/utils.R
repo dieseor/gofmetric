@@ -130,7 +130,7 @@ gauss_legendre_cache <- new.env(parent = emptyenv())
 gauss_legendre <- function(n) {
   key <- as.character(n)
   if (is.null(gauss_legendre_cache[[key]])) {
-    rule <- beta_mixture2_gauss_jacobi(n, 0, 0)
+    rule <- gauss_jacobi_normalized(n, 0, 0)
     rule$weights <- 2 * rule$weights
     gauss_legendre_cache[[key]] <- rule
   }
@@ -140,9 +140,9 @@ gauss_legendre <- function(n) {
 # Golub-Welsch: the nodes and weights of the n-point Gauss-Jacobi rule are the
 # eigenvalues of the Jacobi matrix and the squared first components of its
 # eigenvectors
-beta_mixture2_gauss_jacobi <- function(n, alpha, beta) {
-  shapes <- c(alpha, beta)
-  if (length(shapes) != 2L || !all(is.finite(shapes) & shapes > -1)) {
+gauss_jacobi_normalized <- function(n, alpha, beta) {
+  jacobi_parameters <- c(alpha, beta)
+  if (length(jacobi_parameters) != 2L || !all(is.finite(jacobi_parameters) & jacobi_parameters > -1)) {
     stop("Gauss-Jacobi parameters must be finite and greater than -1.")
   }
 

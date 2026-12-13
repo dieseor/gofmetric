@@ -19,7 +19,7 @@ normalize_small_circle_theta <- function(theta) {
     stop("Small Circle theta must be a list containing mu, kappa and nu.")
   }
 
-  mu <- jp_normalize_unit_vector(theta$mu, arg_name = "mu", min_length = 3L)
+  mu <- normalize_unit_vector(theta$mu, arg_name = "mu", min_length = 3L)
   if (length(mu) != 3L) {
     stop("The Small Circle implementation currently supports only S^2, i.e. ",
          "mu of length 3.")
@@ -76,7 +76,7 @@ make_small_circle_spec <- function(distance_type) {
 }
 
 small_circle_canonicalize_theta <- function(mu, nu) {
-  mu <- jp_normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
+  mu <- normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
   nu <- as.numeric(nu)
   if (length(nu) != 1L || !is.finite(nu) || abs(nu) >= 1) {
     stop("nu must be a finite scalar in (-1, 1).")
@@ -124,7 +124,7 @@ r_sph_small_circle <- function(n, mu, kappa, nu) {
   n <- as.integer(n)
   mu <- mu / sqrt(sum(mu^2))
   if (kappa <= 0) {
-    return(jp_uniform_sphere(n = n, ambient_dim = 3L))
+    return(sample_uniform_sphere(n = n, ambient_dim = 3L))
   }
 
   z <- small_circle_axial_quantile(runif(n), kappa, nu)

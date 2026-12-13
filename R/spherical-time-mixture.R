@@ -149,7 +149,7 @@ spherical_time_temporal_quadrature <- function(beta, n_nodes) {
   beta <- spherical_time_temporal_canonicalize_beta(beta)
   # Gauss-Jacobi rule of a Beta(shape1, shape2) component, mapped to (0, 1)
   component_rule <- function(shape1, shape2, weight) {
-    rule <- beta_mixture2_gauss_jacobi(n_nodes, alpha = shape2 - 1,
+    rule <- gauss_jacobi_normalized(n_nodes, alpha = shape2 - 1,
                                        beta = shape1 - 1)
     list(
       nodes = (rule$nodes + 1) / 2,

@@ -182,9 +182,9 @@ test_that("spherical observations use a common radius", {
   expect_error(cases$spherical_time_mixture$normalize_data(
     list(x = x, s = c(0.1, 1, 0.9))),
                "one finite value")
-  expect_equal(jp_normalize_unit_matrix(c(3, 4), min_ncol = 2L),
+  expect_equal(normalize_unit_matrix(c(3, 4), min_ncol = 2L),
                rbind(c(.6, .8)))
-  expect_error(jp_normalize_unit_matrix(rbind(c(3, 4), c(0, 1)), min_ncol = 2L,
+  expect_error(normalize_unit_matrix(rbind(c(3, 4), c(0, 1)), min_ncol = 2L,
                                         common_radius = TRUE), "common sphere")
 })
 
