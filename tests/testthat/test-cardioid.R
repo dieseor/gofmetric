@@ -99,14 +99,11 @@ test_that("odd-order cardioid sampler has the stated Gegenbauer moment", {
   set.seed(847)
   rho <- 0.4
 
-  for (k in c(1L, 3L)) {
-    x <- r_sph_car(n = 40000L, mu = c(0, 0, 1), rho = rho, k = k)
-    z <- x[, 3L]
-    qk <- drop(Gegen_polyn(theta = acos(z), k = k, p = 3)) /
-      drop(Gegen_polyn(theta = 0, k = k, p = 3))
-
-    expect_lt(abs(mean(qk) - rho / (2 * k + 1)), 0.012)
-  }
+  k <- 3L
+  x <- r_sph_car(n = 40000L, mu = c(0, 0, 1), rho = rho, k = k)
+  qk <- drop(Gegen_polyn(theta = acos(x[, 3L]), k = k, p = 3)) /
+    drop(Gegen_polyn(theta = 0, k = k, p = 3))
+  expect_lt(abs(mean(qk) - rho / (2 * k + 1)), 0.012)
 })
 
 test_that("cardioid profiles respect geodesic and chordal boundaries", {

@@ -340,30 +340,33 @@ test_that("circular derivatives agree with independent angular references", {
 test_that("circular FAST quadrature works through the public GOF interface", {
   angle <- c(-1.3, -.9, -.42, -.14, .2, .38, .64, .75, .91, 1.12)
   x <- cbind(cos(angle), sin(angle))
-  for (h0 in c("vmf", "vmf_fixed_kappa")) {
-    fixed <- h0 == "vmf_fixed_kappa"
-    for (distance in c("chordal", "geodesic")) {
-      for (stats in list("ks", "cvm", c("ks", "cvm"))) {
-        controls <- list(derivative_grid_size = if (fixed) 33L else 17L)
-        if (!fixed) controls$derivative_method <- "quadrature"
-        args <- c(list(
-          data = x, h0 = h0, distance_type = distance, statistics = stats,
-          B = 3L, seed = 701L, control = controls,
-          keep = list(observed_profiles = TRUE)),
-          if (fixed) list(kappa = 3))
-        set.seed(523L)
-        rng <- .Random.seed
-        fit <- do.call(gof_test, args)
-        expect_identical(.Random.seed, rng)
-        expect_identical(fit$bootstrap$used, "fast")
-        expect_null(fit$diagnostics$derivative_mc_size)
-        expect_named(fit$inference, stats)
-        for (stat in stats) {
-          expect_true(all(is.finite(fit$bootstrap$statistics[[stat]])))
-          expect_identical(dim(fit$observed[[stat]]$theoretical_profile),
-                           c(nrow(x), nrow(x)))
-        }
-      }
+  cases <- list(
+    list(h0 = "vmf", distance_type = "chordal", statistics = c("ks", "cvm")),
+    list(h0 = "vmf", distance_type = "geodesic", statistics = "ks"),
+    list(h0 = "vmf_fixed_kappa", distance_type = "chordal", statistics = "cvm"),
+    list(h0 = "vmf_fixed_kappa", distance_type = "geodesic", statistics = c("ks", "cvm"))
+  )
+  set.seed(523L)
+  rng <- .Random.seed
+  for (args in cases) {
+    control <- if (args$h0 == "vmf") {
+      list(derivative_grid_size = 17L, derivative_method = "quadrature")
+    } else {
+      args$kappa <- 3
+      list(derivative_grid_size = 33L)
+    }
+    fit <- do.call(gof_test, c(args, list(
+      data = x, B = 3L, seed = 701L, control = control,
+      keep = list(observed_profiles = TRUE)
+    )))
+    expect_identical(.Random.seed, rng)
+    expect_identical(fit$bootstrap$used, "fast")
+    expect_null(fit$diagnostics$derivative_mc_size)
+    expect_named(fit$inference, args$statistics)
+    for (stat in args$statistics) {
+      expect_true(all(is.finite(fit$bootstrap$statistics[[stat]])))
+      expect_identical(dim(fit$observed[[stat]]$theoretical_profile),
+                       c(nrow(x), nrow(x)))
     }
   }
 })

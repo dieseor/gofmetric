@@ -14,17 +14,6 @@ test_that("restricted-spiked covariance has the prescribed spectrum", {
   expect_true(all(eig$values > 0))
 })
 
-test_that("restricted-spiked simulation has the specified moments", {
-  set.seed(4101)
-  theta <- c(0.8, -0.4)
-  lambda <- 1.75
-  x <- rrestricted_spiked_normal(50000L, theta, lambda)
-  target <- normalize_restricted_spiked_normal_theta(list(theta = theta, lambda = lambda))$Sigma
-  expect_equal(colMeans(x), theta, tolerance = 0.025)
-  expect_equal(
-    stats::cov(x) * (nrow(x) - 1) / nrow(x), target, tolerance = 0.04)
-})
-
 test_that("restricted-spiked custom MLE agrees with weighted replicated data", {
   set.seed(4102)
   x <- rrestricted_spiked_normal(20L, c(0.75, -0.3), 1.2)

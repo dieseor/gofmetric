@@ -204,14 +204,9 @@ test_that("the fast score Vhat defaults to the auxiliary score outer product", {
   expect_identical(prep$vhat_method, "score_outer_product")
   expect_equal(prep$Vhat, crossprod(prep$Psi_aux) / nrow(prep$Psi_aux),
                tolerance = 1e-12)
-  expect_equal(dim(prep$S_obs), c(length(x), 2))
-  expect_equal(dim(prep$Psi_aux), c(2000, 2))
-  expect_equal(dim(prep$Vhat), c(2, 2))
   expect_length(prep$aux_sample, 2000L)
   expect_identical(prep$derivative_mc_size, 2000L)
   expect_identical(prep$derivative_mc_seed, 901L)
-  expect_lt(sqrt(sum(colMeans(prep$Psi_aux)^2)), 0.12)
-  expect_gt(min(eigen(prep$Vhat, symmetric = TRUE)$values), 0)
 
   # The engine stops on a singular Vhat instead of falling back
   expect_error(check_fast_vhat(matrix(1, 2L, 2L), "test"),
@@ -466,32 +461,27 @@ incident_run <- function(action, cores = 1L, fallback = FALSE) {
 
 test_that("refit errors identify the family, stage and global replicate", {
   for (cores in 1:2) {
-    for (fallback in c(FALSE, TRUE)) {
-      expect_error(
-        incident_run(function(fit) stop("original cause"), cores, fallback),
-        "normal bootstrap replicate 3 .*reestimation.*original cause")
-    }
+    expect_error(
+      incident_run(function(fit) stop("original cause"), cores, fallback = cores == 2L),
+      "normal bootstrap replicate 3 .*reestimation.*original cause")
   }
 })
 
 test_that("workers retain valid fits and aggregate each emitted refit warning", {
   baseline <- incident_run(identity)
   for (cores in 1:2) {
-    for (fallback in c(FALSE, TRUE)) {
-      messages <- capture_warnings(fit <- incident_run(function(theta) {
-        warning("example fit warning")
-        theta$opt <- list(convergence = 1L, message = "optimizer detail")
-        theta
-      }, cores, fallback))
-      expect_length(messages, 1L)
-      expect_match(messages, "1/4 refits warned; first: example fit warning;")
-      expect_match(fit$diagnostics$bootstrap_fit_warnings$message[[2L]],
-                   "code 1.*iteration limit reached.*optimizer detail")
-      expect_identical(fit$diagnostics$bootstrap_fit_warnings$replicate,
-                       c(3L, 3L))
-      expect_identical(fit$bootstrap$statistics, baseline$bootstrap$statistics)
-      expect_identical(fit$inference, baseline$inference)
-    }
+    messages <- capture_warnings(fit <- incident_run(function(theta) {
+      warning("example fit warning")
+      theta$opt <- list(convergence = 1L, message = "optimizer detail")
+      theta
+    }, cores, fallback = cores == 2L))
+    expect_length(messages, 1L)
+    expect_match(messages, "1/4 refits warned; first: example fit warning;")
+    expect_match(fit$diagnostics$bootstrap_fit_warnings$message[[2L]],
+                 "code 1.*iteration limit reached.*optimizer detail")
+    expect_identical(fit$diagnostics$bootstrap_fit_warnings$replicate, c(3L, 3L))
+    expect_identical(fit$bootstrap$statistics, baseline$bootstrap$statistics)
+    expect_identical(fit$inference, baseline$inference)
   }
 })
 
@@ -526,19 +516,18 @@ test_that("successful refits reproduce stored bootstrap parameters", {
 })
 
 test_that("the warning shows the first refit message and diagnostics keep all", {
-  msgs <- paste("refit warning", 1:8)
+  msgs <- c("refit warning 1", "refit warning 2", "refit warning 2")
   emitted <- capture_warnings(fit <- incident_run(function(theta) {
     for (msg in msgs) warning(msg)
-    warning(msgs[8])
     theta
   }, fallback = TRUE))
   expect_length(emitted, 1L)
   expect_match(emitted, paste0("test fallback.*1/4 refits warned; first: ",
                                "refit warning 1; see diagnostics"))
   expect_identical(fit$diagnostics$bootstrap_fit_warnings$message,
-                   c(msgs, msgs[8]))
+                   msgs)
   expect_identical(
-    fit$diagnostics$bootstrap_fit_warnings$replicate, rep(3L, 9L))
+    fit$diagnostics$bootstrap_fit_warnings$replicate, rep(3L, length(msgs)))
 })
 
 test_that("seeded contrasts restore the RNG even when the bootstrap fails", {

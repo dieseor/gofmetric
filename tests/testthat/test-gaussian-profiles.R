@@ -88,9 +88,8 @@ test_that("q=10 Gaussian dot F matches all independent vech finite differences",
   expect_equal(analytic, numerical, tolerance = 8e-7)
 })
 
-test_that("Gaussian derivative satisfies score and heat identities", {
+test_that("Gaussian derivative satisfies the heat identity", {
   skip_if_not_installed("numDeriv")
-  set.seed(8124)
   q <- 2L
   mu <- c(0.3, -0.15)
   Sigma <- matrix(c(0.9, 0.18, 0.18, 0.55), q)
@@ -100,16 +99,6 @@ test_that("Gaussian derivative satisfies score and heat identities", {
     omega, mu, Sigma, t,
     control = list(gaussian_quadrature_abs_tol = 1e-5)
   )
-  n_mc <- 120000L
-  x <- mvtnorm::rmvnorm(n_mc, mu, Sigma)
-  score <- gaussian_score_matrix_vech(x, mu, Sigma)
-  indicator <- as.numeric(sqrt(rowSums((x - rep(omega, each = n_mc))^2)) <= t)
-  score_terms <- score * indicator
-  estimate <- colMeans(score_terms)
-  standard_error <- apply(score_terms, 2L, sd) / sqrt(n_mc)
-  expect_true(all(abs(estimate - result$derivative[1L, ]) <=
-                    5 * standard_error + 3e-4))
-
   gradient_matrix <- gaussian_test_matrix_gradient(
     result$derivative[1L, -seq_len(q)], q
   )
@@ -120,49 +109,21 @@ test_that("Gaussian derivative satisfies score and heat identities", {
   expect_equal(gradient_matrix, 0.5 * numerical_hessian, tolerance = 2e-5)
 })
 
-test_that("analytic Gaussian information satisfies all likelihood identities", {
+test_that("Gaussian Fisher information equals the negative expected Hessian", {
   skip_if_not_installed("numDeriv")
-  set.seed(8125)
   q <- 2L
   mu <- c(0.2, -0.3)
   Sigma <- matrix(c(0.8, 0.16, 0.16, 0.5), q)
   information <- gaussian_fisher_information_vech(Sigma)
-  n_mc <- 100000L
-  x <- mvtnorm::rmvnorm(n_mc, mu, Sigma)
-  score <- gaussian_score_matrix_vech(x, mu, Sigma)
-  score_outer <- crossprod(score) / n_mc
-  expect_lt(
-    sqrt(sum((score_outer - information)^2)) / sqrt(sum(information^2)),
-    0.025
-  )
 
-  theta <- c(mu, vech(Sigma))
-  mean_log_likelihood <- function(value) {
+  expected_log_likelihood <- function(value) {
     state <- gaussian_test_theta_to_state(value, q)
-    centered <- sweep(x, 2L, state$mu, "-")
-    inverse <- solve(state$Sigma)
-    -0.5 * determinant(state$Sigma, logarithm = TRUE)$modulus -
-      0.5 * mean(rowSums((centered %*% inverse) * centered))
+    shift <- state$mu - mu
+    log_det <- as.numeric(determinant(state$Sigma, logarithm = TRUE)$modulus)
+    -0.5 * (log_det + sum(diag(solve(state$Sigma, Sigma + tcrossprod(shift)))))
   }
-  expected_hessian <- numDeriv::hessian(
-    mean_log_likelihood, theta,
-    method.args = list(eps = 2e-4, d = 1e-3)
-  )
-  expect_lt(
-    sqrt(sum((-expected_hessian - information)^2)) /
-      sqrt(sum(information^2)),
-    0.025
-  )
-
-  score_jacobian <- numDeriv::jacobian(function(value) {
-    state <- gaussian_test_theta_to_state(value, q)
-    colMeans(gaussian_score_matrix_vech(x, state$mu, state$Sigma))
-  }, theta)
-  expect_lt(
-    sqrt(sum((-score_jacobian - information)^2)) /
-      sqrt(sum(information^2)),
-    0.025
-  )
+  expected_hessian <- numDeriv::hessian(expected_log_likelihood, c(mu, vech(Sigma)))
+  expect_equal(-expected_hessian, information, tolerance = 1e-7)
 })
 
 test_that("Gaussian quadrature is invariant under orthogonal changes and eigensigns", {

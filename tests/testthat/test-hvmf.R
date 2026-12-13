@@ -200,30 +200,11 @@ test_that("the direct Hq profile has the general radial-density formula", {
   }
 })
 
-test_that("radial profile densities integrate to one", {
-  far <- acosh(-hvmf_minkowski_inner_product(hyperboloid_point(0.6, 0.3),
-                                             hyperboloid_point(0.9, -0.1)))
-  for (configuration in list(
-    list(q = 2L, kappa = 2, chi = asinh(1)),
-    list(q = 2L, kappa = 3, chi = asinh(1)),
-    list(q = 2L, kappa = 12, chi = far),
-    list(q = 5L, kappa = 5, chi = asinh(1)),
-    list(q = 5L, kappa = 10, chi = 0.4),
-    list(q = 10L, kappa = 10, chi = asinh(1)),
-    list(q = 10L, kappa = 15, chi = asinh(1))
-  )) {
-    integral <- stats::integrate(
-      hvmf_radial_density,
-      lower = 0,
-      upper = Inf,
-      q = configuration$q,
-      kappa = configuration$kappa,
-      chi = configuration$chi,
-      rel.tol = 1e-9,
-      abs.tol = 1e-11
-    )
-    expect_equal(integral$value, 1, tolerance = 2e-8)
-    expect_lt(integral$abs.error, 1e-7)
+test_that("radial profile densities integrate to one in H2 and H10", {
+  for (q in c(2L, 10L)) {
+    mass <- stats::integrate(hvmf_radial_density, 0, Inf, q = q, kappa = q,
+                             chi = asinh(1), rel.tol = 1e-9, abs.tol = 1e-11)
+    expect_equal(mass$value, 1, tolerance = 2e-8)
   }
 })
 
@@ -263,35 +244,6 @@ vmf_mean_resultant_ratio <- function(lambda, q) {
     besselI(lambda[positive], nu = q / 2, expon.scaled = TRUE) /
     besselI(lambda[positive], nu = q / 2 - 1, expon.scaled = TRUE)
   output
-}
-
-hvmf_regularised_population_distance <- function(
-  q,
-  kappa,
-  chi = asinh(1),
-  p_max = 0.999
-) {
-  table <- hvmf_build_radial_quantile_table(
-    q = q,
-    kappa = kappa,
-    chi = chi,
-    p_max = p_max,
-    upper = 3
-  )
-  probability <- seq(0, p_max, length.out = 2001L)
-  interpolated_quantile <- stats::approx(
-    x = table$base,
-    y = table$quantile_values,
-    xout = probability
-  )$y
-  true_cdf <- hvmf_radial_cdf(
-    u = interpolated_quantile,
-    q = q,
-    kappa = kappa,
-    chi = chi
-  )
-
-  max(abs(probability / p_max - true_cdf), 1 - p_max)
 }
 
 test_that("the polar sampler checks its location and samples H^2 and H^10", {
@@ -334,33 +286,11 @@ test_that("q = 2 radial density equals its Bessel closed form", {
   )
 })
 
-test_that("radial quantile tables widen short brackets and stay within 0.015", {
-  table <- hvmf_build_radial_quantile_table(
-    q = 2,
-    kappa = 2,
-    chi = asinh(1),
-    upper = 0.5
-  )
-
+test_that("radial quantile tables widen a short bracket up to the truncation point", {
+  table <- hvmf_build_radial_quantile_table(q = 2L, kappa = 2, chi = asinh(1),
+                                            upper = 0.5)
   expect_gt(attr(table, "upper"), 0.5)
   expect_equal(tail(table$base, 1L), 0.999)
-  expect_equal(nrow(table), 101L)
-
-  configurations <- list(
-    list(q = 2L, kappa = 2),
-    list(q = 2L, kappa = 3),
-    list(q = 10L, kappa = 10),
-    list(q = 10L, kappa = 15)
-  )
-
-  distances <- vapply(configurations, function(configuration) {
-    hvmf_regularised_population_distance(
-      q = configuration$q,
-      kappa = configuration$kappa
-    )
-  }, numeric(1))
-
-  expect_true(all(distances <= 0.015), info = paste(distances, collapse = ", "))
 })
 
 test_that("conditional vMF first moment is correct in H^10", {

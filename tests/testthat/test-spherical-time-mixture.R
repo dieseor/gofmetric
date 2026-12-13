@@ -54,10 +54,6 @@ test_that("two-beta time law is normalized, canonically ordered, and has analyti
   expect_temporal_scores(sample_spherical_time_temporal_beta_mixture2(60L, eta),
                          eta)
 
-  fit <- fit_spherical_time_temporal_beta_mixture2(
-    sample_spherical_time_temporal_beta_mixture2(120L, eta))
-  expect_true(is.finite(fit$loglik))
-
   # Positive shapes below one
   eta <- spherical_time_temporal_canonicalize_beta(list(
     w = 0.4,

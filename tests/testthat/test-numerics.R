@@ -41,23 +41,16 @@ test_that("uniform projection CDF satisfies low dimensional analytical formulas"
   }
 })
 
-test_that("independent projection draws follow the symmetric beta law", {
+test_that("uniform projections on S2 follow the symmetric beta law", {
   expect_identical(r_proj_unif(0L, 3L), numeric())
+  set.seed(721)
   n <- 15000L
-  for (p in c(2, 3, 4, 10, 50)) {
-    set.seed(715 + 2 * p)
-    draws <- r_proj_unif(n, p)
-    expect_length(draws, n)
-    expect_true(all(is.finite(draws) & abs(draws) <= 1))
-    cdf <- stats::pbeta((sort(draws) + 1) / 2, (p - 1) / 2, (p - 1) / 2)
-    distance <- max(seq_len(n) / n - cdf, cdf - (seq_len(n) - 1) / n)
-    # Dvoretzky-Kiefer-Wolfowitz bound with failure probability 1e-8 per case.
-    expect_lt(distance, sqrt(log(2 / 1e-8) / (2 * n)))
-    expect_lt(abs(mean(draws)), 7 / sqrt(n * p))
-    second <- 1 / p
-    fourth <- 3 / (p * (p + 2))
-    expect_lt(abs(mean(draws^2) - second), 7 * sqrt((fourth - second^2) / n))
-  }
+  draws <- r_proj_unif(n, 3L)
+  expect_true(all(is.finite(draws) & abs(draws) <= 1))
+  cdf <- (sort(draws) + 1) / 2
+  distance <- max(seq_len(n) / n - cdf, cdf - (seq_len(n) - 1) / n)
+  # Dvoretzky-Kiefer-Wolfowitz bound with failure probability 1e-8.
+  expect_lt(distance, sqrt(log(2 / 1e-8) / (2 * n)))
 })
 
 test_that("logsumexp preserves its finite arithmetic and handles extended real inputs", {

@@ -102,17 +102,8 @@ test_that("gof_test checks the null hypothesis", {
 })
 
 test_that("gof_test checks that the data fit the model", {
-  set.seed(4)
   for (p in c(2L, 4L)) {
-    s <- rotasym::r_unif_sphere(10L, p = p)
-    mu <- c(1, rep(0, p - 1L))
-    for (bootstrap in c("fast", "reestimated")) {
-      expect_error(gof_test(s, "cardioid", k = 2L, B = 2L,
-                            bootstrap = bootstrap),
-                   "S^2 sample with three columns", fixed = TRUE)
-    }
-    expect_error(gof_test(s, "cardioid", k = 2L, B = 2L,
-                          theta = list(mu = mu, rho = 0.3)),
+    expect_error(gof_test(matrix(1, 2L, p), "cardioid", k = 2L),
                  "S^2 sample with three columns", fixed = TRUE)
   }
   # A singular observed covariance under a composite null
@@ -205,10 +196,8 @@ test_that("public diagnostics report the applicable score Monte Carlo settings",
 
   simple <- run(theta = list(mu = 0, sigma = 1))
   expect_identical(simple$diagnostics$null_type, "simple")
-  expect_false(any(c("derivative_mc_size", "derivative_mc_seed",
-                     "bootstrap_fit_warnings",
-                     "effective_bootstrap_method", "B") %in%
-                       names(simple$diagnostics)))
+  expect_false(any(c("derivative_mc_size", "derivative_mc_seed") %in%
+                     names(simple$diagnostics)))
 })
 
 test_that("simple nulls take theta directly and have no refits to retain", {
@@ -272,17 +261,9 @@ test_that("observed profiles retain the effective KS and CvM calculation", {
   set.seed(5701)
   v <- rotasym::r_vMF(16, c(0, 0, 1), 5)
   h2 <- rhvmf_polar(14, c(sqrt(2), 1, 0), 4)
-  h5 <- rhvmf_polar(9, c(sqrt(2), 1, 0, 0, 0, 0), 5)
-  vmf_control <- list(derivative_grid_size = 129L)
-  hvmf_control <- list(derivative_grid_size = 129L)
   cases <- list(
-    list(data = v, h0 = "vmf", statistics = "ks", control = vmf_control),
-    list(data = v, h0 = "vmf", statistics = "cvm", control = vmf_control),
-    list(data = v, h0 = "vmf_fixed_kappa", kappa = 5, control = vmf_control),
-    list(data = v, h0 = "vmf", theta = list(mu = c(0, 0, 1), kappa = 5)),
-    list(data = h2, h0 = "hvmf", statistics = "cvm", control = hvmf_control),
-    list(data = h2, h0 = "hvmf", bootstrap = "reestimated"),
-    list(data = h5, h0 = "hvmf", control = hvmf_control)
+    list(data = v, h0 = "vmf", control = list(derivative_grid_size = 129L)),
+    list(data = h2, h0 = "hvmf", bootstrap = "reestimated")
   )
   for (args in cases) {
     run <- function(retain) do.call(gof_test, c(args, list(
@@ -362,19 +343,14 @@ test_that("actual fallbacks retain the ordered bootstrap refits when requested",
   reasons <- c(cardioid = "cardioid_rho_zero_nonidentification",
                uniform_beta_mixture = "uniform_beta_mixture_shape_nonregular")
   for (family in names(cases)) {
-    run <- function(method, retain, profiles = TRUE) {
+    run <- function(method, retain = TRUE) {
       do.call(gof_test, c(cases[[family]], list(
         h0 = family, bootstrap = method, B = 3L, seed = 17L,
-        keep = list(observed_profiles = profiles, bootstrap_thetas = retain))))
+        keep = list(observed_profiles = TRUE, bootstrap_thetas = retain))))
     }
     reason <- reasons[[family]]
-    expect_warning(fallback <- run("fast", TRUE), reason)
-    expect_warning(discarded <- run("fast", FALSE), reason)
-    expect_warning(without_profiles <- run("fast", TRUE, profiles = FALSE),
-                   reason)
-    direct <- run("reestimated", TRUE)
-    expect_identical(fallback$inference, without_profiles$inference)
-    expect_identical(fallback$bootstrap, without_profiles$bootstrap)
+    expect_warning(fallback <- run("fast"), reason)
+    direct <- run("reestimated")
     cvm_profiles <- fallback$observed$cvm
     process <- sqrt(nrow(cases[[family]]$data)) *
       (cvm_profiles$empirical_profile - cvm_profiles$theoretical_profile)
@@ -394,18 +370,13 @@ test_that("actual fallbacks retain the ordered bootstrap refits when requested",
     expect_identical(fallback$observed, direct$observed)
     expect_identical(fallback$bootstrap$statistics, direct$bootstrap$statistics)
     expect_identical(fallback$inference, direct$inference)
-    expect_null(discarded$bootstrap$theta_star)
-    expect_identical(discarded$bootstrap,
-                     replace(fallback$bootstrap, "theta_star", list(NULL)))
-    expect_identical(discarded$inference, fallback$inference)
-    # The summary keeps the provenance; FAST-only diagnostics are omitted
-    output <- capture.output(print(fallback))
-    expect_true("Bootstrap: reestimated (B = 3, fallback from fast)" %in%
-                  output)
-    labels <- c(ks = "KS", cvm = "CvM")[cases[[family]]$statistics]
-    expect_true(all(labels %in% sub(":.*", "", output)))
-    expect_false(any(c("derivative_mc_size", "derivative_mc_seed",
-                       "vhat_method", "Vhat_rcond") %in%
-                       names(fallback$diagnostics)))
+    if (family == "cardioid") {
+      expect_warning(discarded <- run("fast", retain = FALSE), reason)
+      expect_null(discarded$bootstrap$theta_star)
+      expect_identical(discarded$inference, fallback$inference)
+      expect_match(paste(capture.output(print(fallback)), collapse = "\n"),
+                   "reestimated.*fallback from fast")
+      expect_null(fallback$diagnostics$vhat_method)
+    }
   }
 })

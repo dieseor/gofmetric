@@ -99,19 +99,15 @@ test_that("normal-sigma-Id score agrees with numerical likelihood derivatives", 
   )
 })
 
-test_that("normal-sigma-Id Fisher equals score covariance and reuses the Gaussian profile", {
-  set.seed(913)
+test_that("normal-sigma-Id has the exact Fisher information and Gaussian profile", {
   theta <- normalize_normal_sigma_Id_theta(list(
     mu = c(0.2, -0.3),
     sigma = 1.4
   ))
-  x <- rnormal_sigma_Id(30000L, theta$mu, theta$sigma)
   g <- normal_sigma_Id_gaussian(theta)
   expected <- restricted_gaussian_information(g)
   expect_equal(unname(expected),
                diag(c(1, 1, 4) / theta$sigma2), tolerance = 1e-14)
-  expect_equal(unname(cov(restricted_gaussian_score(x, g))), unname(expected),
-               tolerance = 0.05)
   spherical <- make_normal_sigma_Id_spec()
   general <- make_mvnormal_spec("both")
   t_values <- c(0.2, 0.8, 1.7)

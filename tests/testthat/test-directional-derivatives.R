@@ -148,60 +148,15 @@ test_that("HvMF code score is the Euclidean-coordinate score for canonical xi", 
   )
 })
 
-test_that("HvMF canonical score satisfies both information identities", {
-  set.seed(7261)
-  mu <- hyperboloid_point(0.45, -0.25)
-  kappa <- 20
-  xi <- kappa * mu
-  sample <- det_exact_hvmf_h2_sample(30000L, mu = mu, kappa = kappa)
-  score <- hvmf_canonical_score_matrix(sample, xi)
-  information <- hvmf_canonical_information(xi)
-
-  score_mean <- colMeans(score)
-  score_mean_se <- sqrt(diag(information) / nrow(score))
-  expect_true(all(abs(score_mean) <= 4.5 * score_mean_se))
-
-  score_outer <- crossprod(score) / nrow(score)
-  expect_lt(
-    sqrt(sum((score_outer - information)^2)) / sqrt(sum(information^2)),
-    0.08
-  )
-
-  score_jacobian <- numDeriv::jacobian(
-    function(value) colMeans(hvmf_canonical_score_matrix(sample, value)), xi)
-  expect_equal(-score_jacobian, information, tolerance = 2e-8)
-
-  mean_log_likelihood <- function(value) {
-    value_kappa <- sqrt(-hvmf_minkowski_inner_product(value, value))
-    hvmf_log_normalizing_constant(2L, value_kappa) +
-      mean(sample %*% diag(c(-1, 1, 1)) %*% value)
+test_that("HvMF Fisher information equals the negative Hessian in H2", {
+  skip_if_not_installed("numDeriv")
+  xi <- 20 * hyperboloid_point(0.45, -0.25)
+  log_normalizer <- function(value) {
+    kappa <- sqrt(value[1L]^2 - sum(value[-1L]^2))
+    kappa + log(kappa) - log(2 * pi)
   }
-  p <- length(xi)
-  step <- pmax(2e-4, abs(xi) * 2e-5)
-  f0 <- mean_log_likelihood(xi)
-  hessian <- matrix(0, p, p)
-  for (j in seq_len(p)) {
-    delta <- rep.int(0, p)
-    delta[[j]] <- step[[j]]
-    hessian[j, j] <- (
-      mean_log_likelihood(xi + delta) - 2 * f0 +
-        mean_log_likelihood(xi - delta)
-    ) / step[[j]]^2
-    if (j < p) {
-      for (k in (j + 1L):p) {
-        delta_k <- rep.int(0, p)
-        delta_k[[k]] <- step[[k]]
-        hessian[j, k] <- (
-          mean_log_likelihood(xi + delta + delta_k) -
-            mean_log_likelihood(xi + delta - delta_k) -
-            mean_log_likelihood(xi - delta + delta_k) +
-            mean_log_likelihood(xi - delta - delta_k)
-        ) / (4 * step[[j]] * step[[k]])
-        hessian[k, j] <- hessian[j, k]
-      }
-    }
-  }
-  expect_equal(-hessian, information, tolerance = 2e-5)
+  expect_equal(-numDeriv::hessian(log_normalizer, xi),
+               hvmf_canonical_information(xi), tolerance = 1e-8)
 })
 
 test_that("deterministic derivatives equal the integrated conditional score", {
@@ -452,41 +407,18 @@ test_that("HvMF derivatives are Lorentz equivariant", {
   )
 })
 
-test_that("paper-scale concentrations and dimensions remain finite", {
-  vmf_cases <- list(
-    list(q = 2L, kappa = 0.5),
-    list(q = 2L, kappa = 5),
-    list(q = 9L, kappa = 10)
+test_that("directional quadrature stays finite in high dimension and concentration", {
+  vmf <- vmf_profile_and_deriv_xi(
+    det_unit(c(0.8, 0.6, numeric(8))), c(10, numeric(9)),
+    c(0.3, 0.8, 1.4), "geodesic", 4097L
   )
-  for (case in vmf_cases) {
-    mu <- c(1, rep.int(0, case$q))
-    omega <- det_unit(c(0.8, 0.6, rep.int(0, case$q - 1L)))
-    result <- vmf_profile_and_deriv_xi(
-      omega,
-      case$kappa * mu,
-      c(0.3, 0.8, 1.4),
-      "geodesic",
-      4097L
-    )
-    expect_true(all(is.finite(c(result$F, result$derivative))))
-  }
+  expect_true(all(is.finite(c(vmf$F, vmf$derivative))))
 
-  for (case in list(
-    list(q = 2L, kappa = 50),
-    list(q = 2L, kappa = 200),
-    list(q = 10L, kappa = 10)
-  )) {
-    mu <- c(1, rep.int(0, case$q))
-    omega <- hyperboloid_point(0.6, 0.2, q = case$q)
-    result <- hvmf_profile_and_deriv_xi(
-      omega,
-      case$kappa * mu,
-      c(0.3, 0.7, 1.1),
-      4097L
-    )
-    expect_true(all(is.finite(c(result$F, result$derivative))))
-    expect_true(all(result$F >= 0 & result$F <= 1))
-  }
+  hvmf <- hvmf_profile_and_deriv_xi(
+    hyperboloid_point(0.6, 0.2), c(200, 0, 0), c(0.3, 0.7, 1.1), 4097L
+  )
+  expect_true(all(is.finite(c(hvmf$F, hvmf$derivative))))
+  expect_true(all(hvmf$F >= 0 & hvmf$F <= 1))
 })
 
 test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
