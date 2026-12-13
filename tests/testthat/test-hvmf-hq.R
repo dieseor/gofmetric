@@ -267,9 +267,13 @@ test_that("the direct Hq profile has the general radial-density formula", {
   }
 })
 
-test_that("the general radial profile density is normalized beyond H2", {
+test_that("radial profile densities are normalized across H2 and H5 settings", {
+  # Separation between the off-axis points at radii 0.6 and 0.9 and angles
+  # 0.3 and -0.1, by the hyperbolic law of cosines.
+  chi <- acosh(cosh(0.6) * cosh(0.9) - sinh(0.6) * sinh(0.9) * cos(0.4))
   for (configuration in list(
     list(q = 2L, kappa = 2, chi = asinh(1)),
+    list(q = 2L, kappa = 12, chi = chi),
     list(q = 5L, kappa = 5, chi = asinh(1)),
     list(q = 5L, kappa = 10, chi = 0.4)
   )) {
