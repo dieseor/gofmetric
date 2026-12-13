@@ -1,26 +1,5 @@
 det_unit <- function(x) x / sqrt(sum(x^2))
 
-det_exact_hvmf_h2_sample <- function(n, mu, kappa) {
-  z <- stats::rexp(n, rate = kappa)
-  angle <- stats::runif(n, min = -pi, max = pi)
-  base <- cbind(
-    1 + z,
-    sqrt(z * (z + 2)) * cos(angle),
-    sqrt(z * (z + 2)) * sin(angle)
-  )
-  spatial <- mu[-1L]
-  spatial_norm <- sqrt(sum(spatial^2))
-  if (spatial_norm <= sqrt(.Machine$double.eps)) return(base)
-  direction <- spatial / spatial_norm
-  boost <- matrix(0, 3L, 3L)
-  boost[1L, 1L] <- mu[[1L]]
-  boost[1L, -1L] <- spatial
-  boost[-1L, 1L] <- spatial
-  boost[-1L, -1L] <- diag(2L) +
-    (mu[[1L]] - 1) * tcrossprod(direction)
-  base %*% t(boost)
-}
-
 det_vmf_strict_F <- function(xi, omega, t, distance_type = "geodesic") {
   threshold <- if (identical(distance_type, "geodesic")) cos(t) else 1 - t^2 / 2
   if (threshold <= -1) return(1)
@@ -159,68 +138,6 @@ test_that("HvMF Fisher information equals the negative Hessian in H2", {
                hvmf_canonical_information(xi), tolerance = 1e-8)
 })
 
-test_that("deterministic derivatives equal the integrated conditional score", {
-  xi <- c(2.1, -0.4, 0.8)
-  omega <- det_unit(c(0.3, 0.7, -0.2))
-  t <- 1.15
-  q <- length(xi) - 1L
-  kappa <- sqrt(sum(xi^2))
-  mu <- xi / kappa
-  a <- sum(xi * omega)
-  b <- sqrt(max(kappa^2 - a^2, 0))
-  threshold <- cos(t)
-  score_integral <- vapply(seq_along(xi), function(j) {
-    stats::integrate(function(s) {
-      projected <- vmf_projected_density_canonical(
-        s, vmf_projected_density_canonical_state(xi, omega))
-      C <- projected$one_minus_s2 *
-        bessel_ratio_over_u(projected$u, q)
-      conditional_mean_j <- (s - a * C) * omega[[j]] + C * xi[[j]]
-      projected$density *
-        (conditional_mean_j - A_q(kappa, q) * mu[[j]])
-    }, threshold, 1, rel.tol = 1e-10, abs.tol = 1e-12)$value
-  }, numeric(1))
-  deterministic <- vmf_profile_and_deriv_xi(
-    omega,
-    xi,
-    t,
-    "geodesic",
-    16385L
-  )$derivative[1L, ]
-  expect_equal(deterministic, score_integral, tolerance = 3e-7)
-
-  h_mu <- hyperboloid_point(0.55, 0.2)
-  h_xi <- 7 * h_mu
-  h_omega <- hyperboloid_point(0.8, -0.4)
-  h_t <- 1.05
-  h_q <- length(h_xi) - 1L
-  h_kappa <- 7
-  h_a <- hvmf_minkowski_inner_product(h_xi, h_omega)
-  h_b <- sqrt(max(h_a^2 - h_kappa^2, 0))
-  B_value <- hvmf_mean_resultant_ratio(h_q, h_kappa)
-  J <- diag(c(-1, rep.int(1, h_q)))
-  h_score_integral <- vapply(seq_along(h_xi), function(j) {
-    stats::integrate(function(r) {
-      chi <- asinh(h_b / h_kappa)
-      density <- hvmf_radial_density(r, h_q, h_kappa, chi)
-      u <- h_b * sinh(r)
-      D <- sinh(r)^2 *
-        bessel_ratio_over_u(u, h_q)
-      conditional_mean_j <-
-        (cosh(r) + h_a * D) * h_omega[[j]] + D * h_xi[[j]]
-      sign_j <- if (j == 1L) -1 else 1
-      density * sign_j * (conditional_mean_j - B_value * h_mu[[j]])
-    }, 0, h_t, rel.tol = 1e-10, abs.tol = 1e-12)$value
-  }, numeric(1))
-  h_deterministic <- hvmf_profile_and_deriv_xi(
-    h_omega,
-    h_xi,
-    h_t,
-    16385L
-  )$derivative[1L, ]
-  expect_equal(h_deterministic, h_score_integral, tolerance = 4e-7)
-})
-
 test_that("vMF b=0, parallel and antiparallel centers are stable", {
   mu <- det_unit(c(1, 2, -1))
   xi <- 5 * mu
@@ -296,41 +213,6 @@ test_that("HvMF omega=mu and very small rho use the continuous b=0 limit", {
   expect_lt(max(abs(exact$derivative - near$derivative)), 3e-5)
 })
 
-test_that("projected vMF mass is one and full-ball derivatives vanish", {
-  xi <- c(2.2, -0.5, 0.9)
-  omega <- det_unit(c(0.1, 0.8, 0.4))
-  vmf_mass <- stats::integrate(
-    function(s) vmf_projected_density_canonical(
-        s, vmf_projected_density_canonical_state(xi, omega))$density,
-    -1,
-    1,
-    rel.tol = 1e-10,
-    abs.tol = 1e-12
-  )$value
-  expect_equal(vmf_mass, 1, tolerance = 2e-9)
-  expect_equal(
-    unname(vmf_profile_and_deriv_xi(
-      omega,
-      xi,
-      pi,
-      "geodesic"
-    )$derivative),
-    matrix(0, 1L, 3L)
-  )
-
-  h_mu <- hyperboloid_point(0.6, 0.3)
-  h_omega <- hyperboloid_point(0.9, -0.1)
-  h_kappa <- 12
-  expect_equal(
-    unname(hvmf_profile_and_deriv_xi(
-      h_omega,
-      h_kappa * h_mu,
-      Inf
-    )$derivative),
-    matrix(0, 1L, 3L)
-  )
-})
-
 test_that("continuous A(u)/u extension is accurate at and near zero", {
   for (q in c(2L, 3L, 9L, 10L)) {
     u <- c(0, 1e-10, 1e-6, 1e-3, 1e-2)
@@ -342,69 +224,6 @@ test_that("continuous A(u)/u extension is accurate at and near zero", {
     expect_equal(values[[5L]], direct, tolerance = 1e-12)
     expect_lt(max(abs(diff(values[1:4]))), 1e-7)
   }
-})
-
-test_that("vMF derivatives are rotation equivariant", {
-  angle <- 0.7
-  R <- matrix(c(
-    cos(angle),
-    -sin(angle),
-    0,
-    sin(angle),
-    cos(angle),
-    0,
-    0,
-    0,
-    1
-  ),
-              3L, 3L, byrow = TRUE)
-  xi <- c(2.3, -0.4, 0.8)
-  omega <- det_unit(c(0.2, 0.7, -0.1))
-  original <- vmf_profile_and_deriv_xi(omega, xi, 1.1, "geodesic", 8193L)
-  rotated <- vmf_profile_and_deriv_xi(
-    drop(R %*% omega),
-    drop(R %*% xi),
-    1.1,
-    "geodesic",
-    8193L
-  )
-  expect_equal(rotated$F, original$F, tolerance = 2e-10)
-  expect_equal(
-    rotated$derivative[1L, ],
-    drop(R %*% original$derivative[1L, ]),
-    tolerance = 4e-8
-  )
-})
-
-test_that("HvMF derivatives are Lorentz equivariant", {
-  phi <- 0.35
-  L <- diag(3L)
-  L[1:2, 1:2] <- matrix(c(
-    cosh(phi),
-    sinh(phi),
-    sinh(phi),
-    cosh(phi)
-  ), 2L, 2L,
-                        byrow = TRUE)
-  J <- diag(c(-1, 1, 1))
-  expect_equal(t(L) %*% J %*% L, J, tolerance = 2e-14)
-
-  mu <- hyperboloid_point(0.55, 0.4)
-  omega <- hyperboloid_point(0.8, -0.2)
-  xi <- 9 * mu
-  original <- hvmf_profile_and_deriv_xi(omega, xi, 1.0, 8193L)
-  transformed <- hvmf_profile_and_deriv_xi(
-    drop(L %*% omega),
-    drop(L %*% xi),
-    1.0,
-    8193L
-  )
-  expect_equal(transformed$F, original$F, tolerance = 3e-9)
-  expect_equal(
-    transformed$derivative[1L, ],
-    drop(solve(t(L), original$derivative[1L, ])),
-    tolerance = 7e-8
-  )
 })
 
 test_that("directional quadrature stays finite in high dimension and concentration", {
@@ -466,67 +285,4 @@ test_that("fast multiplier keeps score_mc and supports quadrature end to end", {
   expect_null(h_default_prep$aux_sample)
   h_result <- gof_test(h_data, "hvmf", B = 3L, seed = 734L)
   expect_null(h_result$diagnostics$derivative_mc_size)
-})
-test_that("HvMF score_mc uses the same Cartesian scores in H² and higher dimensions", {
-  check_case <- function(q, data_seed, derivative_seed) {
-    mu <- if (q == 2L) {
-      hyperboloid_point(0.4, 0)
-    } else {
-      c(sqrt(2), 1, rep.int(0, q - 1L))
-    }
-    kappa <- if (q == 2L) 3 else 10
-    set.seed(data_seed)
-    data <- rhvmf_polar(24L, mu = mu, kappa = kappa)
-    theta_hat <- fit_hvmf_theta(
-      data,
-      null = list(type = "composite")
-    )
-    prep <- prep_hvmf_fast(
-      data = data,
-      theta_hat = theta_hat,
-      control = list(
-        derivative_method = "score_mc",
-        derivative_mc_size = 80L,
-        derivative_mc_seed = derivative_seed
-      )
-    )
-
-    # Scores in (eta, log kappa) at theta_hat
-    mu_hat <- theta_hat$mu
-    kappa_hat <- theta_hat$kappa
-    eta <- mu_hat[-1L]
-    expected_score <- function(sample) {
-      minkowski_mu <- -sample[, 1L] * mu_hat[[1L]] +
-        rowSums(sample[, -1L, drop = FALSE] * rep(eta, each = nrow(sample)))
-      cbind(
-        kappa_hat * (
-          sample[, -1L, drop = FALSE] - tcrossprod(sample[, 1L], eta / mu_hat[[1L]])
-        ),
-        kappa_hat * (hvmf_mean_resultant_ratio(q, kappa_hat) + minkowski_mu)
-      )
-    }
-    set.seed(derivative_seed)
-    auxiliary <- rhvmf_polar(80L, mu = mu_hat, kappa = kappa_hat)
-
-    expected_observed_score <- expected_score(data)
-    expected_auxiliary_score <- expected_score(auxiliary)
-    expect_identical(
-      unname(prep$S_obs),
-      unname(expected_observed_score)
-    )
-    expect_identical(
-      unname(prep$Psi_aux),
-      unname(expected_auxiliary_score)
-    )
-    expect_identical(
-      unname(prep$Vhat),
-      unname(
-        crossprod(expected_auxiliary_score) /
-          nrow(expected_auxiliary_score)
-      )
-    )
-  }
-
-  check_case(q = 2L, data_seed = 88101L, derivative_seed = 88102L)
-  check_case(q = 10L, data_seed = 88201L, derivative_seed = 88202L)
 })

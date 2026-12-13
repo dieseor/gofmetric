@@ -23,8 +23,7 @@ normalize_cardioid_theta <- function(theta, k, ambient_dim) {
   list(
     mu = mu,
     rho = rho,
-    k = k,
-    p = length(mu)
+    k = k
   )
 }
 cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
@@ -88,8 +87,6 @@ cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
     mu = opt$par[-1L] / sqrt(sum(opt$par[-1L]^2)),
     rho = clamp_rho(opt$par[[1L]]),
     k = as.integer(k),
-    p = p,
-    ll = -opt$value,
     opt = opt
   )
 }
@@ -162,7 +159,8 @@ r_sph_car <- function(n, mu, rho, k) {
       function(n) {
 
         # Draw from the symmetric base density
-        r <- abs(r_proj_unif(n = n, p = p))
+        shape <- (p - 1) / 2
+        r <- abs(2 * rbeta(n, shape, shape) - 1)
 
         # Sign-selection probability
         q  <- drop(Gegen_polyn(theta = acos(r), k = k, p = p)) /
@@ -217,11 +215,6 @@ Gegen_polyn <- function(theta, k, p) {
             all(k == as.integer(k)), length(theta) > 0L,
             all(is.finite(theta)), all(0 <= theta & theta <= pi))
   cpp_gegen_polyn(as.numeric(theta), as.integer(k), p)
-}
-
-r_proj_unif <- function(n, p) {
-  # Affine transform of the symmetric beta law
-  2 * rbeta(n, (p - 1) / 2, (p - 1) / 2) - 1
 }
 
 p_proj_car_gamma <- function(x, rho, k, p, gamma_mu) {

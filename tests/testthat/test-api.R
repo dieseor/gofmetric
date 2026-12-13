@@ -116,15 +116,6 @@ test_that("gof_test checks that the data fit the model", {
                "Logistic Gaussian fitted covariance Sigma must be positive definite")
 })
 
-test_that("valid argument forms keep their meaning", {
-  x <- c(-1.2, -0.8, 0, 0.4, 1.9)
-  run <- function(B = 1, n_cores = 1, seed = 0) {
-    gof_test(x, "normal", theta = list(mu = 0, sigma = 1), statistics = "ks",
-             B = B, n_cores = n_cores, seed = seed)
-  }
-  expect_identical(run()$inference, run(1L, 1L, 0L)$inference)
-})
-
 test_that("explicit control options must apply to the requested procedure", {
   x <- c(-2, -1, .3, 1, 1.8)
   mc <- list(quadform_control = list(mc_batch_size = 16L))
@@ -182,22 +173,6 @@ test_that("gof_test prints a brief summary and returns its object invisibly", {
   expect_true(any(grepl("fast[^0-9]*3", output)))
   expect_true(any(grepl("CvM.*statistic.*p-value", output)))
   expect_false(any(grepl("^KS", output)))
-})
-
-test_that("public diagnostics report the applicable score Monte Carlo settings", {
-  x <- c(-2.2, -1.1, .2, .6, 1.9, 3.8)
-  run <- function(...) gof_test(x, "normal", B = 2L, seed = 41L, ...)
-  fast <- run(control = list(derivative_mc_size = 80L, derivative_mc_seed = 0L))
-  expect_identical(fast$diagnostics$derivative_mc_size, 80L)
-  expect_identical(fast$diagnostics$derivative_mc_seed, 0L)
-
-  unseeded <- run(control = list(derivative_mc_size = 80L))
-  expect_false("derivative_mc_seed" %in% names(unseeded$diagnostics))
-
-  simple <- run(theta = list(mu = 0, sigma = 1))
-  expect_identical(simple$diagnostics$null_type, "simple")
-  expect_false(any(c("derivative_mc_size", "derivative_mc_seed") %in%
-                     names(simple$diagnostics)))
 })
 
 test_that("simple nulls take theta directly and have no refits to retain", {

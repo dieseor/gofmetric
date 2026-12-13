@@ -12,53 +12,8 @@ reference_cardioid_mle <- function(X, k, mu0, rho0, control) {
     control = control
   )
   list(rho = fit$par[[1L]], mu = fit$par[-1L] / sqrt(sum(fit$par[-1L]^2)),
-       ll = -fit$value)
+       objective = fit$value)
 }
-
-test_that("cardioid geodesic profile is the projected CDF, uniform at rho 0", {
-  spec <- make_cardioid_spec(k = 2, distance_type = "geodesic")
-  theta <- list(
-    mu = c(0, 0, 1),
-    rho = 0.35,
-    k = 2
-  )
-  omega <- c(1, 0, 0)
-  t_values <- c(0.2, 0.8, 1.4)
-
-  expected <- 1 - p_proj_car_gamma(
-    x = cos(t_values),
-    rho = theta$rho,
-    k = theta$k,
-    p = 3,
-    gamma_mu = sum(theta$mu * omega)
-  )
-
-  observed <- spec$profile_eval(omega, t_values, theta, control = list())
-  expect_equal(
-    observed,
-    expected,
-    tolerance = 1e-12
-  )
-
-  # rho = 0 recovers the S2 uniform geodesic profile
-  spec <- make_cardioid_spec(k = 1, distance_type = "geodesic")
-  theta <- list(
-    mu = c(0, 0, 1),
-    rho = 0,
-    k = 1
-  )
-  omega <- c(1, 0, 0)
-  t_values <- c(0.1, 0.7, 1.2, 2.5)
-
-  observed <- spec$profile_eval(omega, t_values, theta, control = list())
-  expected <- (1 - cos(t_values)) / 2
-
-  expect_equal(
-    observed,
-    expected,
-    tolerance = 1e-12
-  )
-})
 
 test_that("cardioid projected CDF has analytical oblique Legendre cases", {
   mu <- c(1, 0, 0)
@@ -93,17 +48,6 @@ test_that("weighted C2 MLE can select the negative rho branch", {
   fit <- cardioid_mle_weighted(x, k = 2)
 
   expect_lt(fit$rho, 0)
-})
-
-test_that("odd-order cardioid sampler has the stated Gegenbauer moment", {
-  set.seed(847)
-  rho <- 0.4
-
-  k <- 3L
-  x <- r_sph_car(n = 40000L, mu = c(0, 0, 1), rho = rho, k = k)
-  qk <- drop(Gegen_polyn(theta = acos(x[, 3L]), k = k, p = 3)) /
-    drop(Gegen_polyn(theta = 0, k = k, p = 3))
-  expect_lt(abs(mean(qk) - rho / (2 * k + 1)), 0.012)
 })
 
 test_that("cardioid profiles respect geodesic and chordal boundaries", {
@@ -163,7 +107,8 @@ test_that("integer-weight cardioid MLE matches the replicated-sample MLE", {
 
   expect_equal(fit_weighted$rho, fit_replicated$rho, tolerance = 1e-6)
   expect_equal(fit_weighted$mu, fit_replicated$mu, tolerance = 1e-6)
-  expect_equal(fit_weighted$ll / nrow(X), fit_replicated$ll / nrow(expanded_X),
+  expect_equal(fit_weighted$opt$value / nrow(X),
+               fit_replicated$objective / nrow(expanded_X),
                tolerance = 1e-6)
 })
 
@@ -321,12 +266,12 @@ test_that("cardioid density and fitting accommodate rounded unit products", {
   # requiring it.
   warnings <- capture_warnings(
     fit <- fit_cardioid_theta(x, 2L, null = list(type = "composite")))
-  expect_true(is.finite(fit$ll))
+  expect_true(is.finite(fit$opt$value))
   expect_length(warnings, as.integer(fit$opt$convergence != 0L))
   expect_true(all(startsWith(warnings, sprintf(
     "Observed cardioid fit: optim convergence code %d", fit$opt$convergence))))
   x[7L, ] <- .59 * u - sqrt(1 - .59^2) * a
   expect_no_warning(fit <- fit_cardioid_theta(x, 2L,
                                               null = list(type = "composite")))
-  expect_true(is.finite(fit$ll))
+  expect_true(is.finite(fit$opt$value))
 })

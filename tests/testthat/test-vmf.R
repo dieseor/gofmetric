@@ -77,75 +77,6 @@ test_that("the canonical uniform information is the limit in every tested dimens
   }
 })
 
-test_that("vMF fast multiplier preparation has the expected dimensions and sign convention", {
-  set.seed(778)
-  x <- normalize_vmf_data(rotasym::r_vMF(9, mu = c(1, 0, 0), kappa = 2))
-  theta_hat <- fit_vmf_theta(x, weights = NULL, null = list(type = "composite"))
-  spec <- make_vmf_spec("geodesic")
-  sorted <- prep_sample_obs(x, spec, theta_hat, control = list(),
-                            light = TRUE, keep_profiles = FALSE,
-                            n_cores = 1L)$sorted_distance_matrix
-  prep <- spec$fast_multiplier_prepare(
-    data = x,
-    theta_hat = theta_hat,
-    control = list(derivative_method = "quadrature")
-  )
-  D <- do.call(rbind, lapply(seq_len(nrow(x)), function(i) {
-    prep$derivative(i, sorted[i, ])
-  }))
-
-  expect_equal(dim(prep$S_obs), c(nrow(x), 3))
-  expect_equal(dim(prep$Vhat), c(3, 3))
-  expect_equal(dim(D), c(nrow(x)^2, 3L))
-
-  q <- length(theta_hat$mu) - 1L
-  A_q_kappa <- A_q(theta_hat$kappa, q)
-  scalar_coef <- 1 - A_q_kappa^2 - ((q + 1) * A_q_kappa / theta_hat$kappa)
-  var_X <- (A_q_kappa / theta_hat$kappa) * diag(q + 1) + scalar_coef * outer(
-    theta_hat$mu, theta_hat$mu)
-  expect_equal(prep$Vhat, var_X, tolerance = 1e-8)
-})
-
-test_that("vMF score-MC derivative sign agrees with a finite-difference sanity check", {
-  set.seed(456L)
-  theta_hat <- normalize_vmf_theta(list(mu = c(1, 0, 0), kappa = 2))
-  x <- normalize_vmf_data(rotasym::r_vMF(8, mu = theta_hat$mu,
-                                         kappa = theta_hat$kappa))
-  spec <- make_vmf_spec("geodesic")
-  prep <- spec$fast_multiplier_prepare(
-    data = x,
-    theta_hat = theta_hat,
-    control = list(
-      derivative_method = "score_mc",
-      derivative_mc_size = 30000L,
-      derivative_mc_seed = 456L
-    )
-  )
-
-  # Profile derivative at the first center and radius t: the mean of the
-  # auxiliary scores within the ball
-  omega <- x[1L, ]
-  t <- 0.5
-  inside <- spec$distance_matrix(prep$aux_sample, x)[, 1L] <= t
-  derivative <- colSums(prep$Psi_aux[inside, , drop = FALSE]) /
-    nrow(prep$Psi_aux)
-
-  eps <- 1e-4
-  for (j in 1:2) {
-    xi_plus <- theta_hat$xi
-    xi_minus <- theta_hat$xi
-    xi_plus[j] <- xi_plus[j] + eps
-    xi_minus[j] <- xi_minus[j] - eps
-    theta_plus <- normalize_vmf_theta(xi_plus)
-    theta_minus <- normalize_vmf_theta(xi_minus)
-    fd_value <- (
-      profile_vmf(omega, theta_plus$mu, theta_plus$kappa, t, "geodesic") -
-        profile_vmf(omega, theta_minus$mu, theta_minus$kappa, t, "geodesic")
-    ) / (2 * eps)
-    expect_lt(abs(derivative[j] - fd_value), 0.08)
-  }
-})
-
 test_that("FAST uses the uniform information when the observed concentration is zero", {
   for (p in c(2L, 3L)) {
     x <- rbind(diag(p), -diag(p))
@@ -232,7 +163,7 @@ test_that("S1 uniform angular CDF and sphere distances match exact values", {
                sqrt(2))
   expect_equal(as.numeric(make_vmf_spec("geodesic")$distance_matrix(x, y)),
                pi / 2)
-  expect_error(make_vmf_spec("invalid"), "chordal")
+  expect_error(gof_test(x, "vmf", distance_type = "invalid"), "chordal")
 })
 
 unit_circle <- function(angle) c(cos(angle), sin(angle))

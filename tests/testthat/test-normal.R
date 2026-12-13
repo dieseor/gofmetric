@@ -1,49 +1,15 @@
 test_that("normal weighted estimators match analytic formulas", {
-  x <- c(0, 2)
-  weights <- c(1, 3)
+  fit <- function(unknown, fixed = NULL) {
+    fit_normal_theta(c(0, 2), weights = c(1, 3), unknown_param = unknown,
+                     null = list(type = "composite", fixed = fixed))
+  }
+  expect_equal(fit("mu", list(sigma = 1)), list(mu = 1.5, sigma = 1))
+  expect_equal(fit("sigma", list(mu = 1)), list(mu = 1, sigma = 1))
+  expect_equal(fit("both"), list(mu = 1.5, sigma = sqrt(0.75)))
 
-  spec_mu <- make_normal_spec(unknown_param = "mu")
-  theta_mu <- spec_mu$fit_theta(
-    data = x,
-    weights = weights,
-    null = list(type = "composite", fixed = list(sigma = 1)),
-    control = list()
-  )
-  expect_equal(theta_mu$mu, 1.5, tolerance = 1e-12)
-  expect_equal(theta_mu$sigma, 1, tolerance = 1e-12)
-
-  spec_sigma <- make_normal_spec(unknown_param = "sigma")
-  theta_sigma <- spec_sigma$fit_theta(
-    data = x,
-    weights = weights,
-    null = list(type = "composite", fixed = list(mu = 1)),
-    control = list()
-  )
-  expect_equal(theta_sigma$mu, 1, tolerance = 1e-12)
-  expect_equal(theta_sigma$sigma, 1, tolerance = 1e-12)
-
-  spec_both <- make_normal_spec(unknown_param = "both")
-  theta_both <- spec_both$fit_theta(
-    data = x,
-    weights = weights,
-    null = list(type = "composite"),
-    control = list()
-  )
-  expect_equal(theta_both$mu, 1.5, tolerance = 1e-12)
-  expect_equal(theta_both$sigma, sqrt(0.75), tolerance = 1e-12)
-
-  theta_simple <- spec_both$fit_theta(
-    data = x,
-    weights = NULL,
-    null = list(type = "simple", theta = list(mu = 0, sigma = 2)),
-    control = list()
-  )
-  expect_equal(theta_simple$mu, 0, tolerance = 1e-12)
-  expect_equal(
-    theta_simple$sigma,
-    2,
-    tolerance = 1e-12
-  )
+  theta <- list(mu = 0, sigma = 2)
+  expect_equal(fit_normal_theta(c(0, 2), null = list(type = "simple", theta = theta),
+                               unknown_param = "both"), theta)
 })
 
 test_that("normal and one-dimensional mvnormal agree on a simple null", {
@@ -107,7 +73,7 @@ test_that("normal-sigma-Id has the exact Fisher information and Gaussian profile
   g <- normal_sigma_Id_gaussian(theta)
   expected <- restricted_gaussian_information(g)
   expect_equal(unname(expected),
-               diag(c(1, 1, 4) / theta$sigma2), tolerance = 1e-14)
+               diag(c(1, 1, 4) / theta$sigma^2), tolerance = 1e-14)
   spherical <- make_normal_sigma_Id_spec()
   general <- make_mvnormal_spec("both")
   t_values <- c(0.2, 0.8, 1.7)
@@ -117,21 +83,6 @@ test_that("normal-sigma-Id has the exact Fisher information and Gaussian profile
       list(mu = theta$mu, Sigma = diag(theta$sigma^2, 2L)))),
     tolerance = 1e-12
   )
-})
-
-test_that("normal-sigma-Id fast multiplier uses score MC and the analytic Fisher", {
-  set.seed(914)
-  x <- rnormal_sigma_Id(25L, c(0.1, -0.2), 1.1)
-  fit <- gof_test(
-    h0 = "normal_sigma_Id", data = x, null = list(type = "composite"),
-    statistics = c("ks", "cvm"),
-    B = 19L,
-    keep = list(bootstrap_statistics = FALSE),
-    control = list(derivative_mc_size = 1000L, derivative_mc_seed = 22L),
-    bootstrap = "fast")
-  expect_identical(fit$diagnostics$derivative_mc_size, 1000L)
-  expect_identical(fit$diagnostics$vhat_method,
-                   "normal_sigma_Id_analytic_fisher")
 })
 
 test_that("mvnormal weighted fit agrees with replicated-data fit", {
@@ -177,59 +128,21 @@ test_that("mvnormal weighted fit agrees with replicated-data fit", {
 
 test_that("mvnormal fast preparation uses Gaussian MLE influence correction", {
   set.seed(1203)
-  x <- mvtnorm::rmvnorm(
-    n = 14,
-    mean = c(0.3, -0.2, 0.1),
-    sigma = matrix(c(
-      1.1,
-      0.20,
-      0.05,
-      0.20,
-      0.9,
-      0.10,
-      0.05,
-      0.10,
-      0.7
-    ),
-                   nrow = 3L, byrow = TRUE)
-  )
-
-  spec <- make_mvnormal_spec(unknown_param = "both")
-  theta_hat <- spec$fit_theta(
-    data = x,
-    weights = NULL,
-    null = list(type = "composite"),
-    control = list()
-  )
+  x <- mvtnorm::rmvnorm(14L, c(0.3, -0.2, 0.1),
+                        sigma = toeplitz(c(1, 0.2, 0.05)))
+  spec <- make_mvnormal_spec("both")
+  theta <- spec$fit_theta(x, null = list(type = "composite"))
   prep <- spec$fast_multiplier_prepare(
-    data = x,
-    theta_hat = theta_hat,
-    control = list(
-      derivative_mc_size = 600L,
-      derivative_mc_seed = 1204L
-    )
+    x, theta, control = list(derivative_mc_size = 600L, derivative_mc_seed = 1204L)
   )
 
-  d <- length(theta_hat$mu)
-  p_sigma <- d * (d + 1L) / 2L
-  centered_obs <- sweep(normalize_mvnormal_data(x), 2L, theta_hat$mu, FUN = "-")
-  expected_if <- cbind(
-    centered_obs,
-    t(vapply(seq_len(nrow(centered_obs)), function(i) {
-      rr <- centered_obs[i, , drop = FALSE]
-      vech(crossprod(rr) - theta_hat$Sigma)
-    }, numeric(p_sigma)))
-  )
-
-  expect_identical(prep$vhat_method,
-                   "fitted_gaussian_influence_reparameterization")
-  expect_equal(dim(prep$S_obs), c(nrow(x), d + p_sigma))
-  expect_equal(dim(prep$Psi_aux), c(600, d + p_sigma))
-  expect_equal(dim(prep$Vhat), c(d + p_sigma, d + p_sigma))
-  expect_equal(dim(prep$aux_sample), c(600L, ncol(x)))
-  expect_equal(prep$S_obs, expected_if, tolerance = 1e-12)
-  expect_equal(prep$Vhat, diag(d + p_sigma), tolerance = 1e-12)
-  expect_lt(sqrt(sum(colMeans(prep$Psi_aux)^2)), 0.35)
+  centered <- sweep(x, 2L, theta$mu, "-")
+  covariance_influence <- t(apply(centered, 1L, function(row) {
+    vech(tcrossprod(row) - theta$Sigma)
+  }))
+  expect_equal(prep$S_obs, cbind(centered, covariance_influence), tolerance = 1e-12)
+  expect_equal(prep$Vhat, diag(ncol(prep$S_obs)), tolerance = 1e-12)
+  expect_equal(dim(prep$Psi_aux), c(600L, ncol(prep$S_obs)))
 })
 
 test_that("mvnormal auto and default derivative selection use score_mc", {

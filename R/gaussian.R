@@ -124,9 +124,9 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param = "both",
         spectral <- list(values = g$eigenvalues_full,
                          vectors = g$eigenvectors_full)
         output$derivative <- function(i, thresholds) {
-          gaussian_ball_profile_quadrature(
+          gaussian_ball_profile_derivative(
             z[i, ], g$mu, g$Sigma, thresholds, control, spectral
-          )$derivative[, free, drop = FALSE]
+          )[, free, drop = FALSE]
         }
         return(output)
       }
@@ -248,7 +248,7 @@ normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL) {
   base <- normalize_mvnormal_theta(
     list(mu = mu, Sigma = diag(sigma^2, length(mu))), ambient_dim,
     "Normal-sigma-Id")
-  c(base, list(sigma = sigma, sigma2 = sigma^2))
+  c(base, list(sigma = sigma))
 }
 # N(mu, sigma^2 I) as a Gaussian restricted to (mu, sigma)
 normal_sigma_Id_gaussian <- function(theta) {

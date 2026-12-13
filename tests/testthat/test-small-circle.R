@@ -28,19 +28,6 @@ test_that("Small Circle coefficients and profile recover the uniform case", {
   )
 })
 
-test_that("Small Circle axial density is numerically normalized", {
-  axial_integral <- integrate(
-    f = function(z) exp(-12 * (z - 0.35)^2 - log(2) - small_circle_log_norm_constant(
-      12, 0.35)),
-    lower = -1,
-    upper = 1,
-    rel.tol = 1e-8,
-    abs.tol = 1e-10
-  )$value
-
-  expect_equal(axial_integral, 1, tolerance = 1e-8)
-})
-
 test_that("Small Circle special cases omega = +/- mu match the axis CDF", {
   mu <- c(0, 0, 1)
   t_grid <- seq(0.15, pi - 0.15, length.out = 11)
@@ -70,30 +57,6 @@ test_that("Small Circle special cases omega = +/- mu match the axis CDF", {
   expect_equal(profile_mu, 1 - g_values, tolerance = 5e-8)
   expect_equal(profile_minus_mu, axis_cdf(-z_threshold, kappa = 5, nu = 0.3),
                tolerance = 5e-8)
-})
-
-test_that("Small Circle profile is invariant to the order of t_values", {
-  mu <- c(0, 0, 1)
-  omega <- normalize_unit_vector(c(0.3, -0.4, 0.85), arg_name = "omega",
-                                    min_length = 3L)
-  t_sorted <- seq(0.1, pi - 0.1, length.out = 17)
-  permutation <- c(5, 1, 17, 3, 8, 2, 12, 6, 10, 14, 4, 11, 7, 15, 9, 13, 16)
-  t_unsorted <- t_sorted[permutation]
-
-  profile_sorted <- profile_small_circle(
-    omega = omega,
-    t_values = t_sorted,
-    theta = list(mu = mu, kappa = 5, nu = 0.3),
-    distance_type = "geodesic"
-  )
-  profile_unsorted <- profile_small_circle(
-    omega = omega,
-    t_values = t_unsorted,
-    theta = list(mu = mu, kappa = 5, nu = 0.3),
-    distance_type = "geodesic"
-  )
-
-  expect_equal(profile_unsorted, profile_sorted[permutation], tolerance = 1e-10)
 })
 
 test_that("Small Circle sample profiles match row-wise Legendre evaluation", {

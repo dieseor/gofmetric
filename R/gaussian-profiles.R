@@ -7,10 +7,8 @@ gaussian_joint_contrast_integrand <- function(u, y, a, delta, pairs) {
   d <- 1 / denominator - 1
   A <- -Im(outer(z, d)) / (pi * u)
   B <- -Im(outer(z, d^2)) / (pi * u)
-  C <- if (ncol(pairs)) {
-    factors <- d[pairs[1L, ]] * d[pairs[2L, ]]
-    -Im(outer(z, factors)) / (pi * u)
-  } else matrix(0, length(y), 0L)
+  factors <- d[pairs[1L, ]] * d[pairs[2L, ]]
+  C <- -Im(outer(z, factors)) / (pi * u)
   c(A, B, C)
 }
 # Trapezoid rule of the same integrand on [0, upper], vectorized over the nodes
@@ -38,7 +36,7 @@ gaussian_joint_contrast_trapezoid <- function(upper, step, y, a, delta, pairs) {
     B[, i] <- -colSums(Im(weighted_z * d[, i]^2))
   }
   C <- matrix(0, nt, ncol(pairs))
-  if (ncol(pairs)) for (k in seq_len(ncol(pairs))) {
+  for (k in seq_len(ncol(pairs))) {
     C[, k] <- -colSums(Im(weighted_z * d[, pairs[1L, k]] * d[, pairs[2L, k]]))
   }
   c(A, B, C)
@@ -126,11 +124,9 @@ gaussian_joint_contrast_trapezoid_refine <- function(y, a, delta, pairs,
   }
   fine
 }
-# Ball probability F(t) = P(||X - omega|| <= t), X ~ N(mu, Sigma), and its
-# derivative in (mu, vech(Sigma)), with absolute tolerance
-# control$gaussian_quadrature_abs_tol
-gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
-                                             control = list(), spectral = NULL) {
+# Derivative in (mu, vech(Sigma)) of the Gaussian ball probability
+gaussian_ball_profile_derivative <- function(omega, mu, Sigma, t_values,
+                                              control = list(), spectral = NULL) {
   Sigma <- 0.5 * (Sigma + t(Sigma))
   q <- length(mu)
   abs_tol <- control$gaussian_quadrature_abs_tol %||% 1e-5
@@ -154,25 +150,26 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
       (dnorm(lower) - dnorm(upper)) / sd_value
     gradient_sigma[finite_positive] <- (lower * dnorm(lower) -
       upper * dnorm(upper)) / (2 * variance)
-    return(list(F = profile_normal(omega, mu, sd_value, t_values),
-                derivative = cbind(gradient_mu, gradient_sigma)))
+    return(cbind(gradient_mu, gradient_sigma))
   }
 
   nu <- drop(crossprod(U, mu - omega))
   delta <- nu^2 / lambda
-  n_t <- length(t_values)
-  F_value <- numeric(n_t)
-  F_value[is.infinite(t_values) & t_values > 0] <- 1
-  if (any(finite_positive)) {
-    F_value[finite_positive] <- mvnormal_quadform_cdf(
-      t_values[finite_positive]^2, lambda, delta, control)
+  scale <- max(lambda)
+  rows <- which(finite_positive)
+  y <- t_values[rows]^2 / scale
+  if (any(!is.finite(y))) {
+    stop("Quadratic-form thresholds must be finite.")
   }
+  if (length(rows) && !is.finite(sum(delta))) {
+    stop("Quadratic-form noncentralities must be finite.")
+  }
+  n_t <- length(t_values)
 
   # The derivative is negligible (below abs_tol / 4) on balls whose probability
   # bound times the score bound is that small
   gradient_mu <- matrix(0, n_t, q)
   gradient_sigma <- matrix(0, n_t, q * (q + 1L) / 2L)
-  rows <- which(finite_positive)
   if (length(rows)) {
     radii <- t_values[rows]
     density_bound <- (2 * pi)^(-q / 2) / sqrt(prod(lambda))
@@ -185,14 +182,14 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
       (displacement^2 + sqrt(sum(Sigma^2)))
     output_bound <- probability_bound *
       pmax(1, score_mu_bound, score_sigma_bound)
-    rows <- rows[!(output_bound <= abs_tol / 4)]
+    keep <- !(output_bound <= abs_tol / 4)
+    rows <- rows[keep]
+    y <- y[keep]
   }
   if (length(rows)) {
     # Contrasts A, B and C on the scale max(lambda), each with its target
     # tolerance divided by its amplification in the derivative
-    scale <- max(lambda)
     a <- lambda / scale
-    y <- t_values[rows]^2 / scale
     pairs <- combn(q, 2L)
     nt <- length(y)
     np <- ncol(pairs)
@@ -235,7 +232,7 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
       gradient_sigma[rows[[r]], ] <- vech(K) * vech(2 - diag(q))
     }
   }
-  list(F = F_value, derivative = cbind(gradient_mu, gradient_sigma))
+  cbind(gradient_mu, gradient_sigma)
 }
 # Sum of lambda_j chi^2_1(delta_j) at thresholds q, with the weights scaled by
 # their maximum and the repeated ones merged into h degrees of freedom

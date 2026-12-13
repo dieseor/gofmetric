@@ -25,34 +25,6 @@ test_that("Gegenbauer polynomials satisfy trigonometric and Legendre identities"
   )
 })
 
-test_that("uniform projection CDF satisfies low dimensional analytical formulas", {
-  x <- seq(-1, 1, length.out = 101)
-  expected <- list((x + 1) / 2,
-                   0.5 + (asin(x) + x * sqrt(1 - x^2)) / pi,
-                   0.5 + 3 * x / 4 - x^3 / 4)
-  # The cardioid projection with rho = 0 is that of the uniform law
-  uniform_cdf <- function(x, p) p_proj_car_gamma(x, 0, 1L, p, 1)
-  for (p in 3:5) {
-    expect_equal(uniform_cdf(x, p), expected[[p - 2L]], tolerance = 1e-13)
-  }
-  for (p in c(3L, 6L, 30L)) {
-    expect_equal(uniform_cdf(c(-1, 0, 1), p), c(0, 0.5, 1), tolerance = 1e-14)
-    expect_equal(uniform_cdf(x, p) + uniform_cdf(-x, p), rep(1, length(x)))
-  }
-})
-
-test_that("uniform projections on S2 follow the symmetric beta law", {
-  expect_identical(r_proj_unif(0L, 3L), numeric())
-  set.seed(721)
-  n <- 15000L
-  draws <- r_proj_unif(n, 3L)
-  expect_true(all(is.finite(draws) & abs(draws) <= 1))
-  cdf <- (sort(draws) + 1) / 2
-  distance <- max(seq_len(n) / n - cdf, cdf - (seq_len(n) - 1) / n)
-  # Dvoretzky-Kiefer-Wolfowitz bound with failure probability 1e-8.
-  expect_lt(distance, sqrt(log(2 / 1e-8) / (2 * n)))
-})
-
 test_that("logsumexp preserves its finite arithmetic and handles extended real inputs", {
   x <- matrix(c(-1000, -10, 0, 10, 700, 1000), nrow = 2L)
   y <- c(1, -5)

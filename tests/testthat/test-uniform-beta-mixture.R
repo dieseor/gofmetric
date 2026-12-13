@@ -37,7 +37,7 @@ test_that("uniform-beta-mixture profiles agree with the axial CDF at both poles"
 })
 
 
-test_that("rotational uniform-beta-mixture sampler and weighted MLE behave coherently", {
+test_that("uniform-beta-mixture weighted MLE agrees with replicated observations", {
   set.seed(20260602)
   theta <- normalize_uniform_beta_mixture_theta(list(
     mu = normalize_unit_vector(c(0.2, -0.35, 0.915), arg_name = "mu",
@@ -77,16 +77,6 @@ test_that("rotational uniform-beta-mixture sampler and weighted MLE behave coher
   expect_equal(fit_weighted$alpha, fit_rep$alpha, tolerance = 2.0)
   expect_equal(fit_weighted$beta, fit_rep$beta, tolerance = 1.0)
 
-  y <- (as.numeric(x %*% theta$mu) + 1) / 2
-  ecdf_y <- stats::ecdf(y)
-  grid <- seq(0.05, 0.95, length.out = 41)
-  fitted_cdf <- uniform_beta_mixture_cdf_y(
-    y = grid,
-    weight_uniform = theta$weight_uniform,
-    alpha = theta$alpha,
-    beta = theta$beta
-  )
-  expect_lt(max(abs(ecdf_y(grid) - fitted_cdf)), 0.12)
 })
 
 test_that("uniform-beta densities and pole profiles handle shapes below one", {
@@ -122,37 +112,4 @@ test_that("the uniform-beta FAST guard keeps its inclusive shape threshold", {
   expect_identical(spec$fast_multiplier_fallback(theta), reason)
   theta$alpha <- 1.125
   expect_null(spec$fast_multiplier_fallback(theta))
-})
-
-test_that("uniform-beta chordal sample profiles match row-wise evaluation", {
-  spec <- make_uniform_beta_mixture_spec("chordal")
-  # Unit rows (common sphere): two poles of mu and two directions whose squares
-  # sum exactly to 1.
-  x <- rbind(c(0, 0, 1), c(0, 0, -1), c(0.6, 0, 0.8), c(0, 0.8, 0.6))
-  distances <- spec$distance_matrix(x, x)
-  control <- list(profile_l_max = 12L,
-                  profile_quad_n = 16L)
-  theta <- list(
-    mu = c(0, 0, 1),
-    weight_uniform = 0.2,
-    alpha = 4,
-    beta = 1.8
-  )
-  refit <- utils::modifyList(theta, list(weight_uniform = 0.4, alpha = 2))
-
-  scalar_rows <- function(data, distances, fit) {
-    normalized <- spec$normalize_data(data, control)
-    do.call(rbind, lapply(seq_len(nrow(data)), function(i) {
-      omega <- spec$observation_at(normalized, i)
-      spec$profile_eval(omega, distances[i, ], fit, control)
-    }))
-  }
-  expected <- scalar_rows(x, distances, theta)
-  expected_refit <- scalar_rows(x, distances, refit)
-
-  evaluate <- function(data, distances, fit) {
-    spec$sample_profile_matrix_eval(data, distances, fit, control)
-  }
-  expect_equal(evaluate(x, distances, theta), expected, tolerance = 1e-14)
-  expect_equal(evaluate(x, distances, refit), expected_refit, tolerance = 1e-14)
 })

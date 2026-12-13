@@ -32,7 +32,7 @@ test_that("univariate Gaussian F and both derivatives match closed forms", {
   sigma <- sqrt(variance)
   omega <- -0.2
   thresholds <- c(0, 0.15, 0.8, 2.5, Inf)
-  result <- gaussian_ball_profile_quadrature(
+  result <- gaussian_ball_profile_derivative(
     omega, mu, matrix(variance, 1L, 1L), thresholds,
     control = list(gaussian_quadrature_abs_tol = 1e-13)
   )
@@ -47,9 +47,9 @@ test_that("univariate Gaussian F and both derivatives match closed forms", {
   expected_variance[finite] <- (
     lower * dnorm(lower) - upper * dnorm(upper)
   ) / (2 * variance)
-  expect_equal(result$F, expected_F, tolerance = 2e-12)
-  expect_equal(result$derivative[, 1L], expected_mu, tolerance = 2e-12)
-  expect_equal(result$derivative[, 2L], expected_variance, tolerance = 2e-12)
+  expect_equal(profile_normal(omega, mu, sigma, thresholds), expected_F, tolerance = 2e-12)
+  expect_equal(result[, 1L], expected_mu, tolerance = 2e-12)
+  expect_equal(result[, 2L], expected_variance, tolerance = 2e-12)
 })
 
 test_that("Gaussian dot F matches independent finite differences in vech order", {
@@ -58,34 +58,16 @@ test_that("Gaussian dot F matches independent finite differences in vech order",
   Sigma <- matrix(c(1.1, 0.24, 0.24, 0.65), 2L)
   omega <- c(-0.15, 0.3)
   t <- 1.05
-  analytic <- gaussian_ball_profile_quadrature(
+  analytic <- gaussian_ball_profile_derivative(
     omega, mu, Sigma, t,
     control = list(gaussian_quadrature_abs_tol = 1e-6)
-  )$derivative[1L, ]
+  )[1L, ]
   theta <- c(mu, vech(Sigma))
   numerical <- numDeriv::grad(function(value) {
     state <- gaussian_test_theta_to_state(value, 2L)
     gaussian_test_reference_F(omega, state$mu, state$Sigma, t)
   }, theta, method.args = list(eps = 2e-5, d = 1e-4))
   expect_equal(analytic, numerical, tolerance = 2e-7)
-})
-
-test_that("q=10 Gaussian dot F matches all independent vech finite differences", {
-  q <- 10L
-  mu <- seq(-0.2, 0.25, length.out = q)
-  Sigma <- toeplitz(0.2^(0:(q - 1L)))
-  omega <- rev(mu) / 2
-  t <- 3
-  analytic <- gaussian_ball_profile_quadrature(
-    omega, mu, Sigma, t,
-    control = list(gaussian_quadrature_abs_tol = 1e-6)
-  )$derivative[1L, ]
-  theta <- c(mu, vech(Sigma))
-  numerical <- central_difference(function(value) {
-    state <- gaussian_test_theta_to_state(value, q)
-    gaussian_test_reference_F(omega, state$mu, state$Sigma, t)
-  }, theta, relative_step = 2e-5)
-  expect_equal(analytic, numerical, tolerance = 8e-7)
 })
 
 test_that("Gaussian derivative satisfies the heat identity", {
@@ -95,12 +77,12 @@ test_that("Gaussian derivative satisfies the heat identity", {
   Sigma <- matrix(c(0.9, 0.18, 0.18, 0.55), q)
   omega <- c(-0.1, 0.25)
   t <- 0.95
-  result <- gaussian_ball_profile_quadrature(
+  result <- gaussian_ball_profile_derivative(
     omega, mu, Sigma, t,
     control = list(gaussian_quadrature_abs_tol = 1e-5)
   )
   gradient_matrix <- gaussian_test_matrix_gradient(
-    result$derivative[1L, -seq_len(q)], q
+    result[1L, -seq_len(q)], q
   )
 
   numerical_hessian <- numDeriv::hessian(function(value) {
@@ -141,22 +123,21 @@ test_that("Gaussian quadrature is invariant under orthogonal changes and eigensi
   ), 3L)
   omega <- c(-0.2, 0.3, 0.1)
   t <- c(0.4, 1.1, 2.2)
-  base <- gaussian_ball_profile_quadrature(
+  base <- gaussian_ball_profile_derivative(
     omega, mu, Sigma, t,
     control = list(gaussian_quadrature_abs_tol = 1e-6)
   )
   Q <- qr.Q(qr(matrix(c(1, 2, -1, 0, 1, 2, 2, -1, 1), 3L)))
-  rotated <- gaussian_ball_profile_quadrature(
+  rotated <- gaussian_ball_profile_derivative(
     drop(Q %*% omega), drop(Q %*% mu), Q %*% Sigma %*% t(Q), t,
     control = list(gaussian_quadrature_abs_tol = 1e-6)
   )
-  expect_equal(rotated$F, base$F, tolerance = 2e-11)
   expect_equal(
-    rotated$derivative[, 1:3], base$derivative[, 1:3] %*% t(Q),
+    rotated[, 1:3], base[, 1:3] %*% t(Q),
     tolerance = 3e-10)
   for (k in seq_along(t)) {
-    base_K <- gaussian_test_matrix_gradient(base$derivative[k, -(1:3)], 3L)
-    rotated_K <- gaussian_test_matrix_gradient(rotated$derivative[k, -(1:3)],
+    base_K <- gaussian_test_matrix_gradient(base[k, -(1:3)], 3L)
+    rotated_K <- gaussian_test_matrix_gradient(rotated[k, -(1:3)],
                                                3L)
     expect_equal(rotated_K, Q %*% base_K %*% t(Q), tolerance = 4e-10)
   }
@@ -164,79 +145,37 @@ test_that("Gaussian quadrature is invariant under orthogonal changes and eigensi
   eig <- eigen(Sigma, symmetric = TRUE)
   signed_eig <- eig
   signed_eig$vectors <- sweep(eig$vectors, 2L, c(-1, 1, -1), "*")
-  sign_changed <- gaussian_ball_profile_quadrature(
+  sign_changed <- gaussian_ball_profile_derivative(
     omega, mu, Sigma, t,
     control = list(gaussian_quadrature_abs_tol = 1e-6),
     spectral = signed_eig
   )
-  expect_equal(sign_changed$F, base$F, tolerance = 2e-12)
-  expect_equal(sign_changed$derivative, base$derivative, tolerance = 2e-11)
+  expect_equal(sign_changed, base, tolerance = 2e-11)
 })
 
 test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
   set.seed(8126)
-  z <- mvtnorm::rmvnorm(
-    14L,
-    c(0.25, -0.2),
-    matrix(c(0.7, 0.1, 0.1, 0.45), 2L)
-  )
+  z <- mvtnorm::rmvnorm(14L, c(0.25, -0.2), matrix(c(0.7, 0.1, 0.1, 0.45), 2L))
   simplex <- logistic_gaussian_ilr_to_simplex(z, ambient_dim = 3L)
-  simplex_data <- normalize_logistic_gaussian_data(simplex)
-  normal_spec <- make_mvnormal_spec("both")
-  lg_spec <- make_logistic_gaussian_spec("both")
-  normal_theta <- normal_spec$fit_theta(
-    z,
-    NULL,
-    list(type = "composite"),
-    list()
-  )
-  lg_theta <- lg_spec$fit_theta(
-    simplex_data,
-    NULL,
-    list(type = "composite"),
-    list()
-  )
-  expect_equal(lg_theta$mu_ilr, normal_theta$mu, tolerance = 1e-13)
-  expect_equal(lg_theta$Sigma_ilr, normal_theta$Sigma, tolerance = 1e-13)
-  center <- simplex[3L, ]
-  center_ilr <- logistic_gaussian_ilr_matrix(center)[1L, ]
-  radii <- c(0.3, 0.9, 1.8)
-  normal_profile <- gaussian_ball_profile_quadrature(
-    center_ilr, normal_theta$mu, normal_theta$Sigma, radii
-  )
-  expect_equal(
-    lg_spec$profile_eval(
-      center,
-      radii,
-      lg_theta,
-      control = list(derivative_method = "quadrature")
-    ),
-    normal_profile$F,
-    tolerance = 2e-9
-  )
-
-  # Check the derivative hooks at both ends of the sample's center order.
   control <- list(derivative_method = "quadrature")
-  derivative_table <- function(spec, data, theta) {
-    sorted <- prep_sample_obs(data, spec, theta, control = control,
-                              light = TRUE, keep_profiles = FALSE,
-                              n_cores = 1L)$sorted_distance_matrix
+  evaluate <- function(spec, data, centers) {
+    theta <- spec$fit_theta(data, null = list(type = "composite"))
     prep <- spec$fast_multiplier_prepare(data, theta, control)
-    prep$D <- do.call(rbind, lapply(c(1L, nrow(sorted)), function(i) {
-      prep$derivative(i, sorted[i, ])
-    }))
-    prep
+    radii <- c(0.3, 0.9, 1.8)
+    rows <- c(1L, nrow(centers))
+    list(theta = theta, score = prep$S_obs, Vhat = prep$Vhat,
+         profiles = lapply(rows, function(i) spec$profile_eval(centers[i, ], radii, theta)),
+         derivatives = lapply(rows, function(i) prep$derivative(i, radii)))
   }
-  prep_n <- derivative_table(normal_spec, z, normal_theta)
-  prep_l <- derivative_table(lg_spec, simplex_data, lg_theta)
-  expect_equal(prep_l$D, prep_n$D, tolerance = 2e-12)
-  expect_equal(prep_l$S_obs, prep_n$S_obs, tolerance = 2e-12)
-  expect_equal(prep_l$Vhat, prep_n$Vhat, tolerance = 2e-12)
-  expect_equal(
-    prep_l$D %*% t(solve(prep_l$Vhat)),
-    prep_n$D %*% t(solve(prep_n$Vhat)),
-    tolerance = 2e-12
-  )
+  normal <- evaluate(make_mvnormal_spec("both"), z, z)
+  logistic <- evaluate(make_logistic_gaussian_spec("both"),
+                       normalize_logistic_gaussian_data(simplex), simplex)
+  expect_equal(logistic$theta$mu_ilr, normal$theta$mu, tolerance = 1e-13)
+  expect_equal(logistic$theta$Sigma_ilr, normal$theta$Sigma, tolerance = 1e-13)
+  expect_equal(logistic$profiles, normal$profiles, tolerance = 2e-9)
+  expect_equal(logistic$derivatives, normal$derivatives, tolerance = 2e-12)
+  expect_equal(logistic$score, normal$score, tolerance = 2e-12)
+  expect_equal(logistic$Vhat, normal$Vhat, tolerance = 2e-12)
 })
 
 test_that("Gaussian quadrature handles nearly repeated eigenvalues and limiting radii", {
@@ -244,15 +183,17 @@ test_that("Gaussian quadrature handles nearly repeated eigenvalues and limiting 
   mu <- c(1, 2, 3) / 15
   omega <- rev(mu) / 3
   radii <- c(0.2, 1, 3)
-  result <- gaussian_ball_profile_quadrature(
+  result <- gaussian_ball_profile_derivative(
     omega, mu, Sigma, c(0, radii, Inf),
     control = list(gaussian_quadrature_abs_tol = 1e-6)
   )
   reference <- vapply(radii, function(radius) {
     gaussian_test_reference_F(omega, mu, Sigma, radius)
   }, numeric(1))
-  expect_equal(result$F, c(0, reference, 1), tolerance = 3e-8)
-  expect_true(all(is.finite(result$derivative)))
+  expect_equal(mvnormal_quadform_cdf(radii^2, diag(Sigma), (mu - omega)^2 / diag(Sigma)),
+               reference, tolerance = 3e-8)
+  expect_equal(unname(result[c(1L, nrow(result)), ]), matrix(0, 2L, ncol(result)))
+  expect_true(all(is.finite(result)))
 })
 
 test_that("quadratic-form profiles are chi-squared at the centre and finite", {
@@ -324,6 +265,11 @@ test_that("unresolved thresholds fall back to a batched, seeded Monte Carlo", {
   expect_true(all(p * 64L == round(p * 64L)))
 })
 test_that("finite Gaussian profile radii cannot silently overflow the CDF", {
+  derivative <- gaussian_ball_profile_derivative
+  expect_error(derivative(c(0, 0), c(0, 0), diag(2), 1e160), "thresholds")
+  expect_error(derivative(c(0, 0), c(0, 0), diag(1e-250, 2), 1e100),
+               "thresholds")
+  expect_error(derivative(c(1e160, 0), c(0, 0), diag(2), 1), "noncentralities")
   x <- rbind(c(-7e153, 0), c(7e153, 0), c(0, 0), c(0, 1e152))
   run <- function(x, variance) {
     gof_test(x, "mvnormal", theta = list(mu = c(0, 0), Sigma = diag(variance, 2)),

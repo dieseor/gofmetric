@@ -314,13 +314,11 @@ spherical_time_temporal_canonicalize_beta <- function(beta) {
   beta <- lapply(beta[c("w", "alpha1", "beta1", "alpha2", "beta2")], as.numeric)
   means <- c(beta$alpha1 / (beta$alpha1 + beta$beta1),
              beta$alpha2 / (beta$alpha2 + beta$beta2))
-  swapped <- means[[1L]] > means[[2L]]
-  if (swapped) {
+  if (means[[1L]] > means[[2L]]) {
     beta <- list(w = 1 - beta$w, alpha1 = beta$alpha2, beta1 = beta$beta2,
                  alpha2 = beta$alpha1, beta2 = beta$beta1)
   }
-  c(beta, list(mean1 = min(means), mean2 = max(means),
-               component_swapped = swapped))
+  beta
 }
 # control$theta_start of the spatial fit
 spherical_time_spatial_validate_gamma <- function(gamma) {
@@ -356,7 +354,7 @@ spherical_time_temporal_start_betas <- function(s) {
   candidates <- list()
   for (split_prob in c(0.2, 0.35, 0.5, 0.65, 0.8)) {
     group1 <- s <= quantile(s, probs = split_prob, names = FALSE)
-    if (all(group1) || !any(group1)) next
+    if (all(group1)) next
     comp1 <- moment_match(s[group1])
     comp2 <- moment_match(s[!group1])
     candidates[[length(candidates) + 1L]] <- spherical_time_temporal_canonicalize_beta(list(

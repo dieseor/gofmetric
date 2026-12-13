@@ -135,9 +135,7 @@ prep_vmf_fast <- function(data, theta_hat, control, distance_type) {
     }
   )
 }
-make_vmf_spec <- function(distance_type = c("chordal", "geodesic")) {
-  distance_type <- match.arg(distance_type)
-
+make_vmf_spec <- function(distance_type = "chordal") {
   new_model_spec(
     name = sprintf("vmf_%s", distance_type),
     fit_theta = fit_vmf_theta,
@@ -259,10 +257,7 @@ prep_vmf_fixed_kappa_fast <- function(data, theta_hat, control,
     }
   )
 }
-make_vmf_fixed_kappa_spec <- function(kappa,
-                                      distance_type = c(
-                                        "chordal", "geodesic")) {
-  distance_type <- match.arg(distance_type)
+make_vmf_fixed_kappa_spec <- function(kappa, distance_type = "chordal") {
   modifyList(make_vmf_spec(distance_type), list(
     name = sprintf("vmf_fixed_kappa_%s", distance_type),
     fit_theta = function(...) fit_vmf_fixed_kappa_theta(..., kappa = kappa),

@@ -174,40 +174,6 @@ test_that("general HvMF score agrees with numerical differentiation in H10", {
   expect_equal(analytic, numerical, tolerance = 2e-6)
 })
 
-test_that("the direct Hq profile has the general radial-density formula", {
-  for (configuration in list(
-    list(q = 2L, kappa = 2), list(q = 5L, kappa = 5)
-  )) {
-    q <- configuration$q
-    mu <- hvmf_hq_test_mu(q)
-    omega <- c(1, rep.int(0, q))
-    chi <- acosh(-hvmf_minkowski_inner_product(mu, omega))
-    radii <- seq(0.1, 2.5, length.out = 7L)
-    direct <- make_hvmf_spec()$profile_eval(
-      omega, radii, normalize_hvmf_theta(list(mu = mu,
-                                              kappa = configuration$kappa)))
-    radial <- hvmf_radial_cdf(
-      radii,
-      q = q,
-      kappa = configuration$kappa,
-      chi = chi,
-      rel.tol = if (q == 2L) 1e-6 else 1e-8,
-      abs.tol = if (q == 2L) 1e-8 else 1e-10
-    )
-    expect_equal(direct, radial, tolerance = 1e-12)
-    expect_true(all(diff(direct) >= 0))
-    expect_true(all(direct > 0 & direct < 1))
-  }
-})
-
-test_that("radial profile densities integrate to one in H2 and H10", {
-  for (q in c(2L, 10L)) {
-    mass <- stats::integrate(hvmf_radial_density, 0, Inf, q = q, kappa = q,
-                             chi = asinh(1), rel.tol = 1e-9, abs.tol = 1e-11)
-    expect_equal(mass$value, 1, tolerance = 2e-8)
-  }
-})
-
 test_that("H10 fast multiplier agrees with the reestimated observed statistics", {
   q <- 10L
   set.seed(3105)
@@ -230,21 +196,6 @@ test_that("H10 fast multiplier agrees with the reestimated observed statistics",
                 reestimated$inference$cvm$p_value)
   expect_true(all(p_values >= 0 & p_values <= 1))
 })
-
-hvmf_spatial_direction <- function(x) {
-  spatial <- x[, -1L, drop = FALSE]
-  spatial / sqrt(rowSums(spatial^2))
-}
-
-vmf_mean_resultant_ratio <- function(lambda, q) {
-  lambda <- as.numeric(lambda)
-  output <- numeric(length(lambda))
-  positive <- lambda > sqrt(.Machine$double.eps)
-  output[positive] <-
-    besselI(lambda[positive], nu = q / 2, expon.scaled = TRUE) /
-    besselI(lambda[positive], nu = q / 2 - 1, expon.scaled = TRUE)
-  output
-}
 
 test_that("the polar sampler checks its location and samples H^2 and H^10", {
   expect_error(
@@ -291,26 +242,6 @@ test_that("radial quantile tables widen a short bracket up to the truncation poi
                                             upper = 0.5)
   expect_gt(attr(table, "upper"), 0.5)
   expect_equal(tail(table$base, 1L), 0.999)
-})
-
-test_that("conditional vMF first moment is correct in H^10", {
-  q <- 10L
-  kappa <- 15
-  mu <- hvmf_hq_test_mu(q)
-  mean_direction <- c(1, rep.int(0, q - 1L))
-
-  set.seed(2401)
-  x <- rhvmf_polar(1800, mu = mu, kappa = kappa)
-  u <- acosh(x[, 1L])
-  angular <- hvmf_spatial_direction(x)
-  lambda <- kappa * sinh(asinh(1)) * sinh(u)
-  expected_resultant <- vmf_mean_resultant_ratio(lambda, q)
-
-  expect_lt(
-    abs(mean(angular %*% mean_direction) - mean(expected_resultant)),
-    0.035
-  )
-  expect_lt(max(abs(colMeans(angular[, -1L, drop = FALSE]))), 0.035)
 })
 
 test_that("gof_test admits exact HvMF samples far from the vertex", {

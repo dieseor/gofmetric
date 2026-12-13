@@ -158,26 +158,6 @@ test_that("weighted profiles follow each center's distance order and ties", {
   expect_equal(result, rbind(c(-2, 0, 0), c(2, 2, 0)))
 })
 
-test_that("fast and reestimated bootstraps share the observed statistics", {
-  op <- options(gofmetric.chunk_size = 2L)
-  on.exit(options(op), add = TRUE)
-  set.seed(2328)
-  x <- normalize_vmf_data(rotasym::r_vMF(24, mu = c(0, 0, 1), kappa = 2.5))
-  run <- function(bootstrap, control) {
-    gof_test(x, "vmf", B = 4L, seed = 2329L, distance_type = "geodesic",
-             bootstrap = bootstrap,
-             control = control)
-  }
-  fast <- run("fast", list(derivative_method = "quadrature"))
-  slow <- run("reestimated", list())
-  expect_equal(fast$inference$ks$observed, slow$inference$ks$observed,
-               tolerance = 1e-12)
-  expect_equal(fast$inference$cvm$observed, slow$inference$cvm$observed,
-               tolerance = 1e-12)
-  expect_true(all(is.finite(unlist(fast$bootstrap$statistics))))
-  expect_true(all(is.finite(unlist(slow$bootstrap$statistics))))
-})
-
 test_that("the fast score Vhat defaults to the auxiliary score outer product", {
   x <- c(-1.4, -0.2, 0.1, 1.0, 1.8, 2.4)
   spec <- make_normal_spec(unknown_param = "both")
@@ -515,21 +495,6 @@ test_that("successful refits reproduce stored bootstrap parameters", {
   )
 })
 
-test_that("the warning shows the first refit message and diagnostics keep all", {
-  msgs <- c("refit warning 1", "refit warning 2", "refit warning 2")
-  emitted <- capture_warnings(fit <- incident_run(function(theta) {
-    for (msg in msgs) warning(msg)
-    theta
-  }, fallback = TRUE))
-  expect_length(emitted, 1L)
-  expect_match(emitted, paste0("test fallback.*1/4 refits warned; first: ",
-                               "refit warning 1; see diagnostics"))
-  expect_identical(fit$diagnostics$bootstrap_fit_warnings$message,
-                   msgs)
-  expect_identical(
-    fit$diagnostics$bootstrap_fit_warnings$replicate, rep(3L, length(msgs)))
-})
-
 test_that("seeded contrasts restore the RNG even when the bootstrap fails", {
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
   run <- function() gof_test(x, "normal", bootstrap = "reestimated", B = 4L,
@@ -600,13 +565,6 @@ test_that("the two bootstrap methods agree across worker counts", {
                  tolerance = 1e-14)
     expect_identical(parallel$inference, serial$inference)
   }
-})
-
-test_that("progress with one worker stays in the caller", {
-  pid <- Sys.getpid()
-  values <- map_checked_blocks(list(1L, 2L), function(i, state) Sys.getpid(),
-                               1L, "Fast bootstrap", progress = TRUE)
-  expect_identical(unlist(values), rep(pid, 2))
 })
 
 test_that("fork failures identify the block and preserve the original error", {

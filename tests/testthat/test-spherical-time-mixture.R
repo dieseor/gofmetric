@@ -40,7 +40,8 @@ test_that("two-beta time law is normalized, canonically ordered, and has analyti
   eta <- joint_test_beta()
   quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 64L)
   expect_equal(sum(quadrature$weights), 1, tolerance = 1e-12)
-  expect_lte(eta$mean1, eta$mean2)
+  expect_lte(eta$alpha1 / (eta$alpha1 + eta$beta1),
+             eta$alpha2 / (eta$alpha2 + eta$beta2))
 
   high_precision <- integrate(
     function(s) exp(s) *
