@@ -1,6 +1,6 @@
 multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
                                      n_cores, seed, bootstrap_method, keep,
-                                     control) {
+                                     control, multipliers = NULL) {
   # Arguments are validated by gof_test()
   # Restore the caller's RNG state when a seed is supplied
   if (!is.null(seed)) {
@@ -42,8 +42,34 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   # replicate per row, drawn row by row, and the weights zeta_i / zeta_bar of
   # the bootstrap measure P_n^*. The length is a double: B * n can overflow an
   # integer.
-  W <- matrix(rexp(as.double(B) * n), nrow = B, ncol = n, byrow = TRUE)
-  W <- W / rowMeans(W)
+  if (is.null(multipliers)) {
+    W <- matrix(rexp(as.double(B) * n), nrow = B, ncol = n, byrow = TRUE)
+    means <- rowMeans(W)
+    multiplier <- list(name = "Exp(1)", mean = 1, sd = 1)
+  } else {
+    W <- matrix(0, nrow = B, ncol = n)
+    for (b in seq_len(B)) {
+      draw <- multipliers$generator(n)
+      if ((!is.numeric(draw) && !is.logical(draw)) || !is.null(dim(draw)) ||
+          length(draw) != n || any(!is.finite(draw)) || any(draw < 0)) {
+        stop("multipliers$generator(n) must return n finite nonnegative numbers.",
+             call. = FALSE)
+      }
+      W[b, ] <- draw
+    }
+    means <- rowMeans(W)
+    zero <- which(means == 0)
+    means[zero[rowSums(W[zero, , drop = FALSE] != 0) == 0]] <- 1
+    if (any(!is.finite(means) | means <= 0)) {
+      stop("The multiplier means are not positive and finite; rescale the generator.",
+           call. = FALSE)
+    }
+    multiplier <- list(name = multipliers[["name"]] %||% "custom",
+                       mean = as.numeric(multipliers$mean),
+                       sd = as.numeric(multipliers$sd))
+  }
+  W <- W / means
+  scale_factor <- multiplier$mean / multiplier$sd
 
   # Bootstrap statistics: fast (one fit, blocks of 100 replicates) or
   # reestimated (one fit per replicate, one block per worker, or about eight
@@ -55,24 +81,26 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
     stream_prep <- prep_fast_sample_stream(fast_prep, prep, spec, data,
                                            control)
     chunk_size <- 100L
-    worker <- function(i) {
-      fast_sample_ks_cvm_stats_cpp(W[blocks[[i]], , drop = FALSE] - 1,
-                                   stream_prep)
-    }
+    worker <- run_fast_weight_block
+    state <- list(prep = stream_prep, scale_factor = scale_factor)
   } else {
     fast_prep <- NULL
     chunk_size <- ceiling(B / if (progress) 8L * n_cores else n_cores)
-    worker <- function(i) {
-      run_bootstrap_chunk(W[blocks[[i]], , drop = FALSE], blocks[[i]], spec,
-                          data, null, control, prep, keep$bootstrap_thetas,
-                          theta_hat)
-    }
+    worker <- run_refit_weight_block
+    state <- list(spec = spec, data = data, null = null, control = control,
+                  prep = prep[c("order_matrix", "rank_matrix", "distance_matrix",
+                                "empirical_profile", "theoretical_profile")],
+                  keep_thetas = keep$bootstrap_thetas, theta_start = theta_hat,
+                  scale_factor = scale_factor)
   }
   chunk_size <- getOption("gofmetric.chunk_size") %||% chunk_size
   blocks <- split(seq_len(B), ceiling(seq_len(B) / chunk_size))
   results <- map_checked_blocks(
     blocks, worker, n_cores,
-    if (use_fast) "Fast bootstrap" else "Reestimated bootstrap", progress)
+    if (use_fast) "Fast bootstrap" else "Reestimated bootstrap", progress,
+    state = state, payload = function(rows) {
+      list(weights = W[rows, , drop = FALSE], rows = rows)
+    })
 
   ## Inference
   # Gather the replicates of all workers
@@ -93,6 +121,7 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
       theta_star = unlist(lapply(results, `[[`, "theta"), recursive = FALSE,
                           use.names = FALSE),
       B = B,
+      multiplier = multiplier,
       requested = bootstrap_method,
       used = if (use_fast) "fast" else "reestimated",
       fallback = fallback,
@@ -107,7 +136,7 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
       null_type = null$type,
       spec_name = spec$name,
       vhat_method = fast_prep$vhat_method,
-      Vhat_rcond = if (use_fast) rcond(fast_prep$Vhat),
+      Vhat_rcond = if (use_fast) stream_prep$Vhat_rcond,
       derivative_mc_size = fast_prep$derivative_mc_size,
       derivative_mc_seed = fast_prep$derivative_mc_seed
     ))
@@ -131,6 +160,16 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   result
 }
 
+run_fast_weight_block <- function(job, state) {
+  fast_sample_ks_cvm_stats_cpp(job$weights - 1, state$prep, state$scale_factor)
+}
+
+run_refit_weight_block <- function(job, state) {
+  run_bootstrap_chunk(job$weights, job$rows, state$spec, state$data, state$null,
+                      state$control, state$prep, state$keep_thetas,
+                      state$theta_start, state$scale_factor)
+}
+
 save_rng_state <- function() {
   had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
   if (had_seed) {
@@ -147,19 +186,33 @@ save_rng_state <- function() {
 # Order of the distances in each row, the sorted distances and, for each
 # sorted distance, the position of the last distance tied with it: the number
 # of distances in the row that do not exceed it
-sort_distance_matrix_rows <- function(distance_matrix) {
-  order_matrix <- t(apply(distance_matrix, 1L, order))
-  sorted <- matrix(distance_matrix[cbind(c(row(order_matrix)),
-                                         c(order_matrix))],
-                   nrow = nrow(order_matrix))
+sort_distance_matrix_rows <- function(distance_matrix, ties = TRUE) {
+  nr <- nrow(distance_matrix)
+  nc <- ncol(distance_matrix)
+  order_matrix <- matrix(0L, nr, nc)
+  sorted <- matrix(0, nr, nc)
+  tie_end_matrix <- if (ties) matrix(0L, nr, nc)
+  for (i in seq_len(nr)) {
+    distances <- distance_matrix[i, ]
+    ordered <- order(distances)
+    order_matrix[i, ] <- ordered
+    sorted_row <- distances[ordered]
+    sorted[i, ] <- sorted_row
+    if (ties) tie_end_matrix[i, ] <- findInterval(sorted_row, sorted_row)
+  }
   list(order_matrix = order_matrix, sorted_distance_matrix = sorted,
-       tie_end_matrix = t(apply(sorted, 1L, function(x) findInterval(x, x))))
+       tie_end_matrix = tie_end_matrix)
+}
+
+run_checked_block <- function(job, worker, state) {
+  tryCatch(list(value = worker(job, state)), error = identity)
 }
 
 # Workers never draw from the global RNG stream: forked workers keep the
 # caller's state (mc.set.seed = FALSE)
 map_checked_blocks <- function(blocks, worker, n_cores, label,
-                               progress = FALSE) {
+                               progress = FALSE, state = NULL,
+                               payload = identity) {
   ids <- seq_along(blocks)
   sizes <- lengths(blocks)
   cores <- min(n_cores, length(ids))
@@ -167,12 +220,22 @@ map_checked_blocks <- function(blocks, worker, n_cores, label,
   # normal generator (Monte Carlo rescue) and matrix product. A user-supplied
   # generator lives in the caller's DLL, so it runs serially.
   cl <- NULL
-  if (cores > 1L && .Platform$OS.type != "unix") {
+  if (cores > 1L && (.Platform$OS.type != "unix" ||
+                     isTRUE(getOption("gofmetric.psock")))) {
     if (RNGkind()[[2L]] == "user-supplied") {
       cores <- 1L
     } else {
       cl <- parallel::makeCluster(cores)
-      on.exit(parallel::stopCluster(cl), add = TRUE)
+      on.exit({
+        # A lost connection must leave the original error and let us close
+        # every other worker.
+        for (i in seq_along(cl)) {
+          if (inherits(try(parallel::stopCluster(cl[i]), silent = TRUE),
+                       "try-error")) {
+            try(close(cl[[i]]$con), silent = TRUE)
+          }
+        }
+      }, add = TRUE)
       # .libPaths would be sent as a copy of its closure; eval() runs the
       # worker's own
       parallel::clusterCall(cl, eval, call(".libPaths", .libPaths()))
@@ -187,8 +250,7 @@ map_checked_blocks <- function(blocks, worker, n_cores, label,
     on.exit(close(pb), add = TRUE)
     cat("\n[bootstrap] ", file = stderr())
   }
-  run <- function(i) tryCatch(list(index = i, value = worker(i)),
-                              error = identity)
+  run <- function(i) run_checked_block(payload(blocks[[i]]), worker, state)
   results <- vector("list", length(ids))
   completed <- 0L
   store <- function(i, item) {
@@ -223,7 +285,9 @@ map_checked_blocks <- function(blocks, worker, n_cores, label,
       batch <- if (is.null(cl)) {
         parallel::mclapply(wave, run, mc.cores = cores, mc.set.seed = FALSE)
       } else {
-        parallel::parLapply(cl, wave, run)
+        jobs <- lapply(blocks[wave], payload)
+        parallel::parLapply(cl, jobs, run_checked_block, worker = worker,
+                            state = state)
       }
       for (k in seq_along(wave)) store(wave[[k]], batch[[k]])
     }
@@ -242,7 +306,9 @@ prep_sample_obs <- function(data, spec, theta_hat, control, light,
   prep <- sort_distance_matrix_rows(distance_matrix)
   n <- nrow(distance_matrix)
   # Back from the sorted to the original order of each row
-  unsorted <- c(row(distance_matrix) + (prep$order_matrix - 1L) * n)
+  if (!light || keep_profiles) {
+    unsorted <- c(row(distance_matrix) + (prep$order_matrix - 1L) * n)
+  }
   unsort <- function(x) replace(x, unsorted, x)
 
   if (!light) {
@@ -263,16 +329,10 @@ prep_sample_obs <- function(data, spec, theta_hat, control, light,
 
   evaluate <- spec$sample_profile_sorted_block(data, theta_hat, control)
   row_blocks <- split(seq_len(n), ceiling(seq_len(n) / 64L))
-  observed_block <- function(i) {
-    rows <- row_blocks[[i]]
-    theoretical <- evaluate(prep$sorted_distance_matrix, rows)
-    process <- sqrt(n) * (prep$tie_end_matrix[rows, , drop = FALSE] / n -
-                            theoretical)
-    list(ks = max(abs(process)), cvm_sum = sum(process^2),
-         theoretical = if (keep_profiles) theoretical)
-  }
-  blocks <- map_checked_blocks(row_blocks, observed_block, n_cores,
-                               "Observed-profile")
+  state <- list(evaluate = evaluate, radii = prep$sorted_distance_matrix,
+                ties = prep$tie_end_matrix, n = n, keep_profiles = keep_profiles)
+  blocks <- map_checked_blocks(row_blocks, run_observed_block, n_cores,
+                               "Observed-profile", state = state)
   prep$ks <- max(vapply(blocks, `[[`, numeric(1L), "ks"))
   prep$cvm <- sum(vapply(blocks, `[[`, numeric(1L), "cvm_sum")) / (n * n)
   if (keep_profiles) {
@@ -281,6 +341,14 @@ prep_sample_obs <- function(data, spec, theta_hat, control, light,
       blocks, `[[`, "theoretical")))
   }
   prep
+}
+
+run_observed_block <- function(rows, state) {
+  theoretical <- state$evaluate(state$radii, rows)
+  process <- sqrt(state$n) *
+    (state$ties[rows, , drop = FALSE] / state$n - theoretical)
+  list(ks = max(abs(process)), cvm_sum = sum(process^2),
+       theoretical = if (state$keep_profiles) theoretical)
 }
 # Weighted empirical profiles at the sample points: running sums of `weights`
 # along the distance order of each row, read at the ranks. The running sum
@@ -298,7 +366,7 @@ weighted_sample_profile_rows <- function(order_matrix, rank_matrix, weights) {
 
 run_bootstrap_chunk <- function(weight_chunk, replicate_indices, spec, data,
                                 null, control, prep, keep_thetas,
-                                theta_start) {
+                                theta_start, scale_factor = 1) {
   n_reps <- nrow(weight_chunk)
   n <- ncol(weight_chunk)
   composite_null <- null$type == "composite"
@@ -321,11 +389,12 @@ run_bootstrap_chunk <- function(weight_chunk, replicate_indices, spec, data,
   tryCatch(for (b in seq_len(n_reps)) {
     replicate_index <- replicate_indices[[b]]
     normalized_weights <- weight_chunk[b, ]
+    zero_measure <- !any(normalized_weights > 0)
 
     stage <- "reestimation"
     if (composite_null) {
       bootstrap_fit_warnings <- character()
-      theta_star <- withCallingHandlers({
+      theta_star <- if (zero_measure) theta_start else withCallingHandlers({
         fit <- spec$fit_theta(data = data, weights = normalized_weights,
                               null = null, control = bootstrap_control)
         warn_bootstrap_optim(fit$opt)
@@ -348,12 +417,14 @@ run_bootstrap_chunk <- function(weight_chunk, replicate_indices, spec, data,
     stage <- "profile/statistic evaluation"
     f_star_sample <- weighted_sample_profile_rows(
       prep$order_matrix, prep$rank_matrix, normalized_weights)
-    f_theta_star_sample <- if (composite_null) {
+    f_theta_star_sample <- if (composite_null && zero_measure) {
+      prep$theoretical_profile
+    } else if (composite_null) {
       spec$sample_profile_matrix_eval(data, prep$distance_matrix, theta_star,
                                       control)
     } else 0
-    process_star_sample <- sqrt(n) *
-      ((f_star_sample - f_theta_star_sample) - observed_difference)
+    process_star_sample <- scale_factor * (sqrt(n) *
+      ((f_star_sample - f_theta_star_sample) - observed_difference))
     ks_values[b] <- max(abs(process_star_sample))
     cvm_values[b] <- mean(process_star_sample^2)
   }, error = function(e) {

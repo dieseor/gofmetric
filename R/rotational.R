@@ -85,7 +85,7 @@ rotational_s2_points <- function(z, phi, mu) {
 # TRUE the sample profiles come from the Gram matrix: both distances decrease
 # in x'y.
 make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
-                                 gram = TRUE, ...) {
+                                 gram = TRUE, monotone = TRUE, ...) {
   spec <- new_model_spec(
     name = paste(name, distance_type, sep = "_"),
     fit_theta = fit_theta,
@@ -96,7 +96,7 @@ make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
       r <- sum(as.numeric(omega) * theta$mu)
       sphere_rotational_profile(t, distance_type, function(t, x) {
         drop(profile_rows(matrix(x, nrow = 1L), r, theta, control))
-      })
+      }, monotone = monotone)
     },
     normalize_data = normalize_s2_data,
     ...
@@ -135,7 +135,8 @@ prep_rotational_fast <- function(data, theta_hat, control, axial_scores,
 # Profile on S^2 at the radii t_values: 0 up to 0 and 1 from the diameter on.
 # In between it is value(t, x) at the radii t and their dot-product thresholds
 # x, made monotone in t.
-sphere_rotational_profile <- function(t_values, distance_type, value) {
+sphere_rotational_profile <- function(t_values, distance_type, value,
+                                      monotone = TRUE) {
   t_values <- as.numeric(t_values)
   upper_bound <- if (identical(distance_type, "geodesic")) pi else 2
   out <- numeric(length(t_values))
@@ -148,8 +149,7 @@ sphere_rotational_profile <- function(t_values, distance_type, value) {
   t <- t_values[active]
   out[active] <- value(t, sphere_distance_to_dot_threshold(
     t, distance_type = distance_type))
-  small_circle_monotone_clip(t_values = t_values, values = out,
-                             upper_bound = upper_bound)
+  if (monotone) small_circle_monotone_clip(t_values, out, upper_bound) else out
 }
 # Sample profile matrix from its rows at the Gram matrix dot_products, made
 # monotone in the geodesic distances of each row

@@ -170,7 +170,8 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     Rcpp::NumericMatrix score_block,
     Rcpp::IntegerMatrix obs_order_matrix,
     Rcpp::IntegerMatrix tie_end_matrix,
-    Rcpp::NumericMatrix correction_matrix) {
+    Rcpp::NumericMatrix correction_matrix,
+    double scale_factor = 1.0) {
   const int n_reps = centered_weights.nrow();
   const int n = centered_weights.ncol();
   const int n_centers = obs_order_matrix.nrow();
@@ -237,8 +238,9 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
           // Scale the difference between the ball weight sum and the
           // profile derivative correction by 1 / sqrt(n).
           const double process =
-            (running[static_cast<std::size_t>(rep)] - correction_column[rep]) /
-            root_n;
+            scale_factor *
+            ((running[static_cast<std::size_t>(rep)] - correction_column[rep]) /
+             root_n);
           const double absolute_process = std::abs(process);
           if (absolute_process > ks[rep]) {
             ks[rep] = absolute_process;

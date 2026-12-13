@@ -362,3 +362,16 @@ test_that("unresolved thresholds fall back to a batched, seeded Monte Carlo", {
   expect_true(p[1L] < p[3L])
   expect_true(all(p * 64L == round(p * 64L)))
 })
+test_that("finite Gaussian profile radii cannot silently overflow the CDF", {
+  x <- rbind(c(-7e153, 0), c(7e153, 0), c(0, 0), c(0, 1e152))
+  run <- function(x, variance) {
+    gof_test(x, "mvnormal", theta = list(mu = c(0, 0), Sigma = diag(variance, 2)),
+             B = 2L, seed = 1L, keep = list(observed_profiles = TRUE))
+  }
+  expect_error(run(x, 8e307), "Quadratic-form thresholds must be finite")
+  scaled <- x / sqrt(8e307)
+  fit <- run(scaled, 1)
+  reference <- pchisq(sum((scaled[1L, ] - scaled[2L, ])^2),
+                     df = 2, ncp = sum(scaled[1L, ]^2))
+  expect_equal(fit$observed$ks$theoretical_profile[1L, 2L], reference)
+})

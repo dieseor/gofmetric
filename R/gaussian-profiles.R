@@ -240,6 +240,11 @@ gaussian_ball_profile_quadrature <- function(omega, mu, Sigma, t_values,
 # Sum of lambda_j chi^2_1(delta_j) at thresholds q, with the weights scaled by
 # their maximum and the repeated ones merged into h degrees of freedom
 mvnormal_quadform_canonicalize <- function(q, lambda, delta) {
+  if (any(!is.finite(q))) stop("Quadratic-form thresholds must be finite.")
+  if (any(!is.finite(lambda) | lambda <= 0) || any(!is.finite(delta))) {
+    stop("Quadratic-form eigenvalues must be positive and finite and ",
+         "noncentralities must be finite.")
+  }
   scale <- max(lambda)
   lambda <- lambda / scale
   q <- q / scale
@@ -251,6 +256,7 @@ mvnormal_quadform_canonicalize <- function(q, lambda, delta) {
   lambda <- lambda[starts]
   h <- as.numeric(tabulate(groups))
   delta <- as.numeric(rowsum(delta, group = groups, reorder = FALSE)[, 1L])
+  if (any(!is.finite(delta))) stop("Quadratic-form noncentralities must be finite.")
   lambda_min <- min(lambda)
   list(
     q = q,
@@ -365,9 +371,13 @@ evaluate_mvnorm_profile <- function(shift_matrix, t_matrix, g, control) {
   null_const <-
     if (any(!positive_idx)) rowSums(nu[, !positive_idx, drop = FALSE]^2) else
       rep.int(0, nrow(nu))
-  threshold_sq <- t_matrix^2 - matrix(
+  radii_sq <- t_matrix^2
+  if (any(!is.finite(radii_sq))) {
+    stop("Quadratic-form thresholds must be finite.")
+  }
+  threshold_sq <- radii_sq - matrix(
     null_const, nrow(t_matrix), ncol(t_matrix))
-  positive <- threshold_sq >= -sqrt(.Machine$double.eps) * t_matrix^2
+  positive <- threshold_sq >= -sqrt(.Machine$double.eps) * radii_sq
   output <- matrix(0, nrow(t_matrix), ncol(t_matrix))
   if (!any(positive_idx)) {
     output[positive] <- 1

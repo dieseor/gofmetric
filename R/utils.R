@@ -48,6 +48,9 @@ new_model_spec <- function(name, fit_theta, distance_matrix, profile_eval,
     # Evaluator of the profiles at the sample points `rows` with their sorted
     # radii, the rows of `radii`
     sample_profile_sorted_block = function(data, theta, control) {
+      force(data)
+      force(theta)
+      force(control)
       function(radii, rows) profile_rows(data, radii, theta, control, rows)
     },
     # Reason to refit instead of using the fast bootstrap, or NULL

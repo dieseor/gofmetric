@@ -259,7 +259,7 @@ test_that("fast corrections are unchanged by caching and workers", {
     expect_identical(uncached$inference, cached$inference)
     cached
   }
-  # Deterministic corrections, always precomputed
+  # Deterministic corrections
   set.seed(1310L)
   x <- mvtnorm::rmvnorm(n = 10L, mean = c(0, 0), sigma = diag(2))
   sphere <- cbind(x, 2)
@@ -292,6 +292,18 @@ test_that("fast corrections are unchanged by caching and workers", {
                        cached$bootstrap$statistics)
       expect_identical(parallel$inference, cached$inference)
     }
+  }
+})
+
+test_that("correction cache limits apply to both derivative methods", {
+  for (field in c("derivative", "Psi_aux_solved")) {
+    prep <- list(obs_order_matrix = matrix(0L, 501L, 501L),
+                 S_obs = matrix(0, 501L, 1L))
+    prep[[field]] <- matrix(0, 1L, 1L)
+    expect_null(build_fast_sample_correction_cache(prep))
+    prep$obs_order_matrix <- matrix(0L, 500L, 500L)
+    prep$S_obs <- matrix(0, 500L, 68L) # 500^2 * 68 doubles exceeds 128 MiB
+    expect_null(build_fast_sample_correction_cache(prep))
   }
 })
 
@@ -624,7 +636,7 @@ test_that("the two bootstrap methods agree across worker counts", {
 
 test_that("progress with one worker stays in the caller", {
   pid <- Sys.getpid()
-  values <- map_checked_blocks(list(1L, 2L), function(i) Sys.getpid(),
+  values <- map_checked_blocks(list(1L, 2L), function(i, state) Sys.getpid(),
                                1L, "Fast bootstrap", progress = TRUE)
   expect_identical(unlist(values), rep(pid, 2))
 })
@@ -633,14 +645,14 @@ test_that("fork failures identify the block and preserve the original error", {
   skip_on_os("windows")
   blocks <- as.list(1:4)
   for (progress in c(FALSE, TRUE)) {
-    expect_error(map_checked_blocks(blocks, function(i) {
+    expect_error(map_checked_blocks(blocks, function(i, state) {
       if (i == 2L) stop("worker sentinel")
       i
     }, 2L, "Fast bootstrap", progress), "Fast bootstrap block 2 failed: worker sentinel")
   }
   pid <- Sys.getpid()
   # Simulate a worker disappearing before it transmits its result.
-  lost <- function(i) {
+  lost <- function(i, state) {
     if (Sys.getpid() != pid && i == 2L) tools::pskill(Sys.getpid())
     i
   }
@@ -649,6 +661,27 @@ test_that("fork failures identify the block and preserve the original error", {
     expect_error(suppressWarnings(map_checked_blocks(
       blocks, lost, 2L, "Fast bootstrap", progress)),
                  "Fast bootstrap block 2: missing")
+  }
+})
+
+test_that("PSOCK preserves bootstrap blocks, observed profiles and the RNG", {
+  skip_on_cran()
+  skip_if_not(dir.exists(file.path(getNamespaceInfo("gofmetric", "path"), "Meta")),
+              "PSOCK needs an installed build")
+  old <- options(gofmetric.psock = TRUE, gofmetric.chunk_size = 1L)
+  on.exit(options(old), add = TRUE)
+  set.seed(76L)
+  x <- round(rnorm(70L), 1)
+  before <- .Random.seed
+  for (method in c("fast", "reestimated")) {
+    run <- function(cores) {
+      gof_test(x, "normal", bootstrap = method, n_cores = cores, B = 4L,
+               seed = 41L, keep = list(observed_profiles = TRUE,
+                                       bootstrap_thetas = TRUE),
+               control = if (method == "fast") list(derivative_mc_size = 32L))
+    }
+    expect_identical(run(2L), run(1L))
+    expect_identical(.Random.seed, before)
   }
 })
 

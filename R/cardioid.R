@@ -121,7 +121,7 @@ make_cardioid_spec <- function(k, distance_type) {
     profile_rows = function(x, r, theta, control) {
       1 - p_proj_car_gamma(x, theta$rho, theta$k, length(theta$mu), r)
     },
-    gram = FALSE,
+    gram = FALSE, monotone = FALSE,
     fast_multiplier_fallback = function(theta_hat) {
       if (abs(theta_hat$rho) <= 1e-8) "cardioid_rho_zero_nonidentification"
     },

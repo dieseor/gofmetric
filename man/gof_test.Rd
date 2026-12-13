@@ -66,6 +66,7 @@ are described below.
     null was re-estimated, including after a fallback. Otherwise
     \code{NULL}.}
     \item{\code{B}}{number of replicates.}
+    \item{\code{multiplier}}{distribution name, mean and standard deviation.}
     \item{\code{requested}, \code{used}}{requested and effective bootstrap
     methods, as character strings.}
     \item{\code{fallback}, \code{fallback_reason}}{logical flag indicating
@@ -100,8 +101,7 @@ Kolmogorov--Smirnov (KS) and Cramér--von Mises (CvM)
 goodness-of-fit tests comparing empirical and null distance profiles, with
 multiplier bootstrap calibration (Serrano et al., 2026). The KS statistic
 takes the supremum over balls centered at the sample points with radii the
-observed distances, and the bootstrap multipliers are mean-one exponential
-weights.
+observed distances. The default bootstrap multipliers are Exp(1) weights.
 }
 \details{
 For a simple null, \code{"reestimated"} keeps the specified
@@ -230,6 +230,12 @@ are rejected.
   \code{Sigma_ilr}, as appropriate). The other parameter is fitted.}
   \item{\code{alpha}}{nominal significance level in \eqn{(0,1)}, defaulting
   to 0.05. The level is applied separately to each requested test.}
+  \item{\code{multipliers}}{\code{NULL} for Exp(1), or a list with
+  \code{generator(n)} returning \code{n} finite nonnegative draws per
+  replicate, positive finite \code{mean} and \code{sd}, and an optional
+  \code{name}. The bootstrap process is scaled by \code{mean / sd}.
+  An all-zero draw represents the zero measure and retains the observed
+  fit when re-estimating.}
   \item{\code{keep}}{named logical flags for retaining
   \code{observed_profiles} (empirical and null, default \code{FALSE}),
   \code{bootstrap_statistics} (default \code{TRUE}) and

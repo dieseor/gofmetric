@@ -56,8 +56,7 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #' goodness-of-fit tests comparing empirical and null distance profiles, with
 #' multiplier bootstrap calibration (Serrano et al., 2026). The KS statistic
 #' takes the supremum over balls centered at the sample points with radii the
-#' observed distances, and the bootstrap multipliers are mean-one exponential
-#' weights.
+#' observed distances. The default bootstrap multipliers are Exp(1) weights.
 #'
 #' @param data sample, usually a numeric matrix with one observation per row.
 #' See \sQuote{Models} for family-specific formats.
@@ -98,6 +97,7 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'     null was re-estimated, including after a fallback. Otherwise
 #'     \code{NULL}.}
 #'     \item{\code{B}}{number of replicates.}
+#'     \item{\code{multiplier}}{distribution name, mean and standard deviation.}
 #'     \item{\code{requested}, \code{used}}{requested and effective bootstrap
 #'     methods, as character strings.}
 #'     \item{\code{fallback}, \code{fallback_reason}}{logical flag indicating
@@ -247,6 +247,12 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   \code{Sigma_ilr}, as appropriate). The other parameter is fitted.}
 #'   \item{\code{alpha}}{nominal significance level in \eqn{(0,1)}, defaulting
 #'   to 0.05. The level is applied separately to each requested test.}
+#'   \item{\code{multipliers}}{\code{NULL} for Exp(1), or a list with
+#'   \code{generator(n)} returning \code{n} finite nonnegative draws per
+#'   replicate, positive finite \code{mean} and \code{sd}, and an optional
+#'   \code{name}. The bootstrap process is scaled by \code{mean / sd}.
+#'   An all-zero draw represents the zero measure and retains the observed
+#'   fit when re-estimating.}
 #'   \item{\code{keep}}{named logical flags for retaining
 #'   \code{observed_profiles} (empirical and null, default \code{FALSE}),
 #'   \code{bootstrap_statistics} (default \code{TRUE}) and
@@ -372,7 +378,7 @@ gof_test <- function(data,
   extra <- list(...)
   spherical <- c("vmf", "vmf_fixed_kappa", "cardioid", "small_circle",
                  "uniform_beta_mixture")
-  advanced <- c("null", "alpha", "keep", "control",
+  advanced <- c("null", "alpha", "keep", "control", "multipliers",
                 if (h0 %in% spherical) "distance_type",
                 if (h0 == "cardioid") "k", if (h0 == "vmf_fixed_kappa") "kappa")
   check_gof_argument_names(extra, advanced, "...")
@@ -393,6 +399,25 @@ gof_test <- function(data,
   }
   if (!is.null(seed)) {
     check_integer_argument(seed, "seed", lower = -.Machine$integer.max)
+  }
+  multipliers <- extra[["multipliers"]]
+  if (!is.null(multipliers)) {
+    if (!is.list(multipliers) || !is.function(multipliers[["generator"]])) {
+      stop("multipliers must be NULL or a list with a generator function.",
+           call. = FALSE)
+    }
+    for (moment in c("mean", "sd")) {
+      if (!is_finite_numeric_scalar(multipliers[[moment]]) ||
+          multipliers[[moment]] <= 0) {
+        stop("multipliers$", moment, " must be a positive finite scalar.",
+             call. = FALSE)
+      }
+    }
+    ratio <- multipliers$mean / multipliers$sd
+    if (!is.finite(ratio) || ratio <= 0) {
+      stop("multipliers$mean / multipliers$sd must be positive and finite.",
+           call. = FALSE)
+    }
   }
   ## Null hypothesis
   # Simple null if theta is given, composite otherwise
@@ -474,7 +499,7 @@ gof_test <- function(data,
     data = data, spec = spec, null = null, statistics = statistics,
     B = B, alpha = alpha, n_cores = n_cores, seed = seed,
     bootstrap_method = bootstrap,
-    keep = keep, control = control %||% list()
+    keep = keep, control = control %||% list(), multipliers = multipliers
   )
 
   ## Result

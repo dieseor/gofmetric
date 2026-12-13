@@ -6,10 +6,9 @@ profile_small_circle <- function(omega, t_values, theta, distance_type,
 }
 
 test_that("Small Circle coefficients and profile recover the uniform case", {
-  coeffs <- small_circle_legendre_coefs(kappa = 0, nu = 0.3,
-                                        list(profile_l_max = 8L))
-  expect_equal(coeffs[[1L]], 1, tolerance = 1e-14)
-  expect_equal(coeffs[-1L], rep(0, 8), tolerance = 1e-14)
+  control <- list(profile_l_max = 8L, profile_quad_n = 1L)
+  coeffs <- small_circle_legendre_coefs(kappa = 0, nu = 0.3, control)
+  expect_identical(coeffs, c(1, numeric(8)))
 
   mu <- c(0, 0, 1)
   omega <- c(1, 0, 0)
@@ -19,7 +18,7 @@ test_that("Small Circle coefficients and profile recover the uniform case", {
     omega = omega,
     t_values = t_grid,
     theta = list(mu = mu, kappa = 0, nu = 0.4),
-    distance_type = "geodesic"
+    distance_type = "geodesic", control = control
   )
 
   expect_equal(

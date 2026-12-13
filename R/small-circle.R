@@ -188,10 +188,12 @@ small_circle_mle_s2_weighted <- function(
 # Legendre coefficients of the density of mu'X, truncated at
 # control$profile_l_max with a control$profile_quad_n-point rule
 small_circle_legendre_coefs <- function(kappa, nu, control) {
+  l_max <- as.integer(control$profile_l_max %||% 200L)
+  if (kappa == 0) return(c(1, numeric(l_max)))
   log_norm <- small_circle_log_norm_constant(kappa, nu)
   coeffs <- as.numeric(legendre_coefficients(
     function(z) exp(-kappa * (z - nu)^2 - log_norm),
-    as.integer(control$profile_l_max %||% 200L),
+    l_max,
     as.integer(control$profile_quad_n %||% 400L)
   ))
   a0_error <- abs(coeffs[[1L]] - 1)
