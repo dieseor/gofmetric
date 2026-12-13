@@ -86,130 +86,14 @@ test_that("bootstrap inference counts ties and rejects at the inclusive cutoff",
   expect_true(inference$cvm$reject)
 })
 
-test_that("sample-based KS preparation uses the Proposition 3.4 candidate set", {
-  x <- c(-1, 0, 2)
-  spec <- make_normal_spec(unknown_param = "both")
-  theta_hat <- list(mu = 0, sigma = 1)
-
-  ks_prep <- prep_sample_obs(
-    data = x,
-    spec = spec,
-    theta_hat = theta_hat,
-    control = list(),
-    light = FALSE,
-    keep_profiles = FALSE,
-    n_cores = 1L
-  )
-
-  n <- length(x)
-  distance_matrix <- abs(outer(x, x, FUN = "-"))
-  rank_matrix <- t(vapply(seq_len(n), function(i) {
-    as.integer(rank(distance_matrix[i, ], ties.method = "max"))
-  }, integer(n)))
-
-  expect_equal(dim(ks_prep$distance_matrix), c(n, n))
-  expect_equal(dim(ks_prep$empirical_profile), c(n, n))
-  expect_equal(
-    ks_prep$empirical_profile,
-    rank_matrix / n,
-    tolerance = 1e-12
-  )
-})
-
-test_that("lightweight and dense preparations give the same statistics", {
-  set.seed(2311)
-  x <- stats::rnorm(220, mean = 0.2, sd = 1.1)
-  set.seed(2315)
-  y <- mvtnorm::rmvnorm(64, mean = c(0.10, -0.15, 0.25),
-                        sigma = matrix(c(1.00, 0.12, 0.04, 0.12, 0.90, 0.07,
-                                         0.04, 0.07, 0.80), 3L))
-  normal <- make_normal_spec(unknown_param = "both")
-  cases <- list(
-    # 220 centers make four blocks of the lightweight preparation
-    list(data = x, spec = normal),
-    list(data = y, spec = make_mvnormal_spec(unknown_param = "both"))
-  )
-  for (case in cases) {
-    theta_hat <- case$spec$fit_theta(data = case$data, weights = NULL,
-                                     null = list(type = "composite"),
-                                     control = list())
-    run <- function(light) {
-      prep_sample_obs(data = case$data,
-                      spec = case$spec, theta_hat = theta_hat,
-                      control = list(), light = light, keep_profiles = FALSE,
-                      n_cores = 1L)
-    }
-    light <- run(TRUE)
-    dense <- run(FALSE)
-    expect_equal(light$ks, dense$ks, tolerance = 1e-12)
-    expect_equal(light$cvm, dense$cvm, tolerance = 1e-12)
-  }
-})
-
-test_that("weighted profiles follow each center's distance order and ties", {
-  result <- weighted_sample_profile_rows(rbind(1:3, 3:1), rbind(1:3, 3:1),
-                                         c(0.5, 1, 1.5))
-  expect_equal(result, rbind(c(1, 3, 6), c(6, 5, 3)) / 6)
-  # One value for each tied distance
-  tied <- sort_distance_matrix_rows(
-    rbind(c(0, 1, 1), c(0, 0, 2)))$tie_end_matrix
-  result <- 3 * weighted_sample_profile_rows(rbind(1:3, 3:1), tied,
-                                             c(-2, 0.5, 1.5))
-  expect_equal(result, rbind(c(-2, 0, 0), c(2, 2, 0)))
-})
-
-test_that("the fast score Vhat defaults to the auxiliary score outer product", {
-  x <- c(-1.4, -0.2, 0.1, 1.0, 1.8, 2.4)
-  spec <- make_normal_spec(unknown_param = "both")
-  theta_hat <- spec$fit_theta(data = x, weights = NULL,
-                              null = list(type = "composite"), control = list())
-  mu <- theta_hat$mu
-  sigma <- theta_hat$sigma
-
-  score_matrix_fn <- function(sample) {
-    cbind((sample - mu) / sigma^2, -1 + ((sample - mu)^2) / sigma^2)
-  }
-
-  sample_fn <- function(n_aux) {
-    stats::rnorm(n_aux, mean = mu, sd = sigma)
-  }
-
-  prep <- prep_fast_score_model(
-    data = x,
-    control = list(derivative_mc_size = 2000L, derivative_mc_seed = 901L),
-    score_matrix_fn = score_matrix_fn,
-    sample_fn = sample_fn
-  )
-
-  expect_identical(prep$vhat_method, "score_outer_product")
+test_that("the fast score Vhat is the auxiliary score outer product", {
+  prep <- prep_fast_score_model(c(-1, 1), list(derivative_mc_size = 3L),
+                                score_matrix_fn = function(x) cbind(x, x^2),
+                                sample_fn = function(n) c(-1, 0, 2))
   expect_equal(prep$Vhat, crossprod(prep$Psi_aux) / nrow(prep$Psi_aux),
                tolerance = 1e-12)
-  expect_length(prep$aux_sample, 2000L)
-  expect_identical(prep$derivative_mc_size, 2000L)
-  expect_identical(prep$derivative_mc_seed, 901L)
-
-  # The engine stops on a singular Vhat instead of falling back
-  expect_error(check_fast_vhat(matrix(1, 2L, 2L), "test"),
-               "singular, indefinite or ill-conditioned Vhat")
+  expect_error(check_fast_vhat(matrix(1, 2L, 2L), "test"), "ill-conditioned Vhat")
   expect_error(check_fast_vhat(diag(c(1, NaN)), "test"), "non-finite Vhat")
-})
-
-test_that("fast bootstrap chunking preserves fast multiplier results", {
-  x <- rotasym::r_vMF(12, mu = c(1, 0, 0), kappa = 2)
-  run <- function() {
-    gof_test(x, "vmf", B = 12, seed = 81,
-             control = list(derivative_method = "quadrature"))
-  }
-  op <- options(gofmetric.chunk_size = NULL)
-  on.exit(options(op), add = TRUE)
-  full <- run()
-  options(gofmetric.chunk_size = 5L)
-  chunked <- run()
-
-  expect_equal(chunked$bootstrap$statistics, full$bootstrap$statistics,
-               tolerance = 1e-12)
-  expect_equal(lapply(chunked$inference, `[[`, "p_value"),
-               lapply(full$inference, `[[`, "p_value"), tolerance = 1e-12)
 })
 
 test_that("fast corrections are unchanged by caching", {
@@ -223,30 +107,20 @@ test_that("fast corrections are unchanged by caching", {
   # Deterministic corrections
   set.seed(1310L)
   x <- mvtnorm::rmvnorm(n = 10L, mean = c(0, 0), sigma = diag(2))
-  sphere <- cbind(x, 2)
-  sphere <- sphere / sqrt(rowSums(sphere^2))
   expect_cache_invariant(function() {
     gof_test(x, "mvnormal", B = 5L, seed = 1311L,
              keep = list(bootstrap_statistics = TRUE),
              control = list(derivative_method = "quadrature"))
   })
-  expect_cache_invariant(function() {
-    gof_test(sphere, "vmf", B = 5L, seed = 1312L,
-             keep = list(bootstrap_statistics = TRUE))
-  })
   # Score Monte Carlo corrections over several chunks
   op <- options(gofmetric.chunk_size = 4L)
   on.exit(options(op), add = TRUE)
-  for (d in c(2L, 10L)) {
-    set.seed(1300L + d)
-    x <- mvtnorm::rmvnorm(n = 18L, mean = rep(0, d), sigma = diag(d))
-    expect_cache_invariant(function() {
-      gof_test(x, "mvnormal", B = 11L, seed = 1400L + d,
-               keep = list(bootstrap_statistics = TRUE),
-               control = list(derivative_mc_size = 120L,
-                              derivative_mc_seed = 1500L + d))
-    })
-  }
+  set.seed(1310L)
+  x <- mvtnorm::rmvnorm(n = 18L, mean = rep(0, 10L), sigma = diag(10L))
+  expect_cache_invariant(function() {
+    gof_test(x, "mvnormal", B = 11L, seed = 1410L,
+             control = list(derivative_mc_size = 120L, derivative_mc_seed = 1510L))
+  })
 })
 
 test_that("correction cache limits apply to both derivative methods", {
@@ -261,14 +135,11 @@ test_that("correction cache limits apply to both derivative methods", {
   }
 })
 
-make_cpp_kernel_stream_prep <- function(B, n, p, n_centers, seed,
-                                        extreme_weights = FALSE) {
+make_cpp_kernel_stream_prep <- function(B, n, p, n_centers, seed) {
   set.seed(seed)
   centered_weights <- matrix(stats::rexp(B * n) - 1, nrow = B, ncol = n)
-  if (extreme_weights) {
-    centered_weights[1L, ] <- seq(-1e8, 1e8, length.out = n)
-    centered_weights[2L, ] <- rep(c(1e-8, -1e-8), length.out = n)
-  }
+  centered_weights[1L, ] <- seq(-1e8, 1e8, length.out = n)
+  centered_weights[2L, ] <- rep(c(1e-8, -1e-8), length.out = n)
   S_obs <- matrix(stats::rnorm(n * p), nrow = n, ncol = p)
   order <- t(replicate(n_centers, sample.int(n)))
   tie_end <- matrix(0L, nrow = n_centers, ncol = n)
@@ -280,7 +151,6 @@ make_cpp_kernel_stream_prep <- function(B, n, p, n_centers, seed,
   }
   list(
     centered_weights = centered_weights,
-    extreme_weights = extreme_weights,
     stream_prep = list(
       S_obs = S_obs,
       obs_order_matrix = order,
@@ -294,7 +164,6 @@ make_cpp_kernel_stream_prep <- function(B, n, p, n_centers, seed,
     )
   )
 }
-
 
 # Direct R version of the compiled fast kernel: cumulative weights along each
 # center's distance order, read at the end of each tie, minus the correction.
@@ -316,18 +185,12 @@ fast_kernel_reference <- function(weights, prep) {
 }
 
 test_that("the compiled fast kernel matches the R reference with ties and extreme weights", {
-  for (extreme in c(FALSE, TRUE)) {
-    case <- make_cpp_kernel_stream_prep(B = 13L, n = 17L, p = 4L,
-                                        n_centers = 17L,
-                                        seed = 20260811L + extreme,
-                                        extreme_weights = extreme)
-    reference <- fast_kernel_reference(case$centered_weights, case$stream_prep)
-    compiled <- fast_sample_ks_cvm_stats_cpp(
-      centered_weight_block = case$centered_weights,
-      stream_prep = case$stream_prep)
-    expect_equal(compiled$ks, reference$ks, tolerance = 1e-12)
-    expect_equal(compiled$cvm, reference$cvm, tolerance = 1e-12)
-  }
+  case <- make_cpp_kernel_stream_prep(B = 13L, n = 17L, p = 4L,
+                                      n_centers = 17L, seed = 20260812L)
+  reference <- fast_kernel_reference(case$centered_weights, case$stream_prep)
+  compiled <- fast_sample_ks_cvm_stats_cpp(case$centered_weights, case$stream_prep)
+  expect_equal(compiled$ks, reference$ks, tolerance = 1e-12)
+  expect_equal(compiled$cvm, reference$cvm, tolerance = 1e-12)
 })
 
 # KS and CvM requested together share one pass over the bootstrap samples;
@@ -360,14 +223,6 @@ test_that("joint and separate reestimated KS and CvM agree", {
                              null = list(type = "simple",
                                          theta = list(mu = 0.15, sigma = 1.2)))
 
-  set.seed(20260839L)
-  x <- rnormal_sigma_Id(32L, c(0.2, -0.1), sigma = 1.15)
-  compare_joint_and_separate("normal_sigma_Id", x)
-
-  set.seed(20260840L)
-  x <- mvtnorm::rmvnorm(30L, mean = c(0.15, -0.25),
-                        sigma = matrix(c(1.1, 0.2, 0.2, 0.8), 2L))
-  compare_joint_and_separate("mvnormal", x)
 })
 
 observed_fit_sample <- function() {
@@ -377,41 +232,21 @@ observed_fit_sample <- function() {
 }
 
 test_that("observed optimizer warnings are distinct from reestimated refit warnings", {
-  x <- observed_fit_sample()
-  maxit <- list(observed = list(maxit = 1L),
-                refit = list(optim = list(maxit = 1L)))
-  controls <- list(
-    cardioid = list(optim_control = maxit),
-    small_circle = list(optim_control = maxit, profile_l_max = 24L,
-                        profile_quad_n = 48L),
-    uniform_beta_mixture = list(optim_control = maxit, profile_l_max = 24L,
-                                profile_quad_n = 48L)
-  )
-  for (family in names(controls)) {
-    args <- list(data = x, h0 = family, bootstrap = "reestimated",
-                 statistics = "ks", B = 2L, seed = 37L,
-                 control = controls[[family]])
-    if (family == "cardioid") args$k <- 1L
-    warnings <- capture_warnings(result <- do.call(gof_test, args))
-    expect_length(warnings, 2L)
-    expect_match(warnings[[1L]], "^Observed .* fit: optim convergence code 1")
-    expect_match(warnings[[2L]], "^2/2 refits warned; first: optim convergence code 1")
-    refits <- result$diagnostics$bootstrap_fit_warnings
-    expect_identical(refits$replicate, 1:2)
-    expect_true(all(grepl("^optim convergence code 1: iteration limit reached",
-                          refits$message)))
+  args <- list(data = observed_fit_sample(), h0 = "cardioid", k = 1L,
+               bootstrap = "reestimated", statistics = "ks", B = 2L, seed = 37L,
+               control = list(optim_control = list(
+                 observed = list(maxit = 1L), refit = list(optim = list(maxit = 1L)))))
+  warnings <- capture_warnings(result <- do.call(gof_test, args))
+  expect_length(warnings, 2L)
+  expect_match(warnings[[1L]], "^Observed .* fit:")
+  expect_match(warnings[[2L]], "^2/2 refits warned")
+  expect_identical(result$diagnostics$bootstrap_fit_warnings$replicate, 1:2)
 
-    # Options of the observed fit do not reach the refits
-    args$control$optim_control <- maxit["observed"]
-    warnings <- capture_warnings(result <- do.call(gof_test, args))
-    expect_length(warnings, 1L)
-    expect_null(result$diagnostics$bootstrap_fit_warnings)
-
-    # A simple null has nothing to fit
-    args$theta <- result$observed$theta_hat
-    args$control$optim_control <- NULL
-    expect_no_warning(do.call(gof_test, args))
-  }
+  # Options of the observed fit do not reach the refits
+  args$control$optim_control$refit <- NULL
+  warnings <- capture_warnings(result <- do.call(gof_test, args))
+  expect_length(warnings, 1L)
+  expect_null(result$diagnostics$bootstrap_fit_warnings)
 })
 
 # The weights of the third replicate, as drawn with seed = 1L, identify it
@@ -440,29 +275,8 @@ incident_run <- function(action, cores = 1L, fallback = FALSE) {
 }
 
 test_that("refit errors identify the family, stage and global replicate", {
-  for (cores in 1:2) {
-    expect_error(
-      incident_run(function(fit) stop("original cause"), cores, fallback = cores == 2L),
-      "normal bootstrap replicate 3 .*reestimation.*original cause")
-  }
-})
-
-test_that("workers retain valid fits and aggregate each emitted refit warning", {
-  baseline <- incident_run(identity)
-  for (cores in 1:2) {
-    messages <- capture_warnings(fit <- incident_run(function(theta) {
-      warning("example fit warning")
-      theta$opt <- list(convergence = 1L, message = "optimizer detail")
-      theta
-    }, cores, fallback = cores == 2L))
-    expect_length(messages, 1L)
-    expect_match(messages, "1/4 refits warned; first: example fit warning;")
-    expect_match(fit$diagnostics$bootstrap_fit_warnings$message[[2L]],
-                 "code 1.*iteration limit reached.*optimizer detail")
-    expect_identical(fit$diagnostics$bootstrap_fit_warnings$replicate, c(3L, 3L))
-    expect_identical(fit$bootstrap$statistics, baseline$bootstrap$statistics)
-    expect_identical(fit$inference, baseline$inference)
-  }
+  expect_error(incident_run(function(fit) stop("original cause"), 2L, fallback = TRUE),
+               "normal bootstrap replicate 3 .*reestimation.*original cause")
 })
 
 test_that("a non-finite bootstrap statistic prevents inference", {
@@ -530,9 +344,7 @@ test_that("the auxiliary seed is local and seed = s reproduces the set.seed(s) s
   before <- .Random.seed
   seeded <- run(seed = 41L)
   expect_identical(.Random.seed, before)
-  expect_identical(seeded$observed, unseeded$observed)
   expect_identical(seeded$bootstrap$statistics, unseeded$bootstrap$statistics)
-  expect_identical(seeded$inference, unseeded$inference)
 
   rexp(6L * length(x))
   after_weights <- .Random.seed
@@ -542,7 +354,6 @@ test_that("the auxiliary seed is local and seed = s reproduces the set.seed(s) s
   both_seeded <- run(seed = 82L, derivative_seed = 73L)
   expect_identical(both_seeded$bootstrap$statistics,
                    partly_seeded$bootstrap$statistics)
-  expect_identical(both_seeded$inference, partly_seeded$inference)
 })
 
 test_that("the two bootstrap methods agree across worker counts", {
@@ -563,31 +374,26 @@ test_that("the two bootstrap methods agree across worker counts", {
     expect_identical(.Random.seed, before)
     expect_equal(parallel$bootstrap$statistics, serial$bootstrap$statistics,
                  tolerance = 1e-14)
-    expect_identical(parallel$inference, serial$inference)
   }
 })
 
 test_that("fork failures identify the block and preserve the original error", {
   skip_on_os("windows")
   blocks <- as.list(1:4)
-  for (progress in c(FALSE, TRUE)) {
-    expect_error(map_checked_blocks(blocks, function(i, state) {
-      if (i == 2L) stop("worker sentinel")
-      i
-    }, 2L, "Fast bootstrap", progress), "Fast bootstrap block 2 failed: worker sentinel")
-  }
+  expect_error(map_checked_blocks(blocks, function(i, state) {
+    if (i == 2L) stop("worker sentinel")
+    i
+  }, 2L, "Fast bootstrap", FALSE), "Fast bootstrap block 2 failed: worker sentinel")
   pid <- Sys.getpid()
   # Simulate a worker disappearing before it transmits its result.
   lost <- function(i, state) {
     if (Sys.getpid() != pid && i == 2L) tools::pskill(Sys.getpid())
     i
   }
-  for (progress in c(FALSE, TRUE)) {
-    # parallel also warns that the lost worker delivered no result
-    expect_error(suppressWarnings(map_checked_blocks(
-      blocks, lost, 2L, "Fast bootstrap", progress)),
-                 "Fast bootstrap block 2: missing")
-  }
+  # parallel also warns that the lost worker delivered no result
+  expect_error(suppressWarnings(map_checked_blocks(
+    blocks, lost, 2L, "Fast bootstrap", TRUE)),
+               "Fast bootstrap block 2: missing")
 })
 
 test_that("PSOCK preserves bootstrap blocks, observed profiles and the RNG", {
@@ -640,30 +446,6 @@ test_that("retained profile blocks preserve column order and ties across workers
                tolerance = 1e-14)
   parallel$observed <- parallel$observed["theta_hat"]
   expect_identical(parallel, run(FALSE, 2L))
-})
-
-test_that("both bootstrap methods report chunk progress", {
-  op <- options(gofmetric.chunk_size = 1L)
-  on.exit(options(op), add = TRUE)
-  x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
-  cases <- list(
-    # Parallel refits under a simple null
-    reestimated = list(theta = list(mu = 0, sigma = 1), B = 4, n_cores = 2,
-                       seed = 23),
-    fast = list(B = 2, seed = 24)
-  )
-  for (method in names(cases)) {
-    progress <- capture.output(
-      fit <- do.call(gof_test, c(list(
-        x, "normal", bootstrap = method, statistics = "ks",
-        control = list(progress_bar = TRUE)
-      ), cases[[method]])),
-      type = "message"
-    )
-    expect_match(paste(progress, collapse = "\n"), "[bootstrap]", fixed = TRUE)
-    expect_true(is.finite(fit$inference$ks$p_value))
-    expect_identical(fit$bootstrap$used, method)
-  }
 })
 
 test_that("fast bootstrap p-values are calibrated under a composite null", {

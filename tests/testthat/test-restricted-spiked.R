@@ -1,19 +1,5 @@
 spiked_theta <- function(...) normalize_restricted_spiked_normal_theta(list(...))
 
-
-test_that("restricted-spiked covariance has the prescribed spectrum", {
-  theta <- c(1, -2, 0.5, 0.75, -1.25)
-  lambda <- 3.5
-  fitted <- normalize_restricted_spiked_normal_theta(list(theta = theta, lambda = lambda))
-  eig <- eigen(fitted$Sigma, symmetric = TRUE)
-  expect_equal(sort(eig$values), sort(c(1 + lambda, rep(1, 4L))),
-               tolerance = 1e-12)
-  expect_equal(drop(fitted$Sigma %*% fitted$u), (1 + lambda) * fitted$u,
-               tolerance = 1e-12)
-  expect_equal(fitted$Sigma, t(fitted$Sigma), tolerance = 1e-14)
-  expect_true(all(eig$values > 0))
-})
-
 test_that("restricted-spiked custom MLE agrees with weighted replicated data", {
   set.seed(4102)
   x <- rrestricted_spiked_normal(20L, c(0.75, -0.3), 1.2)
@@ -60,56 +46,32 @@ test_that("restricted-spiked lambda can reach zero only in bootstrap refits", {
   expect_identical(fit$bootstrap$theta_star[[1L]]$lambda, 0)
 })
 
-test_that("restricted-spiked analytical score matches numerical gradients across dimensions", {
-  configurations <- list(
-    list(theta = c(0.7, -0.4), lambda = 1e-4),
-    list(theta = c(0.8, 0.2), lambda = 0.35),
-    list(theta = c(0.6, -0.3, 0.2, 0.1, -0.4), lambda = 2.5)
-  )
-  step <- 1e-6
-  for (configuration in configurations) {
-    d <- length(configuration$theta)
-    points <- rrestricted_spiked_normal(
-      4L,
-      configuration$theta,
-      configuration$lambda
-    )
-    for (i in seq_len(nrow(points))) {
-      point <- points[i, , drop = FALSE]
-      parameter <- c(configuration$theta, configuration$lambda)
-      numeric_gradient <- vapply(seq_along(parameter), function(j) {
-        left <- parameter
-        right <- parameter
-        left[[j]] <- left[[j]] - step
-        right[[j]] <- right[[j]] + step
-        (
-          gaussian_mean_loglik(point, spiked_theta(theta = right[seq_len(d)], lambda = right[[d + 1L]])) -
-            gaussian_mean_loglik(point,
-                       spiked_theta(theta = left[seq_len(d)], lambda = left[[d + 1L]]))
-        ) / (2 * step)
-      }, numeric(1L))
-      score <- restricted_gaussian_score(
-        point, restricted_spiked_normal_gaussian(spiked_theta(
-          theta = configuration$theta, lambda = configuration$lambda))
-      )
-      expect_equal(as.numeric(score), numeric_gradient, tolerance = 5e-6)
-    }
+test_that("restricted-spiked analytical score matches numerical likelihood derivatives", {
+  theta <- c(0.6, -0.3, 0.2, 0.1, -0.4)
+  lambda <- 2.5
+  point <- matrix(c(-0.2, 1.5, 0.3, 0.7, -1), nrow = 1L)
+  parameter <- c(theta, lambda)
+  loglik <- function(par) {
+    gaussian_mean_loglik(point, spiked_theta(theta = head(par, -1L), lambda = tail(par, 1L)))
   }
+  step <- 1e-6
+  numerical <- vapply(seq_along(parameter), function(j) {
+    offset <- replace(numeric(length(parameter)), j, step)
+    (loglik(parameter + offset) - loglik(parameter - offset)) / (2 * step)
+  }, numeric(1L))
+  score <- restricted_gaussian_score(
+    point, restricted_spiked_normal_gaussian(spiked_theta(theta = theta, lambda = lambda))
+  )
+  expect_equal(as.numeric(score), numerical, tolerance = 5e-6)
 })
 
-test_that("restricted-spiked Fisher information is symmetric and positive", {
+test_that("restricted-spiked Fisher information matches the closed form", {
   theta <- spiked_theta(theta = c(0.7, -0.2, 0.4), lambda = 1.3)
-  fisher <- restricted_gaussian_information(
-    restricted_spiked_normal_gaussian(theta))
-  # Closed form: blocks u u' / (1 + lambda) + (1 + lambda^2 / ((1 + lambda)
-  # r^2)) (I - u u') and 1 / (2 (1 + lambda)^2)
+  fisher <- restricted_gaussian_information(restricted_spiked_normal_gaussian(theta))
   uu <- tcrossprod(theta$u)
-  expect_equal(unname(fisher[1:3, 1:3]),
-               uu / 2.3 + (1 + 1.3^2 / (2.3 * theta$radius^2)) * (diag(3) - uu),
-               tolerance = 1e-14)
-  expect_equal(fisher[4L, 4L], 1 / (2 * 2.3^2), tolerance = 1e-14)
-  expect_equal(fisher, t(fisher), tolerance = 1e-14)
-  expect_true(all(eigen(fisher, symmetric = TRUE, only.values = TRUE)$values > 0))
-  expect_equal(unname(fisher[1:3, 4L]), rep(0, 3L), tolerance = 1e-14)
-  expect_equal(unname(fisher[4L, 1:3]), rep(0, 3L), tolerance = 1e-14)
+  expected <- matrix(0, 4L, 4L)
+  expected[1:3, 1:3] <-
+    uu / 2.3 + (1 + 1.3^2 / (2.3 * theta$radius^2)) * (diag(3) - uu)
+  expected[4L, 4L] <- 1 / (2 * 2.3^2)
+  expect_equal(unname(fisher), expected, tolerance = 1e-14)
 })

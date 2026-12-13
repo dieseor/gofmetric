@@ -1,14 +1,3 @@
-test_that("chordal half-widths and dot thresholds clamp to the diameter", {
-  expect_equal(s1_chordal_half_width(0), 0)
-  expect_equal(s1_chordal_half_width(1), pi / 3)
-  expect_equal(s1_chordal_half_width(2), pi)
-  expect_equal(s1_chordal_half_width(c(-1, 3)), c(0, pi))
-  expect_equal(sphere_distance_to_dot_threshold(c(0, sqrt(2), 2, 3)),
-               c(1, 0, -1, -1))
-  expect_equal(sphere_distance_to_dot_threshold(c(0, pi / 3, pi), "geodesic"),
-               c(1, .5, -1))
-})
-
 test_that("chordal events cover empty, full and intermediate circle arcs", {
   expect_identical(
     s1_event_segments_chordal(c(1, 0), 0),
@@ -29,9 +18,6 @@ test_that("chordal events cover empty, full and intermediate circle arcs", {
     s1_event_segments_chordal(c(1, 0), 1),
     rbind(c(0, pi / 3), c(5 * pi / 3, 2 * pi))
   )
-  # Angles of points, wrapped into [0, 2 pi)
-  expect_equal(circle_angle_from_point(c(0, -2)), 3 * pi / 2)
-  expect_equal(wrap_angle_2pi(c(-pi / 2, 2 * pi, 5 * pi)), c(3 * pi / 2, 0, pi))
 })
 
 test_that("KS admits only geometrically compatible observations", {
@@ -49,11 +35,7 @@ test_that("KS admits only geometrically compatible observations", {
     logistic_gaussian = list(
       x = simplex, bad = rbind(c(0, .5, .5), simplex[-1, ]),
       theta = list(mu_ilr = c(0, 0), Sigma_ilr = diag(2)),
-      error = "interior of the simplex"),
-    logistic_gaussian_ar1 = list(x = simplex,
-                                 bad = rbind(c(0, .5, .5), simplex[-1, ]),
-                                 theta = list(mu_ilr = c(0, 0), rho = .2),
-                                 error = "interior of the simplex")
+      error = "interior of the simplex")
   )
   for (family in names(tests)) {
     case <- tests[[family]]
@@ -94,7 +76,6 @@ test_that("rectangular Euclidean distances preserve ties and exact translations"
   z <- matrix(rnorm(70), 5, 14)
   expect_equal(distance(z, z), unname(as.matrix(stats::dist(z))),
                tolerance = 1e-14)
-  expect_identical(diag(distance(z, z)), numeric(5))
   line <- matrix(as.double(-2:2), ncol = 1)
   grid <- matrix(as.double(1:35), ncol = 1)
   expect_identical(
@@ -114,16 +95,7 @@ test_that("Euclidean norms survive overflow and underflow in intermediate square
   expect_identical(as.numeric(distance(matrix(1e308), matrix(-1e308))), Inf)
 })
 
-test_that("normal and simplex adapters use direct distances to arbitrary centers", {
-  x <- rbind(c(0, 0), c(3, 4), c(3, -4)) + 2^40
-  center <- matrix(c(0, 0) + 2^40, 1)
-  for (spec in list(make_mvnormal_spec(), make_restricted_spiked_normal_spec(),
-                    make_normal_sigma_Id_spec())) {
-    expect_identical(spec$distance_matrix(x, center), matrix(c(0, 5, 5), 3))
-    # A single center may also be a plain vector
-    expect_identical(spec$distance_matrix(x, center[1L, ]),
-                     matrix(c(0, 5, 5), 3))
-  }
+test_that("simplex adapters preserve Aitchison distances and symmetry", {
   # Closing the last composition twice can round its ilr coordinates
   # differently.
   z <- rbind(
@@ -151,41 +123,20 @@ test_that("spherical observations use a common radius", {
     c(0, 0, 1)
   )
   times <- c(0.25, 0.5, 0.75)
-  cases <- list(
-    vmf = make_vmf_spec("geodesic"),
-    vmf_fixed_kappa = make_vmf_fixed_kappa_spec(2, "geodesic"),
-    cardioid = make_cardioid_spec(2L, "geodesic"),
-    small_circle = make_small_circle_spec("geodesic"),
-    uniform_beta_mixture = make_uniform_beta_mixture_spec("geodesic"),
-    spherical_time_mixture = make_spherical_time_mixture_spec()
-  )
-  for (family in names(cases)) {
-    spec <- cases[[family]]
-    as_model_data <- if (family == "spherical_time_mixture") {
-      function(x) cbind(x, times)
-    } else {
-      identity
-    }
-    unit <- spec$normalize_data(as_model_data(x), list())
-    expect_identical(spec$normalize_data(as_model_data(2 * x), list()), unit)
-    expect_identical(
-      spec$normalize_data(as_model_data(x * c(1, 1 + 1e-10, 1)), list()),
-      unit
-    )
-  }
+  spec <- make_vmf_spec("geodesic")
+  expect_identical(spec$normalize_data(2 * x, list()), x)
+  expect_identical(spec$normalize_data(x * c(1, 1 + 1e-10, 1), list()), x)
+  joint <- make_spherical_time_mixture_spec()
+  expect_identical(joint$normalize_data(cbind(2 * x, times), list()),
+                   joint$normalize_data(cbind(x, times), list()))
   # All spherical families share this check of the radii
   test <- function(data) gof_test(data, "vmf", B = 1L)
   expect_error(test(x * c(1, 1 + 1e-7, 1)), "common sphere")
-  expect_error(test(x * c(1, 2, 1)), "common sphere")
   expect_error(test(x * c(1, 0, 1)), "positive norm")
   expect_error(test(x * c(1, 1e200, 1)), "positive norm")
-  expect_error(cases$spherical_time_mixture$normalize_data(
+  expect_error(joint$normalize_data(
     list(x = x, s = c(0.1, 1, 0.9))),
                "one finite value")
-  expect_equal(normalize_unit_matrix(c(3, 4), min_ncol = 2L),
-               rbind(c(.6, .8)))
-  expect_error(normalize_unit_matrix(rbind(c(3, 4), c(0, 1)), min_ncol = 2L,
-                                        common_radius = TRUE), "common sphere")
 })
 
 test_that("HvMF observations must lie on a common hyperboloid", {

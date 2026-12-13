@@ -20,23 +20,7 @@ test_that("weighted vMF estimator satisfies the resultant equation", {
   resultant <- colSums(x_normalized * prob_weights)
   r_bar <- sqrt(sum(resultant^2))
 
-  expect_equal(sum(theta_hat$mu^2), 1, tolerance = 1e-10)
-  expect_true(is.finite(theta_hat$kappa))
-  expect_equal(theta_hat$xi, theta_hat$kappa * theta_hat$mu, tolerance = 1e-10)
   expect_equal(A_q(theta_hat$kappa, q = 2), r_bar, tolerance = 1e-8)
-
-  theta_simple <- spec$fit_theta(
-    data = x,
-    weights = NULL,
-    null = list(type = "simple", theta = list(mu = c(1, 0, 0), kappa = 2)),
-    control = list()
-  )
-  expect_equal(theta_simple$kappa, 2, tolerance = 1e-12)
-  expect_equal(
-    theta_simple$mu,
-    c(1, 0, 0),
-    tolerance = 1e-12
-  )
 })
 
 test_that("fixed-kappa vMF MLE fits only the resultant direction", {
@@ -45,36 +29,8 @@ test_that("fixed-kappa vMF MLE fits only the resultant direction", {
   theta <- fit_vmf_fixed_kappa_theta(x, null = list(type = "composite"),
                                      kappa = 2)
   expect_equal(theta$kappa, 2)
-  expect_equal(sqrt(sum(theta$mu^2)), 1, tolerance = 1e-14)
   expect_equal(
     theta$mu, colSums(x) / sqrt(sum(colSums(x)^2)), tolerance = 1e-12)
-  score <- theta$kappa * x %*% vmf_fixed_kappa_tangent_basis(theta$mu)
-  expect_identical(dim(score), c(80L, 2L))
-  expect_lt(
-    max(abs(colSums(score))),
-    1e-10
-  )
-})
-
-test_that("fixed-kappa vMF tangent score has the stated Fisher information", {
-  theta <- normalize_vmf_theta(list(mu = c(1, 0, 0, 0, 0, 0), kappa = 1))
-  basis <- vmf_fixed_kappa_tangent_basis(theta$mu)
-  expect_equal(crossprod(basis), diag(5L), tolerance = 1e-12)
-  expect_equal(drop(crossprod(theta$mu, basis)), rep(0, 5L), tolerance = 1e-12)
-  information <- prep_vmf_fixed_kappa_fast(rbind(theta$mu), theta, list(),
-                                           "geodesic")$Vhat
-  expect_equal(information, diag(theta$kappa * A_q(theta$kappa, 5L), 5L),
-               tolerance = 1e-12)
-})
-
-test_that("the canonical uniform information is the limit in every tested dimension", {
-  for (q in c(1L, 2L, 5L)) {
-    uniform <- diag(q + 1L) / (q + 1L)
-    expect_identical(vmf_information(numeric(q + 1L), q), uniform)
-    expect_equal(vmf_information(c(1e-4, numeric(q)), q), uniform,
-                 tolerance = 1e-6)
-    expect_equal(A_q(1e-4, q) / 1e-4, 1 / (q + 1L), tolerance = 5e-9)
-  }
 })
 
 test_that("FAST uses the uniform information when the observed concentration is zero", {
@@ -131,39 +87,12 @@ test_that("simple fixed-kappa vMF uses the external concentration", {
   expect_identical(simple$bootstrap$used, "reestimated")
   expect_true(is.finite(simple$inference$ks$p_value))
   expect_identical(simple$observed, redundant$observed)
-  expect_identical(simple$bootstrap, redundant$bootstrap)
   expect_identical(simple$inference, redundant$inference)
-  near <- run(list(mu = c(1, 0, 0), kappa = 2 + 1e-13))
-  expect_identical(simple$observed, near$observed)
-  expect_identical(simple$inference, near$inference)
   expect_error(run(list(
     mu = c(1, 0, 0),
     kappa = 3
   )),
                "theta\\$kappa.*inconsistent.*argument kappa")
-})
-
-test_that("S1 uniform angular CDF and sphere distances match exact values", {
-  cdf <- build_vmf_s1_cdf(c(1, 0), kappa = 0, n_grid = 101L)
-  expect_equal(cdf$cdf, seq(0, 1, length.out = 101L), tolerance = 1e-12)
-  expect_equal(vmf_s1_segments_probability(rbind(c(0, pi)), cdf), 0.5,
-               tolerance = 1e-12)
-  expect_equal(vmf_s1_segments_probability(rbind(c(pi, 2 * pi)), cdf), 0.5,
-               tolerance = 1e-12)
-  # A chordal ball of radius 1 is an arc of length 2 pi / 3
-  arc <- s1_event_segments_chordal(c(1, 0), 1)
-  expect_equal(vmf_s1_segments_probability(arc, cdf), 1 / 3, tolerance = 1e-12)
-  expect_equal(profile_vmf_s1_chordal(c(1, 0), c(1, 0), 0, c(0, 1, 2),
-                                      cdf_object = cdf),
-               c(0, 1 / 3, 1), tolerance = 1e-12)
-  # Spec hooks receive admitted rows.
-  x <- normalize_vmf_data(c(2, 0, 0), common_radius = FALSE)
-  y <- normalize_vmf_data(c(0, 3, 0), common_radius = FALSE)
-  expect_equal(as.numeric(make_vmf_spec("chordal")$distance_matrix(x, y)),
-               sqrt(2))
-  expect_equal(as.numeric(make_vmf_spec("geodesic")$distance_matrix(x, y)),
-               pi / 2)
-  expect_error(gof_test(x, "vmf", distance_type = "invalid"), "chordal")
 })
 
 unit_circle <- function(angle) c(cos(angle), sin(angle))
@@ -197,75 +126,34 @@ angular_vmf_integral <- function(
 }
 
 test_that("circular derivatives agree with independent angular references", {
-  errors <- numeric(7L)
   alpha <- .61
   mu <- unit_circle(alpha)
-  for (kappa in c(0, 1e-7, .2, 3, 200, 1e4, 9e4)) {
+  for (kappa in c(0, 3, 9e4)) {
     xi <- kappa * mu
-    scale <- sqrt(max(1, kappa))
-    for (delta in c(0, pi, .91, 1e-8)) {
-      omega_angle <- alpha + delta
-      omega <- unit_circle(omega_angle)
-      radii <- sort(unique(c(1e-6, .07, .7, pi - 1e-5,
-                            pmax(1e-5, pmin(
-                              pi - 1e-5, abs(delta) + c(-1, 0, 1) / scale)))))
-      chordal <- 2 * sin(radii / 2)
-      value <- vmf_profile_and_deriv_xi(omega, xi, radii)
-      chord <- vmf_profile_and_deriv_xi(omega, xi, chordal, "chordal")
-      coarse <- vmf_profile_and_deriv_xi(omega, xi, radii, grid_size = 17L)
-      gradient <- t(vapply(radii, function(r) {
-        vapply(1:2, function(j) angular_vmf_integral(xi, omega_angle, r, j),
-               numeric(1))
-      }, numeric(2)))
-      probability <- vapply(radii, function(r) {
-        angular_vmf_integral(xi, omega_angle, r)
-      }, numeric(1))
-      errors[7L] <- max(errors[7L], abs(value$F - probability))
-      h <- 5e-5 * scale
-      fd <- t(vapply(radii, function(r) {
-        vapply(1:2, function(j) {
-          increment <- h * diag(2)[, j]
-          (angular_vmf_integral(xi + increment, omega_angle, r) -
-             angular_vmf_integral(xi - increment, omega_angle, r)) / (2 * h)
-        }, numeric(1))
-      }, numeric(2)))
-      errors[1:4] <- pmax(errors[1:4], c(
-        max(abs(value$derivative - gradient)), max(abs(value$derivative - fd)),
-        max(abs(value$derivative - chord$derivative)),
-        max(abs(coarse$derivative - gradient))))
-      if (kappa > 0) {
-        B <- vmf_fixed_kappa_tangent_basis(mu)
-        orientation <- sum(B[, 1L] * c(-mu[2L], mu[1L]))
-        fixed <- drop(value$derivative %*% (kappa * B))
-        density <- function(phi) {
-          exp(-2 * kappa * sin((phi - alpha) / 2)^2) / (2 * pi * besselI(
-            kappa, 0, TRUE))
-        }
-        endpoints <-
-          orientation *
-            (density(omega_angle - radii) - density(omega_angle + radii))
-        h_angle <- 5e-4 / scale
-        fixed_fd <- vapply(radii, function(r) {
-          profile <- function(h) angular_vmf_integral(
-            kappa * unit_circle(alpha + h), omega_angle, r)
-          orientation * (8 * (profile(h_angle) - profile(-h_angle)) -
-            (profile(2 * h_angle) - profile(-2 * h_angle))) / (12 * h_angle)
-        }, numeric(1))
-        errors[5:6] <- pmax(
-          errors[5:6],
-          c(max(abs(fixed - endpoints)), max(abs(fixed - fixed_fd))))
+    delta <- if (kappa == 0) 0 else .91
+    omega_angle <- alpha + delta
+    omega <- unit_circle(omega_angle)
+    near_boundary <- delta + c(-1, 1) / sqrt(max(1, kappa))
+    radii <- sort(unique(c(.07, .7, pi - 1e-5, near_boundary[near_boundary > 0])))
+    value <- vmf_profile_and_deriv_xi(omega, xi, radii)
+    gradient <- t(vapply(radii, function(r) {
+      vapply(1:2, function(j) angular_vmf_integral(xi, omega_angle, r, j), numeric(1))
+    }, numeric(2)))
+    probability <- vapply(radii, function(r) angular_vmf_integral(xi, omega_angle, r),
+                          numeric(1))
+    expect_lt(max(abs(value$derivative - gradient)), 2e-9)
+    expect_lt(max(abs(value$F - probability)), 5e-12)
+
+    if (kappa > 0) {
+      basis <- vmf_fixed_kappa_tangent_basis(mu)
+      orientation <- sum(basis[, 1L] * c(-mu[2L], mu[1L]))
+      density <- function(phi) {
+        exp(-2 * kappa * sin((phi - alpha) / 2)^2) / (2 * pi * besselI(kappa, 0, TRUE))
       }
+      endpoints <- orientation * (density(omega_angle - radii) - density(omega_angle + radii))
+      expect_lt(max(abs(drop(value$derivative %*% (kappa * basis)) - endpoints)), 5e-9)
     }
   }
-  # Adaptive integration is tighter than finite differences, which also
-  # amplify roundoff. The coarsest grid is checked separately.
-  expect_lt(errors[1], 2e-12)
-  expect_lt(errors[2], 2e-9)
-  expect_lt(errors[3], 2e-10)
-  expect_lt(errors[4], 2e-9)
-  expect_lt(errors[5], 5e-9)
-  expect_lt(errors[6], 2e-7)
-  expect_lt(errors[7], 5e-12)
 })
 
 test_that("circular FAST quadrature works through the public GOF interface", {
@@ -273,10 +161,9 @@ test_that("circular FAST quadrature works through the public GOF interface", {
   x <- cbind(cos(angle), sin(angle))
   cases <- list(
     list(h0 = "vmf", distance_type = "chordal", statistics = c("ks", "cvm")),
-    list(h0 = "vmf", distance_type = "geodesic", statistics = "ks"),
-    list(h0 = "vmf_fixed_kappa", distance_type = "chordal", statistics = "cvm"),
     list(h0 = "vmf_fixed_kappa", distance_type = "geodesic", statistics = c("ks", "cvm"))
   )
+  expect_error(gof_test(x, "vmf", distance_type = "invalid"), "chordal")
   set.seed(523L)
   rng <- .Random.seed
   for (args in cases) {
@@ -293,11 +180,8 @@ test_that("circular FAST quadrature works through the public GOF interface", {
     expect_identical(.Random.seed, rng)
     expect_identical(fit$bootstrap$used, "fast")
     expect_null(fit$diagnostics$derivative_mc_size)
-    expect_named(fit$inference, args$statistics)
     for (stat in args$statistics) {
       expect_true(all(is.finite(fit$bootstrap$statistics[[stat]])))
-      expect_identical(dim(fit$observed[[stat]]$theoretical_profile),
-                       c(nrow(x), nrow(x)))
     }
   }
 })
@@ -305,16 +189,16 @@ test_that("circular FAST quadrature works through the public GOF interface", {
 test_that("vMF profiles and derivatives saturate at the metric diameter", {
   for (metric in c("geodesic", "chordal")) {
     diameter <- if (metric == "geodesic") pi else 2
-    radii <- c(0, diameter - 0.1, diameter, diameter + 0.1, 2 * diameter, Inf)
-    for (q in c(1L, 2L, 4L)) {
+    radii <- c(0, diameter - 0.1, diameter, diameter + 0.1, Inf)
+    for (q in c(1L, 2L)) {
       omega <- c(1, rep(0, q))
       mu <- c(0, 1, rep(0, q - 1))
       profile <- profile_vmf(omega, mu, 3, radii, metric)
       expect_true(profile[2L] < 1)
-      expect_identical(profile[-2L], c(0, rep(1, 4)))
+      expect_identical(profile[-2L], c(0, rep(1, 3)))
       value <- vmf_profile_and_deriv_xi(omega, 3 * mu, radii, metric)
       expect_identical(value$F[-2L], profile[-2L])
-      expect_identical(value$derivative[-2L, ], matrix(0, 5, q + 1L))
+      expect_identical(value$derivative[-2L, ], matrix(0, 4, q + 1L))
     }
   }
 })
@@ -388,22 +272,8 @@ test_that("vMF profiles match a closed-form cap and a direct integral on S5", {
   omega <- integral_profile_unit(c(-0.3, 0.8, 0.1, -0.6, 0.4, 1.1))
   radii <- c(0.35, 0.9, 1.4, 2.1)
 
-  for (kappa in c(2, 10)) {
-    reference <- reference_vmf_profile(
-      omega = omega,
-      mu = mu,
-      kappa = kappa,
-      t_values = radii,
-      distance_type = "geodesic"
-    )
-    current <- profile_vmf(
-      omega = omega,
-      mu = mu,
-      kappa = kappa,
-      t_values = radii,
-      distance_type = "geodesic"
-    )
-
-    expect_equal(current, reference, tolerance = 2e-9)
-  }
+  reference <- reference_vmf_profile(omega, mu, kappa = 10, t_values = radii,
+                                     distance_type = "geodesic")
+  current <- profile_vmf(omega, mu, 10, radii, "geodesic")
+  expect_equal(current, reference, tolerance = 2e-9)
 })

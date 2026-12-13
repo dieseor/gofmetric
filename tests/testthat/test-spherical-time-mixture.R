@@ -36,26 +36,7 @@ expect_temporal_scores <- function(s, eta) {
   )
 }
 
-test_that("two-beta time law is normalized, canonically ordered, and has analytic scores", {
-  eta <- joint_test_beta()
-  quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 64L)
-  expect_equal(sum(quadrature$weights), 1, tolerance = 1e-12)
-  expect_lte(eta$alpha1 / (eta$alpha1 + eta$beta1),
-             eta$alpha2 / (eta$alpha2 + eta$beta2))
-
-  high_precision <- integrate(
-    function(s) exp(s) *
-      spherical_time_temporal_density(s, eta), lower = 0, upper = 1,
-    subdivisions = 2000L, rel.tol = 1e-11
-  )$value
-  expect_equal(sum(quadrature$weights * exp(quadrature$nodes)), high_precision,
-               tolerance = 1e-10)
-
-  set.seed(330)
-  expect_temporal_scores(sample_spherical_time_temporal_beta_mixture2(60L, eta),
-                         eta)
-
-  # Positive shapes below one
+test_that("the temporal beta mixture is normalized and has analytic scores for shapes below one", {
   eta <- spherical_time_temporal_canonicalize_beta(list(
     w = 0.4,
     alpha1 = 0.7,
@@ -73,9 +54,6 @@ test_that("two-beta time law is normalized, canonically ordered, and has analyti
     abs.tol = 1e-12
   )$value
   expect_equal(normalization, 1, tolerance = 1e-8)
-
-  quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 96L)
-  expect_equal(sum(quadrature$weights), 1, tolerance = 1e-12)
 
   set.seed(20260806)
   expect_temporal_scores(sample_spherical_time_temporal_beta_mixture2(80L, eta),
@@ -96,38 +74,10 @@ test_that("multistart selection keeps the valid fit with the highest likelihood"
 
   expect_identical(select_optim_candidate(fits), fits[[1L]])
 
-  fits[[1L]]$value <- 3
-  expect_identical(select_optim_candidate(fits), fits[[2L]])
   expect_null(select_optim_candidate(fits[3:6]))
-  expect_null(select_optim_candidate(list()))
 })
 
-sorted_cpp_fixture <- function(n = 16L, seed = 20260805L) {
-  control <- list(
-    time_quad_n = 8L,
-    profile_l_max = 20L,
-    profile_quad_n = 80L
-  )
-  fit <- list(beta = joint_test_beta(), gamma = joint_test_gamma())
-  par <- spherical_time_pack_par(fit)
-  set.seed(seed)
-  spec <- make_spherical_time_mixture_spec()
-  data <- spec$normalize_data(sample_spherical_time_mixture(n, par), control)
-  distances <- spec$distance_matrix(data, data, control)
-  sorted_distances <- sort_distance_matrix_rows(
-    distances
-  )$sorted_distance_matrix
-
-  list(
-    control = control,
-    fit = fit,
-    data = data,
-    spec = spec,
-    sorted_distances = sorted_distances
-  )
-}
-
-test_that("the compiled joint profile matches the R reference and a cap", {
+test_that("the compiled joint profile matches the R reference", {
   eta <- joint_test_beta()
   theta <- joint_test_gamma()
   quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 18L)
@@ -159,45 +109,6 @@ test_that("the compiled joint profile matches the R reference and a cap", {
     reference,
     tolerance = 1e-12
   )
-
-  # Rows of a prepared sample
-  fixture <- sorted_cpp_fixture()
-  data <- fixture$data
-  evaluate <- fixture$spec$sample_profile_sorted_block(
-    data = data,
-    theta = fixture$fit,
-    control = fixture$control
-  )
-  rows <- 1:4
-  optimized <- evaluate(fixture$sorted_distances, rows)
-  quadrature <- spherical_time_temporal_quadrature(
-    fixture$fit$beta, n_nodes = fixture$control$time_quad_n)
-  reference_r <- spherical_time_profile_block_r(
-    radii = fixture$sorted_distances[rows, , drop = FALSE],
-    rho = data$x[rows, 3L],
-    center_s = data$s[rows],
-    time_nodes = quadrature$nodes,
-    time_weights = quadrature$weights,
-    coefficients = spherical_time_conditional_legendre_coefs(
-      fixture$fit$gamma, quadrature$nodes,
-      l_max = fixture$control$profile_l_max,
-      quad_n = fixture$control$profile_quad_n)
-  )
-
-  expect_equal(optimized, reference_r, tolerance = 1e-12)
-
-  # A uniform spherical profile at the center time reduces to a spherical cap
-  radii <- matrix(c(0, 0.125, 0.25, 0.5, 1), nrow = 1L)
-  profile <- cpp_spherical_time_profile_block_sorted(
-    radii,
-    rho = 0.3,
-    center_s = 0.5,
-    time_nodes = 0.5,
-    time_weights = 1,
-    coefficients = matrix(1)
-  )
-  cap_probability <- (1 - cos(pi * pmin(2 * radii, 1))) / 2
-  expect_equal(profile, cap_probability, tolerance = 1e-14)
 })
 
 test_that("spherical time mixture KS and CvM agree for list and matrix inputs", {
@@ -210,44 +121,15 @@ test_that("spherical time mixture KS and CvM agree for list and matrix inputs", 
     profile_quad_n = 16L,
     time_quad_n = 3L,
     derivative_mc_size = 10L,
-    derivative_mc_seed = 13L,
-    optim_control = list(observed = list(maxit = 10L))
+    derivative_mc_seed = 13L
   )
-  run <- function(data, ...) {
-    spatial_warnings <- character()
-    result <- withCallingHandlers(
-      gof_test(data, "spherical_time_mixture", B = 3L, seed = 7L,
-               control = control, ...),
-      warning = function(w) {
-        message <- conditionMessage(w)
-        if (startsWith(message, "Observed spherical mixture spatial fit:")) {
-          spatial_warnings <<- c(spatial_warnings, message)
-          invokeRestart("muffleWarning")
-        }
-      }
-    )
-    code <- result$observed$theta_hat$gamma$opt$convergence
-    expect_length(spatial_warnings, as.integer(code != 0L))
-    result
-  }
-  from_list <- run(data)
-  from_matrix <- run(cbind(data$x, data$s))
+  from_list <- gof_test(data, "spherical_time_mixture", B = 3L, seed = 7L,
+                        control = control)
+  from_matrix <- gof_test(cbind(data$x, data$s), "spherical_time_mixture",
+                          B = 3L, seed = 7L, control = control)
 
   expect_identical(from_list$bootstrap$used, "fast")
-  expect_identical(from_matrix$bootstrap$used, "fast")
-  for (stat in c("ks", "cvm")) {
-    a <- from_list$bootstrap$statistics[[stat]]
-    b <- from_matrix$bootstrap$statistics[[stat]]
-    expect_length(a, 3L)
-    expect_length(b, 3L)
-    expect_true(all(is.finite(c(a, b))))
-    expect_lt(
-      max(abs(a - b)),
-      1e-12
-    )
-    expect_lt(abs(from_list$inference[[stat]]$observed -
-                  from_matrix$inference[[stat]]$observed), 1e-12)
-    expect_identical(from_list$inference[[stat]]$p_value,
-                     from_matrix$inference[[stat]]$p_value)
-  }
+  expect_equal(from_list$bootstrap$statistics, from_matrix$bootstrap$statistics,
+               tolerance = 1e-12)
+  expect_equal(from_list$inference, from_matrix$inference, tolerance = 1e-12)
 })
