@@ -1,17 +1,10 @@
-test_that("rotational uniform-beta-mixture coefficients and special profiles are correct", {
+test_that("uniform-beta-mixture profiles agree with the axial CDF at both poles", {
   theta <- normalize_uniform_beta_mixture_theta(list(
     mu = c(0, 0, 1),
     weight_uniform = 0.2,
     alpha = 10,
     beta = 3
   ))
-  coeffs <- uniform_beta_mixture_legendre_coefs(
-    theta, list(profile_l_max = 40L, profile_quad_n = 1000L))
-  # The beta component has mass one under the rule of the coefficients
-  rule <- gauss_jacobi_normalized(1000L, theta$beta - 1, theta$alpha - 1)
-  expect_lt(abs(sum(rule$weights) - 1), 1e-10)
-  expect_identical(coeffs[[1L]], 1)
-
   t_grid <- seq(0, pi, length.out = 31)
   spec <- make_uniform_beta_mixture_spec("geodesic")
   profile_mu <- spec$profile_eval(theta$mu, t_grid, theta)

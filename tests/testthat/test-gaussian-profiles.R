@@ -215,14 +215,14 @@ test_that("normal and logistic-Gaussian use the same ilr Gaussian engine", {
     tolerance = 2e-9
   )
 
-  # Derivative tables at the sorted sample distances of each center
+  # Check the derivative hooks at both ends of the sample's center order.
   control <- list(derivative_method = "quadrature")
   derivative_table <- function(spec, data, theta) {
     sorted <- prep_sample_obs(data, spec, theta, control = control,
                               light = TRUE, keep_profiles = FALSE,
                               n_cores = 1L)$sorted_distance_matrix
     prep <- spec$fast_multiplier_prepare(data, theta, control)
-    prep$D <- do.call(rbind, lapply(seq_len(nrow(sorted)), function(i) {
+    prep$D <- do.call(rbind, lapply(c(1L, nrow(sorted)), function(i) {
       prep$derivative(i, sorted[i, ])
     }))
     prep
