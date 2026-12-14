@@ -60,7 +60,7 @@ make_hvmf_spec <- function() {
     distance_matrix = function(data, omega, control = list()) {
       t(hvmf_distance_matrix_normalized(omega, data))
     },
-    # Radial CDF at the hyperbolic distance chi from omega to mu
+    # Evaluate the hyperbolic distance profile at a given center.
     profile_eval = function(omega, t, theta, control = list()) {
       h2 <- theta$q == 2L
       chi <- acosh(pmax(-hvmf_minkowski_inner_product(theta$mu, omega), 1))
@@ -86,8 +86,7 @@ hvmf_log_normalizing_constant <- function(q, kappa) {
 
   kappa - log(2) - order * log(2 * pi / kappa) - log(scaled_bessel_k)
 }
-# Bessel ratio K_{(q+1)/2}(kappa) / K_{(q-1)/2}(kappa), which the MLE of kappa
-# equates to R/W
+# Bessel function ratio used in the concentration MLE.
 hvmf_mean_resultant_ratio <- function(q, kappa) {
   value <- besselK(kappa, nu = (q + 1) / 2, expon.scaled = TRUE) /
     besselK(kappa, nu = (q - 1) / 2, expon.scaled = TRUE)
@@ -135,9 +134,8 @@ hvmf_mle_hq <- function(data, weights = NULL) {
                        tol = 1e-10)$root)
 }
 
-# Density of the distance u from a center at distance chi from mu. For
-# lambda > 1e-6, the exponentially scaled Bessel I is merged into the exponent,
-# -kappa cosh(u - chi), to avoid overflow.
+# Density of the distance from a given center, using scaled Bessel functions for
+# numerical stability.
 hvmf_radial_density <- function(
   u,
   q,
@@ -178,8 +176,7 @@ hvmf_radial_density <- function(
 
   exp(log_density)
 }
-# CDF of the distance from a center at distance chi from mu, by numerical
-# integration of the radial density
+# Compute the distance profile by numerical integration of the radial density.
 hvmf_radial_cdf <- function(
   u,
   q,
@@ -253,8 +250,8 @@ hvmf_distance_matrix_normalized <- function(omega_matrix, data_matrix) {
   acosh(pmax(-(omega_matrix %*% t(minkowski_data)), 1))
 }
 
-# Quantities derived from the canonical parameter xi = kappa mu: q, kappa, mu,
-# the mean resultant ratio B and the signs of the Minkowski form
+# Precompute the quantities needed for the scores, Fisher information and
+# profile derivatives.
 hvmf_canonical_state <- function(xi) {
   q <- length(xi) - 1L
   kappa <- sqrt(-hvmf_minkowski_inner_product(xi, xi))
