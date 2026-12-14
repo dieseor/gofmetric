@@ -23,8 +23,8 @@ See \sQuote{Models} for family-specific formats.}
 \item{h0}{character string specifying the null family. See \sQuote{Models}.}
 
 \item{theta}{parameters for a simple null, usually a named list. Defaults to
-\code{NULL} for a composite null or when supplying \code{null} through
-\code{...}.}
+\code{NULL} for a composite null. Supply \code{fixed} through \code{...}
+to estimate only the remaining parameters.}
 
 \item{bootstrap}{character string specifying the bootstrap method. Defaults
 to \code{"fast"} for a composite null and \code{"reestimated"} for a simple
@@ -61,10 +61,6 @@ are described below.
   \describe{
     \item{\code{statistics}}{numeric vector of length \code{B} per
     requested test, in a named list, or \code{NULL} if discarded.}
-    \item{\code{theta_star}}{list of length \code{B} in replicate order
-    if \code{keep$bootstrap_thetas} is \code{TRUE} and a composite
-    null was re-estimated, including after a fallback. Otherwise
-    \code{NULL}.}
     \item{\code{B}}{number of replicates.}
     \item{\code{multiplier}}{distribution name, mean and standard deviation.}
     \item{\code{requested}, \code{used}}{requested and effective bootstrap
@@ -139,8 +135,7 @@ on the canonical space.
   dimension \code{c(n, p)}, including when \code{p = 1}. Parameters are
   \code{list(mu = ..., Sigma = ...)}, with a mean vector of length
   \code{p} and a covariance matrix of dimension \code{c(p, p)}.
-  The covariance must be positive definite under a composite null.
-  A simple null allows a positive semidefinite covariance.}
+  The covariance must be positive definite.}
   \item{\code{"restricted_spiked_normal"}}{Normal with covariance
   \eqn{I + \lambda uu^\top}, where \eqn{u} is the unit vector in the
   direction of the mean. Data are a matrix of dimension \code{c(n, p)}.
@@ -154,7 +149,7 @@ on the canonical space.
   with \code{p >= 2}. Data are an \eqn{n \times p} matrix.
   Use \code{list(mu = ..., kappa = ...)} with nonzero direction and
   nonnegative concentration, or supply the natural parameter
-  \eqn{\kappa\mu} as a numeric vector or \code{list(xi = ...)}.}
+  \eqn{\kappa\mu} as a numeric vector.}
   \item{\code{"vmf_fixed_kappa"}}{von Mises--Fisher with fixed positive
   \code{kappa} supplied through \code{...}. Data are as for \code{"vmf"}.
   Use \code{list(mu = ...)} for a simple null. Any \code{kappa} in
@@ -167,8 +162,7 @@ on the canonical space.
   coordinates. Data are an \eqn{n \times D} matrix with \code{D >= 2}. Use
   \code{list(mu_ilr = ..., Sigma_ilr = ...)} with a covariance matrix of
   dimension \code{c(D - 1, D - 1)} in the ilr basis below. The covariance
-  must be positive definite under a composite null. A simple null allows a
-  positive semidefinite covariance.}
+  must be positive definite.}
   \item{\code{"logistic_gaussian_ar1"}}{Gaussian in ilr coordinates with
   AR(1) covariance and unit marginal variances, in the same ilr basis as
   \code{"logistic_gaussian"}. Specify \code{list(mu_ilr = ..., rho = ...)}
@@ -222,10 +216,8 @@ accepted by the selected model. Unnamed, duplicated and unknown arguments
 are rejected.
 
 \describe{
-  \item{\code{null}}{Use \code{theta} or
-  \code{list(type = "simple", theta = ...)} for a simple null. For composite
-  normal, multivariate normal and logistic Gaussian nulls, use
-  \code{list(type = "composite", fixed = ...)} to fix either the mean
+  \item{\code{fixed}}{For composite normal, multivariate normal and
+  logistic Gaussian nulls, use a named list to fix either the mean
   (\code{mu} or \code{mu_ilr}) or dispersion (\code{sigma}, \code{Sigma} or
   \code{Sigma_ilr}, as appropriate). The other parameter is fitted.}
   \item{\code{alpha}}{nominal significance level in \eqn{(0,1)}, defaulting
@@ -235,12 +227,10 @@ are rejected.
   replicate, positive finite \code{mean} and \code{sd}, and an optional
   \code{name}. The bootstrap process is scaled by \code{mean / sd}.
   An all-zero draw represents the zero measure and retains the observed
-  fit when re-estimating.}
+  fit when re-estimating. An inadmissible refit stops the test.}
   \item{\code{keep}}{named logical flags for retaining
-  \code{observed_profiles} (empirical and null, default \code{FALSE}),
-  \code{bootstrap_statistics} (default \code{TRUE}) and
-  \code{bootstrap_thetas} (effective composite re-estimation only,
-  default \code{FALSE}). Omitted flags take their defaults.
+  \code{observed_profiles} (empirical and null, default \code{FALSE}) and
+  \code{bootstrap_statistics} (default \code{TRUE}).
   Retention has no effect on inference or the RNG state.}
   \item{\code{distance_type}}{character string specifying the metric. For
   \code{"vmf"}, \code{"vmf_fixed_kappa"}, \code{"cardioid"},
@@ -261,26 +251,16 @@ null hypothesis or bootstrap are rejected.
 \describe{
   \item{\code{progress_bar}}{\code{TRUE} shows the bootstrap progress
   (default \code{FALSE}). All models.}
-  \item{\code{derivative_method}}{\code{"auto"} (default),
-  \code{"score_mc"} or \code{"quadrature"}. Fast bootstrap of
-  \code{"mvnormal"}, \code{"logistic_gaussian"}, \code{"vmf"} and
-  \code{"hvmf"}. \code{"auto"} is score Monte Carlo for the Gaussian
-  families and quadrature for vMF and HvMF. The other models use score
-  Monte Carlo, except \code{"vmf_fixed_kappa"}, which uses quadrature.}
   \item{\code{derivative_mc_size}, \code{derivative_mc_seed}}{Number of
   score Monte Carlo draws, a positive integer (default 10,000 for
   \code{"mvnormal"}, both logistic Gaussian families and
   \code{"normal_sigma_Id"}, and 1,000 otherwise), and their integer seed
   (default \code{NULL}: the bootstrap RNG stream). Fast bootstrap with score
-  Monte Carlo.}
+  Monte Carlo, used for all families except vMF and HvMF.}
   \item{\code{derivative_grid_size}}{Grid size of the derivative quadrature
   (default 4097), odd and at least 17 for \code{"vmf"}, odd and at least 33
   for \code{"vmf_fixed_kappa"}, and at least 3 for \code{"hvmf"}. Fast
   bootstrap with quadrature.}
-  \item{\code{gaussian_quadrature_abs_tol}}{Positive absolute tolerance of
-  the Gaussian quadrature (default \code{1e-5}). Fast \code{"mvnormal"} and
-  \code{"logistic_gaussian"} with \code{derivative_method = "quadrature"}
-  and at least two Gaussian coordinates.}
   \item{\code{profile_l_max}, \code{profile_quad_n}}{Legendre degree, a
   nonnegative integer, and quadrature order, a positive integer, of the
   profiles. Defaults: 200 and 400 for \code{"small_circle"}, 150 and 100 for
@@ -289,24 +269,15 @@ null hypothesis or bootstrap are rejected.
   \item{\code{time_quad_n}}{Number of temporal quadrature nodes, at least 2
   (default 64). \code{"spherical_time_mixture"}.}
   \item{\code{theta_start}}{Starting parameters of the observed fit.
-  Composite \code{"cardioid"}, \code{"small_circle"},
-  \code{"uniform_beta_mixture"} and \code{"spherical_time_mixture"}
-  (spatial fit, \code{list(a = ..., b = ..., kappa = ...)}).}
-  \item{\code{optim_control}}{List with \code{observed}, the \code{optim}
-  options of the observed fit, and \code{refit}, a list with the
-  \code{optim} options and \code{theta_start} of the re-estimated bootstrap
-  refits. Same models as \code{theta_start}. \code{maxit} is a nonnegative
-  integer. Cardioid uses L-BFGS-B (\code{factr}, \code{pgtol}); the other
-  fits use BFGS (\code{reltol}, \code{abstol}). Uniform--beta refits always
+  Composite \code{"cardioid"}, \code{"small_circle"} and
+  \code{"uniform_beta_mixture"}.}
+  \item{\code{optim_control}}{List with \code{observed} for these three
+  families and the spherical time spatial fit. For models with refits,
+  pass their settings as \code{refit = list(optim = list(...))}.
+  Options are \code{maxit} (nonnegative integer) and \code{factr} for
+  cardioid (L-BFGS-B) or \code{reltol} for BFGS. Uniform--beta refits
   start from the observed estimate, with \code{maxit = 80L} and
   \code{reltol = 1e-6} by default.}
-  \item{\code{quadform_control}}{Monte Carlo rescue of Gaussian
-  quadratic-form profiles, used only if the deterministic methods fail.
-  \code{mc_abs_error} (default \code{1e-4}) is the positive target interval
-  half-width and \code{mc_batch_size} (default \code{1000000L}) the positive
-  integer number of draws per batch. \code{"mvnormal"},
-  \code{"restricted_spiked_normal"} and both logistic Gaussian families,
-  with at least two Gaussian coordinates.}
 }
 }
 
@@ -324,7 +295,7 @@ gof_test(data = x, h0 = "normal", theta = list(mu = 0, sigma = 1),
 
 # Normal composite null with fixed standard deviation
 gof_test(data = x, h0 = "normal",
-         null = list(type = "composite", fixed = list(sigma = 1)),
+         fixed = list(sigma = 1),
          statistics = "ks", B = 39, seed = 1)$inference$ks$p_value
 
 # von Mises--Fisher composite null
