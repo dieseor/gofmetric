@@ -207,7 +207,10 @@ vmf_fixed_kappa_tangent_basis <- function(mu) {
 fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
                                       control = list(), kappa) {
   if (null$type == "simple") {
-    theta <- if (is.list(null$theta)) null$theta else list(mu = null$theta)
+    theta <- null$theta
+    if (!is.list(theta)) {
+      stop("Fixed-kappa vMF theta must be a list containing mu.")
+    }
     if (!is.null(theta[["kappa"]]) &&
         abs(vmf_fixed_kappa_validate(theta[["kappa"]]) - kappa) >
           1e-12 * max(1, kappa)) {

@@ -81,6 +81,7 @@ test_that("simple fixed-kappa vMF uses the external concentration", {
     theta = theta, B = 5L, seed = 1405L,
     keep = list(bootstrap_statistics = TRUE))
   simple <- run(list(mu = c(1, 0, 0)))
+  expect_error(run(c(1, 0, 0)), "must be a list")
   redundant <- run(list(mu = c(1, 0, 0), kappa = 2))
   expect_equal(simple$observed$theta_hat$kappa, 2)
   expect_identical(simple$bootstrap$used, "simple null")
