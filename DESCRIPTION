@@ -15,8 +15,8 @@ Description: Implementation of Kolmogorov-Smirnov and Cramer-von Mises
     goodness-of-fit tests based on distance profiles. The main function,
     gof_test(), tests simple and composite null hypotheses on Euclidean,
     spherical, hyperbolic, compositional, and product spaces using multiplier
-    bootstrap calibration. Fast and re-estimated procedures are available
-    where supported, with the fast procedure limited to composite nulls.
+    bootstrap calibration. Under a composite null, the bootstrap either
+    refits the model in each replicate or uses a faster linear correction.
     Companion package to Serrano et al. (2026) <doi:10.48550/arXiv.2609.38158>.
 License: GPL-3
 Depends:

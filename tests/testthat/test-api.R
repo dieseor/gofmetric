@@ -45,9 +45,6 @@ test_that("gof_test checks the null hypothesis", {
   expect_error(gof_test(x, "normal", theta, fixed = list(mu = 0)), "either theta or fixed")
   expect_error(gof_test(x, "vmf", fixed = list(kappa = 3)), "fixed.*not supported")
   expect_error(gof_test(diag(2), "vmf", list(xi = 1:2)), "numeric vector")
-  expect_error(gof_test(x, "normal", theta = theta, bootstrap = "fast"),
-               paste("only implemented for composite nulls.*standard",
-                     "multiplier bootstrap"))
   s <- cbind(rbind(c(0, 0, 1), c(0, 1, 0), c(1, 0, 0)), c(.2, .5, .8))
   expect_error(gof_test(s, "spherical_time_mixture", bootstrap = "reestimated"),
                "requires.*fast")
@@ -80,9 +77,21 @@ test_that("explicit control options must apply to the requested procedure", {
                "refit.*requires a route that can refit")
 })
 
-test_that("simple nulls take theta directly", {
-  simple <- gof_test(y, h0 = "normal", theta = theta, B = 19, seed = 3)
-  expect_identical(simple$bootstrap$used, "reestimated")
+test_that("a simple null runs the same multiplier bootstrap for any method", {
+  run <- function(...) gof_test(y, "normal", theta = theta, B = 19, seed = 3, ...)
+  base <- expect_silent(run())
+  expect_identical(expect_silent(run(bootstrap = NULL)), base)
+  for (method in c("fast", "reestimated")) {
+    expect_message(fit <- run(bootstrap = method), "only under a composite null")
+    expect_identical(fit, base)
+  }
+  expect_identical(base$bootstrap[c("requested", "used", "fallback")],
+                   list(requested = "simple null", used = "simple null",
+                        fallback = FALSE))
+  expect_output(print(base), "Bootstrap: simple null (B = 19)", fixed = TRUE)
+  # Control options are checked against the procedure actually run
+  expect_error(suppressMessages(run(bootstrap = "fast", control = list(
+    derivative_mc_size = 10L))), "requires a fast score")
 })
 
 test_that("retaining observed profiles or discarding bootstrap statistics preserves inference", {

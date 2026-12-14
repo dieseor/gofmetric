@@ -128,7 +128,8 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
       B = B,
       multiplier = multiplier,
       requested = bootstrap_method,
-      used = if (use_fast) "fast" else "reestimated",
+      used = if (use_fast) "fast" else if (fallback) "reestimated" else
+        bootstrap_method,
       fallback = fallback,
       fallback_reason = fallback_reason %||% NA_character_
     ),
@@ -311,7 +312,8 @@ prep_sample_obs <- function(data, spec, theta_hat, control, light,
   }
   unsort <- function(x) replace(x, unsorted, x)
 
-  # Full preparation: keep the ranks and profiles used by re-estimation
+  # For the re-estimated bootstrap, retain the ranks and profiles needed by the
+  # refits
   if (!light) {
     rank_matrix <- unsort(prep$tie_end_matrix)
     empirical_profile <- rank_matrix / n

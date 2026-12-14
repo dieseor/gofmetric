@@ -52,245 +52,241 @@ infer_gof_unknown_param <- function(fixed, h0) {
 #' @title Goodness-of-fit tests on metric spaces
 #'
 #' @description Kolmogorov--Smirnov (KS) and Cramér--von Mises (CvM)
-#' goodness-of-fit tests comparing empirical and null distance profiles, with
-#' multiplier bootstrap calibration (Serrano et al., 2026). The KS statistic
-#' takes the supremum over balls centered at the sample points with radii the
-#' observed distances. The default bootstrap multipliers are Exp(1) weights.
+#' goodness-of-fit tests for distributions on metric spaces (Serrano et al.,
+#' 2026). Both tests compare the empirical and null distance profiles of the
+#' sample and are calibrated with a multiplier bootstrap.
 #'
 #' @param data sample, usually a numeric matrix with one observation per row.
-#' See \sQuote{Models} for family-specific formats.
-#' @param h0 character string specifying the null family. See \sQuote{Models}.
-#' @param theta parameters for a simple null, usually a named list. Defaults to
-#' \code{NULL} for a composite null. Supply \code{fixed} through \code{...}
-#' to estimate only the remaining parameters.
-#' @param bootstrap character string specifying the bootstrap method. Defaults
-#' to \code{"fast"} for a composite null and \code{"reestimated"} for a simple
-#' null, also when set to \code{NULL}.
+#' See \sQuote{Models} for the format of each family.
+#' @param h0 null family, a character string. See \sQuote{Models}.
+#' @param theta parameters of a simple null, usually a named list. If
+#' \code{NULL} (the default), the null is composite and its parameters are
+#' estimated. To estimate only some of them, use \code{fixed} (see
+#' \sQuote{Advanced options}).
+#' @param bootstrap bootstrap method for a composite null: \code{"fast"} (the
+#' default, also selected by \code{NULL}) or \code{"reestimated"}. Not used
+#' under a simple null. See \sQuote{Details}.
 #' @param B number of bootstrap replicates, a positive integer. Defaults to
 #' \code{1000}.
-#' @param statistics character vector containing \code{"ks"}, \code{"cvm"}, or
-#' both (default).
-#' @param seed integer random seed, or \code{NULL} (default). If supplied, the
-#' RNG state is restored on exit.
-#' @param n_cores number of bootstrap workers, a positive integer. Defaults to
-#' \code{1} (serial). The fast preparation also uses this setting for the
-#' observed profiles. At most \code{B} workers and one worker per bootstrap
-#' block are used for bootstrap calibration. Workers are forked processes, or
-#' socket workers on Windows.
-#' @param ... named model arguments and options. See \sQuote{Models} and
-#' \sQuote{Advanced options}.
-#' @return An object of class \code{gofmetric_test}. Printing it summarizes the
-#' model, null hypothesis, sample size, bootstrap and tests. The four components
-#' are described below.
+#' @param statistics tests to compute: \code{"ks"}, \code{"cvm"} or both (the
+#' default).
+#' @param seed integer seed for the bootstrap, or \code{NULL} (the default). If
+#' supplied, the previous random number generator state is restored on exit.
+#' @param n_cores number of cores used to compute the test, a positive
+#' integer. Defaults to \code{1}.
+#' @param ... model arguments and advanced options, always named. See
+#' \sQuote{Models} and \sQuote{Advanced options}.
+#' @return An object of class \code{gofmetric_test}: a list whose print method
+#' summarizes the model, null hypothesis, sample size, bootstrap and tests. Its
+#' components are:
 #' \describe{
-#'   \item{\code{observed}}{list with fixed or fitted parameters
-#'   (\code{theta_hat}). When retained, the \code{ks} and/or \code{cvm}
-#'   entries contain \code{empirical_profile} and \code{theoretical_profile}
-#'   for the requested tests.}
-#'   \item{\code{bootstrap}}{list with entries:
+#'   \item{\code{observed}}{list with the specified or fitted parameters,
+#'   \code{theta_hat}. With \code{keep$observed_profiles = TRUE}, it also has
+#'   an entry for each test with the \code{empirical_profile} and
+#'   \code{theoretical_profile} matrices.}
+#'   \item{\code{bootstrap}}{list with:
 #'   \describe{
-#'     \item{\code{statistics}}{numeric vector of length \code{B} per
-#'     requested test, in a named list, or \code{NULL} if discarded.}
+#'     \item{\code{statistics}}{named list with the \code{B} bootstrap
+#'     statistics of each test, or \code{NULL} if
+#'     \code{keep$bootstrap_statistics = FALSE}.}
 #'     \item{\code{B}}{number of replicates.}
-#'     \item{\code{multiplier}}{distribution name, mean and standard deviation.}
-#'     \item{\code{requested}, \code{used}}{requested and effective bootstrap
-#'     methods, as character strings.}
-#'     \item{\code{fallback}, \code{fallback_reason}}{logical flag indicating
-#'     a switch from fast to re-estimated bootstrap, and the reason as a
-#'     character string (\code{NA} if there was no switch).}
+#'     \item{\code{multiplier}}{name, mean and standard deviation of the
+#'     multiplier distribution.}
+#'     \item{\code{requested}, \code{used}}{requested and used bootstrap
+#'     methods: \code{"fast"} or \code{"reestimated"} under a composite null,
+#'     and \code{"simple null"} under a simple one.}
+#'     \item{\code{fallback}, \code{fallback_reason}}{whether the fast
+#'     bootstrap fell back to re-estimation, and why (\code{NA} if it did
+#'     not).}
 #'   }}
-#'   \item{\code{inference}}{list with a \code{ks} or \code{cvm} entry for each
-#'   requested test:
+#'   \item{\code{inference}}{named list with, for each test:
 #'   \describe{
 #'     \item{\code{observed}}{observed statistic.}
-#'     \item{\code{critical_value}}{bootstrap \eqn{1-\alpha} quantile,
-#'     computed with \code{quantile(type = 8)}.}
+#'     \item{\code{critical_value}}{bootstrap \eqn{1-\alpha} quantile, computed
+#'     with \code{quantile(type = 8)}.}
 #'     \item{\code{p_value}}{Monte Carlo p-value
 #'     \eqn{(1 + \sum_{b=1}^B \mathbf{1}\{T_b^* \ge T_{\mathrm{obs}}\}) /
 #'     (B+1)}, where \eqn{T_{\mathrm{obs}}} is the observed statistic and
-#'     \eqn{T_b^*} is its bootstrap replicate for \eqn{b = 1,\ldots,B}.}
-#'     \item{\code{reject}}{logical flag, \code{TRUE} if
-#'     \code{p_value <= alpha}.}
+#'     \eqn{T_1^*,\ldots,T_B^*} are the bootstrap statistics.}
+#'     \item{\code{reject}}{\code{TRUE} if \code{p_value <= alpha}.}
 #'   }}
-#'   \item{\code{diagnostics}}{records the sample size (\code{n}), significance
-#'   level (\code{alpha}), null type (\code{null_type}), model identifier
-#'   (\code{spec_name}). Fast tests can also report the information matrix
-#'   method (\code{vhat_method}) and reciprocal condition number
-#'   (\code{Vhat_rcond}). The score Monte Carlo settings are
-#'   \code{derivative_mc_size} and \code{derivative_mc_seed} (if supplied).
-#'   \code{bootstrap_fit_warnings} gives the indices and messages of refits
-#'   that warned. Inapplicable or unavailable fields are omitted.}
+#'   \item{\code{diagnostics}}{list with the sample size \code{n}, the level
+#'   \code{alpha}, the null type \code{null_type} and the model name
+#'   \code{spec_name}. When they apply, it also has the method and reciprocal
+#'   condition number of the information matrix of the fast bootstrap
+#'   (\code{vhat_method}, \code{Vhat_rcond}), the score Monte Carlo settings
+#'   (\code{derivative_mc_size}, \code{derivative_mc_seed}), and a data frame
+#'   with the replicate and message of each refit warning
+#'   (\code{bootstrap_fit_warnings}).}
 #' }
-#' @details For a simple null, \code{"reestimated"} keeps the specified
-#' parameters fixed throughout the bootstrap. The fast bootstrap is available
-#' only for composite nulls. It uses a linear correction for parameter
-#' estimation, whereas \code{"reestimated"} refits the free parameters using the
-#' multiplier weights in each replicate.
+#' @details The bootstrap reweights the sample with random multipliers, Exp(1) by
+#' default, to mimic the null distribution of the statistics. Under a simple
+#' null, the parameters are known, so the replicates only reweight the
+#' empirical profiles and \code{bootstrap} plays no role; if it is supplied,
+#' a message says so. Under a composite null, the replicates must also
+#' reproduce the effect of estimating the parameters. \code{"reestimated"}
+#' refits the model in each replicate, whereas \code{"fast"} fits it once and
+#' replaces the refits with a linear correction, which is much faster. See
+#' Serrano et al. (2026) for the definitions and theory.
 #'
-#' See Serrano et al. (2026) for formal definitions of the statistics and the
-#' theory underlying their calibration.
-#'
-#' With the default tolerances, the fast method falls back to re-estimation if
-#' the absolute fitted value of \code{rho} is at most \code{1e-8} for a cardioid
-#' or if either fitted beta shape is at most one for a uniform--beta mixture.
-#' The function warns and records the method used and the reason in
-#' \code{bootstrap}.
+#' The fast bootstrap needs a regular fit. If the fitted cardioid has
+#' \eqn{|\rho| \le 10^{-8}}, or a fitted uniform--beta shape is at most one,
+#' \code{gof_test} warns and uses \code{"reestimated"} instead, recording the
+#' reason in \code{bootstrap}.
 #' @section Models:
-#' Write \eqn{n} for the sample size and \eqn{p} for the number of coordinates.
-#' Euclidean data must be finite. Spherical data must have a common positive
-#' radius about the origin. Hyperbolic data must be on the upper sheet with a
-#' common negative squared Minkowski norm. Both are rescaled to their unit
-#' spaces. Compositions must be strictly positive with a common row sum and are
-#' rescaled to sum to one. Equalities are understood up to numerical tolerance.
-#' Parameters for a simple null must match the data dimension and are specified
-#' on the canonical space.
+#' Below, \eqn{n} is the sample size and \eqn{p} the number of coordinates.
+#' Euclidean data must be finite. Spherical data must have rows of equal
+#' positive norm, and hyperbolic data rows on the upper sheet with equal
+#' negative squared Minkowski norm; both are rescaled to unit radius.
+#' Compositions must be strictly positive with equal row sums and are rescaled
+#' to sum to one. These equalities are checked up to numerical tolerance. The
+#' parameters of a simple null refer to the rescaled data and must match their
+#' dimension.
 #'
 #' \describe{
-#'   \item{\code{"normal"}}{Univariate normal. Data are a numeric vector or
-#'   a one-column matrix or data frame. Parameters are
-#'   \code{list(mu = ..., sigma = ...)}, with positive standard deviation
-#'   \code{sigma}.}
-#'   \item{\code{"mvnormal"}}{Multivariate normal. Data are a matrix of
-#'   dimension \code{c(n, p)}, including when \code{p = 1}. Parameters are
-#'   \code{list(mu = ..., Sigma = ...)}, with a mean vector of length
-#'   \code{p} and a covariance matrix of dimension \code{c(p, p)}.
-#'   The covariance must be positive definite.}
+#'   \item{\code{"normal"}}{Univariate normal. Data are a numeric vector or a
+#'   one-column matrix or data frame. Parameters are
+#'   \code{list(mu = ..., sigma = ...)}, with standard deviation
+#'   \code{sigma > 0}.}
+#'   \item{\code{"mvnormal"}}{Multivariate normal. Data are an
+#'   \eqn{n \times p} matrix, also when \eqn{p = 1}. Parameters are
+#'   \code{list(mu = ..., Sigma = ...)}, with a mean vector of length \eqn{p}
+#'   and a positive definite \eqn{p \times p} covariance matrix.}
 #'   \item{\code{"restricted_spiked_normal"}}{Normal with covariance
 #'   \eqn{I + \lambda uu^\top}, where \eqn{u} is the unit vector in the
-#'   direction of the mean. Data are a matrix of dimension \code{c(n, p)}.
-#'   Parameters are \code{list(theta = ..., lambda = ...)}, with a nonzero mean
-#'   vector and \eqn{\lambda > 0}.}
+#'   direction of the mean. Data are an \eqn{n \times p} matrix. Parameters
+#'   are \code{list(theta = ..., lambda = ...)}, with a nonzero mean vector and
+#'   \eqn{\lambda > 0}.}
 #'   \item{\code{"normal_sigma_Id"}}{Normal with covariance \eqn{\sigma^2 I}.
-#'   Data are a matrix of dimension \code{c(n, p)}. Parameters are
-#'   \code{list(mu = ..., sigma = ...)}, with a mean vector and a positive
-#'   scalar \code{sigma}.}
-#'   \item{\code{"vmf"}}{von Mises--Fisher on the \eqn{(p-1)}-sphere
-#'   with \code{p >= 2}. Data are an \eqn{n \times p} matrix.
-#'   Use \code{list(mu = ..., kappa = ...)} with nonzero direction and
-#'   nonnegative concentration, or supply the natural parameter
+#'   Data are an \eqn{n \times p} matrix. Parameters are
+#'   \code{list(mu = ..., sigma = ...)}, with a mean vector and a scalar
+#'   \code{sigma > 0}.}
+#'   \item{\code{"vmf"}}{von Mises--Fisher on the sphere
+#'   \eqn{S^{p-1}}, \eqn{p \ge 2}. Data are an \eqn{n \times p} matrix.
+#'   Parameters are \code{list(mu = ..., kappa = ...)}, with a nonzero
+#'   direction and \code{kappa >= 0}, or the natural parameter
 #'   \eqn{\kappa\mu} as a numeric vector.}
-#'   \item{\code{"vmf_fixed_kappa"}}{von Mises--Fisher with fixed positive
-#'   \code{kappa} supplied through \code{...}. Data are as for \code{"vmf"}.
-#'   Use \code{list(mu = ...)} for a simple null. Any \code{kappa} in
-#'   \code{theta} must agree with the argument.}
+#'   \item{\code{"vmf_fixed_kappa"}}{von Mises--Fisher with a known
+#'   \code{kappa > 0}, passed through \code{...}. Data are as for
+#'   \code{"vmf"}. Parameters are \code{list(mu = ...)}; a \code{kappa} in
+#'   \code{theta} must equal the one passed.}
 #'   \item{\code{"hvmf"}}{Hyperbolic von Mises--Fisher. Data are an
-#'   \eqn{n \times p} matrix with \code{p >= 3} and positive first coordinate.
-#'   Use \code{list(mu = ..., kappa = ...)} with \code{mu} on the unit upper
-#'   hyperboloid and positive \code{kappa}.}
+#'   \eqn{n \times p} matrix, \eqn{p \ge 3}, with positive first column.
+#'   Parameters are \code{list(mu = ..., kappa = ...)}, with \code{mu} on the
+#'   unit upper hyperboloid and \code{kappa > 0}.}
 #'   \item{\code{"logistic_gaussian"}}{Gaussian in isometric log-ratio (ilr)
-#'   coordinates. Data are an \eqn{n \times D} matrix with \code{D >= 2}. Use
-#'   \code{list(mu_ilr = ..., Sigma_ilr = ...)} with a covariance matrix of
-#'   dimension \code{c(D - 1, D - 1)} in the ilr basis below. The covariance
-#'   must be positive definite.}
-#'   \item{\code{"logistic_gaussian_ar1"}}{Gaussian in ilr coordinates with
-#'   AR(1) covariance and unit marginal variances, in the same ilr basis as
-#'   \code{"logistic_gaussian"}. Specify \code{list(mu_ilr = ..., rho = ...)}
-#'   with \eqn{-1 < \rho < 1}. A composite null requires \code{D >= 3}.}
-#'   \item{\code{"cardioid"}}{Spherical cardioid on the two-dimensional
-#'   sphere. Data are a matrix of dimension \code{c(n, 3)}. Pass the positive
-#'   integer order \code{k} through \code{...}. Use
-#'   \code{list(mu = ..., rho = ...)} with a nonzero direction and \code{rho}
-#'   in \eqn{[-1,1]} for even orders or \eqn{[0,1]} for odd orders. If
-#'   \code{theta} also contains \code{k}, it must agree with the argument.}
-#'   \item{\code{"small_circle"}}{Small-circle distribution on the
-#'   two-dimensional sphere. Data are a matrix of dimension \code{c(n, 3)}.
-#'   Parameters are \code{list(mu = ..., kappa = ..., nu = ...)} with a nonzero
-#'   axis, nonnegative concentration, and circle location \code{nu} in
-#'   \eqn{(-1,1)}. A negative \code{nu} is represented by reversing the axis
-#'   and changing the sign of \code{nu}.}
-#'   \item{\code{"uniform_beta_mixture"}}{Mixture of a uniform distribution on
-#'   the two-dimensional sphere and a beta projection law. Data are a matrix of
-#'   dimension \code{c(n, 3)}. Parameters are
-#'   \code{list(mu = ..., weight_uniform = ..., alpha = ..., beta = ...)}
-#'   with a nonzero axis, a uniform weight in \eqn{(0,1)}, and positive beta
-#'   shapes. Here \code{theta$alpha} is a shape parameter.}
-#'   \item{\code{"spherical_time_mixture"}}{Joint model with a two-component
-#'   beta mixture for time and a conditional symmetric small-circle mixture for
-#'   position on the two-dimensional sphere, with a shared time regression.
-#'   Time has weight \code{w} and shapes \code{alpha1}, \code{beta1},
-#'   \code{alpha2}, \code{beta2}; given time \eqn{u}, the position follows
+#'   coordinates. Data are an \eqn{n \times D} matrix, \eqn{D \ge 2}.
+#'   Parameters are \code{list(mu_ilr = ..., Sigma_ilr = ...)}, with a
+#'   positive definite \eqn{(D-1) \times (D-1)} covariance matrix in the ilr
+#'   basis below.}
+#'   \item{\code{"logistic_gaussian_ar1"}}{Gaussian in the same ilr
+#'   coordinates, with AR(1) covariance and unit variances. Parameters are
+#'   \code{list(mu_ilr = ..., rho = ...)}, with \eqn{-1 < \rho < 1}. A
+#'   composite null requires \eqn{D \ge 3}.}
+#'   \item{\code{"cardioid"}}{Spherical cardioid on \eqn{S^2} of positive
+#'   integer order \code{k}, passed through \code{...}. Data are an
+#'   \eqn{n \times 3} matrix. Parameters are \code{list(mu = ..., rho = ...)},
+#'   with a nonzero direction and \code{rho} in \eqn{[-1,1]} for even orders
+#'   or \eqn{[0,1]} for odd ones; a \code{k} in \code{theta} must equal the
+#'   one passed.}
+#'   \item{\code{"small_circle"}}{Small-circle distribution on \eqn{S^2}. Data
+#'   are an \eqn{n \times 3} matrix. Parameters are
+#'   \code{list(mu = ..., kappa = ..., nu = ...)}, with a nonzero axis,
+#'   \code{kappa >= 0} and circle location \code{nu} in \eqn{(-1,1)}. A
+#'   negative \code{nu} is reported with the axis reversed and \code{nu}
+#'   positive.}
+#'   \item{\code{"uniform_beta_mixture"}}{Mixture of the uniform distribution
+#'   on \eqn{S^2} and a beta projection law. Data are an \eqn{n \times 3}
+#'   matrix. Parameters are
+#'   \code{list(mu = ..., weight_uniform = ..., alpha = ..., beta = ...)},
+#'   with a nonzero axis, a uniform weight in \eqn{(0,1)} and beta shapes
+#'   \code{alpha, beta > 0} (this \code{alpha} is not the significance
+#'   level).}
+#'   \item{\code{"spherical_time_mixture"}}{Joint model for a position on
+#'   \eqn{S^2} and a time in \eqn{(0,1)}. Time follows a two-component beta
+#'   mixture with weight \code{w} and shapes \code{alpha1}, \code{beta1},
+#'   \code{alpha2}, \code{beta2}. Given time \eqn{u}, the position follows
 #'   \eqn{\frac12 SC(e_3, \kappa, \nu(u)) + \frac12 SC(e_3, \kappa, -\nu(u))}
-#'   with \eqn{\nu(u) = a + bu \in (0,1)} on \eqn{[0,1]} and \eqn{b < 0}.
-#'   The fit is \code{list(beta = ..., gamma = ...)}, with
-#'   \code{beta = list(w, alpha1, beta1, alpha2, beta2)} and
-#'   \code{gamma = list(a, b, kappa)}.
-#'   The metric averages geodesic distance divided by \eqn{\pi} and absolute
-#'   time difference. Use \code{list(x = ..., s = ...)} with an
-#'   \eqn{n \times 3} matrix of positions and \eqn{n} times in \eqn{(0,1)}, or
-#'   a matrix with time in the fourth column. The common-radius condition
-#'   applies to positions. Only composite nulls with the fast bootstrap are
-#'   supported.}
+#'   with \eqn{\nu(u) = a + bu \in (0,1)} for \eqn{u \in [0,1]} and \eqn{b < 0}.
+#'   Data are \code{list(x = ..., s = ...)}, with an \eqn{n \times 3} matrix
+#'   of positions and \eqn{n} times, or an \eqn{n \times 4} matrix with time
+#'   in the last column; only the positions are rescaled. The distance is the
+#'   average of the geodesic distance divided by \eqn{\pi} and the absolute
+#'   time difference. The fitted parameters are
+#'   \code{list(beta = list(w, alpha1, beta1, alpha2, beta2),
+#'   gamma = list(a, b, kappa))}. Only composite nulls with the fast bootstrap
+#'   are supported.}
 #' }
 #'
 #' For both compositional families, the \eqn{j}th ilr coordinate of a
-#' \eqn{D}-component composition \eqn{x} is
+#' \eqn{D}-part composition \eqn{x} is
 #' \deqn{\frac{\sum_{i=1}^j \log x_i - j \log x_{j+1}}{\sqrt{j(j+1)}},
 #' \qquad j = 1,\ldots,D-1.}
 #' @section Advanced options:
-#' Supply these options through \code{...} using complete, unique names
-#' accepted by the selected model. Unnamed, duplicated and unknown arguments
-#' are rejected.
+#' Pass these options by name through \code{...}. Unnamed, repeated and
+#' unknown arguments, including options of other models, are rejected.
 #'
 #' \describe{
-#'   \item{\code{fixed}}{For composite normal, multivariate normal and
-#'   logistic Gaussian nulls, use a named list to fix either the mean
-#'   (\code{mu} or \code{mu_ilr}) or dispersion (\code{sigma}, \code{Sigma} or
-#'   \code{Sigma_ilr}, as appropriate). The other parameter is fitted.}
-#'   \item{\code{alpha}}{nominal significance level in \eqn{(0,1)}, defaulting
-#'   to 0.05. The level is applied separately to each requested test.}
-#'   \item{\code{multipliers}}{\code{NULL} for Exp(1), or a list with
-#'   \code{generator(n)} returning \code{n} finite nonnegative draws per
-#'   replicate, positive finite \code{mean} and \code{sd}, and an optional
-#'   \code{name}. The bootstrap process is scaled by \code{mean / sd}.
-#'   An all-zero draw represents the zero measure and retains the observed
-#'   fit when re-estimating. An inadmissible refit stops the test.}
-#'   \item{\code{keep}}{named logical flags for retaining
-#'   \code{observed_profiles} (empirical and null, default \code{FALSE}) and
-#'   \code{bootstrap_statistics} (default \code{TRUE}).
-#'   Retention has no effect on inference or the RNG state.}
-#'   \item{\code{distance_type}}{character string specifying the metric. For
-#'   \code{"vmf"}, \code{"vmf_fixed_kappa"}, \code{"cardioid"},
-#'   \code{"small_circle"} and \code{"uniform_beta_mixture"}, choose
-#'   \code{"chordal"} (the default) or \code{"geodesic"}.}
-#'   \item{\code{control}}{named list of numerical and execution options
-#'   (default \code{NULL}). See \sQuote{Control options}.}
+#'   \item{\code{fixed}}{named list fixing either the mean (\code{mu} or
+#'   \code{mu_ilr}) or the dispersion (\code{sigma}, \code{Sigma} or
+#'   \code{Sigma_ilr}) of a composite \code{"normal"}, \code{"mvnormal"} or
+#'   \code{"logistic_gaussian"} null. The other parameter is estimated.}
+#'   \item{\code{alpha}}{significance level in \eqn{(0,1)}, applied to each
+#'   test separately. Defaults to \code{0.05}.}
+#'   \item{\code{multipliers}}{\code{NULL} (the default) for Exp(1)
+#'   multipliers, or a list with a function \code{generator(n)} returning
+#'   \code{n} finite nonnegative draws, their positive \code{mean} and
+#'   \code{sd}, and an optional \code{name}. The bootstrap process is
+#'   scaled by \code{mean / sd}. A replicate with all draws zero keeps the
+#'   observed fit when re-estimating. A failed refit stops the test.}
+#'   \item{\code{keep}}{named logical flags: \code{observed_profiles} (default
+#'   \code{FALSE}) keeps the empirical and null profiles, and
+#'   \code{bootstrap_statistics} (default \code{TRUE}) keeps the bootstrap
+#'   statistics. Neither affects the results or the random number stream.}
+#'   \item{\code{distance_type}}{metric for \code{"vmf"},
+#'   \code{"vmf_fixed_kappa"}, \code{"cardioid"}, \code{"small_circle"} and
+#'   \code{"uniform_beta_mixture"}: \code{"chordal"} (the default) or
+#'   \code{"geodesic"}.}
+#'   \item{\code{control}}{named list of numerical options. See
+#'   \sQuote{Control options}.}
 #' }
-#'
-#' The package uses numerical integration for vMF and HvMF profiles, and
-#' Legendre expansions for Small Circle and uniform--beta profiles.
 #' @section Control options:
-#' Unknown names and non-NULL options incompatible with the selected model,
-#' null hypothesis or bootstrap are rejected.
+#' Options are rejected where they do not apply, as stated below.
 #' \describe{
-#'   \item{\code{progress_bar}}{\code{TRUE} shows the bootstrap progress
-#'   (default \code{FALSE}). All models.}
-#'   \item{\code{derivative_mc_size}, \code{derivative_mc_seed}}{Number of
-#'   score Monte Carlo draws, a positive integer (default 10,000 for
-#'   \code{"mvnormal"}, both logistic Gaussian families and
-#'   \code{"normal_sigma_Id"}, and 1,000 otherwise), and their integer seed
-#'   (default \code{NULL}: the bootstrap RNG stream). Fast bootstrap with score
-#'   Monte Carlo, used for all families except vMF and HvMF.}
-#'   \item{\code{derivative_grid_size}}{Grid size of the derivative quadrature
-#'   (default 4097), odd and at least 17 for \code{"vmf"}, odd and at least 33
-#'   for \code{"vmf_fixed_kappa"}, and at least 3 for \code{"hvmf"}. Fast
-#'   bootstrap with quadrature.}
+#'   \item{\code{progress_bar}}{show a progress bar for the bootstrap?
+#'   Defaults to \code{FALSE}.}
+#'   \item{\code{derivative_mc_size}, \code{derivative_mc_seed}}{number of
+#'   score Monte Carlo draws used by the fast bootstrap correction, a positive
+#'   integer, and their integer seed. The size defaults to 10,000 for
+#'   \code{"mvnormal"}, \code{"normal_sigma_Id"} and both logistic Gaussian
+#'   families, and to 1,000 otherwise. The seed defaults to \code{NULL}, which
+#'   continues the bootstrap random number stream. Fast bootstrap, all families
+#'   except the vMF and HvMF ones.}
+#'   \item{\code{derivative_grid_size}}{grid size of the quadrature used by the
+#'   fast bootstrap correction for \code{"vmf"} (odd, at least 17),
+#'   \code{"vmf_fixed_kappa"} (odd, at least 33) and \code{"hvmf"} (at least
+#'   3). Defaults to 4097.}
 #'   \item{\code{profile_l_max}, \code{profile_quad_n}}{Legendre degree, a
 #'   nonnegative integer, and quadrature order, a positive integer, of the
-#'   profiles. Defaults: 200 and 400 for \code{"small_circle"}, 150 and 100 for
-#'   \code{"uniform_beta_mixture"}, and 100 and 400 for the spatial part of
-#'   \code{"spherical_time_mixture"}.}
-#'   \item{\code{time_quad_n}}{Number of temporal quadrature nodes, at least 2
-#'   (default 64). \code{"spherical_time_mixture"}.}
-#'   \item{\code{theta_start}}{Starting parameters of the observed fit.
-#'   Composite \code{"cardioid"}, \code{"small_circle"} and
-#'   \code{"uniform_beta_mixture"}.}
-#'   \item{\code{optim_control}}{List with \code{observed} for these three
-#'   families and the spherical time spatial fit. For models with refits,
-#'   pass their settings as \code{refit = list(optim = list(...))}.
-#'   Options are \code{maxit} (nonnegative integer) and \code{factr} for
-#'   cardioid (L-BFGS-B) or \code{reltol} for BFGS. Uniform--beta refits
-#'   start from the observed estimate, with \code{maxit = 80L} and
-#'   \code{reltol = 1e-6} by default.}
+#'   null profiles. Defaults to 200 and 400 for \code{"small_circle"}, 150 and
+#'   100 for \code{"uniform_beta_mixture"}, and 100 and 400 for the positions
+#'   of \code{"spherical_time_mixture"}.}
+#'   \item{\code{time_quad_n}}{number of time quadrature nodes for
+#'   \code{"spherical_time_mixture"}, at least 2. Defaults to 64.}
+#'   \item{\code{theta_start}}{starting parameters of the fit for composite
+#'   \code{"cardioid"}, \code{"small_circle"} and
+#'   \code{"uniform_beta_mixture"} nulls.}
+#'   \item{\code{optim_control}}{\code{optim} settings for composite
+#'   \code{"cardioid"}, \code{"small_circle"}, \code{"uniform_beta_mixture"}
+#'   and \code{"spherical_time_mixture"} nulls, as
+#'   \code{list(observed = list(...), refit = list(optim = list(...)))}.
+#'   \code{observed} applies to the fit of the sample and \code{refit} to the
+#'   bootstrap refits, which \code{"spherical_time_mixture"} and the fast
+#'   \code{"small_circle"} bootstrap do not use. Both accept \code{maxit}, a
+#'   nonnegative integer, and \code{factr} for the cardioid (L-BFGS-B) or
+#'   \code{reltol} otherwise (BFGS). Uniform--beta refits start from the
+#'   observed fit, with \code{maxit = 80} and \code{reltol = 1e-6} by
+#'   default.}
 #' }
 #' @author Diego Serrano
 #' @references
@@ -400,19 +396,21 @@ gof_test <- function(data,
     list(type = "composite", fixed = fixed)
 
   ## Bootstrap and statistics
-  # A simple null has nothing to estimate, so there is no fast bootstrap
-  if (simple_null && (missing(bootstrap) || is.null(bootstrap))) {
-    bootstrap <- "reestimated"
-  }
+  explicit_bootstrap <- !missing(bootstrap) && !is.null(bootstrap)
   bootstrap <- match.arg(bootstrap)
-  if (simple_null && bootstrap == "fast") {
-    stop("The fast bootstrap is only implemented for composite nulls; a ",
-         "simple null uses the standard multiplier bootstrap (bootstrap = ",
-         "\"reestimated\").", call. = FALSE)
-  }
-  if (h0 == "spherical_time_mixture" && bootstrap != "fast") {
+  if (h0 == "spherical_time_mixture" && (simple_null || bootstrap != "fast")) {
     stop("The spherical time mixture model requires a composite null and ",
          "bootstrap = 'fast'.", call. = FALSE)
+  }
+  # A simple null estimates nothing, so both methods reduce to the same
+  # multiplier bootstrap
+  if (simple_null) {
+    if (explicit_bootstrap) {
+      message("The fast and re-estimated bootstraps differ only under a ",
+              "composite null; a simple null uses the plain multiplier ",
+              "bootstrap.")
+    }
+    bootstrap <- "simple null"
   }
   statistics <- unique(as.character(statistics))
   if (!length(statistics) || !all(statistics %in% c("ks", "cvm"))) {

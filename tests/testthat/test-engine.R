@@ -45,7 +45,8 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
     }))
 
     fit <- gof_test(
-      x, "normal", bootstrap = method, B = B, alpha = 0.5, seed = 41L,
+      x, "normal", bootstrap = if (!simple) method, B = B, alpha = 0.5,
+      seed = 41L,
       theta = if (simple) list(mu = 0, sigma = 1),
       fixed = if (!simple) list(sigma = 1),
       control = if (method == "fast") list(derivative_mc_size = 64L,
@@ -54,7 +55,7 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
                   bootstrap_statistics = TRUE)
     )
 
-    expect_identical(fit$bootstrap$used, method)
+    expect_identical(fit$bootstrap$used, if (simple) "simple null" else method)
     if (method == "reestimated") {
       cvm <- fit$observed$cvm
       rebuilt_process <-
@@ -196,7 +197,6 @@ test_that("the compiled fast kernel matches the R reference with ties and extrem
 compare_joint_and_separate <- function(h0, x, ...) {
   run <- function(statistics) {
     gof_test(x, h0 = h0, statistics = statistics, B = 9L, seed = 20260837L,
-             bootstrap = "reestimated",
              keep = list(bootstrap_statistics = TRUE), ...)
   }
   joint <- run(c("ks", "cvm"))
@@ -212,7 +212,8 @@ compare_joint_and_separate <- function(h0, x, ...) {
 test_that("joint and separate reestimated KS and CvM agree", {
   set.seed(20260838L)
   x <- rrestricted_spiked_normal(32L, c(1 / sqrt(2), 1 / sqrt(2)), lambda = 2)
-  compare_joint_and_separate("restricted_spiked_normal", x)
+  compare_joint_and_separate("restricted_spiked_normal", x,
+                             bootstrap = "reestimated")
 
   # Simple null
   set.seed(20260841L)

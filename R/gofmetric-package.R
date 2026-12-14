@@ -6,9 +6,9 @@
 #' goodness-of-fit tests based on distance profiles proposed in Serrano et al.
 #' (2026). The main function, \code{\link{gof_test}}, uses multiplier bootstrap
 #' calibration for simple and composite null hypotheses on Euclidean,
-#' spherical, hyperbolic, compositional, and product spaces. Fast and
-#' re-estimated procedures are available where supported, with the fast
-#' procedure limited to composite nulls.
+#' spherical, hyperbolic, compositional, and product spaces. Under a composite
+#' null, the bootstrap either refits the model in each replicate or uses a
+#' faster linear correction.
 #'
 #' @author Diego Serrano.
 #' @references

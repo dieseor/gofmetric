@@ -37,8 +37,7 @@ test_that("simple cardioid nulls use the external order", {
   run <- function(theta) gof_test(
     h0 = "cardioid", data = x, k = 2L,
     theta = theta, B = 5L, seed = 93L,
-    keep = list(bootstrap_statistics = TRUE),
-    bootstrap = "reestimated")
+    keep = list(bootstrap_statistics = TRUE))
   theta <- list(
     mu = c(0, 0, 1),
     rho = 0.35

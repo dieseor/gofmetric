@@ -13,7 +13,7 @@ test_that("custom draws scale the process for simple, reestimated and fast nulls
         gof_test(x, "normal", B = 9L, seed = 12L, multipliers = multipliers,
                  theta = if (mode == "simple") list(mu = 0, sigma = 1),
                  fixed = if (mode != "simple") list(sigma = 1),
-                 bootstrap = if (mode == "fast") "fast" else "reestimated",
+                 bootstrap = if (mode != "simple") mode,
                  control = if (mode == "fast") {
                    list(derivative_mc_size = 30L, derivative_mc_seed = 11L)
                  })
@@ -41,7 +41,7 @@ test_that("all-zero draws represent the zero measure without extra draws", {
     fit <- gof_test(
       x, "normal", theta = if (mode == "simple") list(mu = 0, sigma = 1),
       fixed = if (mode != "simple") list(sigma = 1),
-      bootstrap = if (mode == "fast") "fast" else "reestimated", B = 3L,
+      bootstrap = if (mode != "simple") mode, B = 3L,
       control = if (mode == "fast") {
         list(derivative_mc_size = 30L, derivative_mc_seed = 11L)
       },

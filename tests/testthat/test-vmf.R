@@ -79,12 +79,11 @@ test_that("simple fixed-kappa vMF uses the external concentration", {
   run <- function(theta) gof_test(
     h0 = "vmf_fixed_kappa", data = x, kappa = 2,
     theta = theta, B = 5L, seed = 1405L,
-    keep = list(bootstrap_statistics = TRUE),
-    bootstrap = "reestimated")
+    keep = list(bootstrap_statistics = TRUE))
   simple <- run(list(mu = c(1, 0, 0)))
   redundant <- run(list(mu = c(1, 0, 0), kappa = 2))
   expect_equal(simple$observed$theta_hat$kappa, 2)
-  expect_identical(simple$bootstrap$used, "reestimated")
+  expect_identical(simple$bootstrap$used, "simple null")
   expect_true(is.finite(simple$inference$ks$p_value))
   expect_identical(simple$observed, redundant$observed)
   expect_identical(simple$inference, redundant$inference)

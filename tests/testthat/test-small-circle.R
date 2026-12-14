@@ -78,7 +78,7 @@ test_that("Small Circle supports both nulls and retains composite refits", {
 
   control <- list(profile_l_max = 200L, profile_quad_n = 500L)
   simple <- gof_test(x, "small_circle", theta = list(mu = mu, kappa = 8, nu = 0.4),
-                     B = 6L, seed = 42, control = control, bootstrap = "reestimated")
+                     B = 6L, seed = 42, control = control)
   control$optim_control <- list(observed = list(maxit = 200L, reltol = 1e-9))
   result_composite <- gof_test(x, "small_circle", B = 6L, seed = 24,
                                control = control, bootstrap = "reestimated")

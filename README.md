@@ -55,7 +55,7 @@ gof_test(data = x, h0 = "mvnormal",
 #> 
 #> Model: mvnormal_euclidean (simple null)
 #> Sample size: 100
-#> Bootstrap: reestimated (B = 999)
+#> Bootstrap: simple null (B = 999)
 #> 
 #> KS: statistic = 1.318, p-value = 0.541
 #> CvM: statistic = 0.1434, p-value = 0.548
