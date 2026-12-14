@@ -1,4 +1,4 @@
-# Scores of (kappa, nu) of one small-circle component at the axial
+# Scores of (kappa, nu) for one small-circle component at the axial
 # coordinates s
 small_circle_component_scores <- function(s, kappa, nu) {
   root_kappa <- sqrt(as.numeric(kappa))
@@ -37,6 +37,8 @@ normalize_small_circle_theta <- function(theta) {
     ambient_dim = 3L
   )
 }
+# Return the specified small-circle parameter (simple null) or fit it by
+# weighted maximum likelihood
 fit_small_circle_theta <- function(
   data,
   weights = NULL,
@@ -57,6 +59,7 @@ fit_small_circle_theta <- function(
                        if (is.null(weights)) "Observed small-circle fit")
   list(mu = fit$mu, kappa = fit$kappa, nu = fit$nu, ambient_dim = 3L)
 }
+# Build the model spec of the small-circle model on S^2
 make_small_circle_spec <- function(distance_type) {
   make_rotational_spec(
     "small_circle", distance_type, fit_small_circle_theta,
@@ -77,7 +80,7 @@ make_small_circle_spec <- function(distance_type) {
   )
 }
 
-# Canonical sign: nu >= 0, flipping mu if needed
+# Make the sign canonical: nu >= 0, flipping mu if needed
 small_circle_canonicalize_theta <- function(mu, nu) {
   mu <- normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
   nu <- as.numeric(nu)
@@ -95,6 +98,7 @@ small_circle_canonicalize_theta <- function(mu, nu) {
 
   list(mu = mu, nu = nu)
 }
+# Error function
 small_circle_erf <- function(x) {
   2 * pnorm(sqrt(2) * as.numeric(x)) - 1
 }
@@ -115,8 +119,8 @@ small_circle_log_axial_density <- function(z, kappa, nu) {
   -log(2) - small_circle_log_norm_constant(kappa = kappa, nu = nu) -
     kappa * (z - nu)^2
 }
-# Axial coordinates of SC(mu, kappa, nu) from the uniforms u by inversion: a
-# normal truncated to [-1, 1]
+# Generate the axial coordinates of SC(mu, kappa, nu) from the uniforms u by
+# inversion: a normal truncated to [-1, 1]
 small_circle_axial_quantile <- function(u, kappa, nu) {
   sigma <- 1 / sqrt(2 * kappa)
   lower_prob <- pnorm((-1 - nu) / sigma)
@@ -124,6 +128,7 @@ small_circle_axial_quantile <- function(u, kappa, nu) {
   z <- nu + sigma * qnorm(lower_prob + u * (upper_prob - lower_prob))
   pmin(pmax(z, -1), 1)
 }
+# Sample n points from the small-circle model SC(mu, kappa, nu)
 r_sph_small_circle <- function(n, mu, kappa, nu) {
   n <- as.integer(n)
   mu <- mu / sqrt(sum(mu^2))
@@ -134,6 +139,7 @@ r_sph_small_circle <- function(n, mu, kappa, nu) {
   z <- small_circle_axial_quantile(runif(n), kappa, nu)
   rotational_s2_points(z, runif(n, min = 0, max = 2 * pi), mu)
 }
+# Fit the small-circle model by weighted maximum likelihood
 small_circle_mle_s2_weighted <- function(
   x,
   weights = NULL,
@@ -167,7 +173,7 @@ small_circle_mle_s2_weighted <- function(
   }
   objective <- penalized(function(par) {
     theta <- unpack(par)
-    # Normalized once more: the optimizer path depends on its last bits
+    # Normalize mu once more: the optimizer path depends on its last bits
     mu <- theta$mu / sqrt(sum(theta$mu^2))
     theta$kappa * sum(prob_weights * (as.numeric(x %*% mu) - theta$nu)^2) +
       small_circle_log_norm_constant(theta$kappa, theta$nu)
@@ -192,8 +198,8 @@ small_circle_mle_s2_weighted <- function(
   )
 }
 
-# Legendre coefficients of the density of mu'X, truncated at
-# control$profile_l_max with a control$profile_quad_n-point rule
+# Legendre coefficients of the density of mu'X, truncated at degree
+# control$profile_l_max and computed with a control$profile_quad_n-point rule
 small_circle_legendre_coefs <- function(kappa, nu, control) {
   l_max <- as.integer(control$profile_l_max %||% 200L)
   if (kappa == 0) return(c(1, numeric(l_max)))

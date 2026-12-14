@@ -1,3 +1,4 @@
+# Use the right-hand value if the left-hand value is NULL
 `%||%` <- function(lhs, rhs) {
   if (is.null(lhs)) {
     rhs
@@ -36,18 +37,18 @@ new_model_spec <- function(name, fit_theta, distance_matrix, profile_eval,
     name = name,
     fit_theta = fit_theta,
     distance_matrix = distance_matrix,
+    # Evaluate the null distance profile at a single center
     profile_eval = function(omega, t, theta, control = list()) {
       profile_eval(omega, t, prepare_profile(theta, control), control)
     },
     normalize_data = normalize_data,
-    # Null profiles at all sample points, with the radii from the distance
-    # matrix
+    # Evaluate the null profiles at all sample points using their pairwise
+    # distances as radii
     sample_profile_matrix_eval = function(data, distance_matrix, theta,
                                           control) {
       profile_rows(data, distance_matrix, prepare_profile(theta, control), control)
     },
-    # Return an evaluator of the null profiles at selected sample points and
-    # their sorted radii
+    # Prepare a function to evaluate null profiles block by block
     sample_profile_sorted_block = function(data, theta, control) {
       force(data)
       theta <- prepare_profile(theta, control)
@@ -61,6 +62,7 @@ new_model_spec <- function(name, fit_theta, distance_matrix, profile_eval,
   spec[names(hooks)] <- hooks
   spec
 }
+# Scale the weights to sum one
 normalize_probability_weights <- function(weights) {
   weights <- as.numeric(weights)
   weights / sum(weights)
@@ -75,10 +77,12 @@ probability_weights <- function(weights, n) {
   }
 }
 
+# Treat a vector as a single observation (a one-row matrix)
 as_row_matrix <- function(x) {
   if (is.vector(x)) matrix(x, nrow = 1L) else as.matrix(x)
 }
 
+# Warn when an optim fit did not converge, with the meaning of its code
 warn_bootstrap_optim <- function(opt, context = NULL) {
   code <- opt$convergence
   if (!is.null(opt) && code != 0L) {
@@ -93,6 +97,8 @@ warn_bootstrap_optim <- function(opt, context = NULL) {
 # Value of an invalid evaluation of an optim objective: large but finite, with
 # room below double.xmax
 optim_penalty <- .Machine$double.xmax / 100
+# Replace the nonfinite values of an objective by the penalty, so that optim can
+# continue
 penalized <- function(f) {
   function(par) {
     value <- f(par)

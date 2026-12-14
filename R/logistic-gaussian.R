@@ -9,6 +9,7 @@ logistic_gaussian_ilr_basis <- function(ambient_dim) {
 
   basis
 }
+# Check compositional data and store them with their ilr coordinates
 normalize_logistic_gaussian_data <- function(data, common_scale = FALSE) {
   if (inherits(data, "logistic_gaussian_simplex_data")) {
     return(data)
@@ -63,9 +64,11 @@ normalize_logistic_gaussian_data <- function(data, common_scale = FALSE) {
     class = c("logistic_gaussian_simplex_data", "list")
   )
 }
+# ilr coordinates of compositional data
 logistic_gaussian_ilr_matrix <- function(data) {
   normalize_logistic_gaussian_data(data)$ilr
 }
+# Map ilr coordinates back to the simplex
 logistic_gaussian_ilr_to_simplex <- function(z) {
   z <- as_row_matrix(z)
   basis <- logistic_gaussian_ilr_basis(ncol(z) + 1L)
@@ -76,7 +79,8 @@ logistic_gaussian_ilr_to_simplex <- function(z) {
   exp_shifted <- exp(sweep(clr_matrix, 1L, row_max, FUN = "-"))
   exp_shifted / rowSums(exp_shifted)
 }
-# In ilr coordinates the model is the multivariate normal
+# Check a logistic Gaussian parameter: in ilr coordinates, the model is
+# multivariate normal
 normalize_logistic_gaussian_theta <- function(theta, ilr_dim = NULL) {
   if (!is.list(theta)) {
     stop("Logistic Gaussian theta must be a list.")
@@ -85,11 +89,15 @@ normalize_logistic_gaussian_theta <- function(theta, ilr_dim = NULL) {
     list(mu = theta[["mu_ilr"]], Sigma = theta[["Sigma_ilr"]]), ilr_dim,
     "Logistic Gaussian"))
 }
+# Express a normal parameter of the ilr coordinates as a logistic Gaussian
+# parameter
 logistic_gaussian_theta_from_mvnormal <- function(ilr) {
   c(list(mu_ilr = ilr$mu, Sigma_ilr = ilr$Sigma,
          ambient_dim = ilr$ambient_dim + 1L, ilr_dim = ilr$ambient_dim),
     ilr[c("eigenvalues_full", "eigenvectors_full")])
 }
+# Return the specified logistic Gaussian parameter (simple null) or fit the
+# model (composite null)
 fit_logistic_gaussian_theta <- function(data, weights = NULL, null,
                                         unknown_param) {
   if (null$type == "simple") {
@@ -104,6 +112,8 @@ fit_logistic_gaussian_theta <- function(data, weights = NULL, null,
                             label = "Logistic Gaussian")
   logistic_gaussian_theta_from_mvnormal(ilr)
 }
+# Build the model spec of the logistic Gaussian model on the simplex, with the
+# Aitchison distance
 make_logistic_gaussian_spec <- function(unknown_param) {
   make_gaussian_spec(
     name = "logistic_gaussian_aitchison",
@@ -123,13 +133,16 @@ make_logistic_gaussian_spec <- function(unknown_param) {
   )
 }
 
+# AR(1) correlation matrix with entries rho^|i - j|
 logistic_gaussian_ar1_covariance <- function(ilr_dim, rho) {
   stats::toeplitz(rho^(seq_len(ilr_dim) - 1L))
 }
+# Derivative in rho of the AR(1) correlation matrix
 logistic_gaussian_ar1_covariance_deriv <- function(ilr_dim, rho) {
   lag <- seq_len(ilr_dim) - 1L
   stats::toeplitz(lag * rho^pmax(lag - 1, 0))
 }
+# Check a logistic Gaussian AR(1) parameter list(mu_ilr, rho)
 normalize_logistic_gaussian_ar1_theta <- function(theta, ilr_dim = NULL) {
   if (!is.list(theta)) {
     stop("Logistic-Gaussian AR(1) theta must contain mu_ilr and rho.")
@@ -145,7 +158,7 @@ normalize_logistic_gaussian_ar1_theta <- function(theta, ilr_dim = NULL) {
     ilr_dim)
   c(base, list(rho = rho))
 }
-# The ilr model as a Gaussian restricted to (mu_ilr, rho)
+# Express the ilr model as a Gaussian restricted to (mu_ilr, rho)
 logistic_gaussian_ar1_gaussian <- function(theta) {
   d <- theta$ilr_dim
   list(mu = theta$mu_ilr, Sigma = theta$Sigma_ilr,
@@ -153,6 +166,8 @@ logistic_gaussian_ar1_gaussian <- function(theta) {
        dSigma = lapply(c(rep(0, d), 1), `*`,
                        logistic_gaussian_ar1_covariance_deriv(d, theta$rho)))
 }
+# Weighted moments of the centered ilr coordinates on which the AR(1) profile
+# likelihood depends
 logistic_gaussian_ar1_loglik_moments <- function(
   centered,
   probability_weights
@@ -169,11 +184,13 @@ logistic_gaussian_ar1_loglik_moments <- function(
               rowSums(centered[, -c(1L, d), drop = FALSE]^2))
   )
 }
+# AR(1) profile log-likelihood in rho, up to a constant
 logistic_gaussian_ar1_profile_loglik <- function(rho, moments) {
   m <- moments
   -0.5 * ((m$d - 1L) * log1p(-rho^2) +
             (m$A + rho^2 * m$C - 2 * rho * m$B) / (1 - rho^2))
 }
+# Global maximizer in rho of the AR(1) profile likelihood
 fit_logistic_gaussian_ar1_rho_global <- function(
   centered,
   probability_weights
@@ -193,6 +210,8 @@ fit_logistic_gaussian_ar1_rho_global <- function(
                        numeric(1), moments = m)
   candidates[[which.max(objectives)]]
 }
+# Return the specified AR(1) parameter (simple null) or fit it by weighted
+# maximum likelihood
 fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control = list()) {
   if (null$type == "simple") {
     return(normalize_logistic_gaussian_ar1_theta(null$theta, data$ilr_dim))
@@ -208,6 +227,7 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
   normalize_logistic_gaussian_ar1_theta(list(mu_ilr = mu_hat, rho = rho_hat),
                                         data$ilr_dim)
 }
+# Build the model spec of the logistic Gaussian AR(1) model
 make_logistic_gaussian_ar1_spec <- function() {
   modifyList(make_logistic_gaussian_spec("both"), list(
     name = "logistic_gaussian_ar1_aitchison",

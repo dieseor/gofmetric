@@ -1,3 +1,5 @@
+# Check a user-supplied HvMF parameter and add the canonical parameter
+# xi = kappa mu
 normalize_hvmf_theta <- function(theta, ambient_dim) {
   if (!is.list(theta)) {
     stop("HvMF theta must be a list containing mu and kappa.")
@@ -6,7 +8,7 @@ normalize_hvmf_theta <- function(theta, ambient_dim) {
   mu <- theta[["mu"]]
   kappa <- as.numeric(theta[["kappa"]])
 
-  # mu is scaled onto the unit hyperboloid, as the data are
+  # Scale mu onto the unit hyperboloid, like the data
   mu_matrix <- normalize_hvmf_hq_data(mu, common_scale = TRUE)
   if (nrow(mu_matrix) != 1L || ncol(mu_matrix) != ambient_dim) {
     stop("HvMF theta requires one direction matching the data dimension.")
@@ -20,6 +22,8 @@ normalize_hvmf_theta <- function(theta, ambient_dim) {
 
   list(xi = kappa * mu, mu = mu, kappa = kappa, q = q)
 }
+# Return the specified HvMF parameter (simple null) or fit it by weighted
+# maximum likelihood
 fit_hvmf_theta <- function(data, weights = NULL, null,
                            control = list()) {
   normalize_hvmf_theta(if (null$type == "simple") {
@@ -28,6 +32,8 @@ fit_hvmf_theta <- function(data, weights = NULL, null,
     hvmf_mle_hq(data, weights = weights)
   }, ncol(data))
 }
+# Prepare the fast bootstrap of the HvMF model, with analytic scores,
+# information and profile derivatives
 prep_hvmf_fast <- function(data, theta_hat, control) {
   xi_hat <- theta_hat$xi
   S_obs <- hvmf_canonical_score_matrix(data, xi = xi_hat)
@@ -45,6 +51,8 @@ prep_hvmf_fast <- function(data, theta_hat, control) {
     }
   )
 }
+# Build the model spec of the hyperbolic von Mises-Fisher model on the
+# hyperboloid
 make_hvmf_spec <- function() {
   new_model_spec(
     name = "hvmf_geodesic",
@@ -67,6 +75,7 @@ make_hvmf_spec <- function() {
   )
 }
 
+# Log normalizing constant of the HvMF density
 hvmf_log_normalizing_constant <- function(q, kappa) {
   order <- (q - 1) / 2
   scaled_bessel_k <- besselK(kappa, nu = order, expon.scaled = TRUE)
@@ -77,6 +86,8 @@ hvmf_log_normalizing_constant <- function(q, kappa) {
 
   kappa - log(2) - order * log(2 * pi / kappa) - log(scaled_bessel_k)
 }
+# Bessel ratio K_{(q+1)/2}(kappa) / K_{(q-1)/2}(kappa), which the MLE of kappa
+# equates to R/W
 hvmf_mean_resultant_ratio <- function(q, kappa) {
   value <- besselK(kappa, nu = (q + 1) / 2, expon.scaled = TRUE) /
     besselK(kappa, nu = (q - 1) / 2, expon.scaled = TRUE)
@@ -85,6 +96,7 @@ hvmf_mean_resultant_ratio <- function(q, kappa) {
   }
   value
 }
+# Fit the HvMF model by weighted maximum likelihood
 hvmf_mle_hq <- function(data, weights = NULL) {
   q <- ncol(data) - 1L
 
@@ -166,6 +178,8 @@ hvmf_radial_density <- function(
 
   exp(log_density)
 }
+# CDF of the distance from a center at distance chi from mu, by numerical
+# integration of the radial density
 hvmf_radial_cdf <- function(
   u,
   q,
@@ -189,6 +203,7 @@ hvmf_radial_cdf <- function(
   }, numeric(1))
   pmin(pmax(output, 0), 1)
 }
+# Check hyperboloid data and scale the rows so that <x, x>_M = -1
 normalize_hvmf_hq_data <- function(data, common_scale = FALSE) {
   data <- as_row_matrix(data)
 
@@ -227,27 +242,31 @@ normalize_hvmf_hq_data <- function(data, common_scale = FALSE) {
   if (!unit) data <- data / sqrt(squared_radii)
   data
 }
+# Minkowski inner product -x_1 y_1 + x_2 y_2 + ... + x_{q+1} y_{q+1}
 hvmf_minkowski_inner_product <- function(x, y) {
   -x[[1L]] * y[[1L]] + sum(x[-1L] * y[-1L])
 }
+# Hyperbolic distances between the rows of omega_matrix and of data_matrix
 hvmf_distance_matrix_normalized <- function(omega_matrix, data_matrix) {
   minkowski_data <- data_matrix
   minkowski_data[, 1L] <- -minkowski_data[, 1L]
   acosh(pmax(-(omega_matrix %*% t(minkowski_data)), 1))
 }
 
-# Canonical parameter xi = kappa mu of the HvMF law: q, kappa, mu, the mean
-# resultant ratio B and the signs of the Minkowski form
+# Quantities derived from the canonical parameter xi = kappa mu: q, kappa, mu,
+# the mean resultant ratio B and the signs of the Minkowski form
 hvmf_canonical_state <- function(xi) {
   q <- length(xi) - 1L
   kappa <- sqrt(-hvmf_minkowski_inner_product(xi, xi))
   list(q = q, kappa = kappa, mu = xi / kappa,
        B = hvmf_mean_resultant_ratio(q, kappa), sign = c(-1, rep.int(1, q)))
 }
+# Scores of the canonical parameter xi at the rows of sample
 hvmf_canonical_score_matrix <- function(sample, xi) {
   state <- hvmf_canonical_state(xi)
   sweep(sample, 2L, state$B * state$mu) * rep(state$sign, each = nrow(sample))
 }
+# Fisher information of the canonical parameter xi
 hvmf_canonical_information <- function(xi) {
   state <- hvmf_canonical_state(xi)
   B_over_kappa <- state$B / state$kappa
@@ -255,6 +274,8 @@ hvmf_canonical_information <- function(xi) {
   B_over_kappa * diag(state$sign) +
     (B_over_kappa - B_prime) * tcrossprod(state$sign * state$mu)
 }
+# Profile at omega and its derivative in xi, by trapezoidal integration of the
+# radial density
 hvmf_profile_and_deriv_xi <- function(
   omega,
   xi,

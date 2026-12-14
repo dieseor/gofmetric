@@ -4,7 +4,7 @@ gof_test_families <- c(
     "logistic_gaussian_ar1", "cardioid", "small_circle",
     "uniform_beta_mixture", "spherical_time_mixture")
 
-# `args` must be a list with unique names among `allowed`
+# Stop unless `args` is a list whose names are unique and among `allowed`
 check_gof_argument_names <- function(args, allowed, name) {
   if (!is.list(args) || is.data.frame(args)) {
     stop(name, " must be a named list.", call. = FALSE)
@@ -463,7 +463,7 @@ gof_test <- function(data,
   )
 
   ## Result
-  # Parameters without the spectral fields used internally
+  # Drop the spectral fields used internally from the parameters
   internal <- c("eigenvalues_full", "eigenvectors_full")
   result$observed$theta_hat[internal] <- NULL
   class(result) <- c("gofmetric_test", class(result))
@@ -573,15 +573,18 @@ check_gof_control <- function(control, h0, simple_null, bootstrap) {
   }
 }
 
+# Stop unless x is TRUE or FALSE
 check_flag <- function(x, name) {
   if (!isTRUE(x) && !isFALSE(x)) {
     stop(name, " must be TRUE or FALSE.", call. = FALSE)
   }
 }
+# Whether x is a single finite number
 is_finite_numeric_scalar <- function(x) {
   is.numeric(x) && is.null(dim(x)) && length(x) == 1L && is.finite(x)
 }
 
+# Stop unless x is a single integer between lower and the largest integer
 check_integer_argument <- function(x, name, lower = 1L) {
   if (!is_finite_numeric_scalar(x) || x < lower || x > .Machine$integer.max ||
       x != trunc(x)) {

@@ -1,8 +1,9 @@
+# Stack the lower triangle of a matrix, diagonal included, column by column
 vech <- function(mat) {
   mat <- as.matrix(mat)
   mat[lower.tri(mat, diag = TRUE)]
 }
-# Scores and Fisher information in (mu, vech(Sigma))
+# Scores of N(mu, Sigma) at the rows of x, in (mu, vech(Sigma))
 gaussian_score_matrix_vech <- function(x, mu, Sigma) {
   Sigma_inv <- solve(0.5 * (Sigma + t(Sigma)))
   centered <- sweep(x, 2L, mu, FUN = "-")
@@ -17,6 +18,7 @@ gaussian_score_matrix_vech <- function(x, mu, Sigma) {
   )
   cbind(score_mu, score_sigma)
 }
+# Fisher information of N(mu, Sigma) in (mu, vech(Sigma))
 gaussian_fisher_information_vech <- function(Sigma) {
   q <- nrow(Sigma)
   Sigma_inv <- solve(0.5 * (Sigma + t(Sigma)))
@@ -34,9 +36,9 @@ gaussian_fisher_information_vech <- function(Sigma) {
        Sigma_inv[i, j, drop = FALSE] * Sigma_inv[j, i, drop = FALSE])
   output
 }
-# Scores at the rows of z and Fisher information of N(mu, Sigma) in a
-# parameter with mean Jacobian M (one column per parameter) and covariance
-# derivatives dSigma (one matrix per parameter), all fields of g
+# Scores at the rows of z of N(mu, Sigma) as a function of a restricted
+# parameter, with mean Jacobian M (one column per parameter) and covariance
+# derivatives dSigma (one matrix per parameter), all stored in g
 restricted_gaussian_score <- function(z, g) {
   Sigma_inv <- solve(g$Sigma)
   w <- sweep(z, 2L, g$mu) %*% Sigma_inv
@@ -47,6 +49,7 @@ restricted_gaussian_score <- function(z, g) {
   }
   score
 }
+# Fisher information of the restricted Gaussian g
 restricted_gaussian_information <- function(g) {
   Sigma_inv <- solve(g$Sigma)
   K <- lapply(g$dSigma, function(D) Sigma_inv %*% D)
@@ -56,8 +59,9 @@ restricted_gaussian_information <- function(g) {
   }
   information
 }
-# Score Monte Carlo of the restricted Gaussian g, with its Fisher information
-# as Vhat, in the coordinates z = coords(x) of the data x = from_gauss(z)
+# Prepare score Monte Carlo for the restricted Gaussian g, with its Fisher
+# information as Vhat, in the coordinates z = coords(x) of the data
+# x = from_gauss(z)
 prep_restricted_gaussian_fast <- function(data, g, control, vhat_method,
                                           mc_size = 10000L, coords = identity,
                                           from_gauss = identity) {
@@ -68,9 +72,10 @@ prep_restricted_gaussian_fast <- function(data, g, control, vhat_method,
     default_mc_size = mc_size
   )
 }
-# Model spec shared by the Gaussian models. `gauss(theta)` gives the fit in
-# the coordinates where the model is N(mu, Sigma), `coords(data)` the data in
-# those coordinates and from_gauss maps auxiliary draws back to the data space.
+# Build the model spec shared by the Gaussian models. gauss(theta) gives the
+# parameter in the coordinates where the model is N(mu, Sigma), coords(data)
+# maps the data to those coordinates, and from_gauss maps auxiliary draws back
+# to the data space.
 make_gaussian_spec <- function(name, fit_theta, unknown_param,
                                gauss = identity, coords = as_row_matrix,
                                from_gauss = identity,
@@ -90,7 +95,8 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
     ...,
     sample_profile_matrix_eval = function(data, distance_matrix, theta,
                                           control) {
-      # Profiles at the sample points, one row of thresholds per center
+      # Evaluate the profiles at all sample points, one row of thresholds per
+      # center
       g <- gauss(theta)
       evaluate_mvnorm_profile(t(g$mu - t(coords(data))), distance_matrix, g)
     },
@@ -124,6 +130,7 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
   )
 }
 
+# Check univariate normal data and return them as a numeric vector
 normalize_normal_data <- function(data, control = list()) {
   if (is.matrix(data) || is.data.frame(data)) {
     if (ncol(as.matrix(data)) != 1L) {
@@ -146,6 +153,7 @@ normalize_normal_data <- function(data, control = list()) {
 
   data
 }
+# Check a user-supplied normal parameter list(mu, sigma)
 normalize_normal_theta <- function(theta) {
   if (!is.list(theta)) {
     stop("Normal theta must be a list with entries mu and sigma.")
@@ -163,13 +171,15 @@ normalize_normal_theta <- function(theta) {
 
   list(mu = mu, sigma = sigma)
 }
-# Exact check for a constant sample: a rounded weighted mean can leave a nonzero
-# residual on it
+# Check exactly whether the sample is constant: a rounded weighted mean can
+# leave a nonzero residual on a constant sample
 constant_gaussian_sample <- function(x, weights) {
   positive <- weights > 0
   if (is.null(dim(x))) return(all(x[positive] == x[which.max(weights)]))
   all(t(x[positive, , drop = FALSE]) == x[which.max(weights), ])
 }
+# Return the specified normal parameter (simple null) or fit the unknown mean
+# and/or standard deviation by weighted maximum likelihood
 fit_normal_theta <- function(data, weights = NULL, null, unknown_param) {
   if (null$type == "simple") {
     return(normalize_normal_theta(null$theta))
@@ -185,6 +195,8 @@ fit_normal_theta <- function(data, weights = NULL, null, unknown_param) {
     sqrt(sum(prob_weights * (data - mu)^2))
   normalize_normal_theta(list(mu = mu, sigma = sigma))
 }
+# Prepare the fast bootstrap of the univariate normal model, by score Monte
+# Carlo
 prep_normal_fast <- function(data, theta_hat, control, unknown_param) {
   mu <- theta_hat$mu
   # The auxiliary draws depend on the exp(log(sigma)) round trip of a fitted
@@ -197,6 +209,7 @@ prep_normal_fast <- function(data, theta_hat, control, unknown_param) {
     cbind(centered / sigma^2, -1 + centered^2 / sigma^2)[, free, drop = FALSE]
   }, function(n_aux) rnorm(n_aux, mean = mu, sd = sigma))
 }
+# Build the model spec of the univariate normal model
 make_normal_spec <- function(unknown_param) {
   new_model_spec(
     name = "normal",
@@ -223,6 +236,7 @@ make_normal_spec <- function(unknown_param) {
   )
 }
 
+# Check a user-supplied parameter of N(mu, sigma^2 I)
 normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL) {
   if (!is.list(theta)) {
     stop("Normal-sigma-Id theta must be a list containing mu and sigma.")
@@ -237,12 +251,14 @@ normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL) {
     "Normal-sigma-Id")
   c(base, list(sigma = sigma))
 }
-# N(mu, sigma^2 I) as a Gaussian restricted to (mu, sigma)
+# Express N(mu, sigma^2 I) as a Gaussian restricted to (mu, sigma)
 normal_sigma_Id_gaussian <- function(theta) {
   d <- length(theta$mu)
   c(theta, list(M = cbind(diag(d), sigma = 0),
                 dSigma = lapply(c(rep(0, d), 2 * theta$sigma), `*`, diag(d))))
 }
+# Return the specified parameter of N(mu, sigma^2 I) (simple null) or fit it by
+# weighted maximum likelihood
 fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list()) {
   x <- data
   if (null$type == "simple") {
@@ -263,6 +279,7 @@ fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list
     ambient_dim = ncol(x)
   )
 }
+# Build the model spec of N(mu, sigma^2 I)
 make_normal_sigma_Id_spec <- function() {
   # N(mu, sigma^2 I) is a multivariate normal: reuse its distance and profiles
   modifyList(make_mvnormal_spec(), list(
@@ -275,6 +292,7 @@ make_normal_sigma_Id_spec <- function() {
   ))
 }
 
+# Check multivariate normal data and return them as a numeric matrix
 normalize_mvnormal_data <- function(data, control = list()) {
   data <- as_row_matrix(data)
 
@@ -297,6 +315,8 @@ normalize_mvnormal_data <- function(data, control = list()) {
 
   data
 }
+# Check a user-supplied multivariate normal parameter and add the
+# eigendecomposition of Sigma used by the profiles
 normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
                                      label = "Multivariate normal") {
   if (!is.list(theta)) {
@@ -333,11 +353,13 @@ normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
   list(mu = mu, Sigma = Sigma, ambient_dim = ambient_dim,
        eigenvalues_full = spectral$values, eigenvectors_full = spectral$vectors)
 }
+# Weighted covariance of the rows of x about center
 mvnormal_weighted_covariance <- function(x, prob_weights, center) {
   centered <- sweep(x, 2L, center, FUN = "-")
   crossprod(centered * sqrt(prob_weights))
 }
-# A fixed mean or covariance comes from null$fixed and is validated here
+# Return the specified parameter (simple null) or fit the model (composite
+# null). A fixed mean or covariance comes from null$fixed and is validated here.
 fit_mvnormal_theta <- function(data, weights = NULL, null,
                                unknown_param,
                                label = "Multivariate normal") {
@@ -360,6 +382,7 @@ fit_mvnormal_theta <- function(data, weights = NULL, null,
     mvnormal_weighted_covariance(data, prob_weights, mu)
   normalize_mvnormal_theta(list(mu = mu, Sigma = Sigma), ncol(data), label)
 }
+# Build the model spec of the multivariate normal model
 make_mvnormal_spec <- function(unknown_param = "both") {
   make_gaussian_spec(
     name = "mvnormal_euclidean",
@@ -370,6 +393,8 @@ make_mvnormal_spec <- function(unknown_param = "both") {
   )
 }
 
+# Check a parameter of the restricted spiked normal N(theta, I + lambda u u'),
+# with u = theta / |theta|
 normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL,
                                                      allow_boundary = FALSE) {
   if (!is.list(theta)) {
@@ -395,7 +420,7 @@ normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL,
   c(list(theta = theta_vector, mu = base$mu, lambda = lambda, u = u,
          radius = radius), base[-1L])
 }
-# The model as a Gaussian restricted to (theta, lambda), with
+# Express the model as a Gaussian restricted to (theta, lambda), using
 # d u / d theta_j = (e_j - u_j u) / radius
 restricted_spiked_normal_gaussian <- function(theta) {
   u <- theta$u
@@ -421,6 +446,7 @@ restricted_spiked_normal_profile_loglik <- function(tau, xbar, S) {
     r = abs(projection)
   )
 }
+# Upper end of the search range for tau = log(1 + lambda)
 restricted_spiked_normal_tau_upper <- function(xbar, S) {
   q0 <- sum(xbar^2)
   C <- eigen(tcrossprod(xbar) + S, symmetric = TRUE,
@@ -434,6 +460,8 @@ restricted_spiked_normal_tau_upper <- function(xbar, S) {
   }
   tau_upper
 }
+# Maximize the profile log-likelihood in tau: scan a grid, then refine each
+# local maximum
 restricted_spiked_normal_max_lik <- function(
   xbar,
   S,
@@ -474,6 +502,8 @@ restricted_spiked_normal_max_lik <- function(
   candidate_values <- vapply(all_candidates, `[[`, numeric(1L), "value")
   all_candidates[[which.max(candidate_values)]]
 }
+# Return the specified restricted spiked normal parameter (simple null) or fit
+# it by weighted maximum likelihood
 fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, control = list()) {
   x <- data
   if (null$type == "simple") {
@@ -505,6 +535,7 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, contr
     ambient_dim = ncol(x), allow_boundary = !is.null(weights)
   )
 }
+# Build the model spec of the restricted spiked normal model
 make_restricted_spiked_normal_spec <- function() {
   # A multivariate normal with its own fit, score and Fisher information. The
   # fast correction y - psi I^{-1} dotF with the positive information I is

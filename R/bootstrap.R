@@ -1,3 +1,5 @@
+# Run the test: compute the observed statistics, the multiplier bootstrap
+# replicates and the p-values
 multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
                                      n_cores, seed, bootstrap_method, keep,
                                      control, multipliers = NULL) {
@@ -10,38 +12,41 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   B <- as.integer(B)
   statistics <- intersect(c("ks", "cvm"), statistics)
   progress <- isTRUE(control$progress_bar)
-  # optim options of the observed fit (the refit options are set below). Fits
-  # read control[["optim"]], since control$optim would partially match
-  # optim_control.
+  # Use the optim options of the observed fit (the refit options are set
+  # below). The fits read control[["optim"]] because control$optim would
+  # partially match optim_control.
   control$optim <- control$optim_control$observed
   data <- spec$normalize_data(data, control)
 
   ## Observed statistics
-  # Use the specified parameter under a simple null, or fit under a composite null
+  # Use the specified parameter under a simple null, or fit the model under a
+  # composite null
   theta_hat <- spec$fit_theta(data = data, weights = NULL, null = null,
                               control = control)
-  # Refit when the fitted parameter makes the fast correction nonregular
+  # Fall back to refitting when the fitted parameter makes the fast correction
+  # nonregular
   fallback_reason <- if (bootstrap_method == "fast") {
     spec$fast_multiplier_fallback(theta_hat)
   }
   fallback <- !is.null(fallback_reason)
   use_fast <- bootstrap_method == "fast" && !fallback
-  # KS takes balls centered at the sample points with the observed distances
-  # as radii; CvM averages over the same balls
+  # KS uses balls centered at the sample points, with the observed distances as
+  # radii; CvM averages over the same balls
   prep <- prep_sample_obs(data, spec, theta_hat, control, light = use_fast,
                           keep_profiles = keep$observed_profiles,
                           n_cores = n_cores)
   n <- nrow(prep$order_matrix)
 
   ## Bootstrap
-  # Auxiliary draws without their own seed continue the multiplier RNG stream
+  # Auxiliary draws without their own seed continue the RNG stream of the
+  # multipliers
   if (!is.null(seed)) {
     set.seed(seed)
   }
-  # Exp(1) multipliers zeta_1, ..., zeta_n of the paper, one bootstrap
-  # replicate per row, drawn row by row, and the weights zeta_i / zeta_bar of
-  # the bootstrap measure P_n^*. The length is a double: B * n can overflow an
-  # integer.
+  # Draw the Exp(1) multipliers zeta_1, ..., zeta_n of the paper row by row,
+  # one bootstrap replicate per row, and turn them into the weights
+  # zeta_i / zeta_bar of the bootstrap measure P_n^*. The length is a double
+  # because B * n can overflow an integer.
   if (is.null(multipliers)) {
     W <- matrix(rexp(as.double(B) * n), nrow = B, ncol = n, byrow = TRUE)
     means <- rowMeans(W)
@@ -71,13 +76,13 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   W <- W / means
   scale_factor <- multiplier$mean / multiplier$sd
 
-  # Bootstrap statistics: fast (one fit, blocks of 100 replicates) or
-  # reestimated (one fit per replicate, one block per worker, or about eight
-  # with a progress bar so that it moves). Option gofmetric.chunk_size lets
-  # the tests force several blocks.
+  # Bootstrap statistics, either fast (one fit, blocks of 100 replicates) or
+  # re-estimated (one fit per replicate; one block per worker, or about eight
+  # per worker with a progress bar so that it moves). The option
+  # gofmetric.chunk_size lets the tests force several blocks.
   if (use_fast) {
     fast_prep <- spec$fast_multiplier_prepare(data, theta_hat, control)
-    # KS and CvM share one stream of sorted sample distances
+    # KS and CvM share one pass over the sorted sample distances
     stream_prep <- prep_fast_sample_stream(fast_prep, prep, spec, data,
                                            control)
     chunk_size <- 100L
@@ -128,7 +133,7 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
     ),
     inference = inference_summary(prep[statistics], bootstrap_statistics,
                                   alpha, spec$name),
-    # Fields that do not apply are omitted
+    # Omit the fields that do not apply
     diagnostics = Filter(Negate(is.null), list(
       n = n,
       alpha = alpha,
@@ -141,7 +146,8 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
     ))
   )
 
-  # One warning for all refits; diagnostics keep every replicate and message
+  # Report all refit warnings in a single warning; the diagnostics keep every
+  # replicate and message
   issues <- do.call(rbind, lapply(results, `[[`, "fit_warnings"))
   fallback_note <- if (fallback) {
     sprintf("The fast bootstrap could not be used (%s); ", fallback_reason)
@@ -159,6 +165,7 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   result
 }
 
+# Compute the fast bootstrap statistics for one block of multiplier weights
 run_fast_weight_block <- function(job, state) {
   fast_sample_ks_cvm_stats_cpp(job$weights - 1, state$prep, state$scale_factor)
 }
@@ -198,6 +205,7 @@ sort_distance_matrix_rows <- function(distance_matrix, ties = TRUE) {
        tie_end_matrix = tie_end_matrix)
 }
 
+# Run a worker on one block, returning an error instead of throwing it
 run_checked_block <- function(job, worker, state) {
   tryCatch(list(value = worker(job, state)), error = identity)
 }
@@ -337,6 +345,7 @@ prep_sample_obs <- function(data, spec, theta_hat, control, light,
   prep
 }
 
+# Compute the observed KS and CvM contributions of one block of sample centers
 run_observed_block <- function(rows, state) {
   theoretical <- state$evaluate(state$radii, rows)
   process <- sqrt(state$n) *
@@ -358,6 +367,8 @@ weighted_sample_profile_rows <- function(order_matrix, rank_matrix, weights) {
          nrow = rows)
 }
 
+# Compute the re-estimated bootstrap statistics for one block of multiplier
+# weights, refitting the model in each replicate
 run_refit_weight_block <- function(job, state) {
   weight_chunk <- job$weights
   replicate_indices <- job$rows
@@ -425,8 +436,8 @@ run_refit_weight_block <- function(job, state) {
     cvm = cvm_values
   )
 }
-# p-values and critical values. Stop if a replicate is not finite, as the
-# p-value would be wrong.
+# Compute the p-values and critical values. Stop if a replicate is not finite,
+# as the p-value would be wrong.
 inference_summary <- function(observed, bootstrap, alpha, label) {
   Map(function(stat, value, replicates) {
     invalid <- which(!is.finite(replicates))

@@ -1,8 +1,12 @@
+# Check vMF data and scale their rows to unit length
 normalize_vmf_data <- function(data, control = list(), common_radius = TRUE) {
   normalize_unit_matrix(data, "vMF data", min_ncol = 2L,
                            common_radius = common_radius)
 }
+# First canonical unit vector, the direction used when none is defined
 default_unit_vector <- function(dim) c(1, numeric(dim - 1L))
+# Check a vMF parameter, given as xi = kappa mu or as list(mu, kappa), and
+# return both forms
 normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
   if (is.numeric(theta) && !is.list(theta)) {
     xi <- as.numeric(theta)
@@ -59,6 +63,7 @@ normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
     q = length(mu) - 1L
   )
 }
+# Concentration MLE of the vMF law: the solution of A_q(kappa) = r_bar
 solve_vmf_kappa_from_rbar <- function(r_bar, q) {
   if (r_bar <= 1e-10) return(0)
   if (r_bar >= 1) stop("No finite vMF concentration MLE.")
@@ -74,6 +79,8 @@ solve_vmf_kappa_from_rbar <- function(r_bar, q) {
   }
   uniroot(objective, interval = c(0, upper), tol = 1e-10)$root
 }
+# Return the specified vMF parameter (simple null) or fit it by weighted maximum
+# likelihood
 fit_vmf_theta <- function(data, weights = NULL, null,
                           control = list()) {
   if (null$type == "simple") {
@@ -106,9 +113,12 @@ fit_vmf_theta <- function(data, weights = NULL, null,
     ambient_dim = ncol(data)
   )
 }
+# Prepare the fast bootstrap of the vMF model, with analytic scores, information
+# and profile derivatives
 prep_vmf_fast <- function(data, theta_hat, control, distance_type) {
   q <- theta_hat$q
-  # Positive information matrix; the paper's V (expected score Jacobian) is -Vhat
+  # Positive information matrix; the paper's V (expected score Jacobian) is
+  # -Vhat
   Vhat <- vmf_information(theta_hat$xi, q)
   grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
   list(
@@ -125,6 +135,7 @@ prep_vmf_fast <- function(data, theta_hat, control, distance_type) {
     }
   )
 }
+# Build the model spec of the von Mises-Fisher model
 make_vmf_spec <- function(distance_type = "chordal") {
   new_model_spec(
     name = sprintf("vmf_%s", distance_type),
@@ -152,12 +163,15 @@ make_vmf_spec <- function(distance_type = "chordal") {
   )
 }
 
+# Mean resultant length of the vMF law on S^q, I_{(q+1)/2}(kappa) /
+# I_{(q-1)/2}(kappa)
 A_q <- function(kappa, q) {
   ratio <- besselI(kappa, nu = (q + 1) / 2, expon.scaled = TRUE) /
     besselI(kappa, nu = (q - 1) / 2, expon.scaled = TRUE)
   ratio[kappa == 0] <- 0
   ratio
 }
+# Derivative of A_q in kappa
 A_q_prime <- function(kappa, q) {
   nu1 <- (q + 1) / 2
   nu2 <- (q - 1) / 2
@@ -191,6 +205,7 @@ vmf_information <- function(xi, q) {
     (A_q(kappa, q) / kappa) * (diag(q + 1) - mu_outer)
 }
 
+# Check the fixed vMF concentration kappa
 vmf_fixed_kappa_validate <- function(kappa) {
   if (!is_finite_numeric_scalar(kappa) || kappa <= 0) {
     stop("The fixed vMF concentration kappa must be a strictly positive ",
@@ -198,6 +213,7 @@ vmf_fixed_kappa_validate <- function(kappa) {
   }
   as.numeric(kappa)
 }
+# Orthonormal basis of the tangent space at mu
 vmf_fixed_kappa_tangent_basis <- function(mu) {
   mu <- mu / sqrt(sum(mu^2))
   ambient_dim <- length(mu)
@@ -206,7 +222,8 @@ vmf_fixed_kappa_tangent_basis <- function(mu) {
   projected <- canonical - tcrossprod(mu, drop(crossprod(mu, canonical)))
   qr.Q(qr(projected, tol = 1e-12), complete = FALSE)
 }
-# kappa was validated by gof_test()
+# Return the specified parameter (simple null) or the weighted MLE of mu with
+# kappa fixed (composite null); kappa was validated by gof_test()
 fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
                                       control = list(), kappa) {
   if (null$type == "simple") {
@@ -227,10 +244,11 @@ fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
   }
   normalize_vmf_theta(list(mu = resultant, kappa = kappa), ncol(data))
 }
-# Scores, information and profile derivatives in the tangent coordinates v at
-# mu, where xi = kappa mu(v) has Jacobian P = kappa B. The scores and the
-# information use the fixed kappa itself: recomputing it from xi, as the vMF
-# preparation does, drifts and can overflow besselI for kappa near 1e5.
+# Prepare the fast bootstrap with scores, information and profile derivatives in
+# the tangent coordinates v at mu, where xi = kappa mu(v) has Jacobian P = kappa
+# B. The scores and the information use the fixed kappa itself: recomputing it
+# from xi, as the vMF preparation does, drifts and can overflow besselI for
+# kappa near 1e5.
 prep_vmf_fixed_kappa_fast <- function(data, theta_hat, control,
                                       distance_type) {
   B <- vmf_fixed_kappa_tangent_basis(theta_hat$mu)
@@ -252,6 +270,7 @@ prep_vmf_fixed_kappa_fast <- function(data, theta_hat, control,
     }
   )
 }
+# Build the model spec of the vMF model with known kappa
 make_vmf_fixed_kappa_spec <- function(kappa, distance_type = "chordal") {
   modifyList(make_vmf_spec(distance_type), list(
     name = sprintf("vmf_fixed_kappa_%s", distance_type),
@@ -261,6 +280,8 @@ make_vmf_fixed_kappa_spec <- function(kappa, distance_type = "chordal") {
     }
   ))
 }
+# Quantities of the projected density at omega: a = xi'omega,
+# b = sqrt(kappa^2 - a^2) and the normalizing constant
 vmf_projected_density_canonical_state <- function(xi, omega) {
   xi <- as.numeric(xi)
   omega <- as.numeric(omega)
@@ -296,6 +317,8 @@ vmf_projected_density_canonical <- function(s, state) {
   list(density = exp(log_density), u = u, one_minus_s2 = one_minus_s2)
 }
 
+# Angular CDF of the vMF law on the circle, tabulated on a fine grid by the
+# trapezoidal rule
 build_vmf_s1_cdf <- function(mu, kappa, n_grid = 16385) {
   phi <- seq(0, 2 * pi, length.out = n_grid)
   mu_angle <- circle_angle_from_point(mu / sqrt(sum(mu^2)))
@@ -310,18 +333,21 @@ build_vmf_s1_cdf <- function(mu, kappa, n_grid = 16385) {
   cdf[n_grid] <- 1
   list(phi = phi, cdf = cdf)
 }
-# Probability of the arcs in the rows of `segments`, (start, end) angles
+# Probability of the arcs in the rows of `segments`, given as (start, end)
+# angles
 vmf_s1_segments_probability <- function(segments, cdf_object) {
   cdf <- matrix(approx(cdf_object$phi, cdf_object$cdf, segments, rule = 2,
                        ties = "ordered")$y, ncol = 2L)
   sum(cdf[, 2L] - cdf[, 1L])
 }
+# vMF profile on the circle at chordal radii, from the tabulated angular CDF
 profile_vmf_s1_chordal <- function(omega, t_values, cdf_object) {
   vapply(as.numeric(t_values), function(t) {
     vmf_s1_segments_probability(s1_event_segments_chordal(omega, t),
                                 cdf_object)
   }, numeric(1))
 }
+# vMF profile at omega for the radii t_values
 profile_vmf <- function(
   omega,
   mu,
@@ -338,7 +364,7 @@ profile_vmf <- function(
 
   t <- t_values[inside]
   if (length(mu) == 2L) {
-    # Chordal radii on S^1
+    # On S^1, work with chordal radii
     if (distance_type == "geodesic") t <- sqrt(pmax(0, 2 * (1 - cos(t))))
     cdf_object <- cdf_object %||% build_vmf_s1_cdf(mu, kappa)
     profile[inside] <- profile_vmf_s1_chordal(omega, t, cdf_object)
@@ -357,7 +383,7 @@ profile_vmf <- function(
   profile
 }
 
-# A_{q-1}(u) / u, by its series for small u
+# A_{q-1}(u) / u, using its series for small u
 bessel_ratio_over_u <- function(u, q) {
   output <- ifelse(u <= 1e-3, 1 / q - u^2 / (q^2 * (q + 2)),
                    A_q(u, q - 1L) / u)
@@ -366,6 +392,8 @@ bessel_ratio_over_u <- function(u, q) {
   }
   output
 }
+# Profile on the circle and its derivative in xi, by Gauss-Legendre panels on a
+# grid concentrated at the mode
 vmf_s1_profile_and_deriv_xi <- function(omega, xi, t_values, distance_type,
                                         grid_size) {
   omega <- omega / sqrt(sum(omega^2))
@@ -401,7 +429,7 @@ vmf_s1_profile_and_deriv_xi <- function(omega, xi, t_values, distance_type,
       panel_sum(weighted * (tangent_mean - mean_basis[2L]))
     )
   }
-  # Integrals over the panels, accumulated from 0 and from pi
+  # Integrate over each panel and accumulate from 0 and from pi
   panels <- integrate_panels(grid[-grid_size], grid[-1L])
   reverse_order <- rev(seq_len(nrow(panels)))
   left <- rbind(0, apply(panels, 2L, cumsum))
@@ -431,6 +459,8 @@ vmf_s1_profile_and_deriv_xi <- function(omega, xi, t_values, distance_type,
   }
   list(F = cdf, derivative = derivative)
 }
+# Profile at omega and its derivative in xi, by trapezoidal integration of the
+# projected density
 vmf_profile_and_deriv_xi <- function(
   omega,
   xi,

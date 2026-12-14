@@ -21,8 +21,8 @@ fast_sample_correction <- function(stream_prep, k) {
                                   stream_prep$aux_sorted_distance_matrix[k, ])
   rbind(0, aux_cumpsi_solved)[selected_counts + 1L, , drop = FALSE]
 }
-# Corrections of all centers at once when they fit in memory
-# (at most 500 centers and 128 MiB); NULL otherwise
+# Compute the corrections of all centers at once when they fit in memory (at
+# most 500 centers and 128 MiB); otherwise return NULL
 build_fast_sample_correction_cache <- function(stream_prep) {
   dims <- dim(stream_prep$obs_order_matrix)
   if (dims[1L] > 500L ||
@@ -35,6 +35,8 @@ build_fast_sample_correction_cache <- function(stream_prep) {
   do.call(rbind, lapply(seq_len(dims[1L]), fast_sample_correction,
                         stream_prep = stream_prep))
 }
+# Precompute what the fast bootstrap needs for every center: the sorted sample,
+# the scores and the estimation corrections (cached if they fit in memory)
 prep_fast_sample_stream <- function(fast_prep, prep, spec, data, control) {
   n <- nrow(prep$order_matrix)
   condition <- check_fast_vhat(fast_prep$Vhat, "fast multiplier preparation")
@@ -64,8 +66,8 @@ prep_fast_sample_stream <- function(fast_prep, prep, spec, data, control) {
   c(stream_prep, if (is.null(cache)) correction_prep else
     list(correction_cache = cache))
 }
-# KS and CvM of a block of replicates: one kernel call with the cached
-# corrections, otherwise one per center
+# Compute KS and CvM for a block of replicates: one kernel call with the cached
+# corrections, otherwise one call per center
 fast_sample_ks_cvm_stats_cpp <- function(centered_weight_block, stream_prep,
                                         scale_factor = 1) {
   weighted_scores <- centered_weight_block %*% stream_prep$S_obs
@@ -120,9 +122,9 @@ check_fast_vhat <- function(Vhat, label) {
   }
   rcond_value
 }
-# Score Monte Carlo preparation: the profile derivative is
-# E[1{d(omega, X) <= t} psi(X)] under the fitted model, estimated with an
-# auxiliary sample that also estimates Vhat = E[psi psi'] when not given
+# Prepare score Monte Carlo: estimate the profile derivative
+# E[1{d(omega, X) <= t} psi(X)] under the fitted model with an auxiliary
+# sample, which also estimates Vhat = E[psi psi'] when it is not given
 prep_fast_score_model <- function(data, control, score_matrix_fn, sample_fn,
                                   Vhat = NULL,
                                   vhat_method = "score_outer_product",
@@ -135,8 +137,8 @@ prep_fast_score_model <- function(data, control, score_matrix_fn, sample_fn,
               vhat_method = vhat_method))
 }
 
-# Trapezoidal integrals of the columns of `integrands` over `grid`, from its
-# start to each point of `xout` (constant beyond the grid)
+# Integrate the columns of `integrands` over `grid` by the trapezoidal rule,
+# from its start to each point of `xout` (constant beyond the grid)
 profile_deriv_moments <- function(grid, integrands, xout) {
   increments <- 0.5 * diff(grid) *
     (integrands[-1L, , drop = FALSE] +
@@ -155,6 +157,8 @@ profile_deriv_finish <- function(F_value, derivative, zero, full) {
   list(F = pmin(pmax(F_value, 0), 1), derivative = derivative)
 }
 
+# Set to zero a computed square that is negative only by roundoff; stop if it
+# is clearly negative
 profile_deriv_nonnegative_square <- function(value, scale, label) {
   if (!is.finite(value)) {
     stop(sprintf("The computed %s is not finite.", label))

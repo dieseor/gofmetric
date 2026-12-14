@@ -2,6 +2,8 @@
 # spherical time mixture are the s2_* constants
 stm_shape_lower <- 1e-6
 
+# Check spherical time data and return them as list(x, s), with unit rows x and
+# times s in (0, 1)
 normalize_spherical_time_spec_data <- function(data, common_radius = FALSE) {
   if (!is.list(data) || is.null(data[["x"]]) || is.null(data[["s"]])) {
     mat <- as.matrix(data)
@@ -44,8 +46,7 @@ spherical_time_spec_distance_matrix <- function(data, omega, control = list()) {
 
   out
 }
-# Return an evaluator of the null profiles at selected sample points and their
-# sorted radii
+# Prepare a function to evaluate null profiles block by block
 spherical_time_spec_sample_profile_sorted_block <- function(data, theta,
                                                             control) {
   quadrature <- spherical_time_temporal_quadrature(
@@ -69,6 +70,7 @@ spherical_time_spec_sample_profile_sorted_block <- function(data, theta,
     )
   }
 }
+# Prepare the fast bootstrap of the spherical time mixture, by score Monte Carlo
 prep_spherical_time_fast <- function(data, theta_hat, control) {
   # Scores in the optimizer coordinates of both fits
   par0 <- c(spherical_time_temporal_pack_beta(theta_hat$beta),
@@ -85,17 +87,20 @@ prep_spherical_time_fast <- function(data, theta_hat, control) {
     }
   )
 }
+# Build the model spec of the spherical time mixture
 make_spherical_time_mixture_spec <- function() {
   new_model_spec(
     name = "spherical_time_mixture_shared",
-    # Composite null and fast bootstrap only: the fit is the unweighted MLE
+    # Composite null and fast bootstrap only, so the fit is always the
+    # unweighted MLE
     fit_theta = function(data, weights = NULL, null, control = list()) {
       list(beta = fit_spherical_time_temporal_beta_mixture2(data$s),
            gamma = fit_spherical_time_spatial_mixture(data$x, data$s,
                                                       control = control))
     },
     distance_matrix = spherical_time_spec_distance_matrix,
-    # Fast bootstrap only: the sorted-block hook gives every observed profile
+    # No single-center profile is needed: with the fast bootstrap only, the
+    # sorted-block hook gives every observed profile
     profile_eval = NULL,
     normalize_data = function(data, control = list()) {
       normalize_spherical_time_spec_data(data, common_radius = TRUE)
@@ -132,6 +137,8 @@ sample_spherical_time_mixture <- function(n, par) {
                                       c(0, 0, -1))
   list(x = x, s = s)
 }
+# Quadrature rule for the time law: a Gauss-Jacobi rule for each beta component,
+# merged and sorted
 spherical_time_temporal_quadrature <- function(beta, n_nodes) {
   n_nodes <- as.integer(n_nodes)
   # Gauss-Jacobi rule of a Beta(shape1, shape2) component, mapped to (0, 1)
@@ -169,6 +176,7 @@ spherical_time_conditional_legendre_coefs <- function(gamma, time_nodes, l_max,
   coefficients[, 1L] <- 1
   coefficients
 }
+# Fit the two-beta mixture of the times by maximum likelihood
 fit_spherical_time_temporal_beta_mixture2 <- function(s) {
   if (length(s) < 4L) {
     stop("s must contain at least four values in (0, 1).")
@@ -180,7 +188,7 @@ fit_spherical_time_temporal_beta_mixture2 <- function(s) {
     -sum(spherical_time_temporal_log_density(
       s, spherical_time_temporal_unpack_beta(par)))
   })
-  # L-BFGS-B from each start and from its Nelder-Mead exploration
+  # Run L-BFGS-B from each start and from where Nelder-Mead takes it
   candidates <- unlist(lapply(starts, function(start) {
     par0 <- pmin(pmax(spherical_time_temporal_pack_beta(start), lower), upper)
     explored <- try(optim(par0, objective, method = "Nelder-Mead",
@@ -215,6 +223,7 @@ fit_spherical_time_temporal_beta_mixture2 <- function(s) {
   }
   c(beta, list(convergence = best$convergence))
 }
+# Fit the spatial parameter gamma by maximum likelihood, given the times
 fit_spherical_time_spatial_mixture <- function(x, u, control = list()) {
   u <- as.numeric(u)
 
@@ -242,22 +251,25 @@ spherical_time_temporal_log_components <- function(s, beta) {
   list(log(beta$w) + dbeta(s, beta$alpha1, beta$beta1, log = TRUE),
        log1p(-beta$w) + dbeta(s, beta$alpha2, beta$beta2, log = TRUE))
 }
+# Log-density of the time law at s
 spherical_time_temporal_log_density <- function(s, beta) {
   log_terms <- spherical_time_temporal_log_components(as.numeric(s), beta)
   rotational_logsumexp2(log_terms[[1L]], log_terms[[2L]])
 }
+# Map the time law parameter to optimizer coordinates
 spherical_time_temporal_pack_beta <- function(beta) {
   rotational_pack_weight_shapes(beta$w, c(beta$alpha1, beta$beta1,
                                           beta$alpha2, beta$beta2))
 }
-# Optimizer coordinates of gamma: logit of nu(0) in (nu_eps, 1 - nu_eps), logit
-# of nu(1) in (nu_eps, nu(0)), and the inverse softplus of kappa
+# Map gamma to optimizer coordinates: logit of nu(0) in (nu_eps, 1 - nu_eps),
+# logit of nu(1) in (nu_eps, nu(0)), and the inverse softplus of kappa
 spherical_time_spatial_pack_gamma <- function(gamma) {
   start_prob <- (gamma$a - s2_nu_eps) / (1 - 2 * s2_nu_eps)
   end_prob <- (gamma$a + gamma$b - s2_nu_eps) / (gamma$a - s2_nu_eps)
   c(qlogis(start_prob), qlogis(end_prob),
     inverse_softplus(gamma$kappa))
 }
+# Scores of the time law in its optimizer coordinates
 spherical_time_temporal_score_matrix <- function(s, par) {
   s <- as.numeric(s)
   beta <- spherical_time_temporal_unpack_beta(par)
@@ -268,6 +280,7 @@ spherical_time_temporal_score_matrix <- function(s, par) {
         beta_shape_scores(s, responsibility1, beta$alpha1, beta$beta1),
         beta_shape_scores(s, 1 - responsibility1, beta$alpha2, beta$beta2))
 }
+# Scores of the spatial law in its optimizer coordinates
 spherical_time_spatial_score_matrix <- function(x, u, par) {
   gamma <- spherical_time_spatial_unpack_par(par)
   log_terms <- spherical_time_spatial_log_components(x, u, gamma)
@@ -287,6 +300,7 @@ spherical_time_spatial_score_matrix <- function(x, u, par) {
                                (1 - prob[[2L]]))),
         scores[, 1L] * plogis(par[[3L]]))
 }
+# Sample n times from the two-beta mixture
 sample_spherical_time_temporal_beta_mixture2 <- function(n, beta) {
   n <- as.integer(n)
   component1 <- runif(n) <= beta$w
@@ -295,6 +309,7 @@ sample_spherical_time_temporal_beta_mixture2 <- function(n, beta) {
   out[!component1] <- rbeta(sum(!component1), beta$alpha2, beta$beta2)
   rotational_clamp_unit_interval(out, eps = .Machine$double.eps)
 }
+# Axial offset nu(u) = a + b u at the times u
 spherical_time_spatial_nu <- function(u, gamma) {
   gamma$a + gamma$b * as.numeric(u)
 }
@@ -338,6 +353,7 @@ spherical_time_temporal_start_betas <- function(s) {
   }
   candidates
 }
+# Recover the time law parameter from its optimizer coordinates
 spherical_time_temporal_unpack_beta <- function(par) {
   values <- rotational_unpack_weight_shapes(par, stm_shape_lower)
   spherical_time_temporal_canonicalize_beta(setNames(
@@ -373,6 +389,7 @@ spherical_time_spatial_initial_gamma <- function(x, u) {
        b = mean(c(north[["b"]], south[["b"]])),
        kappa = kappa)
 }
+# Recover the spatial parameter gamma from its optimizer coordinates
 spherical_time_spatial_unpack_par <- function(par) {
   # BFGS can evaluate very large finite values, for which plogis rounds to 0
   # or 1
@@ -394,6 +411,7 @@ spherical_time_spatial_log_components <- function(x, u, gamma) {
        north = log(0.5) + small_circle_log_axial_density(z, gamma$kappa, nu),
        south = log(0.5) + small_circle_log_axial_density(-z, gamma$kappa, nu))
 }
+# Log-density of the points x given the times u
 spherical_time_spatial_log_density <- function(x, u, gamma) {
   log_terms <- spherical_time_spatial_log_components(x, u, gamma)
   -log(2 * pi) + rotational_logsumexp2(log_terms$north, log_terms$south)

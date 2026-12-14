@@ -1,5 +1,6 @@
-# Lower end of the range of rho, [-1, 1] for even k and [0, 1] for odd k
+# Lower end of the range of rho: -1 for even k and 0 for odd k
 cardioid_rho_lower <- function(k) if (k %% 2L == 0L) -1 else 0
+# Check a user-supplied cardioid parameter and return it as list(mu, rho, k)
 normalize_cardioid_theta <- function(theta, k) {
   if (!is.list(theta)) {
     stop("Cardioid theta must be a list containing mu and rho.")
@@ -26,6 +27,7 @@ normalize_cardioid_theta <- function(theta, k) {
     k = k
   )
 }
+# Fit the cardioid model by weighted maximum likelihood
 cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
   p <- 3L
   # L-BFGS-B can step past a bound by rounding
@@ -91,6 +93,8 @@ cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
     convergence = opt$convergence
   )
 }
+# Return the specified cardioid parameter (simple null) or fit the model
+# (composite null)
 fit_cardioid_theta <- function(
   data,
   k,
@@ -104,6 +108,7 @@ fit_cardioid_theta <- function(
 
   cardioid_mle_weighted(data, k, weights, control)
 }
+# Build the model spec of the cardioid model of order k on S^2
 make_cardioid_spec <- function(k, distance_type) {
   check_integer_argument(k, "k")
   k <- as.integer(k)
@@ -140,6 +145,7 @@ make_cardioid_spec <- function(k, distance_type) {
 
 # Cardioid routines by Eduardo García-Portugués, adapted with permission.
 
+# Log-density of the cardioid model at the rows of x
 cardioid_log_density <- function(x, mu, rho, k) {
   p <- 3L
   C1 <- Gegen_polyn(theta = 0, k = k, p = p)
@@ -147,6 +153,7 @@ cardioid_log_density <- function(x, mu, rho, k) {
   log1p(rho * Gegen_polyn(theta = angles, k = k, p = p) / C1) -
     rotasym::w_p(p = p, log = TRUE)
 }
+# Sample n points from the cardioid model on S^2
 r_sph_car <- function(n, mu, rho, k) {
 
   p <- 3L
@@ -215,6 +222,8 @@ Gegen_polyn <- function(theta, k, p) {
   cpp_gegen_polyn(as.numeric(theta), as.integer(k), p)
 }
 
+# CDF at x of the projection omega'X under the cardioid model, for a center
+# omega with omega'mu = gamma_mu
 p_proj_car_gamma <- function(x, rho, k, gamma_mu) {
   p <- 3L
   gamma_mu <- max(min(gamma_mu, 1), -1)

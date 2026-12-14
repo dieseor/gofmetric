@@ -1,6 +1,6 @@
-# Canonical form of the quadratic form sum_j lambda_j chi^2_1(delta_j) at the
-# thresholds q: weights scaled by their maximum, and repeated weights merged
-# into h degrees of freedom
+# Put the quadratic form sum_j lambda_j chi^2_1(delta_j) and its thresholds q
+# in canonical form: scale the weights by their maximum and merge repeated
+# weights into h degrees of freedom
 mvnormal_quadform_canonicalize <- function(q, lambda, delta) {
   if (any(!is.finite(q))) stop("Quadratic-form thresholds must be finite.")
   if (any(!is.finite(lambda) | lambda <= 0)) {
@@ -28,8 +28,9 @@ mvnormal_quadform_canonicalize <- function(q, lambda, delta) {
     log_a0 = 0.5 * sum(h * log(lambda_min / lambda)) - 0.5 * sum(delta)
   )
 }
-# One CompQuadForm method at threshold q: its CDF value, ifault and abserr.
-# A failed method only hands q to the next one, so its warnings are not reported.
+# Run one CompQuadForm method at threshold q and return its CDF value, ifault
+# and abserr. A failed method only hands q over to the next one, so its
+# warnings are not reported.
 mvnormal_quadform_try <- function(fun, q, canonical, ...) {
   result <- tryCatch(suppressWarnings(fun(q = q, lambda = canonical$lambda, h = canonical$h,
                                           delta = canonical$delta, ...)),
@@ -100,6 +101,8 @@ mvnormal_quadform_one_auto <- function(q, canonical) {
     CompQuadForm::davies, q, canonical, acc = 1e-4, lim = 200000L))
   p
 }
+# CDF at q of the quadratic form sum_j lambda_j chi^2_1(delta_j), using Monte
+# Carlo where all the exact methods fail
 mvnormal_quadform_cdf <- function(q, lambda, delta = rep(0, length(lambda))) {
   canonical <- mvnormal_quadform_canonicalize(q, lambda, delta)
   probability <- vapply(canonical$q, function(threshold) {
@@ -119,8 +122,8 @@ mvnormal_quadform_cdf <- function(q, lambda, delta = rep(0, length(lambda))) {
   }
   probability
 }
-# Profiles at the centers given by the rows of shift_matrix (mean minus
-# center), one row of thresholds per center, under the Gaussian g of
+# Evaluate the profiles at the centers given by the rows of shift_matrix (mean
+# minus center), one row of thresholds per center, under the Gaussian g of
 # normalize_mvnormal_theta()
 evaluate_mvnorm_profile <- function(shift_matrix, t_matrix, g) {
   nu <- shift_matrix %*% g$eigenvectors_full

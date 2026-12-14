@@ -23,10 +23,12 @@
 
 namespace {
 
+// Clamp x to [-1, 1]
 inline double clip_unit(const double x) {
   return std::min(1.0, std::max(-1.0, x));
 }
 
+// Clamp x to [0, 1], keeping NaN
 inline double clip_probability(const double x) {
   if (std::isnan(x)) return x;
   return std::min(1.0, std::max(0.0, x));
@@ -71,6 +73,7 @@ inline double legendre_projection_cdf(const double x,
 
 }  // namespace
 
+// Euclidean distances between the rows of x and the rows of centers
 // [[Rcpp::export]]
 Rcpp::NumericMatrix cpp_euclidean_distance_matrix(const Rcpp::NumericMatrix& x,
                                                   const Rcpp::NumericMatrix& centers) {
@@ -116,6 +119,7 @@ Rcpp::NumericMatrix cpp_euclidean_distance_matrix(const Rcpp::NumericMatrix& x,
   return out;
 }
 
+// Legendre polynomials P_0, ..., P_l_max at each x, one row per x
 // [[Rcpp::export]]
 Rcpp::NumericMatrix cpp_legendre_matrix(Rcpp::NumericVector x,
                                            const int l_max) {
@@ -163,8 +167,8 @@ Rcpp::NumericMatrix cpp_legendre_projection_cdf(
   return out;
 }
 
-// Fast KS and CvM on the sample grid. For each center, subtract the
-// estimation correction from the cumulative centered weights.
+// Compute the fast bootstrap KS and CvM on the sample grid: for each center,
+// subtract the estimation correction from the cumulative centered weights.
 // [[Rcpp::export]]
 Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
     Rcpp::NumericMatrix centered_weights,
@@ -229,7 +233,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
         running[static_cast<std::size_t>(rep)] += weight_column[rep];
       }
 
-      // Include every observation tied at this radius before evaluation
+      // Include every observation tied at this radius before evaluating
       while (threshold < n &&
              tie_end_matrix(center, threshold) - 1 == sorted_index) {
         const double* correction_column = correction.begin() +
@@ -250,7 +254,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
         ++threshold;
       }
     }
-    // CvM: sum over centers
+    // Add the CvM sums of this center
     for (int rep = 0; rep < n_reps; ++rep) {
       cvm_sum[rep] += center_cvm_sum[static_cast<std::size_t>(rep)];
     }
@@ -263,7 +267,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
   );
 }
 
-// Joint profile for d((x, s), (omega, t)) =
+// Evaluate the joint profile for d((x, s), (omega, t)) =
 // 0.5 * { arccos(x'omega) / pi + |s - t| } at the sorted sample distances.
 // The conditional spherical profiles are represented by a row of Legendre
 // coefficients at each time quadrature node.

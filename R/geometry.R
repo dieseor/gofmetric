@@ -1,5 +1,7 @@
 # Sphere and circle coordinates and distances.
 
+# Chordal or geodesic distances between the rows of data and of centers, all
+# unit vectors
 sphere_distance_matrix_normalized <- function(data, centers, distance_type) {
   dot_products <- pmax(pmin(data %*% t(centers), 1), -1)
   if (distance_type == "chordal") {
@@ -12,10 +14,13 @@ sphere_distance_matrix_normalized <- function(data, centers, distance_type) {
 sphere_diameter <- function(distance_type) {
   if (distance_type == "geodesic") pi else 2
 }
+# Dot-product threshold matching the distance t, so that d(x, y) <= t when
+# x'y >= threshold
 sphere_distance_to_dot_threshold <- function(t, distance_type = "chordal") {
   threshold <- if (distance_type == "geodesic") cos(t) else 1 - t^2 / 2
   pmin(pmax(threshold, -1), 1)
 }
+# Check a vector and scale it to unit length
 normalize_unit_vector <- function(x, arg_name = "x", min_length = 3L) {
   x <- as.numeric(x)
   if (length(x) < min_length) {
@@ -28,6 +33,8 @@ normalize_unit_vector <- function(x, arg_name = "x", min_length = 3L) {
 
   x / x_norm
 }
+# Check a matrix and scale its rows to unit length, optionally requiring that
+# they share a common radius
 normalize_unit_matrix <- function(x, arg_name = "x", min_ncol = 3L,
                                      common_radius = FALSE) {
   if (!is.matrix(x)) x <- as_row_matrix(x)
@@ -54,10 +61,12 @@ normalize_unit_matrix <- function(x, arg_name = "x", min_ncol = 3L,
 
   x / norms
 }
+# Sample n points uniformly on S^2
 sample_uniform_s2 <- function(n) {
   z <- matrix(rnorm(n * 3L), nrow = n, ncol = 3L)
   z / sqrt(rowSums(z^2))
 }
+# Orthonormal basis of the plane orthogonal to mu in R^3
 orthonormal_complement <- function(mu) {
   mu <- normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
   q_complete <- qr.Q(qr(cbind(mu, diag(3L))), complete = TRUE)
@@ -66,10 +75,12 @@ orthonormal_complement <- function(mu) {
 
 # Arcs of the circle within a chordal distance of a point.
 
+# Half-width angle of the arc within chordal distance t of a point
 s1_chordal_half_width <- function(t) {
   t <- pmin(pmax(t, 0), 2)
   2 * asin(t / 2)
 }
+# Arcs of the circle (start and end angles) within chordal distance t of omega
 s1_event_segments_chordal <- function(omega, t) {
   if (t <= 1e-12) {
     return(matrix(
@@ -96,7 +107,9 @@ s1_event_segments_chordal <- function(omega, t) {
   )
 }
 
+# Wrap an angle to [0, 2 pi)
 wrap_angle_2pi <- function(theta) theta %% (2 * pi)
+# Angle in [0, 2 pi) of a point on the circle
 circle_angle_from_point <- function(omega) {
   wrap_angle_2pi(atan2(omega[2], omega[1]))
 }
