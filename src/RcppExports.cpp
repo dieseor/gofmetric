@@ -11,14 +11,14 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // cpp_gegen_polyn
-Rcpp::NumericMatrix cpp_gegen_polyn(Rcpp::NumericVector theta, Rcpp::IntegerVector k, const int p);
+Rcpp::NumericVector cpp_gegen_polyn(Rcpp::NumericVector theta, int k, int p);
 RcppExport SEXP _gofmetric_cpp_gegen_polyn(SEXP thetaSEXP, SEXP kSEXP, SEXP pSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type theta(thetaSEXP);
-    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type k(kSEXP);
-    Rcpp::traits::input_parameter< const int >::type p(pSEXP);
+    Rcpp::traits::input_parameter< int >::type k(kSEXP);
+    Rcpp::traits::input_parameter< int >::type p(pSEXP);
     rcpp_result_gen = Rcpp::wrap(cpp_gegen_polyn(theta, k, p));
     return rcpp_result_gen;
 END_RCPP

@@ -1,18 +1,18 @@
 test_that("Gegenbauer polynomials satisfy trigonometric and Legendre identities", {
   theta <- c(0, pi, seq(0, pi, length.out = 101))
-  k <- c(5L, 0L, 2L, 1L, 5L, 3L, 4L)
   x <- cos(theta)
   legendre <- rbind(1, x, (3 * x^2 - 1) / 2, (5 * x^3 - 3 * x) / 2,
                     (35 * x^4 - 30 * x^2 + 3) / 8,
                     (63 * x^5 - 70 * x^3 + 15 * x) / 8)
-  expect_equal(Gegen_polyn(theta, k, 3L), unname(legendre[k + 1L, ]),
-               tolerance = 1e-13)
+  for (k in 0:5) {
+    expect_equal(Gegen_polyn(theta, k, 3L), unname(legendre[k + 1L, ]),
+                 tolerance = 1e-13)
+  }
   interior <- theta[theta > 0 & theta < pi]
-  expect_equal(
-    Gegen_polyn(interior, 0:8, 4L),
-    sin((1:9) %o% interior) / rep(sin(interior), each = 9L),
-    tolerance = 1e-12
-  )
+  for (k in 0:8) {
+    expect_equal(Gegen_polyn(interior, k, 4L),
+                 sin((k + 1) * interior) / sin(interior), tolerance = 1e-12)
+  }
 })
 
 test_that("logsumexp preserves its finite arithmetic and handles extended real inputs", {

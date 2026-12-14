@@ -128,8 +128,8 @@ make_cardioid_spec <- function(k, distance_type) {
       prep_rotational_fast(data, theta_hat, control, function(z) {
         angle <- acos(z)
         # On S^2, q_k = P_k = C_k^{1/2} and P_k' = C_{k-1}^{3/2}
-        qk <- drop(Gegen_polyn(theta = angle, k = k, p = 3))
-        qk_prime <- drop(Gegen_polyn(theta = angle, k = k - 1L, p = 5))
+        qk <- Gegen_polyn(theta = angle, k = k, p = 3)
+        qk_prime <- Gegen_polyn(theta = angle, k = k - 1L, p = 5)
         denom <- 1 + rho * qk
         cbind(rho * qk_prime / denom, qk / denom)
       }, function(n) r_sph_car(n, theta_hat$mu, rho, k))
@@ -141,9 +141,9 @@ make_cardioid_spec <- function(k, distance_type) {
 
 cardioid_log_density <- function(x, mu, rho, k) {
   p <- 3L
-  C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
+  C1 <- Gegen_polyn(theta = 0, k = k, p = p)
   angles <- acos(pmin(pmax(x %*% mu, -1), 1))
-  log1p(rho * drop(Gegen_polyn(theta = angles, k = k, p = p)) / C1) -
+  log1p(rho * Gegen_polyn(theta = angles, k = k, p = p) / C1) -
     rotasym::w_p(p = p, log = TRUE)
 }
 r_sph_car <- function(n, mu, rho, k) {
@@ -158,8 +158,8 @@ r_sph_car <- function(n, mu, rho, k) {
         r <- abs(2 * rbeta(n, 1, 1) - 1)
 
         # Sign-selection probability
-        q  <- drop(Gegen_polyn(theta = acos(r), k = k, p = p)) /
-          drop(Gegen_polyn(theta = 0, k = k, p = p))
+        q  <- Gegen_polyn(theta = acos(r), k = k, p = p) /
+          Gegen_polyn(theta = 0, k = k, p = p)
         p_plus <- pmin(pmax((1 + rho * q) / 2, 0), 1)
         ifelse(runif(n) <= p_plus, 1, -1) * r
 
@@ -188,9 +188,9 @@ r_sph_car <- function(n, mu, rho, k) {
   n_try <- ceiling(1.25 * M * n + 10)
   X <- rotasym::r_unif_sphere(n = n_try, p = p)
   U <- runif(n_try)
-  C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
-  dens <- 1 + rho * drop(Gegen_polyn(theta = acos(pmin(pmax(X %*% mu, -1), 1)),
-                                     k = k, p = p)) / C1
+  C1 <- Gegen_polyn(theta = 0, k = k, p = p)
+  dens <- 1 + rho * Gegen_polyn(theta = acos(pmin(pmax(X %*% mu, -1), 1)),
+                                     k = k, p = p) / C1
   samp <- X[U <= dens / M, , drop = FALSE]
   samp <- samp[seq_len(min(n, nrow(samp))), , drop = FALSE]
   if (nrow(samp) < n) {
@@ -201,13 +201,11 @@ r_sph_car <- function(n, mu, rho, k) {
 
 }
 
-# Gegenbauer polynomials C_k^{(p-2)/2}(cos theta), p >= 3, as in sphunif, with
-# orders k in rows and angles theta in columns. The recurrence is in
-# src/gegenbauer.cpp.
+# Gegenbauer polynomial of order k at cos(theta), lambda = (p - 2) / 2.
 Gegen_polyn <- function(theta, k, p) {
   stopifnot(length(p) == 1L, is.finite(p), p >= 3,
-            length(k) > 0L, all(is.finite(k)), all(k >= 0),
-            all(k == as.integer(k)), length(theta) > 0L,
+            length(k) == 1L, is.finite(k), k >= 0,
+            k == as.integer(k), length(theta) > 0L,
             all(is.finite(theta)), all(0 <= theta & theta <= pi))
   cpp_gegen_polyn(as.numeric(theta), as.integer(k), p)
 }
@@ -215,13 +213,13 @@ Gegen_polyn <- function(theta, k, p) {
 p_proj_car_gamma <- function(x, rho, k, gamma_mu) {
   p <- 3L
   gamma_mu <- max(min(gamma_mu, 1), -1)
-  C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
+  C1 <- Gegen_polyn(theta = 0, k = k, p = p)
   # The projection of the uniform law is 2 Beta(a, a) - 1, a = (p - 1) / 2
   cdf_1 <- pbeta((x + 1) / 2, (p - 1) / 2, (p - 1) / 2)
   lambda_k <- rho * rotasym::w_p(p = p - 1) / rotasym::w_p(p = p) *
-    drop(Gegen_polyn(theta = acos(gamma_mu), k = k, p = p)) / C1^2
+    Gegen_polyn(theta = acos(gamma_mu), k = k, p = p) / C1^2
   G_k <- (p - 2) / (k * (k + p - 2)) *
-    drop(Gegen_polyn(theta = acos(x), k = k - 1, p = p + 2)) *
+    Gegen_polyn(theta = acos(x), k = k - 1, p = p + 2) *
     (1 - x^2)^((p - 1) / 2)
   pmax(pmin(cdf_1 - lambda_k * G_k, 1), 0)
 
