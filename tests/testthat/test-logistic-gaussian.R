@@ -5,7 +5,7 @@ test_that("logistic Gaussian ilr transform is invertible", {
     c(0.25, 0.35, 0.40)
   )
   z3 <- logistic_gaussian_ilr_matrix(x3)
-  x3_back <- logistic_gaussian_ilr_to_simplex(z3, ambient_dim = 3)
+  x3_back <- logistic_gaussian_ilr_to_simplex(z3)
   expect_equal(x3_back, x3, tolerance = 1e-12)
 })
 
@@ -30,14 +30,15 @@ test_that("AR(1) covariance and its derivative agree with the model", {
   expect_equal(analytic, numeric, tolerance = 1e-7)
 })
 
+ar1_sample <- function(n, d, rho) {
+  z <- mvtnorm::rmvnorm(n, numeric(d), logistic_gaussian_ar1_covariance(d, rho))
+  logistic_gaussian_ilr_to_simplex(z)
+}
+
 test_that("AR(1) fast bootstrap runs in smoke size", {
   set.seed(640)
 
-  x <- rlogistic_gaussian_ar1(
-    n = 25,
-    mu_ilr = c(0, 0),
-    rho = 0.4
-  )
+  x <- ar1_sample(25, 2, .4)
 
   result <- gof_test(x, "logistic_gaussian_ar1", B = 5, seed = 123,
                      control = list(derivative_mc_size = 100,
@@ -54,7 +55,7 @@ test_that("AR(1) scalar profile likelihood equals the matrix likelihood", {
   set.seed(701)
   for (d in c(2L, 5L)) {
     rho <- if (d == 2L) -0.7 else 0.5
-    x <- rlogistic_gaussian_ar1(n = 80, mu_ilr = rep(0, d), rho = 0.5)
+    x <- ar1_sample(80, d, .5)
     z <- logistic_gaussian_ilr_matrix(x)
     centered <- sweep(z, 2L, colMeans(z), FUN = "-")
     weights <- rep(1 / nrow(z), nrow(z))
@@ -71,7 +72,7 @@ test_that("AR(1) scalar profile likelihood equals the matrix likelihood", {
 
 test_that("AR(1) weighted MLE is the weighted ilr mean and a score root", {
   set.seed(704)
-  x <- rlogistic_gaussian_ar1(n = 150L, mu_ilr = numeric(5L), rho = 0.4)
+  x <- ar1_sample(150, 5, .4)
   weights <- rexp(nrow(x))
   fit <- fit_logistic_gaussian_ar1_theta(normalize_logistic_gaussian_data(x),
                                          weights = weights,

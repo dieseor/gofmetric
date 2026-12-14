@@ -1,4 +1,3 @@
-hvmf_hq_test_mu <- function(q) c(sqrt(2), 1, rep.int(0, q - 1L))
 test_that("weighted HvMF H^2 MLE matches the closed-form formula", {
   x <- rbind(hyperboloid_point(0.6, -0.2), hyperboloid_point(0.8, 0.4),
              hyperboloid_point(1.0, 0.7), hyperboloid_point(0.9, -0.5))
@@ -24,7 +23,8 @@ test_that("HvMF H^2 MLE rejects degenerate data", {
 test_that("general HvMF MLE respects integer weights and solves all score equations", {
   q <- 10L
   set.seed(3102)
-  x <- rhvmf_polar(32, mu = hvmf_hq_test_mu(q), kappa = 10)
+  z <- matrix(rnorm(32 * q), 32)
+  x <- cbind(sqrt(1 + rowSums(z^2)), z)
   weights <- rep(c(1, 2), length.out = nrow(x))
   weighted <- hvmf_mle_hq(x, weights = weights)
   replicated <- hvmf_mle_hq(x[rep(seq_len(nrow(x)), weights), , drop = FALSE])
@@ -35,11 +35,7 @@ test_that("general HvMF MLE respects integer weights and solves all score equati
   prep <- prep_hvmf_fast(
     data = x,
     theta_hat = fit_hvmf_theta(x, null = list(type = "composite")),
-    control = list(
-      derivative_method = "score_mc",
-      derivative_mc_size = 80L,
-      derivative_mc_seed = 3103L
-    )
+    control = list()
   )
   expect_lt(
     max(abs(colSums(prep$S_obs))),
@@ -47,38 +43,14 @@ test_that("general HvMF MLE respects integer weights and solves all score equati
   )
 })
 
-test_that("H10 fast multiplier supports score Monte Carlo", {
-  q <- 10L
-  set.seed(3105)
-  x <- rhvmf_polar(30, mu = hvmf_hq_test_mu(q), kappa = 10)
-  fast <- gof_test(x, "hvmf", B = 3L, seed = 3106L,
-                   control = list(
-                     derivative_method = "score_mc",
-                     derivative_mc_size = 100L,
-                     derivative_mc_seed = 3107L
-                   ))
-  expect_identical(fast$bootstrap$used, "fast")
-  p_values <- c(fast$inference$ks$p_value, fast$inference$cvm$p_value)
-  expect_true(all(p_values >= 0 & p_values <= 1))
-})
-
-test_that("radial quantile tables widen a short bracket up to the truncation point", {
-  table <- hvmf_build_radial_quantile_table(q = 2L, kappa = 2, chi = asinh(1),
-                                            upper = 0.5)
-  expect_gt(attr(table, "upper"), 0.5)
-  expect_equal(tail(table$base, 1L), 0.999)
-})
-
 test_that("gof_test admits exact HvMF samples far from the vertex", {
-  mu <- c(cosh(1), sinh(1), 0)
   # A coarse derivative grid suffices to check that the data are admitted
   run <- function(data) {
     gof_test(data, "hvmf", B = 2L, seed = 1L, statistics = "ks",
              control = list(derivative_grid_size = 129L))
   }
-  set.seed(2)
-  # This subset includes a point whose squared norm error exceeds 1e-12.
-  x <- rhvmf_polar(300L, mu, kappa = 0.1)[1:60, ]
+  u <- seq(1, 6, length.out = 60)
+  x <- cbind(cosh(u), sinh(u) * cos(u), sinh(u) * sin(u))
   expect_gt(max(abs(x[, 1L]^2 - rowSums(x[, -1L]^2) - 1)), 1e-12)
   expect_true(all(is.finite(run(x)$bootstrap$statistics$ks)))
   expect_true(all(is.finite(run(3 * x)$bootstrap$statistics$ks)))

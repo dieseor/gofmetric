@@ -1,62 +1,9 @@
-gaussian_test_reference_F <- function(omega, mu, Sigma, t) {
-  eig <- eigen(Sigma, symmetric = TRUE)
-  nu <- drop(crossprod(eig$vectors, mu - omega))
-  # Farebrother at a tighter tolerance than the package uses
-  vapply(t^2, function(q) if (q <= 0) 0 else
-    1 - CompQuadForm::farebrother(q, lambda = eig$values, h = rep.int(1, length(mu)),
-                                  delta = nu^2 / eig$values, eps = 1e-12)$Qq, numeric(1))
-}
-
 gaussian_test_theta_to_state <- function(theta, q) {
   list(
     mu = theta[seq_len(q)],
     Sigma = ivech(theta[q + seq_len(q * (q + 1L) / 2L)], q)
   )
 }
-
-test_that("univariate Gaussian F and both derivatives match closed forms", {
-  mu <- 0.4
-  variance <- 1.7
-  sigma <- sqrt(variance)
-  omega <- -0.2
-  thresholds <- c(0, 0.15, 0.8, 2.5, Inf)
-  result <- gaussian_ball_profile_derivative(
-    omega, mu, matrix(variance, 1L, 1L), thresholds,
-    control = list(gaussian_quadrature_abs_tol = 1e-13)
-  )
-  finite <- is.finite(thresholds) & thresholds > 0
-  upper <- (omega + thresholds[finite] - mu) / sigma
-  lower <- (omega - thresholds[finite] - mu) / sigma
-  expected_F <- numeric(length(thresholds))
-  expected_mu <- expected_variance <- numeric(length(thresholds))
-  expected_F[finite] <- pnorm(upper) - pnorm(lower)
-  expected_F[is.infinite(thresholds)] <- 1
-  expected_mu[finite] <- (dnorm(lower) - dnorm(upper)) / sigma
-  expected_variance[finite] <- (
-    lower * dnorm(lower) - upper * dnorm(upper)
-  ) / (2 * variance)
-  expect_equal(profile_normal(omega, mu, sigma, thresholds), expected_F, tolerance = 2e-12)
-  expect_equal(result[, 1L], expected_mu, tolerance = 2e-12)
-  expect_equal(result[, 2L], expected_variance, tolerance = 2e-12)
-})
-
-test_that("Gaussian dot F matches independent finite differences in vech order", {
-  skip_if_not_installed("numDeriv")
-  mu <- c(0.35, -0.25)
-  Sigma <- matrix(c(1.1, 0.24, 0.24, 0.65), 2L)
-  omega <- c(-0.15, 0.3)
-  t <- 1.05
-  analytic <- gaussian_ball_profile_derivative(
-    omega, mu, Sigma, t,
-    control = list(gaussian_quadrature_abs_tol = 1e-6)
-  )[1L, ]
-  theta <- c(mu, vech(Sigma))
-  numerical <- numDeriv::grad(function(value) {
-    state <- gaussian_test_theta_to_state(value, 2L)
-    gaussian_test_reference_F(omega, state$mu, state$Sigma, t)
-  }, theta, method.args = list(eps = 2e-5, d = 1e-4))
-  expect_equal(analytic, numerical, tolerance = 2e-7)
-})
 
 test_that("Gaussian Fisher information equals the negative expected Hessian", {
   skip_if_not_installed("numDeriv")
@@ -75,41 +22,6 @@ test_that("Gaussian Fisher information equals the negative expected Hessian", {
   expect_equal(-expected_hessian, information, tolerance = 1e-7)
 })
 
-test_that("logistic-Gaussian quadrature agrees with the Gaussian calculation in ilr", {
-  set.seed(8126)
-  z <- mvtnorm::rmvnorm(14L, c(0.25, -0.2), matrix(c(0.7, 0.1, 0.1, 0.45), 2L))
-  simplex <- logistic_gaussian_ilr_to_simplex(z, ambient_dim = 3L)
-  evaluate <- function(spec, data, center) {
-    theta <- spec$fit_theta(data, null = list(type = "composite"))
-    prep <- spec$fast_multiplier_prepare(data, theta, list(derivative_method = "quadrature"))
-    radii <- c(0.3, 0.9, 1.8)
-    list(profile = spec$profile_eval(center, radii, theta),
-         derivative = prep$derivative(1L, radii))
-  }
-  normal <- evaluate(make_mvnormal_spec("both"), z, z[1L, ])
-  logistic <- evaluate(make_logistic_gaussian_spec("both"),
-                       normalize_logistic_gaussian_data(simplex), simplex[1L, ])
-  expect_equal(logistic, normal, tolerance = 2e-9)
-})
-
-test_that("Gaussian quadrature handles nearly repeated eigenvalues and limiting radii", {
-  Sigma <- diag(c(1, 1 + 1e-11, 0.4))
-  mu <- c(1, 2, 3) / 15
-  omega <- rev(mu) / 3
-  radii <- c(0.2, 1, 3)
-  result <- gaussian_ball_profile_derivative(
-    omega, mu, Sigma, c(0, radii, Inf),
-    control = list(gaussian_quadrature_abs_tol = 1e-6)
-  )
-  reference <- vapply(radii, function(radius) {
-    gaussian_test_reference_F(omega, mu, Sigma, radius)
-  }, numeric(1))
-  expect_equal(mvnormal_quadform_cdf(radii^2, diag(Sigma), (mu - omega)^2 / diag(Sigma)),
-               reference, tolerance = 3e-8)
-  expect_equal(unname(result[c(1L, nrow(result)), ]), matrix(0, 2L, ncol(result)))
-  expect_true(all(is.finite(result)))
-})
-
 test_that("quadratic-form profiles are chi-squared at the centre and finite", {
   mvn_theta <- normalize_mvnormal_theta(list(mu = c(0, 0), Sigma = diag(2)))
   mvn_probability <- make_mvnormal_spec()$profile_eval(
@@ -119,7 +31,7 @@ test_that("quadratic-form profiles are chi-squared at the centre and finite", {
   expect_equal(mvn_probability, stats::pchisq(1, df = 2), tolerance = 1e-12)
 
   lg_theta <- normalize_logistic_gaussian_theta(list(mu_ilr = 0, Sigma_ilr = matrix(1, 1, 1)))
-  lg_probability <- make_logistic_gaussian_spec()$profile_eval(
+  lg_probability <- make_logistic_gaussian_spec("both")$profile_eval(
     omega = c(0.5, 0.5), t = 1,
     theta = lg_theta
   )
@@ -147,8 +59,7 @@ test_that("quadratic-form profiles are chi-squared at the centre and finite", {
       0.0000281096184712308,
       0.00000888904185274296
     ),
-    delta = rep(75, 13),
-    control = list()
+    delta = rep(75, 13)
   )
   expect_true(is.finite(ill_prob))
   expect_true(ill_prob >= 0 && ill_prob <= 1)
@@ -156,24 +67,16 @@ test_that("quadratic-form profiles are chi-squared at the centre and finite", {
 
 test_that("unresolved thresholds fall back to a batched, seeded Monte Carlo", {
   local_mocked_bindings(mvnormal_quadform_one_auto = function(...) NA_real_)
-  control <- list(quadform_control = list(mc_batch_size = 64, mc_abs_error = .5))
   # The Monte Carlo has its own seed and preserves the caller's RNG
   set.seed(17)
   before <- .Random.seed
-  expect_message(p <- mvnormal_quadform_cdf(c(.5, 0, 3), c(.5, 1), control = control),
+  expect_message(p <- mvnormal_quadform_cdf(c(0, 1e-12, 100), c(.5, 1)),
                  "Monte Carlo evaluation of 2 quadratic-form probabilities",
                  fixed = TRUE)
   expect_identical(.Random.seed, before)
-  # mc_abs_error = .5 stops after one batch of 64 draws
-  expect_identical(p[2L], 0)
-  expect_true(p[1L] < p[3L])
+  expect_identical(p, c(0, 0, 1))
 })
 test_that("finite Gaussian profile radii cannot silently overflow the CDF", {
-  derivative <- gaussian_ball_profile_derivative
-  expect_error(derivative(c(0, 0), c(0, 0), diag(2), 1e160), "thresholds")
-  expect_error(derivative(c(0, 0), c(0, 0), diag(1e-250, 2), 1e100),
-               "thresholds")
-  expect_error(derivative(c(1e160, 0), c(0, 0), diag(2), 1), "noncentralities")
   x <- rbind(c(-7e153, 0), c(7e153, 0), c(0, 0), c(0, 1e152))
   run <- function(x, variance) {
     gof_test(x, "mvnormal", theta = list(mu = c(0, 0), Sigma = diag(variance, 2)),

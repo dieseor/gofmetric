@@ -296,21 +296,14 @@ list(
     ),
     vmf = list(
       h0 = "vmf", sample = "vmf_fixed_kappa", bootstrap = "fast",
-      distance_type = "geodesic",
-      control = list(derivative_method = "quadrature")
+      distance_type = "geodesic"
     ),
     vmf_fixed_kappa_fast = list(
       h0 = "vmf_fixed_kappa", sample = "vmf_fixed_kappa", kappa = 3,
       distance_type = "geodesic", bootstrap = "fast"
     ),
     hvmf_fast = list(
-      h0 = "hvmf", sample = "hvmf", bootstrap = "fast",
-      control = list(derivative_method = "quadrature")
-    ),
-    hvmf_fast_score_mc = list(
-      h0 = "hvmf", sample = "hvmf", bootstrap = "fast",
-      control = list(derivative_method = "score_mc",
-                     derivative_mc_size = 600L, derivative_mc_seed = 13L)
+      h0 = "hvmf", sample = "hvmf", bootstrap = "fast"
     ),
     cardioid = list(
       h0 = "cardioid", sample = "cardioid", k = 2L,
@@ -402,12 +395,6 @@ list(
             1.1498219052902405, 1.1498219052902405, 0.5),
       cvm = c(0.11083660724610452, 0.060802108999441579, 0.086658116864415213,
             0.13518628614821299, 0.13518628614821299, 0.5)
-    ),
-    hvmf_fast_score_mc = rbind(
-      ks = c(1.1091432927853482, 0.64454871661775326, 0.81639285899287928,
-            1.1498219052902405, 1.1498219052902405, 0.5),
-      cvm = c(0.11083660724610452, 0.066122352840436951, 0.085948045906924217,
-            0.13582438182915024, 0.13582438182915024, 0.5)
     ),
     cardioid = rbind(
       ks = c(0.66541609997533158, 0.63568351607833296, 0.89242141360719807,

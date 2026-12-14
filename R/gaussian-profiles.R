@@ -1,239 +1,3 @@
-# Gil-Pelaez integrand of the contrasts A, B and C of the noncentral quadratic
-# form (scaled eigenvalues a, noncentralities delta) at frequency u
-gaussian_joint_contrast_integrand <- function(u, y, a, delta, pairs) {
-  denominator <- 1 - 2i * u * a
-  log_phi <- sum(-0.5 * log(denominator) + 1i * u * a * delta / denominator)
-  z <- exp(-1i * u * y + log_phi)
-  d <- 1 / denominator - 1
-  A <- -Im(outer(z, d)) / (pi * u)
-  B <- -Im(outer(z, d^2)) / (pi * u)
-  factors <- d[pairs[1L, ]] * d[pairs[2L, ]]
-  C <- -Im(outer(z, factors)) / (pi * u)
-  c(A, B, C)
-}
-# Trapezoid rule of the same integrand on [0, upper], vectorized over the nodes
-gaussian_joint_contrast_trapezoid <- function(upper, step, y, a, delta, pairs) {
-  number_steps <- as.integer(ceiling(upper / step))
-  step <- upper / number_steps
-  u <- seq.int(0, number_steps) * step
-  weights <- rep(step, number_steps + 1L)
-  weights[c(1L, number_steps + 1L)] <- step / 2
-  positive <- seq.int(2L, number_steps + 1L)
-  up <- u[positive]
-  denominator <- outer(up, a, function(left, right) 1 - 2i * left * right)
-  log_phi <- rowSums(-0.5 * log(denominator) +
-                       1i * up * rep(a * delta, each = length(up)) /
-                       denominator)
-  z <- exp(-1i * outer(up, y) + log_phi)
-  weighted_z <- z * (weights[positive] / (pi * up))
-  d <- 1 / denominator - 1
-  q <- length(a)
-  nt <- length(y)
-  A <- B <- matrix(0, nt, q)
-  for (i in seq_len(q)) {
-    A[, i] <- -weights[[1L]] * 2 * a[[i]] / pi -
-      colSums(Im(weighted_z * d[, i]))
-    B[, i] <- -colSums(Im(weighted_z * d[, i]^2))
-  }
-  C <- matrix(0, nt, ncol(pairs))
-  for (k in seq_len(ncol(pairs))) {
-    C[, k] <- -colSums(Im(weighted_z * d[, pairs[1L, k]] * d[, pairs[2L, k]]))
-  }
-  c(A, B, C)
-}
-tanh_sinh_rule <- function() {
-  # Start with the full grid, then add only the odd points at each refinement.
-  t_k <- function(k) {
-    if (k == 1L) seq(3, 0, by = -0.5) else
-      rev(seq(0.5 / 2^(k - 1), 3, by = 0.5 / 2^(k - 2)))
-  }
-  t <- lapply(1:7, t_k)
-  list(nodes = lapply(t, function(t) tanh(pi / 2 * sinh(t))),
-       weights = lapply(t, function(t)
-         pi / 2 * cosh(t) / cosh(pi / 2 * sinh(t))^2))
-}
-# Nested tanh-sinh rule on [0, Inf) after u = z / (1 - z)
-gaussian_joint_contrast_quadinf <- function(fun, target) {
-  rule <- tanh_sinh_rule()
-  transformed <- function(node) {
-    z <- (node + 1) / 2
-    u <- z / (1 - z)
-    2 / (1 - node)^2 * fun(u)
-  }
-  # Add to `sum` the weighted pairs of nodes +-x of level k, the first n
-  pair_sum <- function(k, sum = 0, n = length(rule$nodes[[k]])) {
-    for (j in seq_len(n)) {
-      x <- rule$nodes[[k]][[j]]
-      sum <- sum + rule$weights[[k]][[j]] * (transformed(x) + transformed(-x))
-    }
-    sum
-  }
-  # The first level ends with the node 0
-  h <- 0.5
-  value <- h * pair_sum(1L, rule$weights[[1L]][[7L]] * transformed(0), 6L)
-  error <- rep(Inf, length(value))
-  for (k in 2:7) {
-    increment <- pair_sum(k)
-    h <- h / 2
-    refined <- h * increment + value / 2
-    error <- abs(refined - value)
-    value <- refined
-    if (max(error / target) <= 1) break
-  }
-  if (max(error / target) > 1) {
-    stop(sprintf(
-      "Joint Gaussian infinite quadrature did not attain tolerance (scaled estimate %.3g).",
-      max(error / target)
-    ))
-  }
-  value
-}
-# Shared trapezoid on [0, upper]: halve the step while the Richardson estimate
-# is too large and double upper while the truncation estimate is
-gaussian_joint_contrast_trapezoid_refine <- function(y, a, delta, pairs,
-                                                      target) {
-  max_upper <- 8192
-  max_nodes <- 1000000L
-  frequency <- max(c(abs(y), sum(a * (1 + delta)), 1))
-  step <- min(0.05, pi / (8 * frequency))
-  upper <- 8
-  repeat {
-    if (ceiling(upper / step) + 1L > max_nodes) {
-      stop(sprintf(
-        "Joint Gaussian quadrature requires more than %d shared nodes.",
-        max_nodes
-      ))
-    }
-    fine <- gaussian_joint_contrast_trapezoid(upper, step, y, a, delta, pairs)
-    coarse <- gaussian_joint_contrast_trapezoid(upper, 2 * step, y, a, delta,
-                                                pairs)
-    half_domain <- gaussian_joint_contrast_trapezoid(upper / 2, step, y, a,
-                                                     delta, pairs)
-    discretization <- abs(fine - coarse) / 3
-    truncation <- 2 * abs(fine - half_domain)
-    error <- discretization + truncation
-    if (max(error / target) <= 1) break
-    if (max(discretization / target) > 0.5) step <- step / 2
-    if (max(truncation / target) > 0.5) upper <- 2 * upper
-    if (upper > max_upper) {
-      stop(sprintf(
-        "Joint Gaussian quadrature did not attain tolerance by u=%g (scaled estimate %.3g).",
-        max_upper, max(error / target)
-      ))
-    }
-  }
-  fine
-}
-# Derivative in (mu, vech(Sigma)) of the Gaussian ball probability
-gaussian_ball_profile_derivative <- function(omega, mu, Sigma, t_values,
-                                              control = list(), spectral = NULL) {
-  Sigma <- 0.5 * (Sigma + t(Sigma))
-  q <- length(mu)
-  abs_tol <- control$gaussian_quadrature_abs_tol %||% 1e-5
-  spectral <- spectral %||% eigen(Sigma, symmetric = TRUE)
-  lambda <- spectral$values
-  U <- spectral$vectors
-  if (max(lambda) <= 0 || min(lambda) <= 1e-12 * max(lambda)) {
-    stop("Gaussian quadrature requires a positive-definite covariance above ",
-         "the relative eigenvalue floor.")
-  }
-  finite_positive <- is.finite(t_values) & t_values > 0
-
-  # One dimension: closed-form derivatives of Phi(upper) - Phi(lower)
-  if (q == 1L) {
-    variance <- Sigma[[1L]]
-    sd_value <- sqrt(variance)
-    gradient_mu <- gradient_sigma <- numeric(length(t_values))
-    upper <- (omega + t_values[finite_positive] - mu) / sd_value
-    lower <- (omega - t_values[finite_positive] - mu) / sd_value
-    gradient_mu[finite_positive] <-
-      (dnorm(lower) - dnorm(upper)) / sd_value
-    gradient_sigma[finite_positive] <- (lower * dnorm(lower) -
-      upper * dnorm(upper)) / (2 * variance)
-    return(cbind(gradient_mu, gradient_sigma))
-  }
-
-  nu <- drop(crossprod(U, mu - omega))
-  delta <- nu^2 / lambda
-  scale <- max(lambda)
-  rows <- which(finite_positive)
-  y <- t_values[rows]^2 / scale
-  if (any(!is.finite(y))) {
-    stop("Quadratic-form thresholds must be finite.")
-  }
-  if (length(rows) && !is.finite(sum(delta))) {
-    stop("Quadratic-form noncentralities must be finite.")
-  }
-  n_t <- length(t_values)
-
-  # The derivative is negligible (below abs_tol / 4) on balls whose probability
-  # bound times the score bound is that small
-  gradient_mu <- matrix(0, n_t, q)
-  gradient_sigma <- matrix(0, n_t, q * (q + 1L) / 2L)
-  if (length(rows)) {
-    radii <- t_values[rows]
-    density_bound <- (2 * pi)^(-q / 2) / sqrt(prod(lambda))
-    probability_bound <- pi^(q / 2) / gamma(q / 2 + 1) *
-      radii^q * density_bound
-    inverse_norm <- 1 / min(lambda)
-    displacement <- sqrt(sum((mu - omega)^2)) + radii
-    score_mu_bound <- inverse_norm * displacement
-    score_sigma_bound <- inverse_norm^2 *
-      (displacement^2 + sqrt(sum(Sigma^2)))
-    output_bound <- probability_bound *
-      pmax(1, score_mu_bound, score_sigma_bound)
-    keep <- !(output_bound <= abs_tol / 4)
-    rows <- rows[keep]
-    y <- y[keep]
-  }
-  if (length(rows)) {
-    # Contrasts A, B and C on the scale max(lambda), each with its target
-    # tolerance divided by its amplification in the derivative
-    a <- lambda / scale
-    pairs <- combn(q, 2L)
-    nt <- length(y)
-    np <- ncol(pairs)
-    amplification_A <- pmax(abs(nu / lambda), 1 / lambda)
-    amplification_B <- pmax(1, nu^2 / lambda^2)
-    amplification_C <- abs(nu[pairs[1L, ]] * nu[pairs[2L, ]] /
-                             (lambda[pairs[1L, ]] * lambda[pairs[2L, ]]))
-    amplification <- c(rep(amplification_A, each = nt),
-                       rep(amplification_B, each = nt),
-                       rep(pmax(1, amplification_C), each = nt))
-    target <- abs_tol / pmax(1, amplification)
-    integrand <- function(u) gaussian_joint_contrast_integrand(
-      u, y, a, delta, pairs
-    )
-    # The nested infinite rule is cheap but often misses the tolerance; the
-    # shared trapezoid then refines until it does
-    total <- tryCatch(
-      gaussian_joint_contrast_quadinf(integrand, target),
-      error = function(error) gaussian_joint_contrast_trapezoid_refine(
-        y, a, delta, pairs, target
-      )
-    )
-    A <- matrix(total[seq_len(nt * q)], nt, q)
-    B <- matrix(total[nt * q + seq_len(nt * q)], nt, q)
-    C <- matrix(total[2L * nt * q + seq_len(nt * np)], nt, np)
-    # Gradient in mu and heat identity dF/dSigma = (1/2) d^2F/dmu^2
-    for (r in seq_len(nt)) {
-      g <- (nu / lambda) * A[r, ]
-      H <- matrix(0, q, q)
-      diag(H) <- A[r, ] / lambda + (nu^2 / lambda^2) * B[r, ]
-      for (k in seq_len(np)) {
-        i <- pairs[1L, k]
-        j <- pairs[2L, k]
-        H[i, j] <- H[j, i] <-
-          nu[[i]] * nu[[j]] / (lambda[[i]] * lambda[[j]]) * C[r, k]
-      }
-      gradient_mu[rows[[r]], ] <- drop(U %*% g)
-      K <- 0.5 * U %*% H %*% t(U)
-      # Off-diagonal entries of vech(Sigma) appear twice in Sigma
-      gradient_sigma[rows[[r]], ] <- vech(K) * vech(2 - diag(q))
-    }
-  }
-  cbind(gradient_mu, gradient_sigma)
-}
 # Sum of lambda_j chi^2_1(delta_j) at thresholds q, with the weights scaled by
 # their maximum and the repeated ones merged into h degrees of freedom
 mvnormal_quadform_canonicalize <- function(q, lambda, delta) {
@@ -273,14 +37,10 @@ mvnormal_quadform_try <- function(fun, q, canonical, ...) {
        ifault = as.integer(result$ifault %||% NA_integer_),
        abserr = as.numeric(result$abserr)[1L])
 }
-# Fraction of draws <= q, by batches of control$quadform_control$mc_batch_size
-# (default 1e6) until every 95% Clopper-Pearson half-width is at most its
-# mc_abs_error (default 1e-4). Own seed 20260725; the caller's RNG kind and
-# .Random.seed are restored on exit.
-mvnormal_quadform_mc_cdf <- function(q, canonical, control) {
-  quadform <- control$quadform_control
-  batch <- as.integer(quadform$mc_batch_size %||% 1000000L)
-  abs_error <- quadform$mc_abs_error %||% 1e-4
+# Stop when each 95% Clopper-Pearson interval has half-width <= 1e-4.
+mvnormal_quadform_mc_cdf <- function(q, canonical) {
+  batch <- 1000000L
+  abs_error <- 1e-4
   message(sprintf("Monte Carlo evaluation of %d quadratic-form probabilities",
                   length(q)))
   restore_rng <- save_rng_state()
@@ -336,8 +96,7 @@ mvnormal_quadform_one_auto <- function(q, canonical) {
     CompQuadForm::davies, q, canonical, acc = 1e-4, lim = 200000L))
   p
 }
-mvnormal_quadform_cdf <- function(q, lambda, delta = rep(0, length(lambda)),
-                                  control = list()) {
+mvnormal_quadform_cdf <- function(q, lambda, delta = rep(0, length(lambda))) {
   canonical <- mvnormal_quadform_canonicalize(q, lambda, delta)
   probability <- vapply(canonical$q, function(threshold) {
     if (threshold <= 0) {
@@ -352,39 +111,19 @@ mvnormal_quadform_cdf <- function(q, lambda, delta = rep(0, length(lambda)),
   need_mc <- which(!is.finite(probability))
   if (length(need_mc)) {
     probability[need_mc] <- mvnormal_quadform_mc_cdf(canonical$q[need_mc],
-                                                     canonical, control)
+                                                     canonical)
   }
   probability
 }
 # Profiles at the centers given by the rows of shift_matrix (mean minus
 # center), one row of thresholds per center, under the Gaussian g of
 # normalize_mvnormal_theta()
-evaluate_mvnorm_profile <- function(shift_matrix, t_matrix, g, control) {
-  positive_idx <- g$positive_idx
+evaluate_mvnorm_profile <- function(shift_matrix, t_matrix, g) {
   nu <- shift_matrix %*% g$eigenvectors_full
-  null_const <-
-    if (any(!positive_idx)) rowSums(nu[, !positive_idx, drop = FALSE]^2) else
-      rep.int(0, nrow(nu))
-  radii_sq <- t_matrix^2
-  if (any(!is.finite(radii_sq))) {
-    stop("Quadratic-form thresholds must be finite.")
-  }
-  threshold_sq <- radii_sq - matrix(
-    null_const, nrow(t_matrix), ncol(t_matrix))
-  positive <- threshold_sq >= -sqrt(.Machine$double.eps) * radii_sq
+  lambda <- g$eigenvalues_full
   output <- matrix(0, nrow(t_matrix), ncol(t_matrix))
-  if (!any(positive_idx)) {
-    output[positive] <- 1
-    return(output)
-  }
-  threshold_sq[threshold_sq < 0] <- 0
-  lambda <- g$eigenvalues_full[positive_idx]
   for (i in seq_len(nrow(t_matrix))) {
-    idx <- which(positive[i, ])
-    if (!length(idx)) next
-    delta <- nu[i, positive_idx]^2 / lambda
-    output[i, idx] <- mvnormal_quadform_cdf(threshold_sq[i, idx], lambda,
-                                            delta, control)
+    output[i, ] <- mvnormal_quadform_cdf(t_matrix[i, ]^2, lambda, nu[i, ]^2 / lambda)
   }
   pmin(pmax(output, 0), 1)
 }

@@ -100,3 +100,20 @@ test_that("Gaussian statistics and p-values are invariant to the data scale", {
     }
   }
 })
+
+test_that("a Gaussian fit requires positive dispersion in its free directions", {
+  x <- rbind(c(0, 0), c(1, 0), c(0, 1))
+  expect_error(gof_test(x, "mvnormal", list(mu = c(0, 0), Sigma = diag(c(1, 0)))),
+               "positive definite")
+  expect_error(gof_test(rep(4, 3), "normal"), "strictly positive")
+  m <- list(generator = function(n) c(1, 0, 0), mean = 1, sd = 1)
+  refit <- function(x, model, ...) {
+    gof_test(x, model, bootstrap = "reestimated", multipliers = m, B = 1, ...)
+  }
+  expect_error(refit(1:3, "normal"), "replicate 1 .*positive")
+  expect_error(refit(x, "mvnormal"), "replicate 1 .*positive definite")
+  expect_error(refit(logistic_gaussian_ilr_to_simplex(x), "logistic_gaussian"),
+               "replicate 1 .*positive definite")
+  expect_silent(refit(x, "mvnormal", fixed = list(Sigma = diag(2))))
+  expect_silent(gof_test(x[1:2, ], "normal_sigma_Id", B = 1, bootstrap = "reestimated"))
+})

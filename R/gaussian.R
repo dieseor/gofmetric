@@ -70,13 +70,10 @@ prep_restricted_gaussian_fast <- function(data, g, control, vhat_method,
 }
 # Model spec shared by the Gaussian models. `gauss(theta)` gives the fit in
 # the coordinates where the model is N(mu, Sigma), `coords(data)` the data in
-# those coordinates, `from_gauss` maps them back and `centers(data)` gives the
-# centers of the profile derivatives. The fast bootstrap estimates the mean
-# and covariance coordinates in `unknown_param`. `...` passes other hooks.
-make_gaussian_spec <- function(name, fit_theta, unknown_param = "both",
-                               gauss = identity,
-                               coords = normalize_mvnormal_data,
-                               from_gauss = identity, centers = coords,
+# those coordinates and from_gauss maps auxiliary draws back to the data space.
+make_gaussian_spec <- function(name, fit_theta, unknown_param,
+                               gauss = identity, coords = as_row_matrix,
+                               from_gauss = identity,
                                normalize_data = normalize_mvnormal_data, ...) {
   new_model_spec(
     name = name,
@@ -87,7 +84,7 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param = "both",
     profile_eval = function(omega, t, theta, control = list()) {
       g <- gauss(theta)
       drop(evaluate_mvnorm_profile(matrix(g$mu - coords(omega)[1L, ], 1L),
-                                   matrix(t, 1L), g, control))
+                                   matrix(t, 1L), g))
     },
     normalize_data = normalize_data,
     ...,
@@ -95,8 +92,7 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param = "both",
                                           control) {
       # Profiles at the sample points, one row of thresholds per center
       g <- gauss(theta)
-      evaluate_mvnorm_profile(t(g$mu - t(coords(data))), distance_matrix, g,
-                              control)
+      evaluate_mvnorm_profile(t(g$mu - t(coords(data))), distance_matrix, g)
     },
     fast_multiplier_prepare = function(data, theta_hat, control) {
       g <- gauss(theta_hat)
@@ -117,19 +113,6 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param = "both",
       output <- list(
         S_obs = S_obs, Vhat = diag(ncol(S_obs)),
         vhat_method = "fitted_gaussian_influence_reparameterization")
-
-      # Score-MC is the default; quadrature only on explicit request.
-      if (identical(control$derivative_method, "quadrature")) {
-        z <- centers(data)
-        spectral <- list(values = g$eigenvalues_full,
-                         vectors = g$eigenvectors_full)
-        output$derivative <- function(i, thresholds) {
-          gaussian_ball_profile_derivative(
-            z[i, ], g$mu, g$Sigma, thresholds, control, spectral
-          )[, free, drop = FALSE]
-        }
-        return(output)
-      }
 
       aux <- draw_derivative_sample(control, 10000L, function(n) {
         from_gauss(mvtnorm::rmvnorm(n, g$mu, g$Sigma))
@@ -179,24 +162,17 @@ normalize_normal_theta <- function(theta) {
 
   list(mu = mu, sigma = sigma)
 }
-# A fixed mu or sigma comes from null$fixed and is validated here; a fitted
-# sigma may be zero
-fit_normal_theta <- function(data, weights = NULL, null,
-                             unknown_param = NULL) {
+fit_normal_theta <- function(data, weights = NULL, null, unknown_param) {
   if (null$type == "simple") {
     return(normalize_normal_theta(null$theta))
   }
   prob_weights <- probability_weights(weights, length(data))
   fixed <- null$fixed %||% list()
-  mu <- if (unknown_param == "sigma") as.numeric(fixed$mu) else
+  mu <- if (unknown_param == "sigma") as.numeric(fixed[["mu"]]) else
     sum(prob_weights * data)
-  if (unknown_param == "mu") {
-    return(normalize_normal_theta(list(mu = mu, sigma = fixed$sigma)))
-  }
-  if (length(mu) != 1L || !is.finite(mu)) {
-    stop("Composite normal null with unknown sigma requires null$fixed$mu.")
-  }
-  list(mu = mu, sigma = sqrt(sum(prob_weights * (data - mu)^2)))
+  sigma <- if (unknown_param == "mu") fixed[["sigma"]] else
+    sqrt(sum(prob_weights * (data - mu)^2))
+  normalize_normal_theta(list(mu = mu, sigma = sigma))
 }
 prep_normal_fast <- function(data, theta_hat, control, unknown_param) {
   mu <- theta_hat$mu
@@ -334,26 +310,13 @@ normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
 
   Sigma <- 0.5 * (Sigma + t(Sigma))
 
-  # Relative tolerances, as in mvtnorm (semidefiniteness) and
-  # Matrix::rankMatrix (rank), so the test is invariant to x -> c x
-  eigen_sigma <- eigen(Sigma, symmetric = TRUE)
-  lambda_max <- max(eigen_sigma$values[1L], 0)
-  if (any(eigen_sigma$values < -sqrt(.Machine$double.eps) * lambda_max)) {
-    stop(label, " covariance must be positive semidefinite.")
+  spectral <- eigen(Sigma, symmetric = TRUE)
+  # Relative numerical rank threshold, invariant to a change of scale.
+  if (min(spectral$values) <= ambient_dim * .Machine$double.eps * spectral$values[1L]) {
+    stop(label, " covariance Sigma must be positive definite.", call. = FALSE)
   }
-
-  eigenvalues_full <- pmax(eigen_sigma$values, 0)
-  positive_idx <- eigenvalues_full > ambient_dim * .Machine$double.eps * lambda_max
-
-  list(
-    mu = mu,
-    Sigma = Sigma,
-    ambient_dim = ambient_dim,
-    eigenvalues_full = eigenvalues_full,
-    eigenvectors_full = eigen_sigma$vectors,
-    positive_idx = positive_idx,
-    rank = sum(positive_idx)
-  )
+  list(mu = mu, Sigma = Sigma, ambient_dim = ambient_dim,
+       eigenvalues_full = spectral$values, eigenvectors_full = spectral$vectors)
 }
 mvnormal_weighted_covariance <- function(x, prob_weights, center) {
   centered <- sweep(x, 2L, center, FUN = "-")
@@ -361,31 +324,22 @@ mvnormal_weighted_covariance <- function(x, prob_weights, center) {
 }
 # A fixed mean or covariance comes from null$fixed and is validated here
 fit_mvnormal_theta <- function(data, weights = NULL, null,
-                               unknown_param = "both",
+                               unknown_param,
                                label = "Multivariate normal") {
   if (null$type == "simple") {
     return(normalize_mvnormal_theta(null$theta, ncol(data), label))
   }
   prob_weights <- probability_weights(weights, nrow(data))
   fixed <- null$fixed %||% list()
-  mu <- if (unknown_param == "sigma") as.numeric(fixed$mu) else
+  mu <- if (unknown_param == "sigma") as.numeric(fixed[["mu"]]) else
     colSums(data * prob_weights)
   if (length(mu) != ncol(data) || any(!is.finite(mu))) {
     stop(label, " fixed mean mu must be a finite vector of length ",
          ncol(data), ".", call. = FALSE)
   }
-  Sigma <- if (unknown_param == "mu") fixed$Sigma else
+  Sigma <- if (unknown_param == "mu") fixed[["Sigma"]] else
     mvnormal_weighted_covariance(data, prob_weights, mu)
-  theta <- normalize_mvnormal_theta(list(mu = mu, Sigma = Sigma), ncol(data),
-                                    label)
-  # The composite null needs a nonsingular Sigma (score and information); a
-  # weighted refit may be singular
-  if (theta$rank < ncol(data) && (unknown_param == "mu" || is.null(weights))) {
-    stop(label, if (unknown_param == "mu") " fixed" else " fitted",
-         " covariance Sigma must be positive definite in a composite null.",
-         call. = FALSE)
-  }
-  theta
+  normalize_mvnormal_theta(list(mu = mu, Sigma = Sigma), ncol(data), label)
 }
 make_mvnormal_spec <- function(unknown_param = "both") {
   make_gaussian_spec(

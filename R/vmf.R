@@ -4,10 +4,6 @@ normalize_vmf_data <- function(data, control = list(), common_radius = TRUE) {
 }
 default_unit_vector <- function(dim) c(1, numeric(dim - 1L))
 normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
-  if (is.list(theta) && !is.null(theta[["xi"]])) {
-    theta <- theta[["xi"]]
-  }
-
   if (is.numeric(theta) && !is.list(theta)) {
     xi <- as.numeric(theta)
     if (length(xi) < 2L) {
@@ -32,6 +28,7 @@ normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
            "kappa.")
     }
 
+    if ("xi" %in% names(theta)) stop("Supply xi as a numeric vector.")
     mu <- as.numeric(theta[["mu"]])
     kappa <- as.numeric(theta[["kappa"]])
 
@@ -67,8 +64,12 @@ solve_vmf_kappa_from_rbar <- function(r_bar, q) {
   if (r_bar >= 1) stop("No finite vMF concentration MLE.")
   objective <- function(kappa) A_q(kappa, q) - r_bar
   upper <- 1
-  while (objective(upper) < 0) {
-    if (upper >= 1e6) stop("Could not bracket the vMF concentration MLE.")
+  repeat {
+    value <- objective(upper)
+    if (is.finite(value) && value >= 0) break
+    if (!is.finite(value) || upper >= 1e6) {
+      stop("Could not bracket the vMF concentration MLE.")
+    }
     upper <- min(2 * upper, 1e6)
   }
   uniroot(objective, interval = c(0, upper), tol = 1e-10)$root
@@ -107,22 +108,10 @@ fit_vmf_theta <- function(data, weights = NULL, null,
     ambient_dim = ncol(data)
   )
 }
-# Quadrature unless control$derivative_method asks for score Monte Carlo
 prep_vmf_fast <- function(data, theta_hat, control, distance_type) {
   q <- theta_hat$q
   # Positive information matrix; the paper's V (expected score Jacobian) is -Vhat
   Vhat <- vmf_information(theta_hat$xi, q)
-  if (identical(control$derivative_method, "score_mc")) {
-    return(prep_fast_score_model(
-      data, control,
-      score_matrix_fn = function(sample) vmf_canonical_score_matrix(sample, theta_hat$xi, q),
-      sample_fn = function(n_aux) {
-        normalize_vmf_data(rotasym::r_vMF(n_aux, mu = theta_hat$mu,
-                                          kappa = theta_hat$kappa), control)
-      },
-      Vhat = Vhat, vhat_method = "analytic_fisher_information"
-    ))
-  }
   grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
   list(
     S_obs = vmf_canonical_score_matrix(data, theta_hat$xi, q), Vhat = Vhat,
@@ -220,6 +209,7 @@ fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
                                       control = list(), kappa) {
   if (null$type == "simple") {
     theta <- if (is.list(null$theta)) null$theta else list(mu = null$theta)
+    if ("xi" %in% names(theta)) stop("Supply mu for fixed-kappa vMF.")
     if (!is.null(theta[["kappa"]]) &&
         abs(vmf_fixed_kappa_validate(theta[["kappa"]]) - kappa) >
           1e-12 * max(1, kappa)) {

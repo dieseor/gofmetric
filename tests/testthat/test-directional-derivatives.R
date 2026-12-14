@@ -151,15 +151,3 @@ test_that("HvMF omega=mu and very small rho use the continuous b=0 limit", {
   )
   expect_lt(max(abs(exact$derivative - near$derivative)), 3e-5)
 })
-
-test_that("vMF supports score Monte Carlo through gof_test", {
-  set.seed(731)
-  x <- rotasym::r_vMF(14L, mu = c(1, 0, 0), kappa = 3)
-  fit <- gof_test(x, "vmf", B = 3L, seed = 732L, distance_type = "geodesic",
-                  control = list(derivative_method = "score_mc",
-                                 derivative_mc_size = 200L, derivative_mc_seed = 733L))
-  expect_identical(fit$bootstrap$used, "fast")
-  expect_identical(fit$diagnostics$derivative_mc_size, 200L)
-  p <- vapply(fit$inference, function(test) test$p_value, numeric(1L))
-  expect_true(all(p >= 0 & p <= 1))
-})

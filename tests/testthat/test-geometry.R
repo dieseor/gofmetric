@@ -50,7 +50,7 @@ test_that("KS admits only geometrically compatible observations", {
     expect_error(ks(x * c(2, 1, 1, 1)), "common")
     expect_error(ks(case$bad), case$error, fixed = TRUE)
   }
-  expect_error(ks(list(c(.5, .5), c(.25, .25, .5))), "same dimension")
+  expect_error(ks(list(c(.5, .5), c(.25, .25, .5))), "matrix or numeric data frame")
   expect_error(ks(rbind(x, rep(.Machine$double.xmax, ncol(x)))),
                "finite sums")
   expect_error(gof_test(uv + Inf, "mvnormal",
@@ -106,7 +106,7 @@ test_that("simplex adapters preserve Aitchison distances and symmetry", {
   # distance.
   ratios <- log(sweep(z, 2, external[1, ], "/"))
   reference <- sqrt(rowSums((ratios - rowMeans(ratios))^2))
-  for (spec in list(make_logistic_gaussian_spec(),
+  for (spec in list(make_logistic_gaussian_spec("both"),
                     make_logistic_gaussian_ar1_spec())) {
     expect_equal(as.numeric(spec$distance_matrix(z, external)), reference,
                  tolerance = 1e-14)
