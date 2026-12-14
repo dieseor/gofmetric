@@ -15,8 +15,14 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
                                     cvm = mean(process^2))
   empirical_observed <- empirical(rep(1 / n, n))
 
-  # Derivative of the profile in mu, with sigma = 1 and unit Fisher information
-  correction <- dnorm(x - radii - mean(x)) - dnorm(x + radii - mean(x))
+  set.seed(173L)
+  aux <- rnorm(64L, mean(x), 1)
+  score <- aux - mean(x)
+  # Empirical derivative divided by the auxiliary score second moment.
+  correction <- t(vapply(seq_along(x), function(i) {
+    inside <- outer(abs(aux - x[i]), radii[i, ], "<=")
+    colSums(inside * score) / sum(score^2)
+  }, numeric(n)))
 
   for (scenario in c("simple", "reestimated", "fast")) {
     simple <- scenario == "simple"
@@ -43,6 +49,8 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
       seed = 41L,
       theta = if (simple) list(mu = 0, sigma = 1),
       fixed = if (!simple) list(sigma = 1),
+      control = if (method == "fast") list(derivative_mc_size = 64L,
+                                           derivative_mc_seed = 173L),
       keep = list(observed_profiles = method == "reestimated",
                   bootstrap_statistics = TRUE)
     )
@@ -309,7 +317,7 @@ test_that("seeded contrasts restore the RNG even when the bootstrap fails", {
 test_that("the auxiliary seed is local and seed = s reproduces the set.seed(s) stream", {
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
   run <- function(seed = NULL, derivative_seed = NULL) {
-    gof_test(cbind(x), "mvnormal", B = 6L, seed = seed,
+    gof_test(x, "normal", B = 6L, seed = seed,
              control = list(derivative_mc_size = 80L,
                             derivative_mc_seed = derivative_seed))
   }
@@ -337,8 +345,10 @@ test_that("the two bootstrap methods agree across worker counts", {
   on.exit(options(op), add = TRUE)
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
   run <- function(method, n_cores) {
+    control <- list()
+    if (method == "fast") control$derivative_mc_size <- 80L
     gof_test(x, "normal", bootstrap = method, B = 6L, seed = 41L,
-             n_cores = n_cores)
+             n_cores = n_cores, control = control)
   }
   for (method in c("fast", "reestimated")) {
     set.seed(82L)
@@ -382,7 +392,8 @@ test_that("PSOCK preserves bootstrap blocks, observed profiles and the RNG", {
   for (method in c("fast", "reestimated")) {
     run <- function(cores) {
       gof_test(x, "normal", bootstrap = method, n_cores = cores, B = 4L,
-               seed = 41L, keep = list(observed_profiles = TRUE))
+               seed = 41L, keep = list(observed_profiles = TRUE),
+               control = if (method == "fast") list(derivative_mc_size = 32L))
     }
     expect_identical(run(2L), run(1L))
     expect_identical(.Random.seed, before)
@@ -396,7 +407,8 @@ test_that("retained profile blocks preserve column order and ties across workers
   run <- function(retain, workers) {
     set.seed(104L)
     fit <- gof_test(
-      tied, "normal", B = 7L, n_cores = workers, keep = list(observed_profiles = retain)
+      tied, "normal", B = 7L, n_cores = workers, keep = list(observed_profiles = retain),
+      control = list(derivative_mc_size = 64L)
     )
     list(observed = fit$observed, inference = fit$inference,
          bootstrap = fit$bootstrap,

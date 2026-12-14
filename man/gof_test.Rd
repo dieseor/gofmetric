@@ -230,8 +230,8 @@ Named arguments in \code{...}:
   \item{\code{progress_bar}}{show a bootstrap progress bar? Defaults to
   \code{FALSE}.}
   \item{\code{derivative_mc_size}, \code{derivative_mc_seed}}{size and seed
-  of the Monte Carlo sample of the fast correction, except for the normal,
-  vMF and HvMF families. The size defaults to 10,000 for \code{"mvnormal"},
+  of the Monte Carlo sample of the fast correction, except for the vMF and
+  HvMF families. The size defaults to 10,000 for \code{"mvnormal"},
   \code{"normal_sigma_Id"} and the logistic Gaussian families, and to 1,000
   otherwise. The default seed, \code{NULL}, continues the bootstrap
   stream.}

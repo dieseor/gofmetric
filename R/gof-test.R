@@ -243,8 +243,8 @@ infer_gof_unknown_param <- function(fixed, h0) {
 #'   \item{\code{progress_bar}}{show a bootstrap progress bar? Defaults to
 #'   \code{FALSE}.}
 #'   \item{\code{derivative_mc_size}, \code{derivative_mc_seed}}{size and seed
-#'   of the Monte Carlo sample of the fast correction, except for the normal,
-#'   vMF and HvMF families. The size defaults to 10,000 for \code{"mvnormal"},
+#'   of the Monte Carlo sample of the fast correction, except for the vMF and
+#'   HvMF families. The size defaults to 10,000 for \code{"mvnormal"},
 #'   \code{"normal_sigma_Id"} and the logistic Gaussian families, and to 1,000
 #'   otherwise. The default seed, \code{NULL}, continues the bootstrap
 #'   stream.}
@@ -503,7 +503,7 @@ check_gof_control <- function(control, h0, simple_null, bootstrap) {
     check_flag(control$progress_bar, "control$progress_bar")
   }
   applicable(c("derivative_mc_size", "derivative_mc_seed"),
-             fast && !directional && h0 != "normal",
+             fast && !directional,
              "requires a fast score Monte Carlo correction.")
   applicable("derivative_grid_size", fast && directional,
              "requires fast directional quadrature.")

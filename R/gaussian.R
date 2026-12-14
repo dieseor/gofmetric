@@ -200,24 +200,16 @@ fit_normal_theta <- function(data, weights = NULL, null, unknown_param) {
     sqrt(sum(prob_weights * (data - mu)^2))
   normalize_normal_theta(list(mu = mu, sigma = sigma))
 }
-# Prepare the univariate normal fast bootstrap with analytic scores, Fisher
-# information and profile derivatives. Taking them with respect to mu / sigma
-# (sigma fixed at its estimate) and log(sigma) makes all three scale free.
+# Compute the observed and auxiliary scores and estimate Vhat for the
+# univariate normal fast bootstrap
 prep_normal_fast <- function(data, theta_hat, control, unknown_param) {
+  mu <- theta_hat$mu
+  sigma <- theta_hat$sigma
   free <- switch(unknown_param, mu = 1L, sigma = 2L, both = 1:2)
-  z <- (data - theta_hat$mu) / theta_hat$sigma
-  list(
-    S_obs = cbind(z, z^2 - 1, deparse.level = 0)[, free, drop = FALSE],
-    Vhat = diag(c(1, 2))[free, free, drop = FALSE],
-    vhat_method = "analytic_fisher_information",
-    # Derivatives of Phi(a) - Phi(b), with a, b = z_i +/- t / sigma
-    derivative = function(i, thresholds) {
-      a <- z[[i]] + thresholds / theta_hat$sigma
-      b <- z[[i]] - thresholds / theta_hat$sigma
-      cbind(dnorm(b) - dnorm(a),
-            b * dnorm(b) - a * dnorm(a))[, free, drop = FALSE]
-    }
-  )
+  prep_fast_score_model(data, control, function(sample) {
+    centered <- sample - mu
+    cbind(centered / sigma^2, -1 + centered^2 / sigma^2)[, free, drop = FALSE]
+  }, function(n_aux) rnorm(n_aux, mean = mu, sd = sigma))
 }
 # Build the model spec of the univariate normal model
 make_normal_spec <- function(unknown_param) {

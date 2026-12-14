@@ -13,7 +13,10 @@ test_that("custom draws scale the process for simple, reestimated and fast nulls
         gof_test(x, "normal", B = 9L, seed = 12L, multipliers = multipliers,
                  theta = if (mode == "simple") list(mu = 0, sigma = 1),
                  fixed = if (mode != "simple") list(sigma = 1),
-                 bootstrap = if (mode != "simple") mode)
+                 bootstrap = if (mode != "simple") mode,
+                 control = if (mode == "fast") {
+                   list(derivative_mc_size = 30L, derivative_mc_seed = 11L)
+                 })
       }
       scaled <- run(m)
       unit <- run(modifyList(m, list(sd = m$mean)))
@@ -39,6 +42,9 @@ test_that("all-zero draws represent the zero measure without extra draws", {
       x, "normal", theta = if (mode == "simple") list(mu = 0, sigma = 1),
       fixed = if (mode != "simple") list(sigma = 1),
       bootstrap = if (mode != "simple") mode, B = 3L,
+      control = if (mode == "fast") {
+        list(derivative_mc_size = 30L, derivative_mc_seed = 11L)
+      },
       multipliers = list(generator = function(n) {
         draws <<- draws + 1L
         w <- runif(n)
