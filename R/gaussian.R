@@ -61,9 +61,10 @@ restricted_gaussian_information <- function(g) {
   }
   information
 }
-# Prepare the fast multiplier bootstrap for a structured Gaussian model using
-# score Monte Carlo and its Fisher information. coords maps the data to Gaussian
-# coordinates and from_gauss maps auxiliary draws back to the data space.
+# Compute the observed and auxiliary scores and the Fisher information of a
+# structured Gaussian model for the fast multiplier bootstrap. coords maps the
+# data to Gaussian coordinates and from_gauss maps auxiliary draws back to the
+# data space.
 prep_restricted_gaussian_fast <- function(data, g, control, vhat_method,
                                           mc_size = 10000L, coords = identity,
                                           from_gauss = identity) {
@@ -74,7 +75,8 @@ prep_restricted_gaussian_fast <- function(data, g, control, vhat_method,
     default_mc_size = mc_size
   )
 }
-# Build the model spec shared by the Gaussian models. gauss(theta) gives the
+# Build the model spec shared by the multivariate normal and logistic Gaussian
+# models, using ilr coordinates for the latter. gauss(theta) gives the
 # parameter in the coordinates where the model is N(mu, Sigma), coords(data)
 # maps the data to those coordinates, and from_gauss maps auxiliary draws back
 # to the data space.
@@ -104,7 +106,8 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
       g <- gauss(theta)
       evaluate_mvnorm_profile(t(g$mu - t(coords(data))), distance_matrix, g)
     },
-    # Prepare the fast multiplier bootstrap for the unknown Gaussian parameters
+    # Compute the observed and auxiliary scores and the Fisher information
+    # correction for the fast multiplier bootstrap
     fast_multiplier_prepare = function(data, theta_hat, control) {
       g <- gauss(theta_hat)
       if (unknown_param == "mu") {

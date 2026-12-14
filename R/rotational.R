@@ -140,10 +140,11 @@ make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
   }
   spec
 }
-# Prepare score Monte Carlo for a model on S^2 rotationally symmetric about
-# theta_hat$mu. axial_scores(z) gives, at z = mu'x, the derivative of the log
-# density in z and the scores of the other parameters; mu has scores in the
-# coordinates of its tangent basis. sampler(n) draws from the fitted model.
+# Compute the observed and auxiliary scores for the fast multiplier bootstrap of
+# a model on S^2 rotationally symmetric about theta_hat$mu. axial_scores(z)
+# gives, at z = mu'x, the derivative of the log density in z and the scores of
+# the other parameters; mu has scores in the coordinates of its tangent basis.
+# sampler(n) draws from the fitted model.
 prep_rotational_fast <- function(data, theta_hat, control, axial_scores,
                                  sampler) {
   mu <- theta_hat$mu

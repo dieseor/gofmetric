@@ -70,7 +70,8 @@ spherical_time_spec_sample_profile_sorted_block <- function(data, theta,
     )
   }
 }
-# Prepare the fast bootstrap of the spherical time mixture, by score Monte Carlo
+# Compute the observed and auxiliary scores of the spherical time mixture for
+# the fast multiplier bootstrap
 prep_spherical_time_fast <- function(data, theta_hat, control) {
   # Scores in the optimizer coordinates of both fits
   par0 <- c(spherical_time_temporal_pack_beta(theta_hat$beta),

@@ -32,8 +32,8 @@ fit_hvmf_theta <- function(data, weights = NULL, null,
     hvmf_mle_hq(data, weights = weights)
   }, ncol(data))
 }
-# Prepare the fast bootstrap of the HvMF model, with analytic scores,
-# information and profile derivatives
+# Compute the analytic scores, Fisher information and profile derivatives of the
+# HvMF model for the fast multiplier bootstrap
 prep_hvmf_fast <- function(data, theta_hat, control) {
   xi_hat <- theta_hat$xi
   S_obs <- hvmf_canonical_score_matrix(data, xi = xi_hat)

@@ -93,8 +93,8 @@ fit_vmf_theta <- function(data, weights = NULL, null,
     ambient_dim = ncol(data)
   )
 }
-# Prepare the fast bootstrap of the vMF model, with analytic scores, information
-# and profile derivatives
+# Compute the analytic scores, Fisher information and profile derivatives of the
+# vMF model for the fast multiplier bootstrap
 prep_vmf_fast <- function(data, theta_hat, control, distance_type) {
   q <- theta_hat$q
   # Positive information matrix; the paper's V (expected score Jacobian) is
@@ -227,11 +227,11 @@ fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
   }
   normalize_vmf_theta(list(mu = resultant, kappa = kappa), ncol(data))
 }
-# Prepare the fast bootstrap with scores, information and profile derivatives in
-# the tangent coordinates v at mu, where xi = kappa mu(v) has Jacobian P = kappa
-# B. The scores and the information use the fixed kappa itself: recomputing it
-# from xi, as the vMF preparation does, drifts and can overflow besselI for
-# kappa near 1e5.
+# Compute the scores, Fisher information and profile derivatives for the fast
+# multiplier bootstrap in the tangent coordinates v at mu, where xi = kappa
+# mu(v) has Jacobian P = kappa B. The scores and the information use the fixed
+# kappa itself: recomputing it from xi, as the vMF preparation does, drifts and
+# can overflow besselI for kappa near 1e5.
 prep_vmf_fixed_kappa_fast <- function(data, theta_hat, control,
                                       distance_type) {
   B <- vmf_fixed_kappa_tangent_basis(theta_hat$mu)
