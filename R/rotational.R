@@ -95,6 +95,7 @@ rotational_s2_points <- function(z, phi, mu) {
 # both distances decrease in x'y.
 make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
                                  coefficients = NULL, ...) {
+  # Add the Legendre coefficients to theta when the model uses them
   prepare <- function(theta, control) {
     if (!is.null(coefficients)) theta$coefficients <- coefficients(theta, control)
     theta
@@ -125,6 +126,7 @@ make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
     ...
   )
   if (!is.null(coefficients)) {
+    # Evaluate the null profiles at all sample points from their dot products
     spec$sample_profile_matrix_eval <- function(data, distance_matrix, theta,
                                                 control = list()) {
       dot_products <- pmin(pmax(data %*% t(data), -1), 1)

@@ -158,7 +158,8 @@ normalize_logistic_gaussian_ar1_theta <- function(theta, ilr_dim = NULL) {
     ilr_dim)
   c(base, list(rho = rho))
 }
-# Express the ilr model as a Gaussian restricted to (mu_ilr, rho)
+# Express the ilr model as a structured Gaussian model with free parameters
+# (mu_ilr, rho)
 logistic_gaussian_ar1_gaussian <- function(theta) {
   d <- theta$ilr_dim
   list(mu = theta$mu_ilr, Sigma = theta$Sigma_ilr,

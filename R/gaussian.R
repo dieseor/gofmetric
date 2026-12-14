@@ -36,9 +36,10 @@ gaussian_fisher_information_vech <- function(Sigma) {
        Sigma_inv[i, j, drop = FALSE] * Sigma_inv[j, i, drop = FALSE])
   output
 }
-# Scores at the rows of z of N(mu, Sigma) as a function of a restricted
-# parameter, with mean Jacobian M (one column per parameter) and covariance
-# derivatives dSigma (one matrix per parameter), all stored in g
+# Compute the scores of a Gaussian model with a structured mean or covariance,
+# with respect to its free parameters. g stores the mean Jacobian M (one column
+# per parameter) and the covariance derivatives dSigma (one matrix per
+# parameter).
 restricted_gaussian_score <- function(z, g) {
   Sigma_inv <- solve(g$Sigma)
   w <- sweep(z, 2L, g$mu) %*% Sigma_inv
@@ -49,7 +50,8 @@ restricted_gaussian_score <- function(z, g) {
   }
   score
 }
-# Fisher information of the restricted Gaussian g
+# Compute the Fisher information for the free parameters of a structured
+# Gaussian model
 restricted_gaussian_information <- function(g) {
   Sigma_inv <- solve(g$Sigma)
   K <- lapply(g$dSigma, function(D) Sigma_inv %*% D)
@@ -59,9 +61,9 @@ restricted_gaussian_information <- function(g) {
   }
   information
 }
-# Prepare score Monte Carlo for the restricted Gaussian g, with its Fisher
-# information as Vhat, in the coordinates z = coords(x) of the data
-# x = from_gauss(z)
+# Prepare the fast multiplier bootstrap for a structured Gaussian model using
+# score Monte Carlo and its Fisher information. coords maps the data to Gaussian
+# coordinates and from_gauss maps auxiliary draws back to the data space.
 prep_restricted_gaussian_fast <- function(data, g, control, vhat_method,
                                           mc_size = 10000L, coords = identity,
                                           from_gauss = identity) {
@@ -83,9 +85,11 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
   new_model_spec(
     name = name,
     fit_theta = fit_theta,
+    # Compute pairwise distances in Gaussian coordinates
     distance_matrix = function(data, omega, control = list()) {
       cpp_euclidean_distance_matrix(coords(data), coords(omega))
     },
+    # Evaluate the null distance profile at a single center
     profile_eval = function(omega, t, theta, control = list()) {
       g <- gauss(theta)
       drop(evaluate_mvnorm_profile(matrix(g$mu - coords(omega)[1L, ], 1L),
@@ -93,13 +97,14 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
     },
     normalize_data = normalize_data,
     ...,
+    # Evaluate the null profiles at all sample points using their pairwise
+    # distances as radii
     sample_profile_matrix_eval = function(data, distance_matrix, theta,
                                           control) {
-      # Evaluate the profiles at all sample points, one row of thresholds per
-      # center
       g <- gauss(theta)
       evaluate_mvnorm_profile(t(g$mu - t(coords(data))), distance_matrix, g)
     },
+    # Prepare the fast multiplier bootstrap for the unknown Gaussian parameters
     fast_multiplier_prepare = function(data, theta_hat, control) {
       g <- gauss(theta_hat)
       if (unknown_param == "mu") {
@@ -114,8 +119,8 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
         }
         information <- gaussian_fisher_information_vech(g$Sigma)[free, free, drop = FALSE]
       }
-      # S_obs holds influence rows (scores times inverse information), so Vhat
-      # is the identity
+      # Apply the inverse Fisher information to the observed scores here rather
+      # than in the bootstrap engine
       S_obs <- score(coords(data)) %*% solve(information)
       output <- list(
         S_obs = S_obs, Vhat = diag(ncol(S_obs)),
@@ -195,8 +200,8 @@ fit_normal_theta <- function(data, weights = NULL, null, unknown_param) {
     sqrt(sum(prob_weights * (data - mu)^2))
   normalize_normal_theta(list(mu = mu, sigma = sigma))
 }
-# Prepare the fast bootstrap of the univariate normal model, by score Monte
-# Carlo
+# Compute the observed and auxiliary scores and estimate Vhat for the
+# univariate normal fast bootstrap
 prep_normal_fast <- function(data, theta_hat, control, unknown_param) {
   mu <- theta_hat$mu
   # The auxiliary draws depend on the exp(log(sigma)) round trip of a fitted
@@ -251,7 +256,8 @@ normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL) {
     "Normal-sigma-Id")
   c(base, list(sigma = sigma))
 }
-# Express N(mu, sigma^2 I) as a Gaussian restricted to (mu, sigma)
+# Express N(mu, sigma^2 I) as a structured Gaussian model with free parameters
+# (mu, sigma)
 normal_sigma_Id_gaussian <- function(theta) {
   d <- length(theta$mu)
   c(theta, list(M = cbind(diag(d), sigma = 0),
@@ -353,7 +359,8 @@ normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
   list(mu = mu, Sigma = Sigma, ambient_dim = ambient_dim,
        eigenvalues_full = spectral$values, eigenvectors_full = spectral$vectors)
 }
-# Weighted covariance of the rows of x about center
+# Compute the weighted covariance matrix after centering the data at the
+# supplied mean
 mvnormal_weighted_covariance <- function(x, prob_weights, center) {
   centered <- sweep(x, 2L, center, FUN = "-")
   crossprod(centered * sqrt(prob_weights))
@@ -420,7 +427,8 @@ normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL,
   c(list(theta = theta_vector, mu = base$mu, lambda = lambda, u = u,
          radius = radius), base[-1L])
 }
-# Express the model as a Gaussian restricted to (theta, lambda), using
+# Express the model as a structured Gaussian model with free parameters
+# (theta, lambda), using
 # d u / d theta_j = (e_j - u_j u) / radius
 restricted_spiked_normal_gaussian <- function(theta) {
   u <- theta$u

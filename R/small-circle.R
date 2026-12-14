@@ -66,9 +66,11 @@ make_small_circle_spec <- function(distance_type) {
     coefficients = function(theta, control) {
       small_circle_legendre_coefs(theta$kappa, theta$nu, control)
     },
+    # Probability that the projection omega'X exceeds each threshold
     profile_rows = function(x, r, theta) {
       1 - cpp_legendre_projection_cdf(x, r, theta$coefficients)
     },
+    # Scores in the tangent coordinates of mu and in (kappa, nu)
     fast_multiplier_prepare = function(data, theta_hat, control) {
       kappa <- theta_hat$kappa
       nu <- theta_hat$nu

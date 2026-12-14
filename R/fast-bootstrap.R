@@ -152,8 +152,8 @@ profile_deriv_finish <- function(F_value, derivative, zero, full) {
   list(F = pmin(pmax(F_value, 0), 1), derivative = derivative)
 }
 
-# Set to zero a computed square that is negative only by roundoff; stop if it
-# is clearly negative
+# Correct small negative values caused by roundoff in theoretically
+# nonnegative quantities; stop if substantially negative
 profile_deriv_nonnegative_square <- function(value, scale, label) {
   if (!is.finite(value)) {
     stop(sprintf("The computed %s is not finite.", label))

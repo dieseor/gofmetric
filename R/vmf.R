@@ -123,6 +123,7 @@ make_vmf_spec <- function(distance_type = "chordal") {
     distance_matrix = function(data, omega, control = list()) {
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
+    # On the circle, tabulate the angular CDF once per parameter
     prepare_profile = function(theta, control) {
       if (theta$q == 1L) theta$cdf <- build_vmf_s1_cdf(theta$mu, theta$kappa)
       theta

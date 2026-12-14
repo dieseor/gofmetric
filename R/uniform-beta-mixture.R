@@ -28,6 +28,7 @@ make_uniform_beta_mixture_spec <- function(distance_type) {
     coefficients = uniform_beta_mixture_legendre_coefs,
     # Refits start from the observed estimate.
     refit_from_estimate = TRUE,
+    # The model is not regular when a beta shape is at most 1
     fast_multiplier_fallback = function(theta_hat) {
       if (min(theta_hat$alpha, theta_hat$beta) <= 1) {
         "uniform_beta_mixture_shape_nonregular"
