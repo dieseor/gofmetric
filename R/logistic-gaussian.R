@@ -8,13 +8,6 @@ logistic_gaussian_ilr_basis <- function(ambient_dim) {
 
   basis
 }
-row_softmax_matrix <- function(values) {
-  row_max <- do.call(pmax.int,
-                     lapply(seq_len(ncol(values)), function(j) values[, j]))
-  shifted <- sweep(values, 1L, row_max, FUN = "-")
-  exp_shifted <- exp(shifted)
-  exp_shifted / rowSums(exp_shifted)
-}
 normalize_logistic_gaussian_data <- function(data, common_scale = FALSE) {
   if (inherits(data, "logistic_gaussian_simplex_data")) {
     return(data)
@@ -76,7 +69,11 @@ logistic_gaussian_ilr_to_simplex <- function(z) {
   z <- as_row_matrix(z)
   basis <- logistic_gaussian_ilr_basis(ncol(z) + 1L)
   clr_matrix <- z %*% t(basis)
-  row_softmax_matrix(clr_matrix)
+  # Softmax of the clr rows, shifted by their maxima to avoid overflow
+  row_max <- do.call(pmax.int, lapply(seq_len(ncol(clr_matrix)),
+                                      function(j) clr_matrix[, j]))
+  exp_shifted <- exp(sweep(clr_matrix, 1L, row_max, FUN = "-"))
+  exp_shifted / rowSums(exp_shifted)
 }
 # In ilr coordinates the model is the multivariate normal
 normalize_logistic_gaussian_theta <- function(theta, ilr_dim = NULL) {

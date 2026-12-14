@@ -236,18 +236,15 @@ r_sph_uniform_beta_mixture <- function(
 uniform_beta_mixture_profile_rows <- function(x, r, theta) {
   out <- 1 - cpp_legendre_projection_cdf(x, r, theta$coefficients)
   cdf_y <- function(y) {
-    uniform_beta_mixture_cdf_y(y, theta$weight_uniform, theta$alpha, theta$beta)
+    y <- pmin(pmax(y, 0), 1)
+    w <- theta$weight_uniform
+    pmin(pmax(w * y + (1 - w) * pbeta(y, theta$alpha, theta$beta), 0), 1)
   }
   pole <- abs(r - 1) <= 1e-12
   out[pole, ] <- 1 - cdf_y((x[pole, , drop = FALSE] + 1) / 2)
   pole <- abs(r + 1) <= 1e-12
   out[pole, ] <- cdf_y((1 - x[pole, , drop = FALSE]) / 2)
   out
-}
-uniform_beta_mixture_cdf_y <- function(y, weight_uniform, alpha, beta) {
-  y <- pmin(pmax(y, 0), 1)
-  pmin(pmax(weight_uniform * y + (1 - weight_uniform) * pbeta(y, alpha, beta),
-            0), 1)
 }
 # Legendre coefficients of the density of mu'X, truncated at
 # control$profile_l_max, with the expectations of P_ell under the beta

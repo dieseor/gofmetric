@@ -98,11 +98,20 @@ make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     prepare_profile = prepare,
+    # Profile at the radii t: 0 up to 0 and 1 from the diameter on. In
+    # between, profile_rows at the dot-product thresholds, clipped to be
+    # monotone in radius when it comes from Legendre coefficients.
     profile_eval = function(omega, t, theta, control = list()) {
-      r <- sum(as.numeric(omega) * theta$mu)
-      sphere_rotational_profile(t, distance_type, function(x) {
-        drop(profile_rows(matrix(x, nrow = 1L), r, theta))
-      }, monotone = !is.null(coefficients))
+      t <- as.numeric(t)
+      diameter <- sphere_diameter(distance_type)
+      out <- numeric(length(t))
+      out[t >= diameter] <- 1
+      active <- which(t > 0 & t < diameter)
+      if (!length(active)) return(out)
+      x <- sphere_distance_to_dot_threshold(t[active], distance_type)
+      out[active] <- drop(profile_rows(matrix(x, nrow = 1L),
+                                       sum(as.numeric(omega) * theta$mu), theta))
+      if (is.null(coefficients)) out else monotone_profile_clip(t, out, diameter)
     },
     normalize_data = normalize_s2_data,
     ...
@@ -141,24 +150,6 @@ prep_rotational_fast <- function(data, theta_hat, control, axial_scores,
   )
 }
 
-# Profile on S^2 at the radii t_values: 0 up to 0 and 1 from the diameter on.
-# In between it is value(x) at the corresponding dot-product thresholds,
-# with optional monotone clipping in radius.
-sphere_rotational_profile <- function(t_values, distance_type, value,
-                                      monotone = TRUE) {
-  t_values <- as.numeric(t_values)
-  upper_bound <- sphere_diameter(distance_type)
-  out <- numeric(length(t_values))
-  out[t_values >= upper_bound] <- 1
-  active <- which(t_values > 0 & t_values < upper_bound)
-  if (length(active) == 0L) {
-    return(out)
-  }
-
-  out[active] <- value(sphere_distance_to_dot_threshold(
-    t_values[active], distance_type = distance_type))
-  if (monotone) monotone_profile_clip(t_values, out, upper_bound) else out
-}
 monotone_profile_clip <- function(t_values, values, upper_bound) {
   order_idx <- order(t_values)
   sorted_values <- pmin(pmax(values[order_idx], 0), 1)
