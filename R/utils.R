@@ -181,3 +181,18 @@ check_integer_argument <- function(x, name, lower = 1L) {
          .Machine$integer.max, ".", call. = FALSE)
   }
 }
+
+# Return a function that restores the current global RNG state
+save_rng_state <- function() {
+  had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  if (had_seed) {
+    old_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  }
+  function() {
+    if (had_seed) {
+      assign(".Random.seed", old_seed, envir = .GlobalEnv)
+    } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+      rm(".Random.seed", envir = .GlobalEnv)
+    }
+  }
+}

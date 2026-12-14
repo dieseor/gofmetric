@@ -172,20 +172,6 @@ run_fast_weight_block <- function(job, state) {
   fast_sample_ks_cvm_stats_cpp(job$weights - 1, state$prep, state$scale_factor)
 }
 
-# Return a function that restores the current global RNG state
-save_rng_state <- function() {
-  had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  if (had_seed) {
-    old_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  }
-  function() {
-    if (had_seed) {
-      assign(".Random.seed", old_seed, envir = .GlobalEnv)
-    } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-      rm(".Random.seed", envir = .GlobalEnv)
-    }
-  }
-}
 # Sort each row of distances: the order, the sorted distances and, for each of
 # them, the position of its last tie (the number of distances in the row that
 # do not exceed it)
