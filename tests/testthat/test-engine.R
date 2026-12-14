@@ -46,8 +46,8 @@ test_that("normal KS and CvM agree with direct multiplier calculations", {
 
     fit <- gof_test(
       x, "normal", bootstrap = method, B = B, alpha = 0.5, seed = 41L,
-      null = if (simple) list(type = "simple", theta = list(mu = 0, sigma = 1))
-             else list(type = "composite", fixed = list(sigma = 1)),
+      theta = if (simple) list(mu = 0, sigma = 1),
+      fixed = if (!simple) list(sigma = 1),
       control = if (method == "fast") list(derivative_mc_size = 64L,
                                            derivative_mc_seed = 173L),
       keep = list(observed_profiles = method == "reestimated",
@@ -106,11 +106,9 @@ test_that("fast corrections are unchanged by caching", {
   }
   # Deterministic corrections
   set.seed(1310L)
-  x <- mvtnorm::rmvnorm(n = 10L, mean = c(0, 0), sigma = diag(2))
+  x <- rotasym::r_vMF(10, c(1, 0, 0), 2)
   expect_cache_invariant(function() {
-    gof_test(x, "mvnormal", B = 5L, seed = 1311L,
-             keep = list(bootstrap_statistics = TRUE),
-             control = list(derivative_method = "quadrature"))
+    gof_test(x, "vmf", B = 5L, seed = 1311L)
   })
   # Score Monte Carlo corrections over several chunks
   op <- options(gofmetric.chunk_size = 4L)
@@ -220,8 +218,7 @@ test_that("joint and separate reestimated KS and CvM agree", {
   set.seed(20260841L)
   x <- rnorm(28L, mean = 0.15, sd = 1.2)
   compare_joint_and_separate("normal", x,
-                             null = list(type = "simple",
-                                         theta = list(mu = 0.15, sigma = 1.2)))
+                             theta = list(mu = 0.15, sigma = 1.2))
 
 })
 
@@ -268,8 +265,7 @@ incident_run <- function(action, cores = 1L, fallback = FALSE) {
     c(-2, -1, 0, 2), spec, list(type = "composite"),
     statistics = c("ks", "cvm"), B = 4L, alpha = 0.05, n_cores = cores,
     seed = 1L, bootstrap_method = if (fallback) "fast" else "reestimated",
-    keep = list(observed_profiles = FALSE, bootstrap_statistics = TRUE,
-                bootstrap_thetas = FALSE),
+    keep = list(observed_profiles = FALSE, bootstrap_statistics = TRUE),
     control = list()
   )
 }
@@ -291,22 +287,9 @@ test_that("a non-finite bootstrap statistic prevents inference", {
                                         bootstrap_method = "reestimated",
                                         keep = list(
                                           observed_profiles = FALSE,
-                                          bootstrap_statistics = TRUE,
-                                          bootstrap_thetas = FALSE),
+                                          bootstrap_statistics = TRUE),
                                         control = list()),
                "normal bootstrap replicate 1 .*cvm statistic.*non-finite")
-})
-
-test_that("successful refits reproduce stored bootstrap parameters", {
-  fit <- gof_test(c(-2, -.4, .5, 1, 1.5), "normal", bootstrap = "reestimated",
-                  B = 3L, seed = 233L, keep = list(bootstrap_thetas = TRUE))
-  # Reference values: alternating mu and sigma of the three refits
-  expect_equal(
-    unname(unlist(fit$bootstrap$theta_star)),
-    c(.316822389552678, 1.22260923621694, -.34497695985303,
-      1.0037710188741, -1.08927813137545, 1.16062887263759),
-    tolerance = 1e-12
-  )
 })
 
 test_that("seeded contrasts restore the RNG even when the bootstrap fails", {
@@ -408,8 +391,7 @@ test_that("PSOCK preserves bootstrap blocks, observed profiles and the RNG", {
   for (method in c("fast", "reestimated")) {
     run <- function(cores) {
       gof_test(x, "normal", bootstrap = method, n_cores = cores, B = 4L,
-               seed = 41L, keep = list(observed_profiles = TRUE,
-                                       bootstrap_thetas = TRUE),
+               seed = 41L, keep = list(observed_profiles = TRUE),
                control = if (method == "fast") list(derivative_mc_size = 32L))
     }
     expect_identical(run(2L), run(1L))

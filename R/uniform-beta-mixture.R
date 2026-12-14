@@ -22,7 +22,7 @@ make_uniform_beta_mixture_spec <- function(distance_type) {
   make_rotational_spec(
     "uniform_beta_mixture", distance_type, fit_uniform_beta_mixture_theta,
     uniform_beta_mixture_profile_rows,
-    # Refits start from the observed estimate unless a refit start is given
+    # Refits start from the observed estimate.
     refit_from_estimate = TRUE,
     fast_multiplier_fallback = function(theta_hat) {
       if (min(theta_hat$alpha, theta_hat$beta) <= 1) {

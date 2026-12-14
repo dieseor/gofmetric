@@ -37,8 +37,8 @@ test_that("simple cardioid nulls use the external order", {
   x <- r_sph_car(12L, mu = c(0, 0, 1), rho = 0.35, k = 2L)
   run <- function(theta) gof_test(
     h0 = "cardioid", data = x, k = 2L,
-    null = list(type = "simple", theta = theta), B = 5L, seed = 93L,
-    keep = list(bootstrap_statistics = TRUE, bootstrap_thetas = FALSE),
+    theta = theta, B = 5L, seed = 93L,
+    keep = list(bootstrap_statistics = TRUE),
     bootstrap = "reestimated")
   theta <- list(
     mu = c(0, 0, 1),
@@ -73,8 +73,7 @@ test_that("cardioid rho one uses the fast branch", {
     seed = 50,
     n_cores = 1,
     bootstrap_method = "fast",
-    keep = list(observed_profiles = FALSE, bootstrap_statistics = TRUE,
-                bootstrap_thetas = FALSE),
+    keep = list(observed_profiles = FALSE, bootstrap_statistics = TRUE),
     control = list(derivative_mc_size = 500L, derivative_mc_seed = 51L)
   )
   expect_identical(result$bootstrap$used, "fast")
@@ -136,9 +135,9 @@ test_that("cardioid density and fitting accommodate rounded unit products", {
              .8 * u - .6 * b, .5 * u + sqrt(.75) * a, .5 * u - sqrt(.75) * a)
   # L-BFGS-B can stop at rho = 1 with a nonzero code on this symmetric sample.
   fit <- suppressWarnings(fit_cardioid_theta(x, 2L, null = list(type = "composite")))
-  expect_true(is.finite(fit$opt$value))
+  expect_true(is.finite(fit$convergence))
   x[7L, ] <- .59 * u - sqrt(1 - .59^2) * a
   expect_no_warning(fit <- fit_cardioid_theta(x, 2L,
                                               null = list(type = "composite")))
-  expect_true(is.finite(fit$opt$value))
+  expect_true(is.finite(fit$convergence))
 })

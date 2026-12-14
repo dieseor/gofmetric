@@ -81,11 +81,8 @@ test_that("Small Circle supports both nulls and retains composite refits", {
                      B = 6L, seed = 42, control = control, bootstrap = "reestimated")
   control$optim_control <- list(observed = list(maxit = 200L, reltol = 1e-9))
   result_composite <- gof_test(x, "small_circle", B = 6L, seed = 24,
-                               control = control, bootstrap = "reestimated",
-                               keep = list(bootstrap_thetas = TRUE))
+                               control = control, bootstrap = "reestimated")
   p_values <- c(simple$inference$ks$p_value, result_composite$inference$cvm$p_value)
   expect_true(all(p_values >= 0 & p_values <= 1))
-  expect_equal(length(result_composite$bootstrap$theta_star), 6)
-  expect_true(all(vapply(result_composite$bootstrap$theta_star,
-                         function(theta) theta$nu >= 0, logical(1))))
+  expect_gte(result_composite$observed$theta_hat$nu, 0)
 })

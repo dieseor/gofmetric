@@ -13,9 +13,8 @@ test_that("gof_test checks h0 and the names in its list arguments", {
                "control must be a named list")
   expect_error(gof_test(x, "normal", control = list(derivative_mc_szie = NULL)),
                "Unknown name derivative_mc_szie")
-  expect_error(gof_test(x, "normal",
-                        null = list(type = "composite", fixed = list(sigm = 1))),
-               "Unknown name sigm in null\\$fixed")
+  expect_error(gof_test(x, "normal", fixed = list(sigm = 1)),
+               "Unknown name sigm in fixed")
 })
 
 test_that("gof_test checks scalar arguments", {
@@ -29,30 +28,23 @@ test_that("gof_test checks scalar arguments", {
 test_that("gof_test checks control values", {
   expect_error(gof_test(x, "normal", control = list(derivative_method = "wrong")),
                "derivative_method")
-  expect_error(gof_test(cbind(x, x^2), "mvnormal", control = list(
-                          derivative_method = "quadrature",
-                          gaussian_quadrature_abs_tol = c(1, 2))),
-               "gaussian_quadrature_abs_tol must be positive and finite")
+  expect_error(gof_test(NULL, "cardioid", k = 1, control = list(
+    optim_control = list(observed = list(fnscale = -1)))), "Unknown name fnscale")
   expect_error(gof_test(NULL, "vmf", control = list(derivative_grid_size = 32L)),
                "odd")
   expect_error(gof_test(NULL, "spherical_time_mixture",
                         control = list(time_quad_n = 1L)), "time_quad_n.*between 2")
-  key <- "control$quadform_control$mc_batch_size"
-  expect_error(gof_test(cbind(x, x^2), "mvnormal",
-                        control = list(quadform_control = list(mc_batch_size = .5))),
-               paste(key, "must be a single integer"), fixed = TRUE)
+  expect_error(gof_test(x, "normal", keep = list(bootstrap_thetas = TRUE)),
+               "Unknown name bootstrap_thetas")
+  expect_error(gof_test(matrix(x), "mvnormal", control = list(quadform_control = list())),
+               "Unknown name quadform_control")
 })
 
 test_that("gof_test checks the null hypothesis", {
-  expect_error(gof_test(x, "normal", theta = theta,
-                        null = list(type = "simple", theta = theta)),
-               "either.*theta.*null")
-  expect_error(gof_test(x, "normal",
-                        null = list(type = "simple", theta = theta, fixed = theta)),
-               "null\\$fixed.*composite")
-  expect_error(gof_test(x, "vmf",
-                        null = list(type = "composite", fixed = list(kappa = 3))),
-               "null\\$fixed.*not supported")
+  expect_error(gof_test(x, "normal", null = list()), "Unknown name null")
+  expect_error(gof_test(x, "normal", theta, fixed = list(mu = 0)), "either theta or fixed")
+  expect_error(gof_test(x, "vmf", fixed = list(kappa = 3)), "fixed.*not supported")
+  expect_error(gof_test(diag(2), "vmf", list(xi = 1:2)), "numeric vector")
   expect_error(gof_test(x, "normal", theta = theta, bootstrap = "fast"),
                paste("only implemented for composite nulls.*standard",
                      "multiplier bootstrap"))
@@ -64,9 +56,9 @@ test_that("gof_test checks the null hypothesis", {
   v <- rbind(c(1, 0, 0), c(0, 1, 0), c(0, 0, 1), c(.6, .8, 0))
   expect_error(gof_test(v, "vmf", theta = c(0, 0, 0, 3), B = 2L),
                "incompatible dimension")
-  singular <- list(type = "composite", fixed = list(Sigma = diag(c(1, 1, 0))))
-  expect_error(gof_test(cbind(x, x^2, x^3), "mvnormal", null = singular, B = 2L),
-               "must be positive definite in a composite null")
+  singular <- list(Sigma = diag(c(1, 1, 0)))
+  expect_error(gof_test(cbind(x, x^2, x^3), "mvnormal", fixed = singular, B = 2L),
+               "positive definite")
 })
 
 test_that("gof_test checks that the data fit the model", {
@@ -75,41 +67,27 @@ test_that("gof_test checks that the data fit the model", {
   # A singular observed covariance under a composite null
   line <- rbind(c(-1, 0), c(1, 0))
   expect_error(gof_test(line, "mvnormal", B = 2L),
-               "Multivariate normal fitted covariance Sigma must be positive definite")
+               "covariance Sigma must be positive definite")
 })
 
 test_that("explicit control options must apply to the requested procedure", {
-  x <- c(-2, -1, .3, 1, 1.8)
-  mc <- list(quadform_control = list(mc_batch_size = 16L))
-  quad <- list(derivative_method = "quadrature",
-               gaussian_quadrature_abs_tol = 1e-7)
-  expect_silent(gof_test(cbind(x, x^2), "mvnormal", control = c(mc, quad),
-                         B = 2L, seed = 41L))
-  expect_error(gof_test(cbind(x, x^2), "mvnormal", bootstrap = "reestimated",
-                        control = quad), "derivative_method.*requires a fast")
-  expect_error(gof_test(matrix(x), "mvnormal", control = mc),
-               "quadform_control.*requires at least two Gaussian coordinates")
+  expect_error(gof_test(NULL, "vmf", control = list(derivative_mc_size = 100L)),
+               "requires a fast score")
+  expect_error(gof_test(NULL, "mvnormal", control = list(derivative_grid_size = 17L)),
+               "requires fast directional")
   expect_error(gof_test(NULL, "small_circle", control = list(optim_control =
                           list(refit = list(optim = list(maxit = 5L))))),
                "refit.*requires a route that can refit")
 })
 
-test_that("simple nulls take theta directly and have no refits to retain", {
-  simple <- gof_test(y, h0 = "normal", theta = theta, B = 19, seed = 3,
-                     keep = list(observed_profiles = TRUE,
-                                 bootstrap_thetas = TRUE))
-  direct <- gof_test(y, h0 = "normal",
-                     null = list(type = "simple", theta = theta), B = 19,
-                     seed = 3)
-  expect_identical(simple$inference, direct$inference)
-  expect_identical(simple$bootstrap, direct$bootstrap)
+test_that("simple nulls take theta directly", {
+  simple <- gof_test(y, h0 = "normal", theta = theta, B = 19, seed = 3)
   expect_identical(simple$bootstrap$used, "reestimated")
-  expect_null(simple$bootstrap$theta_star)
 })
 
 test_that("retaining observed profiles or discarding bootstrap statistics preserves inference", {
   set.seed(5701)
-  data <- rhvmf_polar(14, c(sqrt(2), 1, 0), 4)
+  data <- dget(test_path("fixtures", "statistical-regression.R"))$sample$hvmf
   run <- function(keep = NULL) {
     gof_test(data, "hvmf", bootstrap = "reestimated", B = 3L, seed = 17L,
              keep = keep)
@@ -143,7 +121,7 @@ test_that("valid partial estimation and consistent restrictions are preserved", 
     for (unknown in c("mu", "sigma")) {
       fixed <- args[if (unknown == "mu") 3L else 2L]
       fit <- gof_test(args$data, family, bootstrap = "reestimated",
-                      null = list(type = "composite", fixed = fixed), B = 2L,
+                      fixed = fixed, B = 2L,
                       seed = 7L)
       expect_identical(fit$observed$theta_hat[names(fixed)], fixed)
       # The free normal parameter is its closed-form MLE given the fixed one
@@ -155,7 +133,7 @@ test_that("valid partial estimation and consistent restrictions are preserved", 
   }
 })
 
-test_that("actual fallbacks retain the ordered bootstrap refits when requested", {
+test_that("actual fallbacks reproduce direct re-estimation", {
   op <- options(gofmetric.chunk_size = 2L)
   on.exit(options(op), add = TRUE)
   set.seed(1)
@@ -174,10 +152,10 @@ test_that("actual fallbacks retain the ordered bootstrap refits when requested",
   reasons <- c(cardioid = "cardioid_rho_zero_nonidentification",
                uniform_beta_mixture = "uniform_beta_mixture_shape_nonregular")
   for (family in names(cases)) {
-    run <- function(method, retain = TRUE) {
+    run <- function(method) {
       do.call(gof_test, c(cases[[family]], list(
         h0 = family, bootstrap = method, B = 3L, seed = 17L,
-        keep = list(observed_profiles = TRUE, bootstrap_thetas = retain))))
+        keep = list(observed_profiles = TRUE))))
     }
     reason <- reasons[[family]]
     expect_warning(fallback <- run("fast"), reason)
@@ -191,15 +169,9 @@ test_that("actual fallbacks retain the ordered bootstrap refits when requested",
                                           "fallback_reason")],
                      list(requested = "fast", used = "reestimated",
                           fallback = TRUE, fallback_reason = reason))
-    theta_star <- fallback$bootstrap$theta_star
-    expect_identical(theta_star, direct$bootstrap$theta_star)
     expect_identical(fallback$observed, direct$observed)
     expect_identical(fallback$bootstrap$statistics, direct$bootstrap$statistics)
     expect_identical(fallback$inference, direct$inference)
-    if (family == "cardioid") {
-      expect_warning(discarded <- run("fast", retain = FALSE), reason)
-      expect_null(discarded$bootstrap$theta_star)
-    }
   }
 })
 

@@ -70,7 +70,8 @@ spherical_time_spec_sample_profile_sorted_block <- function(data, theta,
 }
 prep_spherical_time_fast <- function(data, theta_hat, control) {
   # Scores in the optimizer coordinates of both fits
-  par0 <- spherical_time_pack_par(theta_hat)
+  par0 <- c(spherical_time_temporal_pack_beta(theta_hat$beta),
+            spherical_time_spatial_pack_gamma(theta_hat$gamma))
   prep_fast_score_model(
     data, control,
     score_matrix_fn = function(sample) {
@@ -112,10 +113,6 @@ make_spherical_time_mixture_spec <- function() {
 # writes the second component as SC(-e3, kappa, nu(u)), which is the same law:
 # both densities are proportional to exp(-kappa (x3 + nu)^2).
 
-spherical_time_pack_par <- function(fit) {
-  c(spherical_time_temporal_pack_beta(fit$beta),
-    spherical_time_spatial_pack_gamma(fit$gamma))
-}
 # Each observation draws its hemisphere, then the uniform of its axial
 # coordinate and its longitude
 sample_spherical_time_mixture <- function(n, par) {
@@ -136,7 +133,6 @@ sample_spherical_time_mixture <- function(n, par) {
 }
 spherical_time_temporal_quadrature <- function(beta, n_nodes) {
   n_nodes <- as.integer(n_nodes)
-  beta <- spherical_time_temporal_canonicalize_beta(beta)
   # Gauss-Jacobi rule of a Beta(shape1, shape2) component, mapped to (0, 1)
   component_rule <- function(shape1, shape2, weight) {
     rule <- gauss_jacobi_normalized(n_nodes, alpha = shape2 - 1,
@@ -216,16 +212,12 @@ fit_spherical_time_temporal_beta_mixture2 <- function(s) {
       call. = FALSE
     )
   }
-  c(beta, list(loglik = -best$value, opt = best))
+  c(beta, list(convergence = best$convergence))
 }
 fit_spherical_time_spatial_mixture <- function(x, u, control = list()) {
   u <- as.numeric(u)
 
-  base_start <- if (is.null(control$theta_start)) {
-    spherical_time_spatial_initial_gamma(x = x, u = u)
-  } else {
-    spherical_time_spatial_validate_gamma(control$theta_start)
-  }
+  base_start <- spherical_time_spatial_initial_gamma(x, u)
   start_gammas <- c(list(base_start), lapply(c(10, 30, 60), function(kappa) {
     modifyList(base_start, list(kappa = kappa))
   }))
@@ -242,7 +234,7 @@ fit_spherical_time_spatial_mixture <- function(x, u, control = list()) {
   if (is.null(best)) stop("All time-varying mixture optimizations failed.")
   warn_bootstrap_optim(best, "Observed spherical mixture spatial fit")
   c(spherical_time_spatial_unpack_par(best$par),
-    list(loglik = -best$value, opt = best))
+    list(convergence = best$convergence))
 }
 # Log terms of the two beta components of the time law at s, with their
 # weights
@@ -251,12 +243,10 @@ spherical_time_temporal_log_components <- function(s, beta) {
        log1p(-beta$w) + dbeta(s, beta$alpha2, beta$beta2, log = TRUE))
 }
 spherical_time_temporal_log_density <- function(s, beta) {
-  log_terms <- spherical_time_temporal_log_components(
-    as.numeric(s), spherical_time_temporal_canonicalize_beta(beta))
+  log_terms <- spherical_time_temporal_log_components(as.numeric(s), beta)
   rotational_logsumexp2(log_terms[[1L]], log_terms[[2L]])
 }
 spherical_time_temporal_pack_beta <- function(beta) {
-  beta <- spherical_time_temporal_canonicalize_beta(beta)
   rotational_pack_weight_shapes(beta$w, c(beta$alpha1, beta$beta1,
                                           beta$alpha2, beta$beta2))
 }
@@ -299,7 +289,6 @@ spherical_time_spatial_score_matrix <- function(x, u, par) {
 }
 sample_spherical_time_temporal_beta_mixture2 <- function(n, beta) {
   n <- as.integer(n)
-  beta <- spherical_time_temporal_canonicalize_beta(beta)
   component1 <- runif(n) <= beta$w
   out <- numeric(n)
   out[component1] <- rbeta(sum(component1), beta$alpha1, beta$beta1)
@@ -319,28 +308,6 @@ spherical_time_temporal_canonicalize_beta <- function(beta) {
                  alpha2 = beta$alpha1, beta2 = beta$beta1)
   }
   beta
-}
-# control$theta_start of the spatial fit
-spherical_time_spatial_validate_gamma <- function(gamma) {
-  if (!is.list(gamma) || !all(c("a", "b", "kappa") %in% names(gamma))) {
-    stop("theta_start must be a list with a, b and kappa.")
-  }
-  values <- vapply(gamma[c("a", "b", "kappa")], as.numeric, numeric(1L))
-  if (any(!is.finite(values))) {
-    stop("All time-varying mixture parameters must be finite scalars.")
-  }
-  nu_end <- values[["a"]] + values[["b"]]
-  if (values[["b"]] >= 0) {
-    stop("The latitude regression must be strictly decreasing: b < 0.")
-  }
-  if (any(c(values[["a"]], nu_end) <= s2_nu_eps) ||
-      any(c(values[["a"]], nu_end) >= 1 - s2_nu_eps)) {
-    stop("The latitude path a + b u must remain in (1e-6, 1 - 1e-6) on [0, 1].")
-  }
-  if (values[["kappa"]] < s2_kappa_min || values[["kappa"]] > s2_kappa_max) {
-    stop("kappa must lie in [1e-8, 1e6].")
-  }
-  as.list(values)
 }
 # Starts at splits of the times at several quantiles, each group fitted by
 # moments

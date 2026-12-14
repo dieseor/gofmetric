@@ -1,9 +1,8 @@
-gof_test_families <- function() {
-  c("normal", "mvnormal", "restricted_spiked_normal", "normal_sigma_Id",
+gof_test_families <- c(
+    "normal", "mvnormal", "restricted_spiked_normal", "normal_sigma_Id",
     "vmf", "vmf_fixed_kappa", "hvmf", "logistic_gaussian",
     "logistic_gaussian_ar1", "cardioid", "small_circle",
     "uniform_beta_mixture", "spherical_time_mixture")
-}
 
 # `args` must be a list with unique names among `allowed`
 check_gof_argument_names <- function(args, allowed, name) {
@@ -25,9 +24,8 @@ check_gof_argument_names <- function(args, allowed, name) {
   }
 }
 
-infer_gof_unknown_param <- function(fixed, h0, simple) {
+infer_gof_unknown_param <- function(fixed, h0) {
   if (is.null(fixed)) return("both")
-  if (simple) stop("null$fixed requires a composite null.", call. = FALSE)
 
   parameters <- switch(h0,
     normal = list(mu = "mu", sigma = "sigma"),
@@ -36,16 +34,16 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
   )
   if (is.null(parameters)) {
     stop(
-      "null$fixed is not supported for h0 = \"", h0, "\".", call. = FALSE)
+      "fixed is not supported for h0 = \"", h0, "\".", call. = FALSE)
   }
   check_gof_argument_names(fixed, unlist(parameters, use.names = FALSE),
-                           "null$fixed")
+                           "fixed")
   supplied <- names(fixed)[!vapply(fixed, is.null, logical(1L))]
   fixed_mean <- any(supplied %in% parameters$mu)
   fixed_dispersion <- any(supplied %in% parameters$sigma)
   if (fixed_mean && fixed_dispersion) {
     stop("To fix both the mean and dispersion, specify a simple null with ",
-         "theta or null$theta.", call. = FALSE)
+         "theta.", call. = FALSE)
   }
   if (fixed_mean) "sigma" else if (fixed_dispersion) "mu" else "both"
 }
@@ -62,8 +60,8 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #' See \sQuote{Models} for family-specific formats.
 #' @param h0 character string specifying the null family. See \sQuote{Models}.
 #' @param theta parameters for a simple null, usually a named list. Defaults to
-#' \code{NULL} for a composite null or when supplying \code{null} through
-#' \code{...}.
+#' \code{NULL} for a composite null. Supply \code{fixed} through \code{...}
+#' to estimate only the remaining parameters.
 #' @param bootstrap character string specifying the bootstrap method. Defaults
 #' to \code{"fast"} for a composite null and \code{"reestimated"} for a simple
 #' null, also when set to \code{NULL}.
@@ -92,10 +90,6 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   \describe{
 #'     \item{\code{statistics}}{numeric vector of length \code{B} per
 #'     requested test, in a named list, or \code{NULL} if discarded.}
-#'     \item{\code{theta_star}}{list of length \code{B} in replicate order
-#'     if \code{keep$bootstrap_thetas} is \code{TRUE} and a composite
-#'     null was re-estimated, including after a fallback. Otherwise
-#'     \code{NULL}.}
 #'     \item{\code{B}}{number of replicates.}
 #'     \item{\code{multiplier}}{distribution name, mean and standard deviation.}
 #'     \item{\code{requested}, \code{used}}{requested and effective bootstrap
@@ -159,8 +153,7 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   dimension \code{c(n, p)}, including when \code{p = 1}. Parameters are
 #'   \code{list(mu = ..., Sigma = ...)}, with a mean vector of length
 #'   \code{p} and a covariance matrix of dimension \code{c(p, p)}.
-#'   The covariance must be positive definite under a composite null.
-#'   A simple null allows a positive semidefinite covariance.}
+#'   The covariance must be positive definite.}
 #'   \item{\code{"restricted_spiked_normal"}}{Normal with covariance
 #'   \eqn{I + \lambda uu^\top}, where \eqn{u} is the unit vector in the
 #'   direction of the mean. Data are a matrix of dimension \code{c(n, p)}.
@@ -174,7 +167,7 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   with \code{p >= 2}. Data are an \eqn{n \times p} matrix.
 #'   Use \code{list(mu = ..., kappa = ...)} with nonzero direction and
 #'   nonnegative concentration, or supply the natural parameter
-#'   \eqn{\kappa\mu} as a numeric vector or \code{list(xi = ...)}.}
+#'   \eqn{\kappa\mu} as a numeric vector.}
 #'   \item{\code{"vmf_fixed_kappa"}}{von Mises--Fisher with fixed positive
 #'   \code{kappa} supplied through \code{...}. Data are as for \code{"vmf"}.
 #'   Use \code{list(mu = ...)} for a simple null. Any \code{kappa} in
@@ -187,8 +180,7 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   coordinates. Data are an \eqn{n \times D} matrix with \code{D >= 2}. Use
 #'   \code{list(mu_ilr = ..., Sigma_ilr = ...)} with a covariance matrix of
 #'   dimension \code{c(D - 1, D - 1)} in the ilr basis below. The covariance
-#'   must be positive definite under a composite null. A simple null allows a
-#'   positive semidefinite covariance.}
+#'   must be positive definite.}
 #'   \item{\code{"logistic_gaussian_ar1"}}{Gaussian in ilr coordinates with
 #'   AR(1) covariance and unit marginal variances, in the same ilr basis as
 #'   \code{"logistic_gaussian"}. Specify \code{list(mu_ilr = ..., rho = ...)}
@@ -239,10 +231,8 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #' are rejected.
 #'
 #' \describe{
-#'   \item{\code{null}}{Use \code{theta} or
-#'   \code{list(type = "simple", theta = ...)} for a simple null. For composite
-#'   normal, multivariate normal and logistic Gaussian nulls, use
-#'   \code{list(type = "composite", fixed = ...)} to fix either the mean
+#'   \item{\code{fixed}}{For composite normal, multivariate normal and
+#'   logistic Gaussian nulls, use a named list to fix either the mean
 #'   (\code{mu} or \code{mu_ilr}) or dispersion (\code{sigma}, \code{Sigma} or
 #'   \code{Sigma_ilr}, as appropriate). The other parameter is fitted.}
 #'   \item{\code{alpha}}{nominal significance level in \eqn{(0,1)}, defaulting
@@ -252,12 +242,10 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   replicate, positive finite \code{mean} and \code{sd}, and an optional
 #'   \code{name}. The bootstrap process is scaled by \code{mean / sd}.
 #'   An all-zero draw represents the zero measure and retains the observed
-#'   fit when re-estimating.}
+#'   fit when re-estimating. An inadmissible refit stops the test.}
 #'   \item{\code{keep}}{named logical flags for retaining
-#'   \code{observed_profiles} (empirical and null, default \code{FALSE}),
-#'   \code{bootstrap_statistics} (default \code{TRUE}) and
-#'   \code{bootstrap_thetas} (effective composite re-estimation only,
-#'   default \code{FALSE}). Omitted flags take their defaults.
+#'   \code{observed_profiles} (empirical and null, default \code{FALSE}) and
+#'   \code{bootstrap_statistics} (default \code{TRUE}).
 #'   Retention has no effect on inference or the RNG state.}
 #'   \item{\code{distance_type}}{character string specifying the metric. For
 #'   \code{"vmf"}, \code{"vmf_fixed_kappa"}, \code{"cardioid"},
@@ -275,26 +263,16 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #' \describe{
 #'   \item{\code{progress_bar}}{\code{TRUE} shows the bootstrap progress
 #'   (default \code{FALSE}). All models.}
-#'   \item{\code{derivative_method}}{\code{"auto"} (default),
-#'   \code{"score_mc"} or \code{"quadrature"}. Fast bootstrap of
-#'   \code{"mvnormal"}, \code{"logistic_gaussian"}, \code{"vmf"} and
-#'   \code{"hvmf"}. \code{"auto"} is score Monte Carlo for the Gaussian
-#'   families and quadrature for vMF and HvMF. The other models use score
-#'   Monte Carlo, except \code{"vmf_fixed_kappa"}, which uses quadrature.}
 #'   \item{\code{derivative_mc_size}, \code{derivative_mc_seed}}{Number of
 #'   score Monte Carlo draws, a positive integer (default 10,000 for
 #'   \code{"mvnormal"}, both logistic Gaussian families and
 #'   \code{"normal_sigma_Id"}, and 1,000 otherwise), and their integer seed
 #'   (default \code{NULL}: the bootstrap RNG stream). Fast bootstrap with score
-#'   Monte Carlo.}
+#'   Monte Carlo, used for all families except vMF and HvMF.}
 #'   \item{\code{derivative_grid_size}}{Grid size of the derivative quadrature
 #'   (default 4097), odd and at least 17 for \code{"vmf"}, odd and at least 33
 #'   for \code{"vmf_fixed_kappa"}, and at least 3 for \code{"hvmf"}. Fast
 #'   bootstrap with quadrature.}
-#'   \item{\code{gaussian_quadrature_abs_tol}}{Positive absolute tolerance of
-#'   the Gaussian quadrature (default \code{1e-5}). Fast \code{"mvnormal"} and
-#'   \code{"logistic_gaussian"} with \code{derivative_method = "quadrature"}
-#'   and at least two Gaussian coordinates.}
 #'   \item{\code{profile_l_max}, \code{profile_quad_n}}{Legendre degree, a
 #'   nonnegative integer, and quadrature order, a positive integer, of the
 #'   profiles. Defaults: 200 and 400 for \code{"small_circle"}, 150 and 100 for
@@ -303,24 +281,15 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'   \item{\code{time_quad_n}}{Number of temporal quadrature nodes, at least 2
 #'   (default 64). \code{"spherical_time_mixture"}.}
 #'   \item{\code{theta_start}}{Starting parameters of the observed fit.
-#'   Composite \code{"cardioid"}, \code{"small_circle"},
-#'   \code{"uniform_beta_mixture"} and \code{"spherical_time_mixture"}
-#'   (spatial fit, \code{list(a = ..., b = ..., kappa = ...)}).}
-#'   \item{\code{optim_control}}{List with \code{observed}, the \code{optim}
-#'   options of the observed fit, and \code{refit}, a list with the
-#'   \code{optim} options and \code{theta_start} of the re-estimated bootstrap
-#'   refits. Same models as \code{theta_start}. \code{maxit} is a nonnegative
-#'   integer. Cardioid uses L-BFGS-B (\code{factr}, \code{pgtol}); the other
-#'   fits use BFGS (\code{reltol}, \code{abstol}). Uniform--beta refits always
+#'   Composite \code{"cardioid"}, \code{"small_circle"} and
+#'   \code{"uniform_beta_mixture"}.}
+#'   \item{\code{optim_control}}{List with \code{observed} for these three
+#'   families and the spherical time spatial fit. For models with refits,
+#'   pass their settings as \code{refit = list(optim = list(...))}.
+#'   Options are \code{maxit} (nonnegative integer) and \code{factr} for
+#'   cardioid (L-BFGS-B) or \code{reltol} for BFGS. Uniform--beta refits
 #'   start from the observed estimate, with \code{maxit = 80L} and
 #'   \code{reltol = 1e-6} by default.}
-#'   \item{\code{quadform_control}}{Monte Carlo rescue of Gaussian
-#'   quadratic-form profiles, used only if the deterministic methods fail.
-#'   \code{mc_abs_error} (default \code{1e-4}) is the positive target interval
-#'   half-width and \code{mc_batch_size} (default \code{1000000L}) the positive
-#'   integer number of draws per batch. \code{"mvnormal"},
-#'   \code{"restricted_spiked_normal"} and both logistic Gaussian families,
-#'   with at least two Gaussian coordinates.}
 #' }
 #' @author Diego Serrano
 #' @references
@@ -341,7 +310,7 @@ infer_gof_unknown_param <- function(fixed, h0, simple) {
 #'
 #' # Normal composite null with fixed standard deviation
 #' gof_test(data = x, h0 = "normal",
-#'          null = list(type = "composite", fixed = list(sigma = 1)),
+#'          fixed = list(sigma = 1),
 #'          statistics = "ks", B = 39, seed = 1)$inference$ks$p_value
 #'
 #' # von Mises--Fisher composite null
@@ -368,9 +337,8 @@ gof_test <- function(data,
                      n_cores = 1,
                      ...) {
   ## Arguments
-  families <- gof_test_families()
-  if (missing(h0) || length(h0) != 1L || !h0 %in% families) {
-    stop("h0 must be one of: ", paste(sort(families), collapse = ", "), ".",
+  if (missing(h0) || length(h0) != 1L || !h0 %in% gof_test_families) {
+    stop("h0 must be one of: ", paste(sort(gof_test_families), collapse = ", "), ".",
          call. = FALSE)
   }
   h0 <- as.character(h0)
@@ -378,7 +346,7 @@ gof_test <- function(data,
   extra <- list(...)
   spherical <- c("vmf", "vmf_fixed_kappa", "cardioid", "small_circle",
                  "uniform_beta_mixture")
-  advanced <- c("null", "alpha", "keep", "control", "multipliers",
+  advanced <- c("fixed", "alpha", "keep", "control", "multipliers",
                 if (h0 %in% spherical) "distance_type",
                 if (h0 == "cardioid") "k", if (h0 == "vmf_fixed_kappa") "kappa")
   check_gof_argument_names(extra, advanced, "...")
@@ -386,8 +354,7 @@ gof_test <- function(data,
   if (!is.null(control)) {
     check_gof_argument_names(control, c(
       "derivative_grid_size", "derivative_mc_seed", "derivative_mc_size",
-      "derivative_method", "gaussian_quadrature_abs_tol", "optim_control",
-      "profile_l_max", "profile_quad_n", "progress_bar", "quadform_control",
+      "optim_control", "profile_l_max", "profile_quad_n", "progress_bar",
       "theta_start", "time_quad_n"), "control")
   }
   # Bootstrap size, workers, level and seed
@@ -406,6 +373,8 @@ gof_test <- function(data,
       stop("multipliers must be NULL or a list with a generator function.",
            call. = FALSE)
     }
+    check_gof_argument_names(multipliers, c("generator", "mean", "sd", "name"),
+                             "multipliers")
     for (moment in c("mean", "sd")) {
       if (!is_finite_numeric_scalar(multipliers[[moment]]) ||
           multipliers[[moment]] <= 0) {
@@ -420,23 +389,14 @@ gof_test <- function(data,
     }
   }
   ## Null hypothesis
-  # Simple null if theta is given, composite otherwise
-  null <- extra[["null"]]
-  if (!is.null(null) && !is.null(theta)) {
-    stop("Supply either theta or null to specify the null hypothesis.",
-         call. = FALSE)
+  fixed <- extra[["fixed"]]
+  simple_null <- !is.null(theta)
+  if (simple_null && !is.null(fixed)) {
+    stop("Supply either theta or fixed.", call. = FALSE)
   }
-  null <- null %||% if (is.null(theta)) list(type = "composite") else
-    list(type = "simple", theta = theta)
-  check_gof_argument_names(null, c("type", "theta", "fixed"), "null")
-  check_selector(null$type, "null$type", c("simple", "composite"))
-  simple_null <- null$type == "simple"
-  if (simple_null == is.null(null[["theta"]])) {
-    stop("null$theta must be supplied for a simple null and only for it.",
-         call. = FALSE)
-  }
-  # Parameters to estimate under a partially specified composite null
-  unknown_param <- infer_gof_unknown_param(null[["fixed"]], h0, simple_null)
+  unknown_param <- infer_gof_unknown_param(fixed, h0)
+  null <- if (simple_null) list(type = "simple", theta = theta) else
+    list(type = "composite", fixed = fixed)
 
   ## Bootstrap and statistics
   # A simple null has nothing to estimate, so there is no fast bootstrap
@@ -459,8 +419,7 @@ gof_test <- function(data,
          call. = FALSE)
   }
   # Outputs to keep
-  keep <- list(observed_profiles = FALSE, bootstrap_statistics = TRUE,
-               bootstrap_thetas = FALSE)
+  keep <- list(observed_profiles = FALSE, bootstrap_statistics = TRUE)
   if (!is.null(extra[["keep"]])) {
     check_gof_argument_names(extra[["keep"]], names(keep), "keep")
     for (name in names(extra[["keep"]])) {
@@ -475,7 +434,7 @@ gof_test <- function(data,
     }
     kappa <- vmf_fixed_kappa_validate(extra[["kappa"]])
   }
-  check_gof_control(control, h0, simple_null, bootstrap, data)
+  check_gof_control(control, h0, simple_null, bootstrap)
   ## Model and bootstrap
   distance_type <- match.arg(extra[["distance_type"]],
                              c("chordal", "geodesic"))
@@ -504,13 +463,8 @@ gof_test <- function(data,
 
   ## Result
   # Parameters without the spectral fields used internally
-  internal <- c("eigenvalues_full", "eigenvectors_full", "positive_idx", "rank")
-  public_theta <- function(theta) theta[setdiff(names(theta), internal)]
-  result$observed$theta_hat <- public_theta(result$observed$theta_hat)
-  if (!is.null(result$bootstrap$theta_star)) {
-    result$bootstrap$theta_star <- lapply(result$bootstrap$theta_star,
-                                          public_theta)
-  }
+  internal <- c("eigenvalues_full", "eigenvectors_full")
+  result$observed$theta_hat[internal] <- NULL
   class(result) <- c("gofmetric_test", class(result))
   result
 }
@@ -544,7 +498,7 @@ print.gofmetric_test <- function(x, ...) {
 }
 
 # Validate explicitly supplied options for the requested procedure.
-check_gof_control <- function(control, h0, simple_null, bootstrap, data) {
+check_gof_control <- function(control, h0, simple_null, bootstrap) {
   control <- Filter(Negate(is.null), control)
   if (!length(control)) return(invisible(NULL))
   error <- function(name, reason) {
@@ -555,7 +509,6 @@ check_gof_control <- function(control, h0, simple_null, bootstrap, data) {
     if (length(supplied) && !ok) error(supplied[[1L]], reason)
   }
   fast <- bootstrap == "fast"
-  gaussian <- h0 %in% c("mvnormal", "logistic_gaussian")
   directional <- h0 %in% c("vmf", "vmf_fixed_kappa", "hvmf")
   legendre <- h0 %in% c("small_circle", "uniform_beta_mixture",
                         "spherical_time_mixture")
@@ -563,41 +516,18 @@ check_gof_control <- function(control, h0, simple_null, bootstrap, data) {
   if (!is.null(control$progress_bar)) {
     check_flag(control$progress_bar, "control$progress_bar")
   }
-  if (!is.null(control$derivative_method)) {
-    check_selector(control$derivative_method, "control$derivative_method",
-                   c("auto", "score_mc", "quadrature"))
-  }
-  applicable("derivative_method", fast &&
-               (gaussian || h0 %in% c("vmf", "hvmf")),
-             "requires a fast bootstrap with a configurable derivative method.")
-  derivative <- control$derivative_method %||% "auto"
-  if (derivative == "auto") {
-    derivative <- if (directional) "quadrature" else "score_mc"
-  }
   applicable(c("derivative_mc_size", "derivative_mc_seed"),
-             fast && derivative == "score_mc",
+             fast && !directional,
              "requires a fast score Monte Carlo correction.")
-  applicable("derivative_grid_size", fast && directional &&
-               derivative == "quadrature", "requires fast directional quadrature.")
-  applicable("gaussian_quadrature_abs_tol", fast && gaussian &&
-               derivative == "quadrature", "requires fast Gaussian quadrature.")
+  applicable("derivative_grid_size", fast && directional,
+             "requires fast directional quadrature.")
   applicable(c("profile_l_max", "profile_quad_n"), legendre,
              "requires a Legendre profile.")
   applicable("time_quad_n", h0 == "spherical_time_mixture",
              "requires spherical time mixture profiles.")
-  applicable(c("theta_start", "optim_control"), optim_fit,
-             "requires a composite model fitted with optim.")
-  applicable("quadform_control", gaussian ||
-               h0 %in% c("restricted_spiked_normal", "logistic_gaussian_ar1"),
-             "requires a Gaussian quadratic-form profile.")
-  dimension_options <- c("gaussian_quadrature_abs_tol", "quadform_control")
-  if (any(dimension_options %in% names(control))) {
-    d <- if (h0 %in% c("logistic_gaussian", "logistic_gaussian_ar1")) {
-      ncol(coerce_logistic_gaussian_simplex_matrix(data)) - 1L
-    } else if (is.vector(data)) length(data) else ncol(as.matrix(data))
-    applicable(dimension_options, d != 1L,
-               "requires at least two Gaussian coordinates.")
-  }
+  applicable("optim_control", optim_fit, "requires a composite model fitted with optim.")
+  applicable("theta_start", optim_fit && h0 != "spherical_time_mixture",
+             "requires a composite cardioid, small-circle or uniform-beta model.")
   # Integer options and their lower bounds
   lower <- c(derivative_mc_size = 1L,
              derivative_mc_seed = -.Machine$integer.max,
@@ -614,10 +544,6 @@ check_gof_control <- function(control, h0, simple_null, bootstrap, data) {
       control$derivative_grid_size %% 2L != 1L) {
     error("derivative_grid_size", "must be odd for vMF.")
   }
-  value <- control$gaussian_quadrature_abs_tol
-  if (!is.null(value) && (!is_finite_numeric_scalar(value) || value <= 0)) {
-    error("gaussian_quadrature_abs_tol", "must be positive and finite.")
-  }
   # optim options of the observed fit and of the refits
   optim <- control$optim_control
   if (!is.null(optim)) {
@@ -627,8 +553,7 @@ check_gof_control <- function(control, h0, simple_null, bootstrap, data) {
       if (h0 == "spherical_time_mixture" || (fast && h0 == "small_circle")) {
         error("optim_control$refit", "requires a route that can refit the model.")
       }
-      fields <- c("optim", if (h0 != "uniform_beta_mixture") "theta_start")
-      check_gof_argument_names(optim$refit, fields,
+      check_gof_argument_names(optim$refit, "optim",
                                "control$optim_control$refit")
     }
     options <- list(observed = optim$observed,
@@ -637,9 +562,7 @@ check_gof_control <- function(control, h0, simple_null, bootstrap, data) {
       label <- paste0("optim_control$", name)
       value <- options[[name]]
       if (is.null(value)) next
-      allowed <- c("trace", "fnscale", "parscale", "ndeps", "maxit", "REPORT",
-                   if (h0 == "cardioid") c("lmm", "factr", "pgtol") else
-                     c("reltol", "abstol"))
+      allowed <- c("maxit", if (h0 == "cardioid") "factr" else "reltol")
       check_gof_argument_names(value, allowed, paste0("control$", label))
       if (!is.null(value$maxit)) {
         check_integer_argument(value$maxit, paste0("control$", label, "$maxit"),
@@ -647,28 +570,8 @@ check_gof_control <- function(control, h0, simple_null, bootstrap, data) {
       }
     }
   }
-  quadform <- control$quadform_control
-  if (!is.null(quadform)) {
-    check_gof_argument_names(quadform, c("mc_abs_error", "mc_batch_size"),
-                             "control$quadform_control")
-    value <- quadform$mc_abs_error
-    if (!is.null(value) && (!is_finite_numeric_scalar(value) || value <= 0)) {
-      error("quadform_control$mc_abs_error", "must be positive and finite.")
-    }
-    if (!is.null(quadform$mc_batch_size)) {
-      check_integer_argument(quadform$mc_batch_size,
-                             "control$quadform_control$mc_batch_size")
-    }
-  }
 }
 
-check_selector <- function(value, name, choices) {
-  if (!is.character(value) || length(value) != 1L || !is.null(dim(value)) ||
-      !value %in% choices) {
-    stop(name, " must be one of: ", paste(choices, collapse = ", "), ".",
-         call. = FALSE)
-  }
-}
 check_flag <- function(x, name) {
   if (!isTRUE(x) && !isFALSE(x)) {
     stop(name, " must be TRUE or FALSE.", call. = FALSE)

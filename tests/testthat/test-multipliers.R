@@ -11,9 +11,8 @@ test_that("custom draws scale the process for simple, reestimated and fast nulls
     for (mode in c("simple", "reestimated", "fast")) {
       run <- function(multipliers) {
         gof_test(x, "normal", B = 9L, seed = 12L, multipliers = multipliers,
-                 null = if (mode == "simple") {
-                   list(type = "simple", theta = list(mu = 0, sigma = 1))
-                 } else list(type = "composite", fixed = list(sigma = 1)),
+                 theta = if (mode == "simple") list(mu = 0, sigma = 1),
+                 fixed = if (mode != "simple") list(sigma = 1),
                  bootstrap = if (mode == "fast") "fast" else "reestimated",
                  control = if (mode == "fast") {
                    list(derivative_mc_size = 30L, derivative_mc_seed = 11L)
@@ -40,11 +39,9 @@ test_that("all-zero draws represent the zero measure without extra draws", {
     set.seed(9L)
     draws <- 0L
     fit <- gof_test(
-      x, "normal", null = if (mode == "simple") {
-        list(type = "simple", theta = list(mu = 0, sigma = 1))
-      } else list(type = "composite", fixed = list(sigma = 1)),
+      x, "normal", theta = if (mode == "simple") list(mu = 0, sigma = 1),
+      fixed = if (mode != "simple") list(sigma = 1),
       bootstrap = if (mode == "fast") "fast" else "reestimated", B = 3L,
-      keep = list(bootstrap_thetas = TRUE),
       control = if (mode == "fast") {
         list(derivative_mc_size = 30L, derivative_mc_seed = 11L)
       },
@@ -59,9 +56,6 @@ test_that("all-zero draws represent the zero measure without extra draws", {
     expect_equal(fit$bootstrap$statistics$ks[2L], (5 / 4) * sqrt(n))
     expect_equal(fit$bootstrap$statistics$cvm[2L],
                  (5 / 4)^2 * sum((seq_len(n) / n)^2))
-    if (mode == "reestimated") {
-      expect_identical(fit$bootstrap$theta_star[[2L]], fit$observed$theta_hat)
-    }
   }
 })
 

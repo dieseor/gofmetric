@@ -10,7 +10,7 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   B <- as.integer(B)
   statistics <- intersect(c("ks", "cvm"), statistics)
   progress <- isTRUE(control$progress_bar)
-  # optim options of the observed fit; run_bootstrap_chunk sets the refit ones.
+  # optim options of the observed fit; set refit options before sending blocks.
   # Fits read control[["optim"]], as control$optim partially matches
   # optim_control.
   control$optim <- control$optim_control$observed
@@ -86,11 +86,12 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   } else {
     fast_prep <- NULL
     chunk_size <- ceiling(B / if (progress) 8L * n_cores else n_cores)
+    control$theta_start <- if (isTRUE(spec$refit_from_estimate)) theta_hat
+    control$optim <- control$optim_control$refit$optim
     worker <- run_refit_weight_block
     state <- list(spec = spec, data = data, null = null, control = control,
                   prep = prep[c("order_matrix", "rank_matrix", "distance_matrix",
                                 "empirical_profile", "theoretical_profile")],
-                  keep_thetas = keep$bootstrap_thetas, theta_start = theta_hat,
                   scale_factor = scale_factor)
   }
   chunk_size <- getOption("gofmetric.chunk_size") %||% chunk_size
@@ -118,8 +119,6 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
     observed = observed,
     bootstrap = list(
       statistics = if (keep$bootstrap_statistics) bootstrap_statistics,
-      theta_star = unlist(lapply(results, `[[`, "theta"), recursive = FALSE,
-                          use.names = FALSE),
       B = B,
       multiplier = multiplier,
       requested = bootstrap_method,
@@ -162,12 +161,6 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
 
 run_fast_weight_block <- function(job, state) {
   fast_sample_ks_cvm_stats_cpp(job$weights - 1, state$prep, state$scale_factor)
-}
-
-run_refit_weight_block <- function(job, state) {
-  run_bootstrap_chunk(job$weights, job$rows, state$spec, state$data, state$null,
-                      state$control, state$prep, state$keep_thetas,
-                      state$theta_start, state$scale_factor)
 }
 
 save_rng_state <- function() {
@@ -364,21 +357,19 @@ weighted_sample_profile_rows <- function(order_matrix, rank_matrix, weights) {
          nrow = rows)
 }
 
-run_bootstrap_chunk <- function(weight_chunk, replicate_indices, spec, data,
-                                null, control, prep, keep_thetas,
-                                theta_start, scale_factor = 1) {
+run_refit_weight_block <- function(job, state) {
+  weight_chunk <- job$weights
+  replicate_indices <- job$rows
+  spec <- state$spec
+  data <- state$data
+  null <- state$null
+  control <- state$control
+  prep <- state$prep
+  scale_factor <- state$scale_factor
   n_reps <- nrow(weight_chunk)
   n <- ncol(weight_chunk)
   composite_null <- null$type == "composite"
   ks_values <- cvm_values <- numeric(n_reps)
-  theta_values <- if (keep_thetas && composite_null) vector("list", n_reps)
-  # Refits read their start and optim options from optim_control$refit.
-  # Some models start them from the observed estimate by default.
-  bootstrap_control <- control
-  bootstrap_control$theta_start <-
-    control$optim_control$refit$theta_start %||%
-      if (isTRUE(spec$refit_from_estimate)) theta_start
-  bootstrap_control$optim <- control$optim_control$refit$optim
   # Re-estimated process at the sample points: the centered difference
   # (F_n^* - F_{theta_hat^*}) - (F_n - F_{theta_hat}) scaled by sqrt(n). A
   # simple null subtracts no null profiles.
@@ -392,13 +383,11 @@ run_bootstrap_chunk <- function(weight_chunk, replicate_indices, spec, data,
     zero_measure <- !any(normalized_weights > 0)
 
     stage <- "reestimation"
-    if (composite_null) {
+    if (composite_null && !zero_measure) {
       bootstrap_fit_warnings <- character()
-      theta_star <- if (zero_measure) theta_start else withCallingHandlers({
-        fit <- spec$fit_theta(data = data, weights = normalized_weights,
-                              null = null, control = bootstrap_control)
-        warn_bootstrap_optim(fit$opt)
-        fit
+      theta_star <- withCallingHandlers({
+        spec$fit_theta(data = data, weights = normalized_weights,
+                       null = null, control = control)
       }, warning = function(w) {
         bootstrap_fit_warnings <<- c(
           bootstrap_fit_warnings, conditionMessage(w))
@@ -408,9 +397,6 @@ run_bootstrap_chunk <- function(weight_chunk, replicate_indices, spec, data,
         fit_warnings[[length(fit_warnings) + 1L]] <- data.frame(
           replicate = replicate_index, message = bootstrap_fit_warnings,
           stringsAsFactors = FALSE)
-      }
-      if (!is.null(theta_values)) {
-        theta_values[[b]] <- theta_star
       }
     }
 
@@ -435,8 +421,7 @@ run_bootstrap_chunk <- function(weight_chunk, replicate_indices, spec, data,
   list(
     fit_warnings = do.call(rbind, fit_warnings),
     ks = ks_values,
-    cvm = cvm_values,
-    theta = theta_values
+    cvm = cvm_values
   )
 }
 # p-values and critical values. Stop if a replicate is not finite, as the

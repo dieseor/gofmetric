@@ -82,12 +82,12 @@ cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
     upper = c(1, rep(Inf, p)),
     control = control[["optim"]] %||% list()
   )
-
+  warn_bootstrap_optim(opt, if (is.null(weights)) "Observed cardioid fit")
   list(
     mu = opt$par[-1L] / sqrt(sum(opt$par[-1L]^2)),
     rho = clamp_rho(opt$par[[1L]]),
     k = as.integer(k),
-    opt = opt
+    convergence = opt$convergence
   )
 }
 fit_cardioid_theta <- function(
@@ -101,10 +101,7 @@ fit_cardioid_theta <- function(
     return(normalize_cardioid_theta(null$theta, k, ncol(data)))
   }
 
-  fit <- cardioid_mle_weighted(data, k, weights, control)
-
-  if (is.null(weights)) warn_bootstrap_optim(fit$opt, "Observed cardioid fit")
-  fit
+  cardioid_mle_weighted(data, k, weights, control)
 }
 make_cardioid_spec <- function(k, distance_type) {
   check_integer_argument(k, "k")

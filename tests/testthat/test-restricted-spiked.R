@@ -39,11 +39,12 @@ test_that("restricted-spiked lambda can reach zero only in bootstrap refits", {
   fit <- gof_test(
     x, "restricted_spiked_normal", bootstrap = "reestimated", B = 1L,
     multipliers = list(generator = function(n) c(rep(1, n - 1L), 0),
-                       mean = 0.8, sd = 0.4),
-    keep = list(bootstrap_thetas = TRUE)
+                       mean = 0.8, sd = 0.4)
   )
   expect_gt(fit$observed$theta_hat$lambda, 0)
-  expect_identical(fit$bootstrap$theta_star[[1L]]$lambda, 0)
+  refit <- fit_restricted_spiked_normal_theta(x, c(1, 1, 1, 1, 0),
+                                               list(type = "composite"))
+  expect_identical(refit$lambda, 0)
 })
 
 test_that("restricted-spiked analytical score matches numerical likelihood derivatives", {

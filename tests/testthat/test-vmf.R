@@ -78,8 +78,8 @@ test_that("simple fixed-kappa vMF uses the external concentration", {
   x <- rotasym::r_vMF(12L, mu = c(1, 0, 0), kappa = 2)
   run <- function(theta) gof_test(
     h0 = "vmf_fixed_kappa", data = x, kappa = 2,
-    null = list(type = "simple", theta = theta), B = 5L, seed = 1405L,
-    keep = list(bootstrap_statistics = TRUE, bootstrap_thetas = FALSE),
+    theta = theta, B = 5L, seed = 1405L,
+    keep = list(bootstrap_statistics = TRUE),
     bootstrap = "reestimated")
   simple <- run(list(mu = c(1, 0, 0)))
   redundant <- run(list(mu = c(1, 0, 0), kappa = 2))
@@ -168,7 +168,7 @@ test_that("circular FAST quadrature works through the public GOF interface", {
   rng <- .Random.seed
   for (args in cases) {
     control <- if (args$h0 == "vmf") {
-      list(derivative_grid_size = 17L, derivative_method = "quadrature")
+      list(derivative_grid_size = 17L)
     } else {
       args$kappa <- 3
       list(derivative_grid_size = 33L)

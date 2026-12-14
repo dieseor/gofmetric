@@ -38,7 +38,6 @@ new_model_spec <- function(name, fit_theta, distance_matrix, profile_eval,
     distance_matrix = distance_matrix,
     profile_eval = profile_eval,
     normalize_data = normalize_data,
-    observation_at = observation_at,
     # Profiles at the sample points with the radii in the rows of
     # distance_matrix
     sample_profile_matrix_eval = function(data, distance_matrix, theta,
