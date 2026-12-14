@@ -13,8 +13,8 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   statistics <- intersect(c("ks", "cvm"), statistics)
   progress <- isTRUE(control$progress_bar)
   # Use the optim options of the observed fit (the refit options are set
-  # below). The fits read control[["optim"]] because control$optim would
-  # partially match optim_control.
+  # below). Use control[["optim"]] in the fits to avoid accidentally reading
+  # optim_control when optim is absent.
   control$optim <- control$optim_control$observed
   data <- spec$normalize_data(data, control)
 
@@ -38,8 +38,8 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   n <- nrow(prep$order_matrix)
 
   ## Bootstrap
-  # Auxiliary draws without their own seed continue the RNG stream of the
-  # multipliers
+  # Unless a separate seed is supplied, draw the auxiliary sample after the
+  # multipliers using the same random number sequence
   if (!is.null(seed)) {
     set.seed(seed)
   }
@@ -77,9 +77,10 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   scale_factor <- multiplier$mean / multiplier$sd
 
   # Bootstrap statistics, either fast (one fit, blocks of 100 replicates) or
-  # re-estimated (one fit per replicate; one block per worker, or about eight
-  # per worker with a progress bar so that it moves). The option
-  # gofmetric.chunk_size lets the tests force several blocks.
+  # re-estimated (one fit per replicate, one block per worker). Use smaller
+  # blocks when displaying a progress bar to allow more frequent updates
+  # (about eight per worker). The option gofmetric.chunk_size lets the tests
+  # force several blocks.
   if (use_fast) {
     fast_prep <- spec$fast_multiplier_prepare(data, theta_hat, control)
     # KS and CvM share one pass over the sorted sample distances
@@ -205,7 +206,7 @@ sort_distance_matrix_rows <- function(distance_matrix, ties = TRUE) {
        tie_end_matrix = tie_end_matrix)
 }
 
-# Run a worker on one block, returning an error instead of throwing it
+# Run one block and capture any errors for reporting
 run_checked_block <- function(job, worker, state) {
   tryCatch(list(value = worker(job, state)), error = identity)
 }
@@ -297,11 +298,8 @@ map_checked_blocks <- function(blocks, worker, n_cores, label,
   results
 }
 
-# Observed KS and CvM statistics on the sample grid: balls centered at the
-# sample points with the observed distances as radii. The light preparation
-# of the fast bootstrap works by blocks of 64 centers (in parallel with
-# n_cores), so the n x n profiles are only stored with keep_profiles. The full
-# preparation keeps the ranks and profiles used by re-estimation.
+# Compute the observed test statistics and prepare the quantities needed for
+# the bootstrap
 prep_sample_obs <- function(data, spec, theta_hat, control, light,
                             keep_profiles, n_cores) {
   distance_matrix <- spec$distance_matrix(data, data, control)
@@ -313,6 +311,7 @@ prep_sample_obs <- function(data, spec, theta_hat, control, light,
   }
   unsort <- function(x) replace(x, unsorted, x)
 
+  # Full preparation: keep the ranks and profiles used by re-estimation
   if (!light) {
     rank_matrix <- unsort(prep$tie_end_matrix)
     empirical_profile <- rank_matrix / n
@@ -329,6 +328,9 @@ prep_sample_obs <- function(data, spec, theta_hat, control, light,
     )))
   }
 
+  # Light preparation of the fast bootstrap: process blocks of 64 centers (in
+  # parallel with n_cores) and store the n x n profiles only with
+  # keep_profiles
   evaluate <- spec$sample_profile_sorted_block(data, theta_hat, control)
   row_blocks <- split(seq_len(n), ceiling(seq_len(n) / 64L))
   state <- list(evaluate = evaluate, radii = prep$sorted_distance_matrix,
@@ -345,7 +347,7 @@ prep_sample_obs <- function(data, spec, theta_hat, control, light,
   prep
 }
 
-# Compute the observed KS and CvM contributions of one block of sample centers
+# Compute the block maximum and sum of squares of the observed process
 run_observed_block <- function(rows, state) {
   theoretical <- state$evaluate(state$radii, rows)
   process <- sqrt(state$n) *
@@ -353,9 +355,10 @@ run_observed_block <- function(rows, state) {
   list(ks = max(abs(process)), cvm_sum = sum(process^2),
        theoretical = if (state$keep_profiles) theoretical)
 }
-# Weighted empirical profiles at the sample points: running sums of `weights`
-# along the distance order of each row, read at the ranks. The running sum
-# goes column by column, as cumsum would accumulate in long double.
+# Evaluate the empirical distance profiles using the bootstrap weights: running
+# sums of `weights` along the distance order of each row, read at the ranks.
+# The running sum goes column by column, as cumsum would accumulate in long
+# double.
 weighted_sample_profile_rows <- function(order_matrix, rank_matrix, weights) {
   n <- ncol(order_matrix)
   cumulative <- matrix(weights[order_matrix], nrow = nrow(order_matrix))
