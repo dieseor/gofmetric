@@ -3,8 +3,6 @@ normalize_vmf_data <- function(data, control = list(), common_radius = TRUE) {
   normalize_unit_matrix(data, "vMF data", min_ncol = 2L,
                            common_radius = common_radius)
 }
-# First canonical unit vector, the direction used when none is defined
-default_unit_vector <- function(dim) c(1, numeric(dim - 1L))
 # Check a vMF parameter list(mu, kappa) and add the natural parameter
 # xi = kappa mu
 normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
@@ -70,18 +68,18 @@ fit_vmf_theta <- function(data, weights = NULL, null,
   if (is.null(weights)) {
     xi_hat <- as.vector(movMF::movMF(data, k = 1)$theta[1, ])
     kappa_hat <- sqrt(sum(xi_hat^2))
-    mu_hat <- if (kappa_hat > 0) xi_hat else default_unit_vector(ncol(data))
+    mu_hat <- if (kappa_hat > 0) xi_hat else c(1, numeric(ncol(data) - 1L))
     return(normalize_vmf_theta(list(mu = mu_hat, kappa = kappa_hat),
                                ambient_dim = ncol(data)))
   }
 
-  # movMF has no observation weights, so solve the weighted MLE equation.
+  # Compute the weighted MLE directly, since movMF does not implement it.
   prob_weights <- normalize_probability_weights(weights)
   resultant <- colSums(data * prob_weights)
   r_bar <- sqrt(sum(resultant^2))
 
   if (r_bar <= 1e-12) {
-    mu_hat <- default_unit_vector(ncol(data))
+    mu_hat <- c(1, numeric(ncol(data) - 1L))
     kappa_hat <- 0
   } else {
     mu_hat <- resultant / r_bar
@@ -227,11 +225,8 @@ fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
   }
   normalize_vmf_theta(list(mu = resultant, kappa = kappa), ncol(data))
 }
-# Compute the scores, Fisher information and profile derivatives for the fast
-# multiplier bootstrap in the tangent coordinates v at mu, where xi = kappa
-# mu(v) has Jacobian P = kappa B. The scores and the information use the fixed
-# kappa itself: recomputing it from xi, as the vMF preparation does, drifts and
-# can overflow besselI for kappa near 1e5.
+# Compute the scores, Fisher information and profile derivatives in tangent
+# coordinates, using the Jacobian P = kappa B.
 prep_vmf_fixed_kappa_fast <- function(data, theta_hat, control,
                                       distance_type) {
   B <- vmf_fixed_kappa_tangent_basis(theta_hat$mu)
@@ -263,8 +258,8 @@ make_vmf_fixed_kappa_spec <- function(kappa, distance_type = "chordal") {
     }
   ))
 }
-# Quantities of the projected density at omega: a = xi'omega,
-# b = sqrt(kappa^2 - a^2) and the normalizing constant
+# Precompute the quantities needed to evaluate the projected density at a given
+# center.
 vmf_projected_density_canonical_state <- function(xi, omega) {
   xi <- as.numeric(xi)
   omega <- as.numeric(omega)
@@ -347,7 +342,7 @@ profile_vmf <- function(
 
   t <- t_values[inside]
   if (length(mu) == 2L) {
-    # On S^1, work with chordal radii
+    # Adjust the radius according to the distance type.
     if (distance_type == "geodesic") t <- sqrt(pmax(0, 2 * (1 - cos(t))))
     cdf_object <- cdf_object %||% build_vmf_s1_cdf(mu, kappa)
     profile[inside] <- profile_vmf_s1_chordal(omega, t, cdf_object)
@@ -375,8 +370,8 @@ bessel_ratio_over_u <- function(u, q) {
   }
   output
 }
-# Profile on the circle and its derivative in xi, by Gauss-Legendre panels on a
-# grid concentrated at the mode
+# Compute the circular distance profile and its derivative by Gauss–Legendre
+# quadrature, using a finer grid near the mode.
 vmf_s1_profile_and_deriv_xi <- function(omega, xi, t_values, distance_type,
                                         grid_size) {
   omega <- omega / sqrt(sum(omega^2))
@@ -398,8 +393,8 @@ vmf_s1_profile_and_deriv_xi <- function(omega, xi, t_values, distance_type,
   integrate_panels <- function(lower, upper) {
     width <- (upper - lower) / 2
     u <- rep(lower + width, each = 8L) + as.vector(outer(rule$nodes, width))
-    # After s = cos(u), the two conditional points on S^0 contribute
-    # their ordinary angular densities. The half-angle form avoids cancellation.
+    # Account for both angles u and -u associated with the projection
+    # s = cos(u).
     density <- (exp(-2 * (sqrt(kappa) * sin((u - mean_angle) / 2))^2) +
       exp(-2 * (sqrt(kappa) * sin((u + mean_angle) / 2))^2)) / normalizer
     # b*C(s) = sin(u)*tanh(b*sin(u)), including at a zero tangential projection.
@@ -412,12 +407,9 @@ vmf_s1_profile_and_deriv_xi <- function(omega, xi, t_values, distance_type,
       panel_sum(weighted * (tangent_mean - mean_basis[2L]))
     )
   }
-  # Integrate over each panel and accumulate from 0 and from pi
+  # Accumulate the integrals.
   panels <- integrate_panels(grid[-grid_size], grid[-1L])
-  reverse_order <- rev(seq_len(nrow(panels)))
   left <- rbind(0, apply(panels, 2L, cumsum))
-  right <- rbind(apply(panels[reverse_order, , drop = FALSE], 2L,
-                       cumsum)[reverse_order, ], 0)
 
   diameter <- sphere_diameter(distance_type)
   cdf <- as.numeric(t_values >= diameter)
@@ -428,14 +420,6 @@ vmf_s1_profile_and_deriv_xi <- function(omega, xi, t_values, distance_type,
     u <- if (distance_type == "geodesic") t else s1_chordal_half_width(t)
     i <- pmin(findInterval(u, grid), grid_size - 1L)
     integral <- left[i, , drop = FALSE] + integrate_panels(grid[i], u)
-    use_tail <- integral[, 1L] > 0.5
-    if (any(use_tail)) {
-      end <- i[use_tail] + 1L
-      tail <- right[end, , drop = FALSE] +
-        integrate_panels(u[use_tail], grid[end])
-      # The integral of the score over the full circle is zero.
-      integral[use_tail, ] <- cbind(1 - tail[, 1L], -tail[, -1L, drop = FALSE])
-    }
     cdf[inside] <- integral[, 1L]
     derivative[inside, ] <- integral[, -1L, drop = FALSE] %*%
       rbind(omega, tangent)
@@ -462,8 +446,7 @@ vmf_profile_and_deriv_xi <- function(
   projected <- vmf_projected_density_canonical(s_grid, state)
   density <- projected$density
   C <- projected$one_minus_s2 * bessel_ratio_over_u(projected$u, state$q)
-  # Moments over the caps {s >= threshold}: the totals, at s = 1, minus the
-  # moments below
+  # Compute the moments over the spherical caps using their complements.
   diameter <- sphere_diameter(distance_type)
   threshold <- sphere_distance_to_dot_threshold(pmin(t_values, diameter),
                                                 distance_type)
@@ -475,7 +458,7 @@ vmf_profile_and_deriv_xi <- function(
   mu <- if (state$kappa > 0) {
     xi / state$kappa
   } else {
-    default_unit_vector(state$q + 1L)
+    c(1, numeric(state$q))
   }
   derivative <- outer(upper[, 2L] - state$a * upper[, 3L], state$omega) +
     outer(state$kappa * upper[, 3L] - A_q(state$kappa, state$q) * upper[, 1L],
