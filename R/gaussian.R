@@ -162,11 +162,20 @@ normalize_normal_theta <- function(theta) {
 
   list(mu = mu, sigma = sigma)
 }
+# A rounded weighted mean can leave a nonzero residual on a constant sample.
+constant_gaussian_sample <- function(x, weights) {
+  positive <- weights > 0
+  if (is.null(dim(x))) return(all(x[positive] == x[which.max(weights)]))
+  all(t(x[positive, , drop = FALSE]) == x[which.max(weights), ])
+}
 fit_normal_theta <- function(data, weights = NULL, null, unknown_param) {
   if (null$type == "simple") {
     return(normalize_normal_theta(null$theta))
   }
   prob_weights <- probability_weights(weights, length(data))
+  if (unknown_param == "both" && constant_gaussian_sample(data, prob_weights)) {
+    stop("Normal sigma must be strictly positive.")
+  }
   fixed <- null$fixed %||% list()
   mu <- if (unknown_param == "sigma") as.numeric(fixed[["mu"]]) else
     sum(prob_weights * data)
@@ -241,6 +250,9 @@ fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list
     ))
   }
   prob_weights <- probability_weights(weights, nrow(x))
+  if (constant_gaussian_sample(x, prob_weights)) {
+    stop("Normal-sigma-Id sigma must be strictly positive.")
+  }
   mu_hat <- colSums(x * prob_weights)
   z <- sweep(x, 2L, mu_hat, FUN = "-")
   sigma2_hat <- sum(prob_weights * rowSums(z^2)) / ncol(x)
@@ -300,6 +312,7 @@ normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
     stop(label, " theta has incompatible dimension.")
   }
 
+  if (is.null(Sigma)) stop(label, " theta requires Sigma.")
   Sigma <- as.matrix(Sigma)
   if (!all(dim(Sigma) == c(ambient_dim, ambient_dim))) {
     stop(label, " theta requires a square covariance matrix Sigma.")
@@ -330,6 +343,10 @@ fit_mvnormal_theta <- function(data, weights = NULL, null,
     return(normalize_mvnormal_theta(null$theta, ncol(data), label))
   }
   prob_weights <- probability_weights(weights, nrow(data))
+  if (unknown_param == "both" && ncol(data) == 1L &&
+      constant_gaussian_sample(data, prob_weights)) {
+    stop(label, " covariance Sigma must be positive definite.", call. = FALSE)
+  }
   fixed <- null$fixed %||% list()
   mu <- if (unknown_param == "sigma") as.numeric(fixed[["mu"]]) else
     colSums(data * prob_weights)

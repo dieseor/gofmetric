@@ -105,7 +105,9 @@ test_that("a Gaussian fit requires positive dispersion in its free directions", 
   x <- rbind(c(0, 0), c(1, 0), c(0, 1))
   expect_error(gof_test(x, "mvnormal", list(mu = c(0, 0), Sigma = diag(c(1, 0)))),
                "positive definite")
-  expect_error(gof_test(rep(4, 3), "normal"), "strictly positive")
+  expect_error(gof_test(rep(0.1, 5), "normal"), "strictly positive")
+  expect_error(gof_test(matrix(0.1, 5, 2), "normal_sigma_Id"), "strictly positive")
+  expect_error(gof_test(matrix(0.1, 5, 1), "mvnormal"), "positive definite")
   m <- list(generator = function(n) c(1, 0, 0), mean = 1, sd = 1)
   refit <- function(x, model, ...) {
     gof_test(x, model, bootstrap = "reestimated", multipliers = m, B = 1, ...)
