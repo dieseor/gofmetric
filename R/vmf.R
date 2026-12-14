@@ -4,8 +4,8 @@ normalize_vmf_data <- function(data, control = list(), common_radius = TRUE) {
 }
 default_unit_vector <- function(dim) c(1, numeric(dim - 1L))
 normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
-  if (is.list(theta) && !is.null(theta$xi)) {
-    theta <- theta$xi
+  if (is.list(theta) && !is.null(theta[["xi"]])) {
+    theta <- theta[["xi"]]
   }
 
   if (is.numeric(theta) && !is.list(theta)) {
@@ -18,6 +18,9 @@ normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
     }
 
     kappa <- sqrt(sum(xi^2))
+    if (!is.finite(kappa) || (kappa == 0 && any(xi != 0))) {
+      stop("vMF xi has an unrepresentable norm.")
+    }
     mu <- if (kappa > 0) {
       xi / kappa
     } else {
@@ -29,8 +32,8 @@ normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
            "kappa.")
     }
 
-    mu <- as.numeric(theta$mu)
-    kappa <- as.numeric(theta$kappa)
+    mu <- as.numeric(theta[["mu"]])
+    kappa <- as.numeric(theta[["kappa"]])
 
     if (length(mu) < 2L || any(!is.finite(mu))) {
       stop("vMF theta requires a finite vector mu of length at least 2.")
@@ -40,7 +43,7 @@ normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
     }
 
     mu_norm <- sqrt(sum(mu^2))
-    if (mu_norm <= 0) {
+    if (!is.finite(mu_norm) || mu_norm <= 0) {
       stop("vMF theta requires mu with strictly positive norm.")
     }
 
@@ -61,12 +64,12 @@ normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
 }
 solve_vmf_kappa_from_rbar <- function(r_bar, q) {
   if (r_bar <= 1e-10) return(0)
-  if (r_bar >= 1 - 1e-10) return(1e6)
+  if (r_bar >= 1) stop("No finite vMF concentration MLE.")
   objective <- function(kappa) A_q(kappa, q) - r_bar
   upper <- 1
   while (objective(upper) < 0) {
-    if (upper >= 1e6) return(1e6)
-    upper <- upper * 2
+    if (upper >= 1e6) stop("Could not bracket the vMF concentration MLE.")
+    upper <- min(2 * upper, 1e6)
   }
   uniroot(objective, interval = c(0, upper), tol = 1e-10)$root
 }
@@ -217,13 +220,13 @@ fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
                                       control = list(), kappa) {
   if (null$type == "simple") {
     theta <- if (is.list(null$theta)) null$theta else list(mu = null$theta)
-    if (!is.null(theta$kappa) &&
-        abs(vmf_fixed_kappa_validate(theta$kappa) - kappa) >
+    if (!is.null(theta[["kappa"]]) &&
+        abs(vmf_fixed_kappa_validate(theta[["kappa"]]) - kappa) >
           1e-12 * max(1, kappa)) {
       stop("theta$kappa is inconsistent with the fixed concentration ",
            "argument kappa.", call. = FALSE)
     }
-    return(normalize_vmf_theta(list(mu = theta$mu, kappa = kappa),
+    return(normalize_vmf_theta(list(mu = theta[["mu"]], kappa = kappa),
                                ncol(data)))
   }
   resultant <- colSums(data * probability_weights(weights, nrow(data)))
@@ -317,10 +320,7 @@ build_vmf_s1_cdf <- function(mu, kappa, n_grid = 16385) {
 }
 # Probability of the arcs in the rows of `segments`, (start, end) angles
 vmf_s1_segments_probability <- function(segments, cdf_object) {
-  phi <- wrap_angle_2pi(segments)
-  # A positive angle that wraps to 0 is the full turn
-  phi[phi < 1e-12 & segments > 0] <- 2 * pi
-  cdf <- matrix(approx(cdf_object$phi, cdf_object$cdf, phi, rule = 2,
+  cdf <- matrix(approx(cdf_object$phi, cdf_object$cdf, segments, rule = 2,
                        ties = "ordered")$y, ncol = 2L)
   sum(cdf[, 2L] - cdf[, 1L])
 }

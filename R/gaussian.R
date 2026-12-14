@@ -167,8 +167,8 @@ normalize_normal_theta <- function(theta) {
     stop("Normal theta must be a list with entries mu and sigma.")
   }
 
-  mu <- as.numeric(theta$mu)
-  sigma <- as.numeric(theta$sigma)
+  mu <- as.numeric(theta[["mu"]])
+  sigma <- as.numeric(theta[["sigma"]])
 
   if (length(mu) != 1L || !is.finite(mu)) {
     stop("Normal theta requires a finite scalar mu.")
@@ -240,11 +240,11 @@ normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL) {
   if (!is.list(theta)) {
     stop("Normal-sigma-Id theta must be a list containing mu and sigma.")
   }
-  sigma <- as.numeric(theta$sigma)
+  sigma <- as.numeric(theta[["sigma"]])
   if (length(sigma) != 1L || !is.finite(sigma) || sigma <= 0) {
     stop("Normal-sigma-Id sigma must be a strictly positive finite scalar.")
   }
-  mu <- as.numeric(theta$mu)
+  mu <- as.numeric(theta[["mu"]])
   base <- normalize_mvnormal_theta(
     list(mu = mu, Sigma = diag(sigma^2, length(mu))), ambient_dim,
     "Normal-sigma-Id")
@@ -313,8 +313,8 @@ normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
     stop(label, " theta must be a list containing mu and Sigma.")
   }
 
-  mu <- as.numeric(theta$mu)
-  Sigma <- theta$Sigma
+  mu <- as.numeric(theta[["mu"]])
+  Sigma <- theta[["Sigma"]]
   ambient_dim <- ambient_dim %||% length(mu)
 
   if (length(mu) == 0L || any(!is.finite(mu))) {
@@ -403,8 +403,8 @@ normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL,
     stop("Restricted-spiked normal theta must be a list containing theta ",
          "and lambda.")
   }
-  theta_vector <- as.numeric(theta$theta)
-  lambda <- as.numeric(theta$lambda)
+  theta_vector <- as.numeric(theta[["theta"]])
+  lambda <- as.numeric(theta[["lambda"]])
   if (length(lambda) != 1L || !is.finite(lambda) || lambda < 0 ||
       (lambda == 0 && !allow_boundary)) {
     stop("Restricted-spiked normal lambda must be a strictly positive ",

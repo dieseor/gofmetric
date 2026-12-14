@@ -133,3 +133,14 @@ test_that("spherical time mixture KS and CvM agree for list and matrix inputs", 
                tolerance = 1e-12)
   expect_equal(from_list$inference, from_matrix$inference, tolerance = 1e-12)
 })
+
+test_that("automatic starts work with four times and a single hemisphere", {
+  u <- c(.1, .2, .6, .9)
+  starts <- spherical_time_temporal_start_betas(u)
+  expect_true(all(is.finite(unlist(starts))))
+  z <- c(.7, .6, .4, .3)
+  x <- cbind(sqrt(1 - z^2), 0, z)
+  north <- spherical_time_spatial_initial_gamma(x, u)
+  expect_true(all(is.finite(unlist(north))))
+  expect_identical(spherical_time_spatial_initial_gamma(-x, u), north)
+})

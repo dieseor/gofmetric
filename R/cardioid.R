@@ -5,17 +5,17 @@ normalize_cardioid_theta <- function(theta, k, ambient_dim) {
     stop("Cardioid theta must be a list containing mu and rho.")
   }
 
-  if (!is.null(theta$k) && !isTRUE(theta$k == k)) {
+  if (!is.null(theta[["k"]]) && !isTRUE(theta[["k"]] == k)) {
     stop("theta$k is inconsistent with the cardioid argument k.",
          call. = FALSE)
   }
   rho_lower <- cardioid_rho_lower(k)
-  rho <- as.numeric(theta$rho)
+  rho <- as.numeric(theta[["rho"]])
   if (length(rho) != 1L || !is.finite(rho) || rho < rho_lower || rho > 1) {
     stop(sprintf("Cardioid theta requires rho in [%g, 1] for k = %d.",
                  rho_lower, as.integer(k)))
   }
-  mu <- normalize_unit_vector(theta$mu, arg_name = "mu", min_length = 2L)
+  mu <- normalize_unit_vector(theta[["mu"]], arg_name = "mu", min_length = 2L)
   if (length(mu) != ambient_dim) {
     stop("Cardioid theta has incompatible ambient dimension.")
   }

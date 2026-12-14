@@ -202,3 +202,11 @@ test_that("actual fallbacks retain the ordered bootstrap refits when requested",
     }
   }
 })
+
+test_that("simple parameters have exact names and a single compatible direction", {
+  expect_error(gof_test(1:4, "normal", list(mu_wrong = 0, sigma = 1)), "mu")
+  x <- cbind(cosh(0:2), sinh(0:2), 0)
+  for (mu in list(x, c(1, 0, 0, 0, 0))) {
+    expect_error(gof_test(x, "hvmf", list(mu = mu, kappa = 2)), "one direction")
+  }
+})

@@ -160,7 +160,7 @@ normalize_logistic_gaussian_ar1_theta <- function(theta, ilr_dim = NULL) {
   if (!is.list(theta)) {
     stop("Logistic-Gaussian AR(1) theta must contain mu_ilr and rho.")
   }
-  rho <- as.numeric(theta$rho)
+  rho <- as.numeric(theta[["rho"]])
   if (length(rho) != 1L || !is.finite(rho) || abs(rho) >= 1) {
     stop("Logistic-Gaussian AR(1) rho must lie in (-1, 1).")
   }

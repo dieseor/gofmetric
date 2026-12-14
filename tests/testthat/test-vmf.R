@@ -277,3 +277,17 @@ test_that("vMF profiles match a closed-form cap and a direct integral on S5", {
   current <- profile_vmf(omega, mu, 10, radii, "geodesic")
   expect_equal(current, reference, tolerance = 2e-9)
 })
+
+test_that("circular profiles respect both ends of the angular CDF", {
+  x <- rbind(c(1, 0), c(0, 1), c(-1, 0), c(0, -1))
+  for (metric in c("geodesic", "chordal")) {
+    fit <- gof_test(x, "vmf", c(1, 0), distance_type = metric, B = 2, seed = 1,
+                    keep = list(observed_profiles = TRUE))
+    F <- fit$observed$ks$theoretical_profile
+    expect_equal(F[2, ], c(.5, 0, .5, 1), tolerance = 1e-7)
+    expect_equal(F[1, 2] + F[3, 2], 1, tolerance = 1e-7)
+  }
+  expect_error(solve_vmf_kappa_from_rbar(1, 2), "finite")
+  expect_error(solve_vmf_kappa_from_rbar(1 - 1e-11, 2), "bracket")
+  expect_error(normalize_vmf_theta(list(mu = c(1e200, 0), kappa = 1)), "norm")
+})

@@ -1,14 +1,18 @@
-normalize_hvmf_theta <- function(theta) {
+normalize_hvmf_theta <- function(theta, ambient_dim = NULL) {
   if (!is.list(theta)) {
     stop("HvMF theta must be a list containing mu and kappa.")
   }
 
-  mu <- theta$mu
-  kappa <- as.numeric(theta$kappa)
+  mu <- theta[["mu"]]
+  kappa <- as.numeric(theta[["kappa"]])
 
   # mu is scaled onto the unit hyperboloid, as the data are
   mu_matrix <- normalize_hvmf_hq_data(mu, common_scale = TRUE)
-  mu <- as.numeric(mu_matrix[1L, , drop = TRUE])
+  if (nrow(mu_matrix) != 1L ||
+      (!is.null(ambient_dim) && ncol(mu_matrix) != ambient_dim)) {
+    stop("HvMF theta requires one direction matching the data dimension.")
+  }
+  mu <- as.numeric(mu_matrix)
   q <- length(mu) - 1L
 
   if (length(kappa) != 1L || !is.finite(kappa) || kappa <= 0) {
@@ -23,7 +27,7 @@ fit_hvmf_theta <- function(data, weights = NULL, null,
     null$theta
   } else {
     hvmf_mle_hq(data, weights = weights)
-  })
+  }, ncol(data))
 }
 # Quadrature unless control$derivative_method asks for score Monte Carlo
 prep_hvmf_fast <- function(data, theta_hat, control) {
@@ -309,11 +313,7 @@ rhvmf_polar <- local({
 })
 
 normalize_hvmf_hq_data <- function(data, common_scale = FALSE) {
-  if (is.vector(data)) {
-    data <- matrix(data, nrow = 1L)
-  } else {
-    data <- as.matrix(data)
-  }
+  data <- as_row_matrix(data)
 
   if (nrow(data) == 0L || ncol(data) < 3L) {
     stop("data must be a non-empty n x (q + 1) matrix with q >= 2.")

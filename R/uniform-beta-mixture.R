@@ -53,10 +53,10 @@ normalize_uniform_beta_mixture_theta <- function(theta) {
   if (!is.list(theta)) {
     stop("Uniform-beta-mixture theta must be a list.")
   }
-  mu <- normalize_unit_vector(theta$mu, arg_name = "mu", min_length = 3L)
-  weight_uniform <- as.numeric(theta$weight_uniform)
-  alpha <- as.numeric(theta$alpha)
-  beta <- as.numeric(theta$beta)
+  mu <- normalize_unit_vector(theta[["mu"]], arg_name = "mu", min_length = 3L)
+  weight_uniform <- as.numeric(theta[["weight_uniform"]])
+  alpha <- as.numeric(theta[["alpha"]])
+  beta <- as.numeric(theta[["beta"]])
   if (length(mu) != 3L) {
     stop("Uniform-beta-mixture theta has incompatible ambient dimension.")
   }

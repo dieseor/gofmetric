@@ -291,8 +291,8 @@ mvnormal_quadform_mc_cdf <- function(q, canonical, control) {
   })
   set.seed(20260725L, kind = "Mersenne-Twister")
   alpha <- 1 - 0.95
-  n_total <- 0L
-  successes <- integer(length(q))
+  n_total <- 0
+  successes <- numeric(length(q))
   repeat {
     draws <- numeric(batch)
     for (j in seq_along(canonical$lambda)) {

@@ -3,7 +3,7 @@
 stm_shape_lower <- 1e-6
 
 normalize_spherical_time_spec_data <- function(data, common_radius = FALSE) {
-  if (!is.list(data) || is.null(data$x) || is.null(data$s)) {
+  if (!is.list(data) || is.null(data[["x"]]) || is.null(data[["s"]])) {
     mat <- as.matrix(data)
     if (ncol(mat) != 4L) {
       stop("Spherical time mixture data must be a matrix with four columns ",
@@ -12,8 +12,8 @@ normalize_spherical_time_spec_data <- function(data, common_radius = FALSE) {
     data <- list(x = mat[, 1:3, drop = FALSE], s = mat[, 4L])
   }
 
-  x <- normalize_s2_data(data$x, common_radius = common_radius)
-  s <- data$s
+  x <- normalize_s2_data(data[["x"]], common_radius = common_radius)
+  s <- data[["s"]]
   if (!is.numeric(s) || length(s) != nrow(x) ||
       any(!is.finite(s)) || any(s <= 0 | s >= 1)) {
     stop("s must contain one finite value in (0, 1) for each row of x.")
@@ -354,7 +354,7 @@ spherical_time_temporal_start_betas <- function(s) {
   candidates <- list()
   for (split_prob in c(0.2, 0.35, 0.5, 0.65, 0.8)) {
     group1 <- s <= quantile(s, probs = split_prob, names = FALSE)
-    if (all(group1)) next
+    if (sum(group1) < 2L || sum(!group1) < 2L) next
     comp1 <- moment_match(s[group1])
     comp2 <- moment_match(s[!group1])
     candidates[[length(candidates) + 1L]] <- spherical_time_temporal_canonicalize_beta(list(
@@ -391,8 +391,12 @@ spherical_time_spatial_initial_gamma <- function(x, u) {
     c(a = start, b = min(max(end, s2_nu_eps * 2), start - 0.01) - start)
   }
 
-  north <- path_start(z[z >= 0], early[z >= 0], late[z >= 0])
-  south <- path_start(-z[z < 0], early[z < 0], late[z < 0])
+  if (all(z >= 0) || all(z < 0)) {
+    north <- south <- path_start(abs(z), early, late)
+  } else {
+    north <- path_start(z[z >= 0], early[z >= 0], late[z >= 0])
+    south <- path_start(-z[z < 0], early[z < 0], late[z < 0])
+  }
   fitted_mean <- ifelse(z >= 0, north[["a"]] + north[["b"]] * u,
                         -(south[["a"]] + south[["b"]] * u))
   variance <- var(z - fitted_mean)

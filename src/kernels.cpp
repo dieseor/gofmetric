@@ -242,7 +242,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
             ((running[static_cast<std::size_t>(rep)] - correction_column[rep]) /
              root_n);
           const double absolute_process = std::abs(process);
-          if (absolute_process > ks[rep]) {
+          if (absolute_process > ks[rep] || std::isnan(absolute_process)) {
             ks[rep] = absolute_process;
           }
           center_cvm_sum[static_cast<std::size_t>(rep)] += process * process;

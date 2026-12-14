@@ -2,7 +2,7 @@
 
 sphere_distance_matrix_normalized <- function(data, centers, distance_type) {
   dot_products <- pmax(pmin(data %*% t(centers), 1), -1)
-  if (identical(distance_type, "chordal")) {
+  if (distance_type == "chordal") {
     sqrt(2 * (1 - dot_products))
   } else {
     acos(dot_products)
@@ -10,7 +10,7 @@ sphere_distance_matrix_normalized <- function(data, centers, distance_type) {
 }
 # Diameter of the unit sphere: pi (geodesic) or 2 (chordal)
 sphere_diameter <- function(distance_type) {
-  if (identical(distance_type, "geodesic")) pi else 2
+  if (distance_type == "geodesic") pi else 2
 }
 sphere_distance_to_dot_threshold <- function(t, distance_type = "chordal") {
   threshold <- if (distance_type == "geodesic") cos(t) else 1 - t^2 / 2
@@ -30,11 +30,7 @@ normalize_unit_vector <- function(x, arg_name = "x", min_length = 3L) {
 }
 normalize_unit_matrix <- function(x, arg_name = "x", min_ncol = 3L,
                                      common_radius = FALSE) {
-  if (is.vector(x)) {
-    x <- matrix(x, nrow = 1L)
-  } else {
-    x <- as.matrix(x)
-  }
+  x <- as_row_matrix(x)
 
   if (nrow(x) == 0L || ncol(x) < min_ncol) {
     stop(sprintf("%s must be a non-empty matrix with at least %d columns.",

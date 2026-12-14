@@ -19,16 +19,16 @@ normalize_small_circle_theta <- function(theta) {
     stop("Small Circle theta must be a list containing mu, kappa and nu.")
   }
 
-  mu <- normalize_unit_vector(theta$mu, arg_name = "mu", min_length = 3L)
+  mu <- normalize_unit_vector(theta[["mu"]], arg_name = "mu", min_length = 3L)
   if (length(mu) != 3L) {
     stop("The Small Circle implementation currently supports only S^2, i.e. ",
          "mu of length 3.")
   }
-  kappa <- as.numeric(theta$kappa)
+  kappa <- as.numeric(theta[["kappa"]])
   if (length(kappa) != 1L || !is.finite(kappa) || kappa < 0) {
     stop("kappa must be a finite scalar in [0, Inf).")
   }
-  canonical <- small_circle_canonicalize_theta(mu, theta$nu)
+  canonical <- small_circle_canonicalize_theta(mu, theta[["nu"]])
 
   list(
     mu = canonical$mu,
