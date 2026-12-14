@@ -44,14 +44,15 @@ test_that("gof_test checks the null hypothesis", {
   expect_error(gof_test(x, "normal", null = list()), "Unknown name null")
   expect_error(gof_test(x, "normal", theta, fixed = list(mu = 0)), "either theta or fixed")
   expect_error(gof_test(x, "vmf", fixed = list(kappa = 3)), "fixed.*not supported")
-  expect_error(gof_test(diag(2), "vmf", list(xi = 1:2)), "numeric vector")
+  expect_error(gof_test(diag(2), "vmf", 1:2), "must be a list")
   s <- cbind(rbind(c(0, 0, 1), c(0, 1, 0), c(1, 0, 0)), c(.2, .5, .8))
   expect_error(gof_test(s, "spherical_time_mixture", bootstrap = "reestimated"),
                "requires.*fast")
   expect_error(gof_test(s, "spherical_time_mixture", theta = list()),
                "requires.*composite")
   v <- rbind(c(1, 0, 0), c(0, 1, 0), c(0, 0, 1), c(.6, .8, 0))
-  expect_error(gof_test(v, "vmf", theta = c(0, 0, 0, 3), B = 2L),
+  expect_error(gof_test(v, "vmf", theta = list(mu = c(0, 0, 0, 1), kappa = 3),
+                        B = 2L),
                "incompatible dimension")
   singular <- list(Sigma = diag(c(1, 1, 0)))
   expect_error(gof_test(cbind(x, x^2, x^3), "mvnormal", fixed = singular, B = 2L),

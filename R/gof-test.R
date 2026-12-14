@@ -107,8 +107,8 @@ infer_gof_unknown_param <- function(fixed, h0) {
 #' Under a simple null, the choice of bootstrap method is irrelevant. Under a
 #' composite null, \code{"reestimated"} re-estimates the parameters and
 #' evaluates the corresponding distance profiles in each bootstrap replicate.
-#' \code{"fast"} avoids both operations through a first-order correction
-#' computed only once. Re-estimation may be preferable when this correction
+#' \code{"fast"} avoids both operations through a first-order correction whose
+#' coefficients are computed only once. Re-estimation may be preferable when this correction
 #' is numerically unstable. \code{"fast"} switches to \code{"reestimated"},
 #' with a warning, for a cardioid fit with \eqn{|\rho| \le 10^{-8}} or a
 #' uniform--beta fit with a shape at most one.
@@ -131,8 +131,7 @@ infer_gof_unknown_param <- function(fixed, h0) {
 #'   \item{\code{"normal_sigma_Id"}}{\eqn{N_p(\mu,\sigma^2 I)}. Parameters
 #'   \code{mu}, \code{sigma}.}
 #'   \item{\code{"vmf"}}{von Mises--Fisher on \eqn{S^{p-1}}, \eqn{p \ge 2}.
-#'   Parameters \code{mu}, \code{kappa}, or the vector
-#'   \eqn{\kappa\mu}{kappa mu}.}
+#'   Parameters \code{mu}, \code{kappa}.}
 #'   \item{\code{"vmf_fixed_kappa"}}{von Mises--Fisher with known
 #'   \code{kappa}, passed through \code{...}. Parameter \code{mu}.}
 #'   \item{\code{"hvmf"}}{Hyperbolic von Mises--Fisher on the upper sheet of
@@ -222,8 +221,10 @@ infer_gof_unknown_param <- function(fixed, h0) {
 #'   \code{factr} (cardioid) or \code{reltol} (otherwise) of the observed fit
 #'   and of the bootstrap refits of composite \code{"cardioid"},
 #'   \code{"small_circle"}, \code{"uniform_beta_mixture"} and
-#'   \code{"spherical_time_mixture"} nulls. Uniform--beta refits default to
-#'   \code{maxit = 80} and \code{reltol = 1e-6}.}
+#'   \code{"spherical_time_mixture"} nulls. \code{refit} is not available for
+#'   \code{"spherical_time_mixture"} or the fast \code{"small_circle"}
+#'   bootstrap. Uniform--beta refits default to \code{maxit = 80} and
+#'   \code{reltol = 1e-6}.}
 #' }
 #' @author Diego Serrano
 #' @references

@@ -5,52 +5,29 @@ normalize_vmf_data <- function(data, control = list(), common_radius = TRUE) {
 }
 # First canonical unit vector, the direction used when none is defined
 default_unit_vector <- function(dim) c(1, numeric(dim - 1L))
-# Check a vMF parameter, given as xi = kappa mu or as list(mu, kappa), and
-# return both forms
+# Check a vMF parameter list(mu, kappa) and add the natural parameter
+# xi = kappa mu
 normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
-  if (is.numeric(theta) && !is.list(theta)) {
-    xi <- as.numeric(theta)
-    if (length(xi) < 2L) {
-      stop("vMF xi must have length at least 2.")
-    }
-    if (any(!is.finite(xi))) {
-      stop("vMF xi must be finite.")
-    }
-
-    kappa <- sqrt(sum(xi^2))
-    if (!is.finite(kappa) || (kappa == 0 && any(xi != 0))) {
-      stop("vMF xi has an unrepresentable norm.")
-    }
-    mu <- if (kappa > 0) {
-      xi / kappa
-    } else {
-      default_unit_vector(length(xi))
-    }
-  } else {
-    if (!is.list(theta)) {
-      stop("vMF theta must be either a xi vector or a list containing mu and ",
-           "kappa.")
-    }
-
-    if ("xi" %in% names(theta)) stop("Supply xi as a numeric vector.")
-    mu <- as.numeric(theta[["mu"]])
-    kappa <- as.numeric(theta[["kappa"]])
-
-    if (length(mu) < 2L || any(!is.finite(mu))) {
-      stop("vMF theta requires a finite vector mu of length at least 2.")
-    }
-    if (length(kappa) != 1L || !is.finite(kappa) || kappa < 0) {
-      stop("vMF theta requires a nonnegative finite scalar kappa.")
-    }
-
-    mu_norm <- sqrt(sum(mu^2))
-    if (!is.finite(mu_norm) || mu_norm <= 0) {
-      stop("vMF theta requires mu with strictly positive norm.")
-    }
-
-    mu <- mu / mu_norm
-    xi <- if (kappa > 0) kappa * mu else rep(0, length(mu))
+  if (!is.list(theta)) {
+    stop("vMF theta must be a list containing mu and kappa.")
   }
+  mu <- as.numeric(theta[["mu"]])
+  kappa <- as.numeric(theta[["kappa"]])
+
+  if (length(mu) < 2L || any(!is.finite(mu))) {
+    stop("vMF theta requires a finite vector mu of length at least 2.")
+  }
+  if (length(kappa) != 1L || !is.finite(kappa) || kappa < 0) {
+    stop("vMF theta requires a nonnegative finite scalar kappa.")
+  }
+
+  mu_norm <- sqrt(sum(mu^2))
+  if (!is.finite(mu_norm) || mu_norm <= 0) {
+    stop("vMF theta requires mu with strictly positive norm.")
+  }
+
+  mu <- mu / mu_norm
+  xi <- if (kappa > 0) kappa * mu else rep(0, length(mu))
 
   if (!is.null(ambient_dim) && length(mu) != ambient_dim) {
     stop("vMF theta has incompatible dimension.")
@@ -92,7 +69,10 @@ fit_vmf_theta <- function(data, weights = NULL, null,
 
   if (is.null(weights)) {
     xi_hat <- as.vector(movMF::movMF(data, k = 1)$theta[1, ])
-    return(normalize_vmf_theta(xi_hat, ambient_dim = ncol(data)))
+    kappa_hat <- sqrt(sum(xi_hat^2))
+    mu_hat <- if (kappa_hat > 0) xi_hat else default_unit_vector(ncol(data))
+    return(normalize_vmf_theta(list(mu = mu_hat, kappa = kappa_hat),
+                               ambient_dim = ncol(data)))
   }
 
   # movMF has no observation weights, so solve the weighted MLE equation.
@@ -228,7 +208,6 @@ fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
                                       control = list(), kappa) {
   if (null$type == "simple") {
     theta <- if (is.list(null$theta)) null$theta else list(mu = null$theta)
-    if ("xi" %in% names(theta)) stop("Supply mu for fixed-kappa vMF.")
     if (!is.null(theta[["kappa"]]) &&
         abs(vmf_fixed_kappa_validate(theta[["kappa"]]) - kappa) >
           1e-12 * max(1, kappa)) {
