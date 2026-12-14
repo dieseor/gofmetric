@@ -161,3 +161,23 @@ gauss_jacobi_normalized <- function(n, alpha, beta) {
   eig <- eigen(jacobi_matrix, symmetric = TRUE)
   list(nodes = rev(eig$values), weights = rev(eig$vectors[1L, ]^2))
 }
+
+# Stop unless x is TRUE or FALSE
+check_flag <- function(x, name) {
+  if (!isTRUE(x) && !isFALSE(x)) {
+    stop(name, " must be TRUE or FALSE.", call. = FALSE)
+  }
+}
+# Whether x is a single finite number
+is_finite_numeric_scalar <- function(x) {
+  is.numeric(x) && is.null(dim(x)) && length(x) == 1L && is.finite(x)
+}
+
+# Stop unless x is a single integer between lower and the largest integer
+check_integer_argument <- function(x, name, lower = 1L) {
+  if (!is_finite_numeric_scalar(x) || x < lower || x > .Machine$integer.max ||
+      x != trunc(x)) {
+    stop(name, " must be a single integer between ", lower, " and ",
+         .Machine$integer.max, ".", call. = FALSE)
+  }
+}

@@ -461,7 +461,8 @@ gof_test <- function(data,
   )
 
   ## Result
-  # Drop the spectral fields used internally from the parameters
+  # Remove the eigenvalues and eigenvectors used internally to evaluate the
+  # distance profiles
   internal <- c("eigenvalues_full", "eigenvectors_full")
   result$observed$theta_hat[internal] <- NULL
   class(result) <- c("gofmetric_test", class(result))
@@ -496,7 +497,8 @@ print.gofmetric_test <- function(x, ...) {
   invisible(x)
 }
 
-# Validate explicitly supplied options for the requested procedure.
+# Check that the control options are valid for the selected model and
+# bootstrap method
 check_gof_control <- function(control, h0, simple_null, bootstrap) {
   control <- Filter(Negate(is.null), control)
   if (!length(control)) return(invisible(NULL))
@@ -568,25 +570,5 @@ check_gof_control <- function(control, h0, simple_null, bootstrap) {
                                lower = 0L)
       }
     }
-  }
-}
-
-# Stop unless x is TRUE or FALSE
-check_flag <- function(x, name) {
-  if (!isTRUE(x) && !isFALSE(x)) {
-    stop(name, " must be TRUE or FALSE.", call. = FALSE)
-  }
-}
-# Whether x is a single finite number
-is_finite_numeric_scalar <- function(x) {
-  is.numeric(x) && is.null(dim(x)) && length(x) == 1L && is.finite(x)
-}
-
-# Stop unless x is a single integer between lower and the largest integer
-check_integer_argument <- function(x, name, lower = 1L) {
-  if (!is_finite_numeric_scalar(x) || x < lower || x > .Machine$integer.max ||
-      x != trunc(x)) {
-    stop(name, " must be a single integer between ", lower, " and ",
-         .Machine$integer.max, ".", call. = FALSE)
   }
 }
