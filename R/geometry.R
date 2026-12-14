@@ -14,8 +14,8 @@ sphere_distance_matrix_normalized <- function(data, centers, distance_type) {
 sphere_diameter <- function(distance_type) {
   if (distance_type == "geodesic") pi else 2
 }
-# Dot-product threshold matching the distance t, so that d(x, y) <= t when
-# x'y >= threshold
+# Express the distance condition d(x, y) <= t as a lower bound on the dot
+# product of two unit vectors.
 sphere_distance_to_dot_threshold <- function(t, distance_type = "chordal") {
   threshold <- if (distance_type == "geodesic") cos(t) else 1 - t^2 / 2
   pmin(pmax(threshold, -1), 1)
