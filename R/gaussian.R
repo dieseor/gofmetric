@@ -76,10 +76,7 @@ prep_restricted_gaussian_fast <- function(data, g, control, vhat_method,
   )
 }
 # Build the model spec shared by the multivariate normal and logistic Gaussian
-# models, using ilr coordinates for the latter. gauss(theta) gives the
-# parameter in the coordinates where the model is N(mu, Sigma), coords(data)
-# maps the data to those coordinates, and from_gauss maps auxiliary draws back
-# to the data space.
+# models, using ilr coordinates for the latter.
 make_gaussian_spec <- function(name, fit_theta, unknown_param,
                                gauss = identity, coords = as_row_matrix,
                                from_gauss = identity,
