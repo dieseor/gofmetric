@@ -25,7 +25,7 @@ test_that("cardioid rho domain depends on the parity of k", {
 
 test_that("weighted C2 MLE can select the negative rho branch", {
   set.seed(923)
-  x <- r_sph_car(n = 500L, mu = c(0, 0, 1), rho = -0.6, k = 2)
+  x <- sample_cardioid(n = 500L, mu = c(0, 0, 1), rho = -0.6, k = 2)
   fit <- cardioid_mle_weighted(x, k = 2)
 
   expect_lt(fit$rho, 0)
@@ -33,7 +33,7 @@ test_that("weighted C2 MLE can select the negative rho branch", {
 
 test_that("simple cardioid nulls use the external order", {
   set.seed(814)
-  x <- r_sph_car(12L, mu = c(0, 0, 1), rho = 0.35, k = 2L)
+  x <- sample_cardioid(12L, mu = c(0, 0, 1), rho = 0.35, k = 2L)
   run <- function(theta) gof_test(
     h0 = "cardioid", data = x, k = 2L,
     theta = theta, B = 5L, seed = 93L,
@@ -52,7 +52,7 @@ test_that("simple cardioid nulls use the external order", {
 })
 
 test_that("cardioid rho one uses the fast branch", {
-  x_card <- r_sph_car(12, mu = c(0, 0, 1), rho = 0.4, k = 2)
+  x_card <- sample_cardioid(12, mu = c(0, 0, 1), rho = 0.4, k = 2)
   spec_card <- make_cardioid_spec(k = 2, distance_type = "geodesic")
   fit <- spec_card$fit_theta
   spec_card$fit_theta <- function(data, weights, null, control) {
@@ -107,7 +107,7 @@ test_that("cardioid fast score matches finite differences of the log density", {
 
 test_that("the cardioid fast bootstrap supports orders above four", {
   set.seed(6)
-  x <- r_sph_car(40L, mu = c(0, 0, 1), rho = 0.6, k = 6L)
+  x <- sample_cardioid(40L, mu = c(0, 0, 1), rho = 0.6, k = 6L)
   result <- gof_test(x, "cardioid", k = 6L, B = 3L, seed = 1L,
                      control = list(derivative_mc_size = 500L))
   expect_identical(result$bootstrap$used, "fast")

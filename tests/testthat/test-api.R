@@ -154,7 +154,7 @@ test_that("actual fallbacks reproduce direct re-estimation", {
       statistics = c("ks", "cvm")
     ),
     uniform_beta_mixture = list(
-      data = r_sph_uniform_beta_mixture(16L, c(0, 0, 1), .2, 8, .65),
+      data = sample_uniform_beta_mixture(16L, c(0, 0, 1), .2, 8, .65),
       distance_type = "geodesic", statistics = "cvm",
       control = list(profile_l_max = 24L, profile_quad_n = 24L)
     )

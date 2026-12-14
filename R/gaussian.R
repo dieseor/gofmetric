@@ -91,8 +91,8 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
     # Evaluate the null distance profile at a single center
     profile_eval = function(omega, t, theta, control = list()) {
       g <- gauss(theta)
-      drop(evaluate_mvnorm_profile(matrix(g$mu - coords(omega)[1L, ], 1L),
-                                   matrix(t, 1L), g))
+      drop(profile_mvnormal(matrix(g$mu - coords(omega)[1L, ], 1L),
+                            matrix(t, 1L), g))
     },
     normalize_data = normalize_data,
     ...,
@@ -101,7 +101,7 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
     sample_profile_matrix_eval = function(data, distance_matrix, theta,
                                           control) {
       g <- gauss(theta)
-      evaluate_mvnorm_profile(t(g$mu - t(coords(data))), distance_matrix, g)
+      profile_mvnormal(t(g$mu - t(coords(data))), distance_matrix, g)
     },
     # Compute the observed and auxiliary scores and the Fisher information
     # correction for the fast multiplier bootstrap
@@ -223,12 +223,13 @@ make_normal_spec <- function(unknown_param) {
       abs(outer(data, as.numeric(omega), FUN = "-"))
     },
     profile_eval = function(omega, t, theta, control = list()) {
-      profile_normal(
-        omega = as.numeric(omega),
-        mu = theta$mu,
-        sigma = theta$sigma,
-        t_values = as.numeric(t)
-      )
+      omega <- as.numeric(omega)
+      t <- as.numeric(t)
+      result <- numeric(length(t))
+      valid_t <- t > 0
+      result[valid_t] <- pnorm((omega + t[valid_t] - theta$mu) / theta$sigma) -
+        pnorm((omega - t[valid_t] - theta$mu) / theta$sigma)
+      result
     },
     normalize_data = normalize_normal_data,
     observation_at = function(data, idx) data[[idx]],

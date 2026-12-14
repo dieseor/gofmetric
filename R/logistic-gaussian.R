@@ -1,4 +1,4 @@
-# Orthonormal basis of the clr hyperplane (Helmert contrasts)
+# Compute an orthonormal basis for the ilr transformation.
 logistic_gaussian_ilr_basis <- function(ambient_dim) {
   ambient_dim <- as.integer(ambient_dim)
   basis <- matrix(0, nrow = ambient_dim, ncol = ambient_dim - 1L)
@@ -196,8 +196,8 @@ fit_logistic_gaussian_ar1_rho_global <- function(
   centered,
   probability_weights
 ) {
-  # rho is searched in [-0.995, 0.995]: a bound is the estimate when no
-  # interior stationary root has a larger profile likelihood.
+  # Maximize the profile likelihood over [-0.995, 0.995], allowing boundary
+  # solutions.
   rho_bound <- 0.995
   m <- logistic_gaussian_ar1_loglik_moments(centered, probability_weights)
   # The stationary points of the profile likelihood are the roots of a cubic

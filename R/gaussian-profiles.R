@@ -122,7 +122,7 @@ mvnormal_quadform_cdf <- function(q, lambda, delta = rep(0, length(lambda))) {
 }
 # Evaluate the Gaussian distance profiles at the given centers and radii, using
 # the eigendecomposition of the covariance matrix.
-evaluate_mvnorm_profile <- function(shift_matrix, t_matrix, g) {
+profile_mvnormal <- function(shift_matrix, t_matrix, g) {
   nu <- shift_matrix %*% g$eigenvectors_full
   lambda <- g$eigenvalues_full
   output <- matrix(0, nrow(t_matrix), ncol(t_matrix))
@@ -130,13 +130,4 @@ evaluate_mvnorm_profile <- function(shift_matrix, t_matrix, g) {
     output[i, ] <- mvnormal_quadform_cdf(t_matrix[i, ]^2, lambda, nu[i, ]^2 / lambda)
   }
   pmin(pmax(output, 0), 1)
-}
-
-# Normal profile at the scalar center omega
-profile_normal <- function(omega, mu, sigma, t_values) {
-  result <- numeric(length(t_values))
-  valid_t <- t_values > 0
-  result[valid_t] <- pnorm((omega + t_values[valid_t] - mu) / sigma) -
-    pnorm((omega - t_values[valid_t] - mu) / sigma)
-  result
 }

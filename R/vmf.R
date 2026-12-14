@@ -99,7 +99,7 @@ prep_vmf_fast <- function(data, theta_hat, control, distance_type) {
   q <- theta_hat$q
   # Positive information matrix; the paper's V (expected score Jacobian) is
   # -Vhat
-  Vhat <- vmf_information(theta_hat$xi, q)
+  Vhat <- vmf_canonical_information(theta_hat$xi, q)
   grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
   list(
     S_obs = vmf_canonical_score_matrix(data, theta_hat$xi, q), Vhat = Vhat,
@@ -175,7 +175,7 @@ vmf_canonical_score_matrix <- function(x, xi, q) {
   return(x - rep(A_q_val * mu, each = nrow(x)))
 }
 # Fisher information of xi: minus the Jacobian of the mean score
-vmf_information <- function(xi, q) {
+vmf_canonical_information <- function(xi, q) {
   kappa <- norm(xi, type = "2")
   if (kappa == 0) {
     return(diag(q + 1L) / (q + 1L))

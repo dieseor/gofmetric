@@ -164,7 +164,7 @@ spherical_time_temporal_quadrature <- function(beta, n_nodes) {
 spherical_time_conditional_legendre_coefs <- function(gamma, time_nodes, l_max,
                                                       quad_n) {
   nu <- spherical_time_spatial_nu(time_nodes, gamma)
-  log_norm <- log(2) + small_circle_log_norm_constant(gamma$kappa, nu)
+  log_norm <- log(2) + small_circle_log_normalizing_constant(gamma$kappa, nu)
   coefficients <- t(legendre_coefficients(function(z) {
     north_log_density <- sweep(
       -gamma$kappa * outer(z, nu, FUN = "-")^2, 2L, log_norm, FUN = "-"

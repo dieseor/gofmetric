@@ -10,7 +10,7 @@ fit_uniform_beta_mixture_theta <- function(
     return(normalize_uniform_beta_mixture_theta(null$theta))
   }
 
-  fit <- uniform_beta_mixture_mle_s2_weighted(
+  fit <- uniform_beta_mixture_mle_weighted(
     x = data,
     weights = weights,
     control = control
@@ -47,7 +47,7 @@ make_uniform_beta_mixture_spec <- function(distance_type) {
         cbind(0.5 * r_beta * ((alpha - 1) / y - (beta - 1) / (1 - y)),
               1 - r_beta - weight, beta_shape_scores(y, r_beta, alpha, beta))
       }, function(n) {
-        r_sph_uniform_beta_mixture(n, theta_hat$mu, weight, alpha, beta)
+        sample_uniform_beta_mixture(n, theta_hat$mu, weight, alpha, beta)
       })
     }
   )
@@ -105,8 +105,8 @@ uniform_beta_mixture_log_density_y <- function(
 # Starting values from the directions of the resultant, the extreme eigenvectors
 # of the weighted covariance and e3, each with the beta component fitted by
 # moments to the upper part of y = (mu'x + 1) / 2 at several splits
-uniform_beta_mixture_start_thetas_s2 <- function(x, prob_weights,
-                                                 theta_start = NULL) {
+uniform_beta_mixture_start_thetas <- function(x, prob_weights,
+                                              theta_start = NULL) {
   out <- list()
   if (!is.null(theta_start)) {
     out[[1L]] <- normalize_uniform_beta_mixture_theta(theta_start)
@@ -162,7 +162,7 @@ uniform_beta_mixture_unpack_par <- function(par) {
 # Warm start for refits: a short optimization from the observed estimate alone,
 # falling back to the full multistart (led by that estimate) if it does not
 # converge
-uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = list(),
+uniform_beta_mixture_mle_weighted <- function(x, weights = NULL, control = list(),
                                 warm_start = !is.null(weights) &&
                                   !is.null(control$theta_start)) {
   prob_weights <- probability_weights(weights, nrow(x))
@@ -170,8 +170,8 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
   candidate_thetas <- if (warm_start) {
     list(normalize_uniform_beta_mixture_theta(control$theta_start))
   } else {
-    uniform_beta_mixture_start_thetas_s2(x, prob_weights,
-                                         control$theta_start)
+    uniform_beta_mixture_start_thetas(x, prob_weights,
+                                      control$theta_start)
   }
 
   objective <- penalized(function(par) {
@@ -198,7 +198,7 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
 
   if (warm_start && (is.null(best) || best$convergence != 0L)) {
     control$optim <- optim_control
-    return(uniform_beta_mixture_mle_s2_weighted(
+    return(uniform_beta_mixture_mle_weighted(
       x = x,
       weights = weights,
       control = control,
@@ -213,7 +213,7 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
   c(uniform_beta_mixture_unpack_par(best$par), list(opt = best))
 }
 # Sample n points from the uniform-beta mixture
-r_sph_uniform_beta_mixture <- function(
+sample_uniform_beta_mixture <- function(
   n,
   mu,
   weight_uniform,

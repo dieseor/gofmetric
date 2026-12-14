@@ -54,7 +54,7 @@ test_that("compiled Small Circle projection agrees with its R reference", {
   kappa <- 12
   nu <- 0.65
   set.seed(20260604)
-  x <- r_sph_small_circle(
+  x <- sample_small_circle(
     n = 6,
     mu = mu,
     kappa = kappa,
@@ -74,7 +74,7 @@ test_that("compiled Small Circle projection agrees with its R reference", {
 test_that("Small Circle supports both nulls and retains composite refits", {
   set.seed(20260601)
   mu <- c(0, 0, 1)
-  x <- r_sph_small_circle(30, mu = mu, kappa = 8, nu = 0.4)
+  x <- sample_small_circle(30, mu = mu, kappa = 8, nu = 0.4)
 
   control <- list(profile_l_max = 200L, profile_quad_n = 500L)
   simple <- gof_test(x, "small_circle", theta = list(mu = mu, kappa = 8, nu = 0.4),

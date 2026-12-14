@@ -49,7 +49,7 @@ fit_small_circle_theta <- function(
     return(normalize_small_circle_theta(null$theta))
   }
 
-  fit <- small_circle_mle_s2_weighted(
+  fit <- small_circle_mle_weighted(
     x = data,
     weights = weights,
     control = control
@@ -77,7 +77,7 @@ make_small_circle_spec <- function(distance_type) {
       prep_rotational_fast(data, theta_hat, control, function(z) {
         cbind(-2 * kappa * (z - nu),
               small_circle_component_scores(z, kappa, nu))
-      }, function(n) r_sph_small_circle(n, theta_hat$mu, kappa, nu))
+      }, function(n) sample_small_circle(n, theta_hat$mu, kappa, nu))
     }
   )
 }
@@ -106,7 +106,7 @@ small_circle_erf <- function(x) {
 }
 # Log normalizing constant of the small-circle density; kappa is a scalar and
 # nu may be a vector
-small_circle_log_norm_constant <- function(kappa, nu) {
+small_circle_log_normalizing_constant <- function(kappa, nu) {
   if (kappa <= 0) {
     return(rep(0, length(nu)))
   }
@@ -118,7 +118,7 @@ small_circle_log_norm_constant <- function(kappa, nu) {
 }
 # Log-density of the axial coordinate z = mu'x of SC(mu, kappa, nu)
 small_circle_log_axial_density <- function(z, kappa, nu) {
-  -log(2) - small_circle_log_norm_constant(kappa = kappa, nu = nu) -
+  -log(2) - small_circle_log_normalizing_constant(kappa = kappa, nu = nu) -
     kappa * (z - nu)^2
 }
 # Generate the axial coordinates of SC(mu, kappa, nu) from the uniforms u by
@@ -131,7 +131,7 @@ small_circle_axial_quantile <- function(u, kappa, nu) {
   pmin(pmax(z, -1), 1)
 }
 # Sample n points from the small-circle model SC(mu, kappa, nu)
-r_sph_small_circle <- function(n, mu, kappa, nu) {
+sample_small_circle <- function(n, mu, kappa, nu) {
   n <- as.integer(n)
   mu <- mu / sqrt(sum(mu^2))
   if (kappa <= 0) {
@@ -142,7 +142,7 @@ r_sph_small_circle <- function(n, mu, kappa, nu) {
   rotational_s2_points(z, runif(n, min = 0, max = 2 * pi), mu)
 }
 # Fit the small-circle model by weighted maximum likelihood
-small_circle_mle_s2_weighted <- function(
+small_circle_mle_weighted <- function(
   x,
   weights = NULL,
   control = list()
@@ -176,7 +176,7 @@ small_circle_mle_s2_weighted <- function(
     # Normalize mu once more: the optimizer path depends on its last bits
     mu <- theta$mu / sqrt(sum(theta$mu^2))
     theta$kappa * sum(prob_weights * (as.numeric(x %*% mu) - theta$nu)^2) +
-      small_circle_log_norm_constant(theta$kappa, theta$nu)
+      small_circle_log_normalizing_constant(theta$kappa, theta$nu)
   })
 
   opt <- optim(
@@ -203,7 +203,7 @@ small_circle_mle_s2_weighted <- function(
 small_circle_legendre_coefs <- function(kappa, nu, control) {
   l_max <- as.integer(control$profile_l_max %||% 200L)
   if (kappa == 0) return(c(1, numeric(l_max)))
-  log_norm <- small_circle_log_norm_constant(kappa, nu)
+  log_norm <- small_circle_log_normalizing_constant(kappa, nu)
   coeffs <- as.numeric(legendre_coefficients(
     function(z) exp(-kappa * (z - nu)^2 - log_norm),
     l_max,

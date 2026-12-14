@@ -140,7 +140,7 @@ make_cardioid_spec <- function(k, distance_type) {
         qk_prime <- Gegen_polyn(theta = angle, k = k - 1L, p = 5)
         denom <- 1 + rho * qk
         cbind(rho * qk_prime / denom, qk / denom)
-      }, function(n) r_sph_car(n, theta_hat$mu, rho, k))
+      }, function(n) sample_cardioid(n, theta_hat$mu, rho, k))
     }
   )
 }
@@ -156,7 +156,7 @@ cardioid_log_density <- function(x, mu, rho, k) {
     rotasym::w_p(p = p, log = TRUE)
 }
 # Sample n points from the cardioid model on S^2
-r_sph_car <- function(n, mu, rho, k) {
+sample_cardioid <- function(n, mu, rho, k) {
 
   p <- 3L
   if (k %% 2 == 1 || (k == 2 && rho > 0)) {
@@ -208,8 +208,8 @@ r_sph_car <- function(n, mu, rho, k) {
   samp <- X[U <= dens / M, , drop = FALSE]
   samp <- samp[seq_len(min(n, nrow(samp))), , drop = FALSE]
   if (nrow(samp) < n) {
-    samp <- rbind(samp, r_sph_car(n = n - nrow(samp), mu = mu, rho = rho,
-                                  k = k))
+    samp <- rbind(samp, sample_cardioid(n = n - nrow(samp), mu = mu, rho = rho,
+                                         k = k))
   }
   samp
 
