@@ -51,7 +51,7 @@ infer_gof_unknown_param <- function(fixed, h0) {
 
 #' @title Goodness-of-fit tests on metric spaces
 #'
-#' @description Kolmogorov--Smirnov (KS) and Cramér--von Mises (CvM)
+#' @description Kolmogorov--Smirnov (KS) and Cramér--von Mises (CM)
 #' goodness-of-fit tests for distributions on metric spaces, calibrated by a
 #' multiplier bootstrap (Serrano et al., 2026).
 #'
@@ -75,103 +75,113 @@ infer_gof_unknown_param <- function(fixed, h0) {
 #'   parameters, and, if \code{keep$observed_profiles = TRUE}, the
 #'   \code{empirical_profile} and \code{theoretical_profile} matrices of each
 #'   test.}
-#'   \item{\code{bootstrap}}{\code{statistics}, the bootstrap statistics of
-#'   each test (\code{NULL} if \code{keep$bootstrap_statistics = FALSE});
-#'   \code{B}; \code{multiplier}, the name, mean and standard deviation of the
-#'   multipliers; \code{requested} and \code{used}, the bootstrap methods
-#'   (\code{"simple null"} under a simple null); and \code{fallback} and
-#'   \code{fallback_reason}.}
+#'   \item{\code{bootstrap}}{\code{statistics}, a list with the \code{B}
+#'   bootstrap statistics of each test (\code{NULL} if
+#'   \code{keep$bootstrap_statistics = FALSE}); \code{B}; \code{multiplier},
+#'   the name, mean and standard deviation of the multipliers;
+#'   \code{requested} and \code{used}, the requested and the applied bootstrap
+#'   methods (\code{"simple null"} under a simple null); \code{fallback},
+#'   logical indicating whether the fast bootstrap was replaced by
+#'   re-estimation; and \code{fallback_reason}, reason for the switch
+#'   (\code{NA} otherwise).}
 #'   \item{\code{inference}}{for each test, the \code{observed} statistic
-#'   \eqn{T}, the bootstrap \eqn{1-\alpha} quantile \code{critical_value}
+#'   \eqn{T_n}, the bootstrap \eqn{1-\alpha} quantile \code{critical_value}
 #'   (\code{quantile(type = 8)}), the \code{p_value}
-#'   \eqn{\{1 + \sum_{b=1}^B 1(T_b^* \ge T)\}/(B+1)}{(1 + #{b : T*_b >= T}) / (B + 1)},
+#'   \eqn{\{1 + \sum_{b=1}^B 1(T_{n,b}^* \ge T_n)\}/(B+1)}{(1 + #{b : T*_{n,b} >= T_n}) / (B + 1)},
 #'   and \code{reject}, equal to \code{p_value <= alpha}.}
-#'   \item{\code{diagnostics}}{\code{n}, \code{alpha}, \code{null_type},
-#'   \code{spec_name} and, where applicable, \code{vhat_method} and
+#'   \item{\code{diagnostics}}{\code{n}, \code{alpha}, \code{null_type}
+#'   (\code{"simple"} or \code{"composite"}), \code{spec_name} and, where applicable, \code{vhat_method} and
 #'   \code{Vhat_rcond} (information matrix of the fast bootstrap),
 #'   \code{derivative_mc_size}, \code{derivative_mc_seed} and
-#'   \code{bootstrap_fit_warnings}.}
+#'   \code{bootstrap_fit_warnings}, a data frame with the replicate and message
+#'   of each warning raised by a bootstrap refit.}
 #' }
-#' @details Given a sample \eqn{X_1,\ldots,X_n} in a metric space
-#' \eqn{(M,d)}, let
-#' \deqn{G_n(\omega,t) = \sqrt{n}\,\{F_{n,\omega}(t) - F^0_\omega(t)\},}{G_n(omega, t) = sqrt(n) (F_{n,omega}(t) - F^0_omega(t)),}
-#' where \eqn{F_{n,\omega}}{F_{n,omega}} and \eqn{F^0_\omega}{F^0_omega} are
-#' the distance profiles \eqn{t \mapsto P\{d(\omega,X) \le t\}}{t -> P(d(omega, X) <= t)}
-#' of the empirical distribution and of the specified or fitted null
-#' distribution. The statistics are
-#' \deqn{\displaystyle \mathrm{KS} = \max_{1 \le i,j \le n} |G_n(X_i, d(X_i,X_j))|, \qquad
-#' \mathrm{CvM} = \frac{1}{n^2} \sum_{i,j=1}^n G_n(X_i, d(X_i,X_j))^2.}{KS = max_{1 <= i,j <= n} |G_n(X_i, d(X_i, X_j))|,
-#' CvM = n^(-2) sum_{i,j=1}^n G_n(X_i, d(X_i, X_j))^2.}
+#' @details Let \eqn{X_1,\ldots,X_n} be a sample of \eqn{X \sim \mu}{X ~ mu} on a
+#' separable metric space \eqn{(\Omega,d)}{(Omega, d)}. The distance profile
+#' of \eqn{\mu} at \eqn{\omega \in \Omega}{omega in Omega} is
+#' \eqn{F_\omega^\mu(t) = P\{d(\omega,X) \le t\}}{F_omega^mu(t) = P(d(omega, X) <= t)},
+#' \eqn{t \ge 0}, and \eqn{F_{n,\omega}^\mu}{F_{n,omega}^mu} is its
+#' empirical counterpart. Let
+#' \deqn{\mathbb{G}_{n,\mu}^{\mu_0}(\omega,t) = \sqrt{n}\,\{F_{n,\omega}^\mu(t) - F_\omega^{\mu_0}(t)\},}{G_{n,mu}^{mu_0}(omega, t) = sqrt(n) (F_{n,omega}^mu(t) - F_omega^{mu_0}(t)),}
+#' where \eqn{\mu_0}{mu_0} is the null distribution, replaced by the fitted
+#' \eqn{\mu_{\hat\theta}}{mu_{theta-hat}} under a composite null. The
+#' statistics are
+#' \deqn{\displaystyle T_n^{\mathrm{KS}} = \max_{1 \le i,j \le n} |\mathbb{G}_{n,\mu}^{\mu_0}(X_i, d(X_i,X_j))|, \qquad
+#' T_n^{\mathrm{CM}} = \frac{1}{n^2} \sum_{i,j=1}^n \mathbb{G}_{n,\mu}^{\mu_0}(X_i, d(X_i,X_j))^2.}{T_n^KS = max_{1 <= i,j <= n} |G_{n,mu}^{mu_0}(X_i, d(X_i, X_j))|,
+#' T_n^CM = n^(-2) sum_{i,j=1}^n G_{n,mu}^{mu_0}(X_i, d(X_i, X_j))^2.}
 #' See Serrano et al. (2026) for the definitions and theory.
 #'
 #' Under a simple null, the choice of bootstrap method is irrelevant. Under a
 #' composite null, \code{"reestimated"} re-estimates the parameters and
 #' evaluates the corresponding distance profiles in each bootstrap replicate.
 #' \code{"fast"} avoids both operations through a first-order correction whose
-#' coefficients are computed only once. Re-estimation may be preferable when this correction
-#' is numerically unstable. \code{"fast"} switches to \code{"reestimated"},
-#' with a warning, for a cardioid fit with \eqn{|\rho| \le 10^{-8}} or a
-#' uniform--beta fit with a shape at most one.
+#' coefficients are computed only once. Re-estimation may be preferable when
+#' this correction is numerically unstable.
 #' @section Models:
-#' Unless stated otherwise, \code{data} is an \eqn{n \times p}{n x p} matrix
-#' with one observation per row, and \code{theta} contains the parameters
+#' Unless stated otherwise, \code{data} is a matrix with one observation per
+#' row, and \code{theta} contains the parameters
 #' listed below. Spherical and hyperbolic data must have a common radius and
 #' compositions a common sum; they are rescaled to one, and \code{theta}
 #' refers to the rescaled data.
 #'
 #' \describe{
-#'   \item{\code{"normal"}}{\eqn{N(\mu,\sigma^2)}; \code{data} is a vector or
+#'   \item{\code{"normal"}}{\eqn{\mathcal{N}(\mu,\sigma^2)}{N(mu, sigma^2)}; \code{data} is a vector or
 #'   a one-column matrix or data frame. Parameters \code{mu}, \code{sigma}.}
-#'   \item{\code{"mvnormal"}}{\eqn{N_p(\mu,\Sigma)}. Parameters \code{mu},
+#'   \item{\code{"mvnormal"}}{\eqn{\mathcal{N}_q(\mu,\Sigma)}{N_q(mu, Sigma)} on \eqn{R^q}. Parameters \code{mu},
 #'   \code{Sigma}.}
-#'   \item{\code{"restricted_spiked_normal"}}{\eqn{N_p(\theta, I +
-#'   \lambda\theta\theta^\top/\|\theta\|^2)}{N_p(theta, I + lambda theta
+#'   \item{\code{"restricted_spiked_normal"}}{\eqn{\mathcal{N}_q(\theta, I_q +
+#'   \lambda\theta\theta^\top/\|\theta\|^2)}{N_q(theta, I_q + lambda theta
 #'   theta' / ||theta||^2)}, with \eqn{\theta \ne 0}{theta != 0} and
 #'   \eqn{\lambda > 0}{lambda > 0}. Parameters \code{theta}, \code{lambda}.}
-#'   \item{\code{"normal_sigma_Id"}}{\eqn{N_p(\mu,\sigma^2 I)}. Parameters
+#'   \item{\code{"normal_sigma_Id"}}{\eqn{\mathcal{N}_q(\mu,\sigma^2 I_q)}{N_q(mu, sigma^2 I_q)}. Parameters
 #'   \code{mu}, \code{sigma}.}
-#'   \item{\code{"vmf"}}{von Mises--Fisher on \eqn{S^{p-1}}, \eqn{p \ge 2}.
-#'   Parameters \code{mu}, \code{kappa}.}
+#'   \item{\code{"vmf"}}{\eqn{\mathrm{vMF}(\mu,\kappa)}{vMF(mu, kappa)} on
+#'   \eqn{\mathbb{S}^q \subset R^{q+1}}{S^q in R^(q+1)}, \eqn{q \ge 1}. Parameters \code{mu}, \code{kappa}.}
 #'   \item{\code{"vmf_fixed_kappa"}}{von Mises--Fisher with known
 #'   \code{kappa}, passed through \code{...}. Parameter \code{mu}.}
-#'   \item{\code{"hvmf"}}{Hyperbolic von Mises--Fisher on the upper sheet of
-#'   the hyperboloid in \eqn{R^p}, \eqn{p \ge 3}. Parameters \code{mu},
+#'   \item{\code{"hvmf"}}{\eqn{\mathrm{HvMF}(\mu,\kappa)}{HvMF(mu, kappa)} on the
+#'   hyperboloid \eqn{\mathbb{H}^q \subset R^{q+1}}{H^q in R^(q+1)},
+#'   \eqn{q \ge 2}. Parameters \code{mu},
 #'   \code{kappa}.}
-#'   \item{\code{"logistic_gaussian"}}{\eqn{N_{D-1}(\mu,\Sigma)} in the ilr
-#'   coordinates below, for strictly positive \eqn{D}-part compositions,
-#'   \eqn{D \ge 2}. Parameters \code{mu_ilr}, \code{Sigma_ilr}.}
+#'   \item{\code{"logistic_gaussian"}}{\eqn{\mathrm{LG}(\mu,\Sigma)}{LG(mu, Sigma)} on the
+#'   simplex \eqn{\Delta^q \subset R^{q+1}}{Delta^q in R^(q+1)}, \eqn{q \ge 1}:
+#'   \eqn{\mathrm{ilr}(X) \sim \mathcal{N}_q(\mu,\Sigma)}{ilr(X) ~ N_q(mu, Sigma)}, with
+#'   \eqn{\mathrm{ilr}}{ilr} given below. Compositions must be strictly positive. Parameters \code{mu_ilr}, \code{Sigma_ilr}.}
 #'   \item{\code{"logistic_gaussian_ar1"}}{As \code{"logistic_gaussian"}, with
 #'   \eqn{\Sigma_{jk} = \rho^{|j-k|}}{Sigma_jk = rho^|j - k|}. Parameters
-#'   \code{mu_ilr}, \code{rho}. A composite null requires \eqn{D \ge 3}.}
-#'   \item{\code{"cardioid"}}{Cardioid on \eqn{S^2} of order \code{k}, passed
+#'   \code{mu_ilr}, \code{rho}. A composite null requires \eqn{q \ge 2}.}
+#'   \item{\code{"cardioid"}}{\eqn{\mathrm{C}_k(\mu,\rho)}{C_k(mu, rho)} on \eqn{\mathbb{S}^2}{S^2}, with order \code{k} passed
 #'   through \code{...}. Parameters \code{mu}, \code{rho}, with
 #'   \eqn{\rho \in [-1,1]}{rho in [-1, 1]} for even \code{k} and
-#'   \eqn{[0,1]}{[0, 1]} for odd \code{k}.}
-#'   \item{\code{"small_circle"}}{Small-circle distribution on \eqn{S^2}.
+#'   \eqn{[0,1]}{[0, 1]} for odd \code{k}. The fast bootstrap falls back to
+#'   re-estimation, with a warning, when
+#'   \eqn{|\hat\rho| \le 10^{-8}}{|rho-hat| <= 1e-8}.}
+#'   \item{\code{"small_circle"}}{\eqn{\mathrm{SC}(\mu,\kappa,\nu)}{SC(mu, kappa, nu)} on \eqn{\mathbb{S}^2}{S^2}.
 #'   Parameters \code{mu}, \code{kappa}, \code{nu}, with
 #'   \eqn{\nu \in (-1,1)}{nu in (-1, 1)}.}
-#'   \item{\code{"uniform_beta_mixture"}}{Mixture of the uniform distribution
-#'   on \eqn{S^2} and a beta projection law about \code{mu}. Parameters
-#'   \code{mu}, \code{weight_uniform} and the beta shapes \code{alpha},
-#'   \code{beta}.}
-#'   \item{\code{"spherical_time_mixture"}}{Positions on \eqn{S^2} and times in
-#'   \eqn{(0,1)}. Times follow a two-component beta mixture and, given time
-#'   \eqn{u}, positions follow
-#'   \eqn{\frac12 SC(e_3,\kappa,\nu(u)) + \frac12 SC(e_3,\kappa,-\nu(u))}{SC(e_3, kappa, nu(u)) / 2 + SC(e_3, kappa, -nu(u)) / 2},
+#'   \item{\code{"uniform_beta_mixture"}}{\eqn{\mathrm{UB}(\mu,w,\alpha,\beta)}{UB(mu, w, alpha, beta)}:
+#'   mixture of the uniform distribution on \eqn{\mathbb{S}^2}{S^2}, with weight
+#'   \eqn{w}, and a beta projection law about \eqn{\mu}{mu}. Parameters \code{mu}, \code{weight_uniform} (\eqn{w}) and the
+#'   beta shapes \code{alpha}, \code{beta}. The fast bootstrap falls back to
+#'   re-estimation, with a warning, when either fitted beta shape parameter is
+#'   at most one.}
+#'   \item{\code{"spherical_time_mixture"}}{Positions \eqn{X \in \mathbb{S}^2}{X in S^2} and times
+#'   \eqn{U \in (0,1)}{U in (0, 1)}. \eqn{U} follows a two-component beta mixture and
+#'   \eqn{X \mid U = u \sim \frac12 \mathrm{SC}(e_3,\kappa,\nu(u)) + \frac12 \mathrm{SC}(e_3,\kappa,-\nu(u))}{X | U = u ~ SC(e_3, kappa, nu(u)) / 2 + SC(e_3, kappa, -nu(u)) / 2},
 #'   with \eqn{\nu(u) = a + bu \in (0,1)}{nu(u) = a + b u in (0, 1)} and
-#'   \eqn{b < 0}. \code{data} is \code{list(x = ..., s = ...)} or an
+#'   \eqn{b < 0}. \code{data} is \code{list(x = ..., s = ...)}, with \code{s} the times, or an
 #'   \eqn{n \times 4}{n x 4} matrix with times in the last column. The
 #'   distance is
-#'   \eqn{\{d_{S^2}(x,x')/\pi + |s-s'|\}/2}{(d(x, x') / pi + |s - s'|) / 2},
-#'   with \eqn{d_{S^2}}{d} the geodesic distance. The fit is
+#'   \eqn{d((x,u),(y,v)) = \arccos(x^\top y)/(2\pi) + |u-v|/2}{d((x, u), (y, v)) = arccos(x'y) / (2 pi) + |u - v| / 2}.
+#'   The fit is
 #'   \code{list(beta = list(w, alpha1, beta1, alpha2, beta2),
 #'   gamma = list(a, b, kappa))}. Requires a composite null and
 #'   \code{"fast"}.}
 #' }
 #'
-#' The \eqn{j}th ilr coordinate of a \eqn{D}-part composition \eqn{x} is
-#' \deqn{\displaystyle \frac{\sum_{i=1}^j \log x_i - j \log x_{j+1}}{\sqrt{j(j+1)}},
-#' \qquad j = 1,\ldots,D-1.}{(sum_{i=1}^j log x_i - j log x_{j+1}) / sqrt(j (j + 1)),  j = 1, ..., D - 1.}
+#' The isometric log-ratio transform \eqn{\mathrm{ilr}: \Delta^q \to R^q}{ilr: Delta^q -> R^q} is
+#' \deqn{\displaystyle \mathrm{ilr}_j(x) = \frac{\sum_{k=1}^j \log x_k - j \log x_{j+1}}{\sqrt{j(j+1)}},
+#' \qquad j = 1,\ldots,q.}{ilr_j(x) = (sum_{k=1}^j log x_k - j log x_{j+1}) / sqrt(j (j + 1)),  j = 1, ..., q.}
 #' @section Advanced options:
 #' Named arguments in \code{...}:
 #' \describe{
@@ -216,15 +226,18 @@ infer_gof_unknown_param <- function(fixed, h0) {
 #'   \item{\code{theta_start}}{starting parameters of composite
 #'   \code{"cardioid"}, \code{"small_circle"} and
 #'   \code{"uniform_beta_mixture"} fits.}
-#'   \item{\code{optim_control}}{\code{list(observed = ..., refit =
-#'   list(optim = ...))} with the \code{optim} settings \code{maxit} and
-#'   \code{factr} (cardioid) or \code{reltol} (otherwise) of the observed fit
-#'   and of the bootstrap refits of composite \code{"cardioid"},
-#'   \code{"small_circle"}, \code{"uniform_beta_mixture"} and
-#'   \code{"spherical_time_mixture"} nulls. \code{refit} is not available for
-#'   \code{"spherical_time_mixture"} or the fast \code{"small_circle"}
-#'   bootstrap. Uniform--beta refits default to \code{maxit = 80} and
-#'   \code{reltol = 1e-6}.}
+#'   \item{\code{optim_control}}{\code{optim} settings of the composite
+#'   \code{"cardioid"}, \code{"small_circle"}, \code{"uniform_beta_mixture"}
+#'   and \code{"spherical_time_mixture"} fits, given as
+#'   \code{list(observed = list(...), refit = list(optim = list(...)))}:
+#'   \code{observed} for the fit to the sample and \code{refit} for the
+#'   bootstrap refits. Each list may set \code{maxit} and either \code{factr}
+#'   (cardioid, fitted by L-BFGS-B) or \code{reltol} (the others). Refits
+#'   occur only under \code{"reestimated"} or after a fallback, so \code{refit}
+#'   is not available for \code{"spherical_time_mixture"} or for
+#'   \code{"small_circle"} with \code{"fast"}. Uniform--beta refits start from
+#'   the observed estimate, so a cheaper optimization suffices: they default to
+#'   \code{maxit = 80} and \code{reltol = 1e-6}.}
 #' }
 #' @author Diego Serrano
 #' @references
