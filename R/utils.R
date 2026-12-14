@@ -62,7 +62,7 @@ new_model_spec <- function(name, fit_theta, distance_matrix, profile_eval,
   spec[names(hooks)] <- hooks
   spec
 }
-# Scale the weights to sum one
+# Scale the weights to sum to one
 normalize_probability_weights <- function(weights) {
   weights <- as.numeric(weights)
   weights / sum(weights)
@@ -97,8 +97,7 @@ warn_bootstrap_optim <- function(opt, context = NULL) {
 # Value of an invalid evaluation of an optim objective: large but finite, with
 # room below double.xmax
 optim_penalty <- .Machine$double.xmax / 100
-# Replace the nonfinite values of an objective by the penalty, so that optim can
-# continue
+# Replace nonfinite objective values with a large finite value.
 penalized <- function(f) {
   function(par) {
     value <- f(par)

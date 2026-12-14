@@ -145,9 +145,7 @@ small_circle_mle_s2_weighted <- function(
   weights = NULL,
   control = list()
 ) {
-  # The start and the log-likelihood normalize the weights once more
-  prob_weights <- normalize_probability_weights(
-    probability_weights(weights, nrow(x)))
+  prob_weights <- probability_weights(weights, nrow(x))
 
   start <- if (is.null(control$theta_start)) {
     # mu is the eigenvector of the smallest eigenvalue of the weighted

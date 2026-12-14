@@ -136,8 +136,7 @@ uniform_beta_mixture_start_thetas_s2 <- function(x, prob_weights,
       weight_uniform0 <- sum(prob_weights[!beta_group])
       if (weight_uniform0 >= 1 - 1e-6) next
 
-      w_beta <- prob_weights[beta_group]
-      w_beta <- normalize_probability_weights(w_beta / sum(w_beta))
+      w_beta <- normalize_probability_weights(prob_weights[beta_group])
       m <- min(max(sum(w_beta * y[beta_group]), 1e-4), 1 - 1e-4)
       shapes <- beta_moment_match(m, sum(w_beta * (y[beta_group] - m)^2),
                                   1e-3, 1e4, 1e4)
@@ -166,13 +165,11 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
                                 warm_start = !is.null(weights) &&
                                   !is.null(control$theta_start)) {
   prob_weights <- probability_weights(weights, nrow(x))
-  # The starts and the log-likelihood normalize the weights once more
-  loglik_weights <- normalize_probability_weights(prob_weights)
 
   candidate_thetas <- if (warm_start) {
     list(normalize_uniform_beta_mixture_theta(control$theta_start))
   } else {
-    uniform_beta_mixture_start_thetas_s2(x, loglik_weights,
+    uniform_beta_mixture_start_thetas_s2(x, prob_weights,
                                          control$theta_start)
   }
 
@@ -180,7 +177,7 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
     theta <- uniform_beta_mixture_unpack_par(par)
     # Normalize mu once more: the optimizer path depends on its last bits
     mu <- theta$mu / sqrt(sum(theta$mu^2))
-    -sum(loglik_weights * uniform_beta_mixture_log_density_y(
+    -sum(prob_weights * uniform_beta_mixture_log_density_y(
       (as.numeric(x %*% mu) + 1) / 2, theta$weight_uniform, theta$alpha,
       theta$beta))
   })
@@ -202,7 +199,7 @@ uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = li
     control$optim <- optim_control
     return(uniform_beta_mixture_mle_s2_weighted(
       x = x,
-      weights = prob_weights,
+      weights = weights,
       control = control,
       warm_start = FALSE
     ))
