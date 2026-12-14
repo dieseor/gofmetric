@@ -22,6 +22,7 @@ make_uniform_beta_mixture_spec <- function(distance_type) {
   make_rotational_spec(
     "uniform_beta_mixture", distance_type, fit_uniform_beta_mixture_theta,
     uniform_beta_mixture_profile_rows,
+    coefficients = uniform_beta_mixture_legendre_coefs,
     # Refits start from the observed estimate.
     refit_from_estimate = TRUE,
     fast_multiplier_fallback = function(theta_hat) {
@@ -232,9 +233,8 @@ r_sph_uniform_beta_mixture <- function(
 }
 
 # At the poles r = 1 and r = -1 the profiles are the CDF of y = (mu'X + 1) / 2
-uniform_beta_mixture_profile_rows <- function(x, r, theta, control) {
-  out <- 1 - cpp_legendre_projection_cdf(
-    x, r, uniform_beta_mixture_legendre_coefs(theta, control))
+uniform_beta_mixture_profile_rows <- function(x, r, theta) {
+  out <- 1 - cpp_legendre_projection_cdf(x, r, theta$coefficients)
   cdf_y <- function(y) {
     uniform_beta_mixture_cdf_y(y, theta$weight_uniform, theta$alpha, theta$beta)
   }

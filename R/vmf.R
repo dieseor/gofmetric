@@ -134,12 +134,16 @@ make_vmf_spec <- function(distance_type = "chordal") {
     distance_matrix = function(data, omega, control = list()) {
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
+    prepare_profile = function(theta, control) {
+      if (theta$q == 1L) theta$cdf <- build_vmf_s1_cdf(theta$mu, theta$kappa)
+      theta
+    },
     profile_eval = function(omega, t, theta, control = list()) {
       profile_vmf(
         omega = omega,
         mu = theta$mu,
         kappa = theta$kappa,
-        t_values = as.numeric(t),
+        t_values = t, cdf_object = theta$cdf,
         distance_type = distance_type
       )
     },
@@ -314,16 +318,7 @@ vmf_s1_segments_probability <- function(segments, cdf_object) {
                        ties = "ordered")$y, ncol = 2L)
   sum(cdf[, 2L] - cdf[, 1L])
 }
-profile_vmf_s1_chordal <- function(
-  omega,
-  mu,
-  kappa,
-  t_values,
-  cdf_object = NULL,
-  cdf_grid_size = 16385
-) {
-  cdf_object <- cdf_object %||%
-    build_vmf_s1_cdf(mu, kappa, n_grid = cdf_grid_size)
+profile_vmf_s1_chordal <- function(omega, t_values, cdf_object) {
   vapply(as.numeric(t_values), function(t) {
     vmf_s1_segments_probability(s1_event_segments_chordal(omega, t),
                                 cdf_object)
@@ -334,7 +329,8 @@ profile_vmf <- function(
   mu,
   kappa,
   t_values,
-  distance_type = "chordal"
+  distance_type,
+  cdf_object = NULL
 ) {
   t_values <- as.numeric(t_values)
   full <- t_values >= sphere_diameter(distance_type)
@@ -346,7 +342,8 @@ profile_vmf <- function(
   if (length(mu) == 2L) {
     # Chordal radii on S^1
     if (distance_type == "geodesic") t <- sqrt(pmax(0, 2 * (1 - cos(t))))
-    profile[inside] <- profile_vmf_s1_chordal(omega, mu, kappa, t)
+    cdf_object <- cdf_object %||% build_vmf_s1_cdf(mu, kappa)
+    profile[inside] <- profile_vmf_s1_chordal(omega, t, cdf_object)
     return(profile)
   }
   angle <- if (distance_type == "chordal") s1_chordal_half_width(t) else t

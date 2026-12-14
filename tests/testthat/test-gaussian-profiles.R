@@ -89,3 +89,16 @@ test_that("finite Gaussian profile radii cannot silently overflow the CDF", {
                      df = 2, ncp = sum(scaled[1L, ]^2))
   expect_equal(fit$observed$ks$theoretical_profile[1L, 2L], reference)
 })
+
+test_that("known covariance uses the same mean scores and information block", {
+  x <- rbind(c(0, 1), c(1, 0), c(1, 2))
+  Sigma <- matrix(c(2, .4, .4, 1), 2)
+  spec <- make_mvnormal_spec("mu")
+  theta <- spec$fit_theta(x, null = list(type = "composite", fixed = list(Sigma = Sigma)))
+  fast <- spec$fast_multiplier_prepare(x, theta, list(derivative_mc_size = 12L,
+                                                      derivative_mc_seed = 31L))
+  info <- gaussian_fisher_information_vech(Sigma)[1:2, 1:2]
+  score <- function(z) gaussian_score_matrix_vech(z, theta$mu, Sigma)[, 1:2]
+  expect_identical(fast$S_obs, score(x) %*% solve(info))
+  expect_identical(fast$Psi_aux, score(fast$aux_sample))
+})

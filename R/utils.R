@@ -19,6 +19,7 @@
 # override the defaults below.
 new_model_spec <- function(name, fit_theta, distance_matrix, profile_eval,
                            normalize_data,
+                           prepare_profile = function(theta, control) theta,
                            observation_at = function(data, i) data[i, ],
                            ...) {
   # Null profiles at the sample points in `rows`, each with the radii in its
@@ -36,19 +37,21 @@ new_model_spec <- function(name, fit_theta, distance_matrix, profile_eval,
     name = name,
     fit_theta = fit_theta,
     distance_matrix = distance_matrix,
-    profile_eval = profile_eval,
+    profile_eval = function(omega, t, theta, control = list()) {
+      profile_eval(omega, t, prepare_profile(theta, control), control)
+    },
     normalize_data = normalize_data,
     # Profiles at the sample points with the radii in the rows of
     # distance_matrix
     sample_profile_matrix_eval = function(data, distance_matrix, theta,
                                           control) {
-      profile_rows(data, distance_matrix, theta, control)
+      profile_rows(data, distance_matrix, prepare_profile(theta, control), control)
     },
     # Evaluator of the profiles at the sample points `rows` with their sorted
     # radii, the rows of `radii`
     sample_profile_sorted_block = function(data, theta, control) {
       force(data)
-      force(theta)
+      theta <- prepare_profile(theta, control)
       force(control)
       function(radii, rows) profile_rows(data, radii, theta, control, rows)
     },

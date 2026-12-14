@@ -62,7 +62,7 @@ beta_shape_scores <- function(y, r, alpha, beta) {
 # Data of the rotational S^2 models (cardioid, small circle, uniform-beta
 # mixture, and the spatial part of the time mixture) as unit rows
 normalize_s2_data <- function(data, control = list(), common_radius = TRUE) {
-  if (NCOL(data) != 3L && !(is.vector(data) && length(data) == 3L)) {
+  if (ncol(as_row_matrix(data)) != 3L) {
     stop("data must be a non-empty S^2 sample with three columns.")
   }
   normalize_unit_matrix(data, "data", common_radius = common_radius)
@@ -80,34 +80,42 @@ rotational_s2_points <- function(z, phi, mu) {
   tcrossprod(z, mu) + tangent * sqrt(pmax(0, 1 - z^2))
 }
 # Spec of a model on S^2 rotationally symmetric about theta$mu.
-# profile_rows(x, r, theta, control) gives its profiles at the dot-product
-# thresholds in the rows of x, for centers omega with omega'mu = r. With gram =
-# TRUE the sample profiles come from the Gram matrix: both distances decrease
+# profile_rows(x, r, theta) gives its profiles at the dot-product
+# thresholds in the rows of x, for centers omega with omega'mu = r. With coefficients
+# supplied, the sample profiles come from the Gram matrix: both distances decrease
 # in x'y.
 make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
-                                 gram = TRUE, monotone = TRUE, ...) {
+                                 coefficients = NULL, ...) {
+  prepare <- function(theta, control) {
+    if (!is.null(coefficients)) theta$coefficients <- coefficients(theta, control)
+    theta
+  }
   spec <- new_model_spec(
     name = paste(name, distance_type, sep = "_"),
     fit_theta = fit_theta,
     distance_matrix = function(data, omega, control = list()) {
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
+    prepare_profile = prepare,
     profile_eval = function(omega, t, theta, control = list()) {
       r <- sum(as.numeric(omega) * theta$mu)
       sphere_rotational_profile(t, distance_type, function(x) {
-        drop(profile_rows(matrix(x, nrow = 1L), r, theta, control))
-      }, monotone = monotone)
+        drop(profile_rows(matrix(x, nrow = 1L), r, theta))
+      }, monotone = !is.null(coefficients))
     },
     normalize_data = normalize_s2_data,
     ...
   )
-  if (gram) {
+  if (!is.null(coefficients)) {
     spec$sample_profile_matrix_eval <- function(data, distance_matrix, theta,
                                                 control = list()) {
       dot_products <- pmin(pmax(data %*% t(data), -1), 1)
-      sphere_sample_profile_clip(profile_rows(
-        dot_products, as.numeric(data %*% theta$mu), theta, control
-      ), dot_products)
+      out <- profile_rows(dot_products, as.numeric(data %*% theta$mu),
+                          prepare(theta, control))
+      for (i in seq_len(nrow(out))) {
+        out[i, ] <- monotone_profile_clip(acos(dot_products[i, ]), out[i, ], pi)
+      }
+      out
     }
   }
   spec
@@ -150,16 +158,6 @@ sphere_rotational_profile <- function(t_values, distance_type, value,
     t_values[active], distance_type = distance_type))
   if (monotone) monotone_profile_clip(t_values, out, upper_bound) else out
 }
-# Sample profile matrix from its rows at the Gram matrix dot_products, made
-# monotone in the geodesic distances of each row
-sphere_sample_profile_clip <- function(out, dot_products) {
-  for (i in seq_len(nrow(out))) {
-    out[i, ] <- monotone_profile_clip(t_values = acos(dot_products[i, ]),
-                                           values = out[i, ], upper_bound = pi)
-  }
-  out
-}
-
 monotone_profile_clip <- function(t_values, values, upper_bound) {
   order_idx <- order(t_values)
   sorted_values <- pmin(pmax(values[order_idx], 0), 1)

@@ -96,20 +96,20 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
     },
     fast_multiplier_prepare = function(data, theta_hat, control) {
       g <- gauss(theta_hat)
-      d <- length(g$mu)
-      free <- switch(unknown_param, mu = seq_len(d),
-                     sigma = d + seq_len(d * (d + 1L) / 2L),
-                     both = seq_len(d + d * (d + 1L) / 2L))
-      score <- function(z) {
-        gaussian_score_matrix_vech(z, g$mu, g$Sigma)[, free, drop = FALSE]
+      if (unknown_param == "mu") {
+        information <- solve(0.5 * (g$Sigma + t(g$Sigma)))
+        score <- function(z) sweep(z, 2L, g$mu, FUN = "-") %*% information
+      } else {
+        d <- length(g$mu)
+        free <- seq_len(d + d * (d + 1L) / 2L)
+        if (unknown_param == "sigma") free <- free[-seq_len(d)]
+        score <- function(z) {
+          gaussian_score_matrix_vech(z, g$mu, g$Sigma)[, free, drop = FALSE]
+        }
+        information <- gaussian_fisher_information_vech(g$Sigma)[free, free, drop = FALSE]
       }
-      # S_obs contains the Gaussian MLE influence for the free mean and
-      # covariance coordinates. It already includes the inverse information
-      # applied to the score, so the generic fast correction uses the
-      # identity for Vhat.
-      information <- gaussian_fisher_information_vech(g$Sigma)
-      S_obs <- score(coords(data)) %*% solve(information[free, free,
-                                                         drop = FALSE])
+      # S_obs already includes inverse information, so FAST uses identity Vhat.
+      S_obs <- score(coords(data)) %*% solve(information)
       output <- list(
         S_obs = S_obs, Vhat = diag(ncol(S_obs)),
         vhat_method = "fitted_gaussian_influence_reparameterization")
