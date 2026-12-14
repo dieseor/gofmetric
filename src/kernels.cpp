@@ -267,10 +267,9 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
   );
 }
 
-// Evaluate the joint profile for d((x, s), (omega, t)) =
-// 0.5 * { arccos(x'omega) / pi + |s - t| } at the sorted sample distances.
-// The conditional spherical profiles are represented by a row of Legendre
-// coefficients at each time quadrature node.
+// Evaluate the null profiles of the spherical time mixture at the sorted sample
+// distances, averaging the conditional spherical profiles, given by Legendre
+// coefficients, over the time quadrature nodes.
 // With delta = |center_s - time_node|, the spherical probability is
 // zero up to delta / 2 and one from (1 + delta) / 2.
 // Binary searches isolate the radii that need the Legendre recurrence.

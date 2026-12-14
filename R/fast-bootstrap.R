@@ -1,12 +1,8 @@
-# Fast multiplier bootstrap: within each ball, sum (W_i - 1), subtract the
-# estimation correction (W - 1)' S_obs Vhat^(-1) D and divide by sqrt(n). The
-# profile derivative D is either computed at the sorted distances of each
-# center or estimated by score Monte Carlo from the auxiliary scores in each
-# ball.
+# Fast multiplier bootstrap for composite null hypotheses. Account for
+# parameter estimation without refitting the model in each bootstrap replicate.
 
-# Correction rows of center k at its sorted radii: from the profile derivative
-# or, by score Monte Carlo, from the auxiliary scores accumulated up to each
-# radius
+# Compute the estimation correction coefficients for a given center and its
+# sorted radii, using either profile derivatives or score Monte Carlo.
 fast_sample_correction <- function(stream_prep, k) {
   if (!is.null(stream_prep$derivative)) {
     rows <- (k - 1L) * stream_prep$n + seq_len(stream_prep$n)
@@ -122,9 +118,8 @@ check_fast_vhat <- function(Vhat, label) {
   }
   rcond_value
 }
-# Prepare score Monte Carlo: estimate the profile derivative
-# E[1{d(omega, X) <= t} psi(X)] under the fitted model with an auxiliary
-# sample, which also estimates Vhat = E[psi psi'] when it is not given
+# Prepare score Monte Carlo: draw an auxiliary sample from the fitted model to
+# estimate the profile derivatives and, when it is not given, Vhat
 prep_fast_score_model <- function(data, control, score_matrix_fn, sample_fn,
                                   Vhat = NULL,
                                   vhat_method = "score_outer_product",
