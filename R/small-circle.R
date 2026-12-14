@@ -2,7 +2,7 @@
 # coordinates s
 small_circle_component_scores <- function(s, kappa, nu) {
   root_kappa <- sqrt(as.numeric(kappa))
-  # Normalizing constant int_{-1}^1 exp(-kappa (z - nu)^2) dz
+  # Normalizing constant
   c_value <- (sqrt(pi) / (2 * root_kappa)) * (
     small_circle_erf(root_kappa * (1 - nu)) +
       small_circle_erf(root_kappa * (1 + nu))
@@ -82,7 +82,7 @@ make_small_circle_spec <- function(distance_type) {
   )
 }
 
-# Make the sign canonical: nu >= 0, flipping mu if needed
+# Ensure a nonnegative nu by reversing mu when necessary.
 small_circle_canonicalize_theta <- function(mu, nu) {
   mu <- normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
   nu <- as.numeric(nu)
@@ -121,8 +121,7 @@ small_circle_log_axial_density <- function(z, kappa, nu) {
   -log(2) - small_circle_log_normalizing_constant(kappa = kappa, nu = nu) -
     kappa * (z - nu)^2
 }
-# Generate the axial coordinates of SC(mu, kappa, nu) from the uniforms u by
-# inversion: a normal truncated to [-1, 1]
+# Generate the axial coordinates by inversion of a truncated normal CDF.
 small_circle_axial_quantile <- function(u, kappa, nu) {
   sigma <- 1 / sqrt(2 * kappa)
   lower_prob <- pnorm((-1 - nu) / sigma)
@@ -150,8 +149,7 @@ small_circle_mle_weighted <- function(
   prob_weights <- probability_weights(weights, nrow(x))
 
   start <- if (is.null(control$theta_start)) {
-    # mu is the eigenvector of the smallest eigenvalue of the weighted
-    # covariance, nu the mean along it and kappa from that eigenvalue
+    # Start from the direction of least weighted variance.
     xbar <- colSums(x * prob_weights)
     eig <- eigen(crossprod(sweep(x, 1, sqrt(prob_weights), "*")) -
                    tcrossprod(xbar), symmetric = TRUE)
@@ -164,8 +162,7 @@ small_circle_mle_weighted <- function(
   nu0 <- min(max(start$nu, s2_nu_eps), 1 - s2_nu_eps)
   kappa0 <- min(max(start$kappa, s2_kappa_min), s2_kappa_max)
 
-  # kappa = softplus(par[1]), nu = logistic(par[2]) * (1 - nu_eps) and mu the
-  # direction of par[3:5]
+  # Recover admissible kappa, nu and mu from the optimizer coordinates.
   unpack <- function(par) {
     list(kappa = min(max(softplus(par[[1L]]), s2_kappa_min), s2_kappa_max),
          nu = (1 - s2_nu_eps) * plogis(par[[2L]]),
@@ -198,8 +195,8 @@ small_circle_mle_weighted <- function(
   )
 }
 
-# Legendre coefficients of the density of mu'X, truncated at degree
-# control$profile_l_max and computed with a control$profile_quad_n-point rule
+# Compute the Legendre coefficients of the projected density by numerical
+# quadrature.
 small_circle_legendre_coefs <- function(kappa, nu, control) {
   l_max <- as.integer(control$profile_l_max %||% 200L)
   if (kappa == 0) return(c(1, numeric(l_max)))

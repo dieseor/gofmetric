@@ -38,8 +38,8 @@ cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
     as.numeric(weights) / mean(as.numeric(weights))
   }
 
-  # Starting values: control$theta_start if given; otherwise the moment
-  # estimator for k = 2 and the mean resultant for other k
+  # Start from control$theta_start, or else from the moment estimator for k = 2
+  # and the mean resultant otherwise.
   if (is.null(control$theta_start) && k != 2L) {
     resultant <- if (is.null(weights)) {
       colMeans(X)
@@ -54,8 +54,7 @@ cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
     start <- if (!is.null(control$theta_start)) {
       normalize_cardioid_theta(control$theta_start, k)
     } else {
-      # mu is the eigenvector of the second moment whose eigenvalue stands out
-      # most from the mean of the others
+      # Select the direction whose eigenvalue differs most from the others.
       eig <- eigen(crossprod(X, X * (scaled_weights / sum(scaled_weights))),
                    symmetric = TRUE)
       values <- eig$values
@@ -135,7 +134,7 @@ make_cardioid_spec <- function(k, distance_type) {
                  1 - 1e-10)
       prep_rotational_fast(data, theta_hat, control, function(z) {
         angle <- acos(z)
-        # On S^2, q_k = P_k = C_k^{1/2} and P_k' = C_{k-1}^{3/2}
+        # Legendre polynomial of order k and its derivative
         qk <- Gegen_polyn(theta = angle, k = k, p = 3)
         qk_prime <- Gegen_polyn(theta = angle, k = k - 1L, p = 5)
         denom <- 1 + rho * qk
@@ -175,8 +174,7 @@ sample_cardioid <- function(n, mu, rho, k) {
 
       }
     } else {
-      # k = 2 and rho > 0: invert the cubic CDF of the projection by Cardano's
-      # formula
+      # Sample by inverting the cubic CDF of the projection.
       function(n) {
 
         u <- runif(n)
@@ -196,8 +194,7 @@ sample_cardioid <- function(n, mu, rho, k) {
 
   }
 
-  # Otherwise, rejection sampling from the uniform distribution, with bound
-  # M = 1 + |rho| on the density ratio
+  # Otherwise, use rejection sampling from the uniform distribution.
   M <- 1 + abs(rho)
   n_try <- ceiling(1.25 * M * n + 10)
   X <- rotasym::r_unif_sphere(n = n_try, p = p)
@@ -215,7 +212,7 @@ sample_cardioid <- function(n, mu, rho, k) {
 
 }
 
-# Gegenbauer polynomial of order k at cos(theta), lambda = (p - 2) / 2.
+# Evaluate the Gegenbauer polynomial of order k at cos(theta).
 Gegen_polyn <- function(theta, k, p) {
   stopifnot(length(p) == 1L, is.finite(p), p >= 3,
             length(k) == 1L, is.finite(k), k >= 0,
@@ -224,13 +221,13 @@ Gegen_polyn <- function(theta, k, p) {
   cpp_gegen_polyn(as.numeric(theta), as.integer(k), p)
 }
 
-# CDF at x of the projection omega'X under the cardioid model, for a center
-# omega with omega'mu = gamma_mu
+# Evaluate the CDF of the projection onto a given center under the cardioid
+# model.
 p_proj_car_gamma <- function(x, rho, k, gamma_mu) {
   p <- 3L
   gamma_mu <- max(min(gamma_mu, 1), -1)
   C1 <- Gegen_polyn(theta = 0, k = k, p = p)
-  # The projection of the uniform law is 2 Beta(a, a) - 1, a = (p - 1) / 2
+  # CDF of the projection under the uniform law
   cdf_1 <- pbeta((x + 1) / 2, (p - 1) / 2, (p - 1) / 2)
   lambda_k <- rho * rotasym::w_p(p = p - 1) / rotasym::w_p(p = p) *
     Gegen_polyn(theta = acos(gamma_mu), k = k, p = p) / C1^2

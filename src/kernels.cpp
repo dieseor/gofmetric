@@ -34,8 +34,7 @@ inline double clip_probability(const double x) {
   return std::min(1.0, std::max(0.0, x));
 }
 
-// Legendre recurrence (ell + 1) P_{ell + 1}(x) = (2 ell + 1) x P_ell(x) -
-// ell P_{ell - 1}(x)
+// Next Legendre polynomial value, from the two previous ones
 inline double legendre_next(const int ell, const double x,
                             const double p_current, const double p_previous) {
   return (static_cast<double>(2 * ell + 1) * x * p_current -
@@ -52,9 +51,7 @@ inline void legendre_values(const double x, const int l_max, double* out) {
   }
 }
 
-// CDF at the threshold x of the projection omega'X, from coefficient_r[ell] =
-// c_ell P_ell(omega'mu), with c_ell the Legendre coefficients of the density
-// of mu'X
+// Evaluate the projected CDF from the Legendre coefficients.
 inline double legendre_projection_cdf(const double x,
                                       const double* coefficient_r,
                                       const int l_max) {
@@ -138,8 +135,8 @@ Rcpp::NumericMatrix cpp_legendre_matrix(Rcpp::NumericVector x,
   return out;
 }
 
-// CDF of omega'X at the thresholds in each row of x, for centers omega with
-// omega'mu = r[row], from the Legendre coefficients of the density of mu'X
+// Evaluate the projected CDF at multiple thresholds and centers using Legendre
+// coefficients.
 // [[Rcpp::export]]
 Rcpp::NumericMatrix cpp_legendre_projection_cdf(
     Rcpp::NumericMatrix x,
@@ -239,8 +236,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
         const double* correction_column = correction.begin() +
           static_cast<R_xlen_t>(threshold) * n_reps;
         for (int rep = 0; rep < n_reps; ++rep) {
-          // Bootstrap process: ball weight sum minus the estimation
-          // correction, scaled by 1 / sqrt(n)
+          // Subtract the correction for parameter estimation
           const double process =
             scale_factor *
             ((running[static_cast<std::size_t>(rep)] - correction_column[rep]) /
@@ -267,12 +263,9 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
   );
 }
 
-// Evaluate the null profiles of the spherical time mixture at the sorted sample
-// distances, averaging the conditional spherical profiles, given by Legendre
-// coefficients, over the time quadrature nodes.
-// With delta = |center_s - time_node|, the spherical probability is
-// zero up to delta / 2 and one from (1 + delta) / 2.
-// Binary searches isolate the radii that need the Legendre recurrence.
+// Evaluate the spherical time mixture profiles by integrating the conditional
+// spatial probabilities over time. Each time node only needs the Legendre
+// recurrence at the radii where its conditional probability is not zero or one.
 // [[Rcpp::export]]
 Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
     Rcpp::NumericMatrix radii,
@@ -288,9 +281,7 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
   if (l_max < 0) Rcpp::stop("coefficients must not be empty.");
   const std::size_t n_coefficients = static_cast<std::size_t>(l_max + 1);
 
-  // Work space of a row: its radii (sorted by the R caller), the sums over
-  // the nodes active at each radius, the weights of the nodes complete from
-  // each radius on, P_ell(rho) and c_ell P_ell(rho)
+  // Work space of a row (radii sorted by the R caller)
   std::vector<double> row_radii(static_cast<std::size_t>(n_cols));
   std::vector<double> active_sum(static_cast<std::size_t>(n_cols));
   std::vector<double> suffix_events(static_cast<std::size_t>(n_cols + 1));
@@ -318,7 +309,7 @@ Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
         row_radii.begin(), row_radii.end(), (1.0 + delta) / 2.0) -
         row_radii.begin();
 
-      // From active_end onwards the node contributes its full weight
+      // Probability one from active_end on
       suffix_events[static_cast<std::size_t>(active_end)] += quadrature_weight;
 
       if (active_begin >= active_end) {

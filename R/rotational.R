@@ -1,6 +1,5 @@
-# Compute the Legendre coefficients (2 ell + 1) / 2 int_{-1}^1 P_ell(z) h(z) dz,
-# ell = 0, ..., l_max, by Gauss-Legendre quadrature. h may return a matrix with
-# one column per function, giving one column of coefficients each.
+# Compute Legendre coefficients by Gauss-Legendre quadrature, with one column per
+# function.
 legendre_coefficients <- function(h, l_max, quad_n) {
   quad <- gauss_legendre(quad_n)
   (2 * (0:l_max) + 1) / 2 * crossprod(cpp_legendre_matrix(quad$nodes, l_max),
@@ -27,9 +26,7 @@ rotational_responsibility <- function(log_a, log_b) {
 rotational_clamp_unit_interval <- function(x, eps) {
   pmin(pmax(as.numeric(x), eps), 1 - eps)
 }
-# Margins of the open constraints of the small circle, the uniform-beta mixture
-# and the time mixture: nu in (0, 1), kappa > 0, mixture weights in (0, 1)
-# and positive beta shapes
+# Parameter bounds used when fitting the rotational models.
 s2_nu_eps <- 1e-6
 s2_kappa_min <- 1e-8
 s2_kappa_max <- 1e6
@@ -39,20 +36,19 @@ s2_shape_upper <- 1e3
 rotational_bounded_weight <- function(eta, weight_eps) {
   pmin(pmax(plogis(eta), weight_eps), 1 - weight_eps)
 }
-# Map a mixture weight and positive shapes to unconstrained optimizer
-# coordinates (logit and logs), and back with the weight in
-# [s2_weight_eps, 1 - s2_weight_eps] and the shapes in
-# [shape_lower, s2_shape_upper]
+# Transform a mixture weight and beta shapes into unconstrained optimizer
+# coordinates.
 rotational_pack_weight_shapes <- function(weight, shapes) {
   c(qlogis(weight), log(shapes))
 }
+# Recover an admissible mixture weight and beta shapes from the optimizer
+# coordinates.
 rotational_unpack_weight_shapes <- function(par, shape_lower) {
   c(rotational_bounded_weight(par[[1L]], s2_weight_eps),
     pmin(pmax(exp(par[-1L]), shape_lower), s2_shape_upper))
 }
-# Find the beta shapes that match the mean m and the variance v, clamping v to
-# [1e-6, m (1 - m) (1 - 1e-6)], the precision to [2 lower, precision_max] and
-# the shapes to [lower, upper]
+# Estimate beta shape parameters by matching the mean and variance, subject to
+# numerical bounds.
 beta_moment_match <- function(m, v, lower, upper, precision_max) {
   v <- min(max(v, 1e-6), m * (1 - m) * (1 - 1e-6))
   precision <- min(max(m * (1 - m) / v - 1, 2 * lower), precision_max)
@@ -88,11 +84,7 @@ rotational_s2_points <- function(z, phi, mu) {
     tcrossprod(sin(phi), basis[, 2L])
   tcrossprod(z, mu) + tangent * sqrt(pmax(0, 1 - z^2))
 }
-# Build the spec of a model on S^2 rotationally symmetric about theta$mu.
-# profile_rows(x, r, theta) gives the profiles at the dot-product thresholds in
-# the rows of x, for centers omega with omega'mu = r. With Legendre
-# coefficients, the sample profiles are computed from the Gram matrix, since
-# both distances decrease in x'y.
+# Build the model spec shared by the rotationally symmetric models on S^2.
 make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
                                  coefficients = NULL, ...) {
   # Add the Legendre coefficients to theta when the model uses them
@@ -107,9 +99,8 @@ make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     prepare_profile = prepare,
-    # Profile at the radii t: 0 up to radius 0 and 1 from the diameter on. In
-    # between, use profile_rows at the dot-product thresholds, clipped to be
-    # monotone in the radius when it comes from Legendre coefficients.
+    # Evaluate the distance profile from the projected distribution, enforcing
+    # monotonicity when using Legendre coefficients.
     profile_eval = function(omega, t, theta, control = list()) {
       t <- as.numeric(t)
       diameter <- sphere_diameter(distance_type)
@@ -140,11 +131,8 @@ make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
   }
   spec
 }
-# Compute the observed and auxiliary scores for the fast multiplier bootstrap of
-# a model on S^2 rotationally symmetric about theta_hat$mu. axial_scores(z)
-# gives, at z = mu'x, the derivative of the log density in z and the scores of
-# the other parameters; mu has scores in the coordinates of its tangent basis.
-# sampler(n) draws from the fitted model.
+# Compute the observed and auxiliary scores, including the scores of mu in
+# tangent coordinates, for the fast multiplier bootstrap.
 prep_rotational_fast <- function(data, theta_hat, control, axial_scores,
                                  sampler) {
   mu <- theta_hat$mu

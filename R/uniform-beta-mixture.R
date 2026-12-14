@@ -34,8 +34,8 @@ make_uniform_beta_mixture_spec <- function(distance_type) {
         "uniform_beta_mixture_shape_nonregular"
       }
     },
-    # Scores in the tangent coordinates of mu and in (logit weight, log alpha,
-    # log beta)
+    # Scores in the tangent coordinates of mu and in the transformed weight and
+    # shapes
     fast_multiplier_prepare = function(data, theta_hat, control) {
       weight <- theta_hat$weight_uniform
       alpha <- theta_hat$alpha
@@ -102,9 +102,8 @@ uniform_beta_mixture_log_density_y <- function(
                                           log = TRUE)
   )
 }
-# Starting values from the directions of the resultant, the extreme eigenvectors
-# of the weighted covariance and e3, each with the beta component fitted by
-# moments to the upper part of y = (mu'x + 1) / 2 at several splits
+# Construct starting values from several candidate directions and moment-based
+# beta fits.
 uniform_beta_mixture_start_thetas <- function(x, prob_weights,
                                               theta_start = NULL) {
   out <- list()
@@ -152,16 +151,15 @@ uniform_beta_mixture_start_thetas <- function(x, prob_weights,
 
   out
 }
-# Recover the parameter from optimizer coordinates: weight in [0.01, 0.99],
-# shapes in [0.05, 1000] and mu the direction of par[4:6] (e3 if it vanishes)
+# Recover admissible model parameters from the optimizer coordinates.
 uniform_beta_mixture_unpack_par <- function(par) {
   values <- rotational_unpack_weight_shapes(par[1:3], shape_lower = 0.05)
   uniform_beta_mixture_pars(rotational_unit_vector_fallback(par[4:6]),
                             values[[1L]], values[[2L]], values[[3L]])
 }
-# Warm start for refits: a short optimization from the observed estimate alone,
-# falling back to the full multistart (led by that estimate) if it does not
-# converge
+# Fit by weighted maximum likelihood, using the observed estimate as a starting
+# value for refits when available. If that optimization does not converge, fall
+# back to the full multistart, led by that estimate.
 uniform_beta_mixture_mle_weighted <- function(x, weights = NULL, control = list(),
                                 warm_start = !is.null(weights) &&
                                   !is.null(control$theta_start)) {
@@ -233,8 +231,8 @@ sample_uniform_beta_mixture <- function(
   x
 }
 
-# Evaluate the profiles from the Legendre coefficients; at the poles
-# (r = 1 and r = -1), use the exact CDF of y = (mu'X + 1) / 2
+# Evaluate the profiles using Legendre coefficients, with exact probabilities at
+# the poles.
 uniform_beta_mixture_profile_rows <- function(x, r, theta) {
   out <- 1 - cpp_legendre_projection_cdf(x, r, theta$coefficients)
   cdf_y <- function(y) {
@@ -248,9 +246,8 @@ uniform_beta_mixture_profile_rows <- function(x, r, theta) {
   out[pole, ] <- cdf_y((1 - x[pole, , drop = FALSE]) / 2)
   out
 }
-# Legendre coefficients of the density of mu'X, truncated at degree
-# control$profile_l_max. The expectations of P_ell under the beta component
-# use a Gauss-Jacobi rule of control$profile_quad_n nodes or more.
+# Compute the Legendre coefficients of the projected density using Gauss-Jacobi
+# quadrature for the beta component.
 uniform_beta_mixture_legendre_coefs <- function(theta, control) {
   l_max <- as.integer(control$profile_l_max %||% 150L)
   jacobi <- gauss_jacobi_normalized(
