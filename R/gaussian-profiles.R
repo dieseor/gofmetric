@@ -1,6 +1,5 @@
-# Put the quadratic form sum_j lambda_j chi^2_1(delta_j) and its thresholds q
-# in canonical form: scale the weights by their maximum and merge repeated
-# weights into h degrees of freedom
+# Simplify and rescale the quadratic form for a more efficient and numerically
+# stable CDF evaluation.
 mvnormal_quadform_canonicalize <- function(q, lambda, delta) {
   if (any(!is.finite(q))) stop("Quadratic-form thresholds must be finite.")
   if (any(!is.finite(lambda) | lambda <= 0)) {
@@ -39,9 +38,8 @@ mvnormal_quadform_try <- function(fun, q, canonical, ...) {
        ifault = as.integer(result$ifault %||% NA_integer_),
        abserr = as.numeric(result$abserr)[1L])
 }
-# Monte Carlo CDF of the quadratic form, with a fixed seed for reproducibility.
-# Batches of draws are added until each 95% Clopper-Pearson interval has
-# half-width <= 1e-4.
+# Estimate the quadratic-form CDF by Monte Carlo, increasing the sample size
+# until the target precision is reached. A fixed seed ensures reproducibility.
 mvnormal_quadform_mc_cdf <- function(q, canonical) {
   batch <- 1000000L
   abs_error <- 1e-4
@@ -122,9 +120,8 @@ mvnormal_quadform_cdf <- function(q, lambda, delta = rep(0, length(lambda))) {
   }
   probability
 }
-# Evaluate the profiles at the centers given by the rows of shift_matrix (mean
-# minus center), one row of thresholds per center, under the Gaussian g of
-# normalize_mvnormal_theta()
+# Evaluate the Gaussian distance profiles at the given centers and radii, using
+# the eigendecomposition of the covariance matrix.
 evaluate_mvnorm_profile <- function(shift_matrix, t_matrix, g) {
   nu <- shift_matrix %*% g$eigenvectors_full
   lambda <- g$eigenvalues_full
