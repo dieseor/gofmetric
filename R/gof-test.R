@@ -24,6 +24,7 @@ check_gof_argument_names <- function(args, allowed, name) {
   }
 }
 
+# Parameters left to estimate given the fixed ones: "mu", "sigma" or "both"
 infer_gof_unknown_param <- function(fixed, h0) {
   if (is.null(fixed)) return("both")
 

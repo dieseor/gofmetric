@@ -14,7 +14,7 @@
 #define FCONE
 #endif
 
-// Keep multiplication and addition separate in this translation unit.
+// Keep multiplication and addition separate for reproducibility.
 #if defined(__clang__)
 #pragma clang fp contract(off)
 #elif defined(__GNUC__)
@@ -41,7 +41,7 @@ inline double legendre_next(const int ell, const double x,
     static_cast<double>(ell + 1);
 }
 
-// P_0(x), ..., P_l_max(x)
+// Legendre polynomials P_0(x), ..., P_l_max(x)
 inline void legendre_values(const double x, const int l_max, double* out) {
   out[0] = 1.0;
   if (l_max >= 1) out[1] = x;
@@ -95,7 +95,8 @@ Rcpp::NumericMatrix cpp_euclidean_distance_matrix(const Rcpp::NumericMatrix& x,
       if (norms[i] > tiny && std::isfinite(norms[i])) {
         norms[i] = std::sqrt(norms[i]);
       } else {
-        // Scale before squaring, then round back to the original units once.
+        // Underflow or overflow: rescale by the largest coordinate difference
+        // before squaring.
         double scale = 0;
         for (int k = 0; k < d; ++k) {
           scale = std::max(scale, std::abs(x(i, k) - centers(j, k)));
@@ -178,7 +179,6 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
   const int n_parameters = weighted_scores.ncol();
 
   // The R caller builds all matrices with matching dimensions and orders
-  // Statistics and work space
   Rcpp::NumericVector ks(n_reps, 0.0);
   Rcpp::NumericVector cvm_sum(n_reps, 0.0);
   Rcpp::NumericMatrix correction(n_reps, n);
@@ -215,7 +215,7 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
       &ldc FCONE FCONE
     );
 
-    // Running sums of the weights
+    // Reset the running sums for this center
     std::fill(running.begin(), running.end(), 0.0);
     std::fill(center_cvm_sum.begin(), center_cvm_sum.end(), 0.0);
     int threshold = 0;
@@ -235,8 +235,8 @@ Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
         const double* correction_column = correction.begin() +
           static_cast<R_xlen_t>(threshold) * n_reps;
         for (int rep = 0; rep < n_reps; ++rep) {
-          // Scale the difference between the ball weight sum and the
-          // profile derivative correction by 1 / sqrt(n).
+          // Bootstrap process: ball weight sum minus the estimation
+          // correction, scaled by 1 / sqrt(n)
           const double process =
             scale_factor *
             ((running[static_cast<std::size_t>(rep)] - correction_column[rep]) /

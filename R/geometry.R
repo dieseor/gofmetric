@@ -89,6 +89,7 @@ s1_event_segments_chordal <- function(omega, t) {
                   dimnames = list(NULL, c("start", "end"))))
   }
 
+  # The arc wraps around angle 0: split it in two
   rbind(
     c(0, end_wrapped),
     c(start_wrapped, 2 * pi)

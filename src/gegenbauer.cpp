@@ -1,7 +1,8 @@
 #include <Rcpp.h>
 #include <cmath>
 
-// C_k^lambda(cos(theta)) by the three-term recurrence, p >= 3.
+// Gegenbauer polynomial C_k^lambda(cos(theta)), with lambda = (p - 2) / 2 and
+// p >= 3, by the three-term recurrence.
 // [[Rcpp::export]]
 Rcpp::NumericVector cpp_gegen_polyn(Rcpp::NumericVector theta, int k, int p) {
   Rcpp::NumericVector out(theta.size(), 1.0);

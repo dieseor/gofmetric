@@ -5,11 +5,10 @@
     lhs
   }
 }
-# Data are normalized once by normalize_data; observation_at reads one
-# observation of the normalized data, by default a matrix with one observation
-# per row. profile_eval gives F_omega^theta(t). fit_theta returns the supplied
-# parameter for simple nulls and fits composite nulls without weights for the
-# observed estimate and with zeta_i / zeta_bar for the refits.
+# Collect the functions needed to run the test for a given model.
+# observation_at extracts the i-th observation. fit_theta returns the specified
+# parameter (simple null) or fits the model (composite null, optionally
+# weighted).
 # fast_multiplier_prepare(data, theta_hat, control) supplies score rows S_obs
 # and positive information Vhat (-V in the paper's notation), plus either the
 # auxiliary sample and its scores Psi_aux (score Monte Carlo) or
@@ -22,8 +21,8 @@ new_model_spec <- function(name, fit_theta, distance_matrix, profile_eval,
                            prepare_profile = function(theta, control) theta,
                            observation_at = function(data, i) data[i, ],
                            ...) {
-  # Null profiles at the sample points in `rows`, each with the radii in its
-  # row of `radii`, by profile_eval
+  # Evaluate the null distance profile at each selected sample point and its
+  # corresponding radii
   profile_rows <- function(data, radii, theta, control,
                            rows = seq_len(nrow(radii))) {
     output <- matrix(0, nrow = length(rows), ncol = ncol(radii))
@@ -41,14 +40,14 @@ new_model_spec <- function(name, fit_theta, distance_matrix, profile_eval,
       profile_eval(omega, t, prepare_profile(theta, control), control)
     },
     normalize_data = normalize_data,
-    # Profiles at the sample points with the radii in the rows of
-    # distance_matrix
+    # Null profiles at all sample points, with the radii from the distance
+    # matrix
     sample_profile_matrix_eval = function(data, distance_matrix, theta,
                                           control) {
       profile_rows(data, distance_matrix, prepare_profile(theta, control), control)
     },
-    # Evaluator of the profiles at the sample points `rows` with their sorted
-    # radii, the rows of `radii`
+    # Return an evaluator of the null profiles at selected sample points and
+    # their sorted radii
     sample_profile_sorted_block = function(data, theta, control) {
       force(data)
       theta <- prepare_profile(theta, control)
@@ -76,7 +75,6 @@ probability_weights <- function(weights, n) {
   }
 }
 
-# A vector as a one-row matrix, anything else as a matrix
 as_row_matrix <- function(x) {
   if (is.vector(x)) matrix(x, nrow = 1L) else as.matrix(x)
 }
@@ -95,15 +93,14 @@ warn_bootstrap_optim <- function(opt, context = NULL) {
 # Value of an invalid evaluation of an optim objective: large but finite, with
 # room below double.xmax
 optim_penalty <- .Machine$double.xmax / 100
-# The objective f with its nonfinite values replaced by the penalty
 penalized <- function(f) {
   function(par) {
     value <- f(par)
     if (is.finite(value)) value else optim_penalty
   }
 }
-# Reject nonfinite fits and the penalty for invalid evaluations. Select the
-# lowest remaining objective regardless of convergence code.
+# Among the valid fits (finite and below the penalty), select the one with the
+# lowest objective, regardless of its convergence code
 select_optim_candidate <- function(fits) {
   valid <- which(vapply(fits, function(fit) {
     is.list(fit) && is.finite(fit$value) && fit$value < optim_penalty &&
@@ -113,7 +110,8 @@ select_optim_candidate <- function(fits) {
   best <- which.min(vapply(fits[valid], `[[`, numeric(1L), "value"))
   fits[[valid[[best]]]]
 }
-# Selection among optim(start, ...) from each start; runs that fail are invalid
+# Run optim from each start and select the best valid fit; failed runs are
+# discarded
 optim_multistart <- function(starts, ...) {
   select_optim_candidate(lapply(starts, function(start) {
     try(optim(start, ...), silent = TRUE)

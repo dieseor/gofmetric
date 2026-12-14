@@ -8,7 +8,7 @@ gaussian_score_matrix_vech <- function(x, mu, Sigma) {
   centered <- sweep(x, 2L, mu, FUN = "-")
   score_mu <- centered %*% Sigma_inv
   # Column (i, j) of vech: 0.5 * (s_i s_j - Sigma_inv[i, j]), doubled off the
-  # diagonal (the factor 0.5 or 1 is exact).
+  # diagonal
   index <- which(lower.tri(Sigma, diag = TRUE), arr.ind = TRUE)
   score_sigma <- sweep(
     sweep(score_mu[, index[, 1L], drop = FALSE] *
@@ -26,9 +26,9 @@ gaussian_fisher_information_vech <- function(Sigma) {
   weights <- ifelse(i == j, 0.5, 1)
   output <- matrix(0, q + length(weights), q + length(weights))
   output[seq_len(q), seq_len(q)] <- Sigma_inv
-  # For A = Sigma_inv, expanding D' (A %x% A) D / 2 gives the two
-  # pairings A[i,k] A[j,l] and A[i,l] A[j,k]. D duplicates only
-  # off-diagonal entries, so each diagonal pair contributes a factor of 1/2.
+  # Expanding D' (A %x% A) D / 2, with A = Sigma_inv and D the duplication
+  # matrix, gives A[i,k] A[j,l] + A[i,l] A[j,k], with a factor 1/2 for each
+  # diagonal index
   output[-seq_len(q), -seq_len(q)] <- tcrossprod(weights) *
     (Sigma_inv[i, i, drop = FALSE] * Sigma_inv[j, j, drop = FALSE] +
        Sigma_inv[i, j, drop = FALSE] * Sigma_inv[j, i, drop = FALSE])
@@ -108,7 +108,8 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
         }
         information <- gaussian_fisher_information_vech(g$Sigma)[free, free, drop = FALSE]
       }
-      # S_obs already includes inverse information, so FAST uses identity Vhat.
+      # S_obs holds influence rows (scores times inverse information), so Vhat
+      # is the identity
       S_obs <- score(coords(data)) %*% solve(information)
       output <- list(
         S_obs = S_obs, Vhat = diag(ncol(S_obs)),
@@ -117,7 +118,7 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
       aux <- draw_derivative_sample(control, 10000L, function(n) {
         from_gauss(mvtnorm::rmvnorm(n, g$mu, g$Sigma))
       })
-      # Auxiliary scores estimate the profile derivative.
+      # Auxiliary scores estimate the profile derivative
       c(output, list(Psi_aux = score(coords(aux$aux_sample))), aux)
     }
   )
@@ -162,7 +163,8 @@ normalize_normal_theta <- function(theta) {
 
   list(mu = mu, sigma = sigma)
 }
-# A rounded weighted mean can leave a nonzero residual on a constant sample.
+# Exact check for a constant sample: a rounded weighted mean can leave a nonzero
+# residual on it
 constant_gaussian_sample <- function(x, weights) {
   positive <- weights > 0
   if (is.null(dim(x))) return(all(x[positive] == x[which.max(weights)]))
@@ -324,7 +326,7 @@ normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
   Sigma <- 0.5 * (Sigma + t(Sigma))
 
   spectral <- eigen(Sigma, symmetric = TRUE)
-  # Relative numerical rank threshold, invariant to a change of scale.
+  # Relative numerical rank threshold, invariant to a change of scale
   if (min(spectral$values) <= ambient_dim * .Machine$double.eps * spectral$values[1L]) {
     stop(label, " covariance Sigma must be positive definite.", call. = FALSE)
   }
@@ -405,7 +407,8 @@ restricted_spiked_normal_gaussian <- function(theta) {
   c(theta, list(M = cbind(diag(d), lambda = 0),
                 dSigma = c(dSigma, list(tcrossprod(u)))))
 }
-# Q is twice the profiled log-likelihood per observation up to a constant.
+# Profile log-likelihood Q(tau), with lambda = expm1(tau): twice the
+# log-likelihood per observation, up to a constant
 restricted_spiked_normal_profile_loglik <- function(tau, xbar, S) {
   c_tau <- -expm1(-tau)
   eig <- eigen(tcrossprod(xbar) + c_tau * S, symmetric = TRUE)
@@ -422,9 +425,8 @@ restricted_spiked_normal_tau_upper <- function(xbar, S) {
   q0 <- sum(xbar^2)
   C <- eigen(tcrossprod(xbar) + S, symmetric = TRUE,
              only.values = TRUE)$values[[1L]]
-  # Q(tau) <= C - tau while Q(0) = q0.  The displayed upper endpoint
-  # therefore puts the entire remaining tail at least five objective
-  # units below the boundary candidate.
+  # Q(tau) <= C - tau and Q(0) = q0, so beyond this endpoint Q stays at least
+  # five units below Q(0)
   tau_upper <- max(1, C - q0 + 5)
   if (!is.finite(tau_upper) || tau_upper >= log(.Machine$double.xmax)) {
     stop("The restricted-spiked profile requires a lambda beyond ",
@@ -438,10 +440,9 @@ restricted_spiked_normal_max_lik <- function(
   grid_size = 401L
 ) {
   tau_upper <- restricted_spiked_normal_tau_upper(xbar, S)
-  # A linear scan resolves interior maxima, while the quadratic scan also
-  # diagnoses a profile maximum at the excluded boundary lambda = 0.  This is
-  # necessary because a narrow positive-lambda maximum can lie before the
-  # first point of a purely linear grid.
+  # A linear grid resolves interior maxima; a quadratic grid, dense near
+  # tau = 0, also catches a narrow maximum next to the excluded boundary
+  # lambda = 0
   grid_fraction <- seq(0, 1, length.out = grid_size)
   tau_grid <- sort(c(
     tau_upper * grid_fraction,
@@ -485,7 +486,7 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, contr
   xbar <- colSums(x * prob_weights)
   S <- mvnormal_weighted_covariance(x, prob_weights, xbar)
   best <- restricted_spiked_normal_max_lik(xbar = xbar, S = S)
-  # Floating-point threshold; a fitted radius below it stops the fit.
+  # A fitted radius below this floating-point threshold stops the fit
   radius_tolerance <- sqrt(.Machine$double.eps) *
     max(1, sqrt(mean(rowSums(x^2))))
   if (!is.finite(best$r) || best$r <= radius_tolerance) {

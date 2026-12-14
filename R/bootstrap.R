@@ -10,8 +10,8 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   B <- as.integer(B)
   statistics <- intersect(c("ks", "cvm"), statistics)
   progress <- isTRUE(control$progress_bar)
-  # optim options of the observed fit; set refit options before sending blocks.
-  # Fits read control[["optim"]], as control$optim partially matches
+  # optim options of the observed fit (the refit options are set below). Fits
+  # read control[["optim"]], since control$optim would partially match
   # optim_control.
   control$optim <- control$optim_control$observed
   data <- spec$normalize_data(data, control)
@@ -163,6 +163,7 @@ run_fast_weight_block <- function(job, state) {
   fast_sample_ks_cvm_stats_cpp(job$weights - 1, state$prep, state$scale_factor)
 }
 
+# Return a function that restores the current global RNG state
 save_rng_state <- function() {
   had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
   if (had_seed) {
@@ -176,9 +177,9 @@ save_rng_state <- function() {
     }
   }
 }
-# Order of the distances in each row, the sorted distances and, for each
-# sorted distance, the position of the last distance tied with it: the number
-# of distances in the row that do not exceed it
+# Sort each row of distances: the order, the sorted distances and, for each of
+# them, the position of its last tie (the number of distances in the row that
+# do not exceed it)
 sort_distance_matrix_rows <- function(distance_matrix, ties = TRUE) {
   nr <- nrow(distance_matrix)
   nc <- ncol(distance_matrix)
@@ -220,8 +221,8 @@ map_checked_blocks <- function(blocks, worker, n_cores, label,
     } else {
       cl <- parallel::makeCluster(cores)
       on.exit({
-        # A lost connection must leave the original error and let us close
-        # every other worker.
+        # A lost connection must not mask the original error nor prevent
+        # closing the other workers
         for (i in seq_along(cl)) {
           if (inherits(try(parallel::stopCluster(cl[i]), silent = TRUE),
                        "try-error")) {

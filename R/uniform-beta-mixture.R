@@ -49,7 +49,7 @@ make_uniform_beta_mixture_spec <- function(distance_type) {
   )
 }
 
-# Validates a user parameter (null$theta or a start)
+# Validate a user-supplied parameter (null$theta or a starting value)
 normalize_uniform_beta_mixture_theta <- function(theta) {
   if (!is.list(theta)) {
     stop("Uniform-beta-mixture theta must be a list.")
@@ -74,8 +74,7 @@ normalize_uniform_beta_mixture_theta <- function(theta) {
        ambient_dim = 3L)
 }
 
-# Parameter list with mu as a unit vector; the fit, the starts and the
-# objective build theta through it
+# Parameter list, with mu scaled to unit length
 uniform_beta_mixture_pars <- function(mu, weight_uniform, alpha, beta) {
   list(
     mu = mu / sqrt(sum(mu^2)),
@@ -99,7 +98,7 @@ uniform_beta_mixture_log_density_y <- function(
                                           log = TRUE)
   )
 }
-# Starts from the directions of the resultant, the extreme eigenvectors of the
+# Starting values from the directions of the resultant, the extreme eigenvectors of the
 # weighted covariance and e3, each with the beta component fitted by moments
 # to the upper part of y = (mu'x + 1) / 2 at several splits
 uniform_beta_mixture_start_thetas_s2 <- function(x, prob_weights,
@@ -157,9 +156,9 @@ uniform_beta_mixture_unpack_par <- function(par) {
   uniform_beta_mixture_pars(rotational_unit_vector_fallback(par[4:6]),
                             values[[1L]], values[[2L]], values[[3L]])
 }
-# A refit with a start (the observed estimate) first runs a short
-# optimization from that start alone, and the multistart led by it only if
-# this does not converge.
+# Warm start for refits: a short optimization from the observed estimate alone,
+# falling back to the full multistart (led by that estimate) if it does not
+# converge
 uniform_beta_mixture_mle_s2_weighted <- function(x, weights = NULL, control = list(),
                                 warm_start = !is.null(weights) &&
                                   !is.null(control$theta_start)) {

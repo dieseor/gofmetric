@@ -20,7 +20,8 @@ normalize_spherical_time_spec_data <- function(data, common_radius = FALSE) {
   }
   list(x = x, s = as.numeric(s))
 }
-# Data and centers are normalized lists with x and s.
+# Joint distance 0.5 * (arccos(x'y) / pi + |s - t|) between normalized data and
+# centers (lists with x and s), computed by blocks of centers
 spherical_time_spec_distance_matrix <- function(data, omega, control = list()) {
   block_size <- 8L
 
@@ -43,8 +44,8 @@ spherical_time_spec_distance_matrix <- function(data, omega, control = list()) {
 
   out
 }
-# Evaluator of the profiles at the sample points `rows` with their sorted
-# radii, the rows of `radii`
+# Return an evaluator of the null profiles at selected sample points and their
+# sorted radii
 spherical_time_spec_sample_profile_sorted_block <- function(data, theta,
                                                             control) {
   quadrature <- spherical_time_temporal_quadrature(
@@ -113,8 +114,8 @@ make_spherical_time_mixture_spec <- function() {
 # writes the second component as SC(-e3, kappa, nu(u)), which is the same law:
 # both densities are proportional to exp(-kappa (x3 + nu)^2).
 
-# Each observation draws its hemisphere, then the uniform of its axial
-# coordinate and its longitude
+# Sample the times and then, for each observation, its hemisphere, its axial
+# coordinate (by inversion) and its longitude
 sample_spherical_time_mixture <- function(n, par) {
   n <- as.integer(n)
   s <- sample_spherical_time_temporal_beta_mixture2(
@@ -236,8 +237,7 @@ fit_spherical_time_spatial_mixture <- function(x, u, control = list()) {
   c(spherical_time_spatial_unpack_par(best$par),
     list(convergence = best$convergence))
 }
-# Log terms of the two beta components of the time law at s, with their
-# weights
+# Weighted log densities of the two beta components of the time law at s
 spherical_time_temporal_log_components <- function(s, beta) {
   list(log(beta$w) + dbeta(s, beta$alpha1, beta$beta1, log = TRUE),
        log1p(-beta$w) + dbeta(s, beta$alpha2, beta$beta2, log = TRUE))
@@ -309,7 +309,7 @@ spherical_time_temporal_canonicalize_beta <- function(beta) {
   }
   beta
 }
-# Starts at splits of the times at several quantiles, each group fitted by
+# Starting values: split the times at several quantiles and fit each group by
 # moments
 spherical_time_temporal_start_betas <- function(s) {
   moment_match <- function(s) {
@@ -375,7 +375,7 @@ spherical_time_spatial_initial_gamma <- function(x, u) {
 }
 spherical_time_spatial_unpack_par <- function(par) {
   # BFGS can evaluate very large finite values, for which plogis rounds to 0
-  # or 1.
+  # or 1
   prob <- rotational_bounded_weight(par[1:2], sqrt(.Machine$double.eps))
   start <- s2_nu_eps + (1 - s2_nu_eps - s2_nu_eps) * prob[[1L]]
   end <- s2_nu_eps + (start - s2_nu_eps) * prob[[2L]]
@@ -385,8 +385,8 @@ spherical_time_spatial_unpack_par <- function(par) {
     kappa = min(max(softplus(par[[3L]]), s2_kappa_min), s2_kappa_max)
   )
 }
-# Log terms of the north and south components of the axial coordinate z of x
-# given the times u, with their weights 1/2
+# Weighted (1/2) log densities of the north and south components of the axial
+# coordinate z of x, given the times u
 spherical_time_spatial_log_components <- function(x, u, gamma) {
   nu <- spherical_time_spatial_nu(u, gamma)
   z <- pmin(pmax(x[, 3L], -1), 1)

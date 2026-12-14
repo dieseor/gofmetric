@@ -1,9 +1,12 @@
-# In the fast process, sum (W_i - 1) within each ball and subtract the
-# derivative correction (W - 1)' S_obs Vhat^(-1) D. Then divide by
-# sqrt(n). The deterministic routes give D at the sorted distances of each
-# center; score Monte Carlo estimates it by the auxiliary scores in each ball.
-# Correction rows of center k by score Monte Carlo: the solved auxiliary
-# scores accumulated up to each observed radius
+# Fast multiplier bootstrap: within each ball, sum (W_i - 1), subtract the
+# estimation correction (W - 1)' S_obs Vhat^(-1) D and divide by sqrt(n). The
+# profile derivative D is either computed at the sorted distances of each
+# center or estimated by score Monte Carlo from the auxiliary scores in each
+# ball.
+
+# Correction rows of center k at its sorted radii: from the profile derivative
+# or, by score Monte Carlo, from the auxiliary scores accumulated up to each
+# radius
 fast_sample_correction <- function(stream_prep, k) {
   if (!is.null(stream_prep$derivative)) {
     rows <- (k - 1L) * stream_prep$n + seq_len(stream_prep$n)
@@ -84,9 +87,9 @@ fast_sample_ks_cvm_stats_cpp <- function(centered_weight_block, stream_prep,
   list(ks = ks, cvm = cvm_sum / (stream_prep$n * stream_prep$n))
 }
 
-# Auxiliary sample of score Monte Carlo: control$derivative_mc_size draws
-# (default `size`) by `draw(size)`, with control$derivative_mc_seed if given;
-# the caller's RNG state is restored afterwards
+# Draw the auxiliary sample for score Monte Carlo (control$derivative_mc_size
+# points, by default `size`). With control$derivative_mc_seed, the draw is
+# reproducible and the caller's RNG state is restored afterwards.
 draw_derivative_sample <- function(control, size, draw) {
   size <- as.integer(control$derivative_mc_size %||% size)
   seed <- control$derivative_mc_seed
@@ -143,8 +146,8 @@ profile_deriv_moments <- function(grid, integrands, xout) {
     approx(grid, y, xout, rule = 2L, ties = "ordered")$y
   }), nrow = length(xout))
 }
-# Profile and derivative set to 0 at the radii `zero` and to 1 and 0 at the
-# radii `full`, with the profile clamped to [0, 1]
+# Set the profile to 0 at the radii `zero` and to 1 at the radii `full`, with
+# null derivative at both, and clamp it to [0, 1]
 profile_deriv_finish <- function(F_value, derivative, zero, full) {
   F_value[zero] <- 0
   F_value[full] <- 1

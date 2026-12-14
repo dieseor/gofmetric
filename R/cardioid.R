@@ -36,7 +36,8 @@ cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
     as.numeric(weights) / mean(as.numeric(weights))
   }
 
-  # Start: theta_start, the moment estimator for k = 2, or the resultant
+  # Starting values: control$theta_start if given; otherwise the moment
+  # estimator for k = 2 and the mean resultant for other k
   if (is.null(control$theta_start) && k != 2L) {
     resultant <- if (is.null(weights)) {
       colMeans(X)
@@ -51,8 +52,8 @@ cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
     start <- if (!is.null(control$theta_start)) {
       normalize_cardioid_theta(control$theta_start, k)
     } else {
-      # The eigenvector of the second moment whose eigenvalue stands out from
-      # the mean of the others
+      # mu is the eigenvector of the second moment whose eigenvalue stands out
+      # most from the mean of the others
       eig <- eigen(crossprod(X, X * (scaled_weights / sum(scaled_weights))),
                    symmetric = TRUE)
       values <- eig$values
@@ -165,6 +166,8 @@ r_sph_car <- function(n, mu, rho, k) {
 
       }
     } else {
+      # k = 2 and rho > 0: invert the cubic CDF of the projection by Cardano's
+      # formula
       function(n) {
 
         u <- runif(n)
@@ -184,6 +187,8 @@ r_sph_car <- function(n, mu, rho, k) {
 
   }
 
+  # Otherwise, rejection sampling from the uniform distribution, with bound
+  # M = 1 + |rho| on the density ratio
   M <- 1 + abs(rho)
   n_try <- ceiling(1.25 * M * n + 10)
   X <- rotasym::r_unif_sphere(n = n_try, p = p)

@@ -1,3 +1,4 @@
+# Orthonormal basis of the clr hyperplane (Helmert contrasts)
 logistic_gaussian_ilr_basis <- function(ambient_dim) {
   ambient_dim <- as.integer(ambient_dim)
   basis <- matrix(0, nrow = ambient_dim, ncol = ambient_dim - 1L)
@@ -181,8 +182,8 @@ fit_logistic_gaussian_ar1_rho_global <- function(
   # interior stationary root has a larger profile likelihood.
   rho_bound <- 0.995
   m <- logistic_gaussian_ar1_loglik_moments(centered, probability_weights)
-  # polyroot() expects coefficients in increasing powers:
-  # a0 + a1*rho + a2*rho^2 + a3*rho^3.
+  # The stationary points of the profile likelihood are the roots of a cubic
+  # in rho (coefficients in increasing powers for polyroot)
   roots <- polyroot(c(m$B, (m$d - 1L) - (m$A + m$C), m$B, -(m$d - 1L)))
   real_roots <- Re(roots[abs(Im(roots)) <= 1e-9 * pmax(1, abs(Re(roots)))])
   candidates <- unique(c(-rho_bound, real_roots[abs(real_roots) < rho_bound],
@@ -200,8 +201,7 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
     stop("The Logistic-Gaussian AR(1) model with unknown rho requires d >= 2.")
   }
   prob_weights <- probability_weights(weights, nrow(data$ilr))
-  # Exact profiled MLE:
-  # for every fixed rho, the Gaussian MLE of mu is the weighted mean.
+  # Exact profile MLE: for every fixed rho, the MLE of mu is the weighted mean
   mu_hat <- colSums(data$ilr * prob_weights)
   rho_hat <- fit_logistic_gaussian_ar1_rho_global(
     sweep(data$ilr, 2L, mu_hat, FUN = "-"), prob_weights)

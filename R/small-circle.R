@@ -13,7 +13,7 @@ small_circle_component_scores <- function(s, kappa, nu) {
           (2 * kappa * c_value) - (s - nu)^2,
         (exp_minus - exp_plus) / c_value + 2 * kappa * (s - nu))
 }
-# Validates a user parameter (null$theta or a start)
+# Validate a user-supplied parameter (null$theta or a starting value)
 normalize_small_circle_theta <- function(theta) {
   if (!is.list(theta)) {
     stop("Small Circle theta must be a list containing mu, kappa and nu.")
@@ -77,6 +77,7 @@ make_small_circle_spec <- function(distance_type) {
   )
 }
 
+# Canonical sign: nu >= 0, flipping mu if needed
 small_circle_canonicalize_theta <- function(mu, nu) {
   mu <- normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
   nu <- as.numeric(nu)
@@ -97,7 +98,8 @@ small_circle_canonicalize_theta <- function(mu, nu) {
 small_circle_erf <- function(x) {
   2 * pnorm(sqrt(2) * as.numeric(x)) - 1
 }
-# Scalar kappa; nu may be a vector of axial offsets
+# Log normalizing constant of the small-circle density; kappa is a scalar and
+# nu may be a vector
 small_circle_log_norm_constant <- function(kappa, nu) {
   if (kappa <= 0) {
     return(rep(0, length(nu)))

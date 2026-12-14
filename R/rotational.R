@@ -1,6 +1,6 @@
 # Legendre coefficients (2 ell + 1) / 2 int_{-1}^1 P_ell(z) h(z) dz, ell = 0,
-# ..., l_max, by the quad_n-point Gauss-Legendre rule. h(z) is a vector, or a
-# matrix with one column per function and one coefficient column each.
+# ..., l_max, by Gauss-Legendre quadrature. h may return a matrix with one
+# column per function, giving one column of coefficients each.
 legendre_coefficients <- function(h, l_max, quad_n) {
   quad <- gauss_legendre(quad_n)
   (2 * (0:l_max) + 1) / 2 * crossprod(cpp_legendre_matrix(quad$nodes, l_max),
@@ -15,8 +15,8 @@ rotational_logsumexp2 <- function(log_x, log_y) {
   out[infinite] <- m[infinite]
   out
 }
-# Posterior probability of the first of two mixture components, with log
-# terms log_a and log_b
+# Posterior probability of the first of two mixture components, given the logs
+# of their weighted densities, log_a and log_b
 rotational_responsibility <- function(log_a, log_b) {
   exp(log_a - rotational_logsumexp2(log_a, log_b))
 }
@@ -34,9 +34,10 @@ s2_shape_upper <- 1e3
 rotational_bounded_weight <- function(eta, weight_eps) {
   pmin(pmax(plogis(eta), weight_eps), 1 - weight_eps)
 }
-# Optimizer coordinates of a mixture weight and positive shapes, the logit and
-# the logs, and back with the weight in [s2_weight_eps, 1 - s2_weight_eps] and
-# the shapes in [shape_lower, s2_shape_upper]
+# Map a mixture weight and positive shapes to unconstrained optimizer
+# coordinates (logit and logs), and back with the weight in
+# [s2_weight_eps, 1 - s2_weight_eps] and the shapes in
+# [shape_lower, s2_shape_upper]
 rotational_pack_weight_shapes <- function(weight, shapes) {
   c(qlogis(weight), log(shapes))
 }
@@ -81,10 +82,10 @@ rotational_s2_points <- function(z, phi, mu) {
   tcrossprod(z, mu) + tangent * sqrt(pmax(0, 1 - z^2))
 }
 # Spec of a model on S^2 rotationally symmetric about theta$mu.
-# profile_rows(x, r, theta) gives its profiles at the dot-product
-# thresholds in the rows of x, for centers omega with omega'mu = r. With coefficients
-# supplied, the sample profiles come from the Gram matrix: both distances decrease
-# in x'y.
+# profile_rows(x, r, theta) gives the profiles at the dot-product thresholds in
+# the rows of x, for centers omega with omega'mu = r. With Legendre
+# coefficients, the sample profiles are computed from the Gram matrix, since
+# both distances decrease in x'y.
 make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
                                  coefficients = NULL, ...) {
   prepare <- function(theta, control) {

@@ -1,5 +1,6 @@
-# Sum of lambda_j chi^2_1(delta_j) at thresholds q, with the weights scaled by
-# their maximum and the repeated ones merged into h degrees of freedom
+# Canonical form of the quadratic form sum_j lambda_j chi^2_1(delta_j) at the
+# thresholds q: weights scaled by their maximum, and repeated weights merged
+# into h degrees of freedom
 mvnormal_quadform_canonicalize <- function(q, lambda, delta) {
   if (any(!is.finite(q))) stop("Quadratic-form thresholds must be finite.")
   if (any(!is.finite(lambda) | lambda <= 0)) {
@@ -37,7 +38,9 @@ mvnormal_quadform_try <- function(fun, q, canonical, ...) {
        ifault = as.integer(result$ifault %||% NA_integer_),
        abserr = as.numeric(result$abserr)[1L])
 }
-# Stop when each 95% Clopper-Pearson interval has half-width <= 1e-4.
+# Monte Carlo CDF of the quadratic form, with a fixed seed for reproducibility.
+# Batches of draws are added until each 95% Clopper-Pearson interval has
+# half-width <= 1e-4.
 mvnormal_quadform_mc_cdf <- function(q, canonical) {
   batch <- 1000000L
   abs_error <- 1e-4
@@ -69,11 +72,12 @@ mvnormal_quadform_mc_cdf <- function(q, canonical) {
   }
   successes / n_total
 }
-# Farebrother (skipped for ill-conditioned forms: condition number above 1e4
-# or log a0 below log(double.xmin)), Imhof (tolerances 1e-8), Imhof with the
-# rescue tolerance 1e-4, Davies (accuracy 1e-4); NA if all fail, and then
-# Monte Carlo. Farebrother and Davies need ifault = 0 and a value in [0, 1];
-# Imhof needs abserr <= 1e-4 and a value within abserr of [0, 1].
+# CDF at q from the first method that succeeds: Farebrother (skipped for
+# ill-conditioned forms: condition number above 1e4 or log a0 below
+# log(double.xmin)), Imhof (tolerances 1e-8, then 1e-4) and Davies (accuracy
+# 1e-4). NA if all fail; the caller then uses Monte Carlo. Farebrother and
+# Davies need ifault = 0 and a value in [0, 1]; Imhof needs abserr <= 1e-4 and
+# a value within abserr of [0, 1].
 mvnormal_quadform_one_auto <- function(q, canonical) {
   by_ifault <- function(r) {
     if (identical(r$ifault, 0L) && is.finite(r$p) && r$p >= 0 && r$p <= 1) r$p else NA_real_
@@ -128,7 +132,7 @@ evaluate_mvnorm_profile <- function(shift_matrix, t_matrix, g) {
   pmin(pmax(output, 0), 1)
 }
 
-# Normal profile at the center omega, a scalar
+# Normal profile at the scalar center omega
 profile_normal <- function(omega, mu, sigma, t_values) {
   result <- numeric(length(t_values))
   valid_t <- t_values > 0

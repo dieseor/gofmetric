@@ -123,6 +123,9 @@ hvmf_mle_hq <- function(data, weights = NULL) {
                        tol = 1e-10)$root)
 }
 
+# Density of the distance u from a center at distance chi from mu. For
+# lambda > 1e-6, the exponentially scaled Bessel I is merged into the exponent,
+# -kappa cosh(u - chi), to avoid overflow.
 hvmf_radial_density <- function(
   u,
   q,
@@ -205,7 +208,7 @@ normalize_hvmf_hq_data <- function(data, common_scale = FALSE) {
     stop("HvMF data must have a finite, negative squared Minkowski norm.",
          call. = FALSE)
   }
-  # Roundoff in the signed inner product of q + 1 coordinates.
+  # Roundoff bound for the Minkowski norm of q + 1 coordinates
   rounding <- ncol(data) * .Machine$double.eps * data[, 1L]^2
   if (any(rounding >= squared_radii)) {
     stop("HvMF coordinates do not resolve a positive squared radius at this precision.",

@@ -84,8 +84,6 @@ fit_vmf_theta <- function(data, weights = NULL, null,
   }
 
   if (is.null(weights)) {
-    # movMF expects rows as observations; it returns theta matrix with estimated
-    # parameters
     xi_hat <- as.vector(movMF::movMF(data, k = 1)$theta[1, ])
     return(normalize_vmf_theta(xi_hat, ambient_dim = ncol(data)))
   }
@@ -173,7 +171,7 @@ A_q_prime <- function(kappa, q) {
   denominator <- I_nu2^2
   return(numerator / denominator)
 }
-# Scores of the rows of x
+# Scores of xi at the rows of x
 vmf_canonical_score_matrix <- function(x, xi, q) {
   kappa <- norm(xi, type = "2")
   if (kappa == 0) return(x)
@@ -286,8 +284,8 @@ vmf_projected_density_canonical_state <- function(xi, omega) {
     log_normalizing_constant = rotasym::c_vMF(q + 1L, kappa, log = TRUE)
   )
 }
-# Density of s = <X, omega> at s, with the u and 1 - s^2 of its conditional
-# law, from the state of xi and omega
+# Density of the projection s = <X, omega>, also returning u = b sqrt(1 - s^2)
+# and 1 - s^2 for the profile derivative
 vmf_projected_density_canonical <- function(s, state) {
   q <- state$q
   one_minus_s2 <- pmax(0, 1 - s^2)
@@ -348,7 +346,7 @@ profile_vmf <- function(
   }
   angle <- if (distance_type == "chordal") s1_chordal_half_width(t) else t
   state <- vmf_projected_density_canonical_state(xi = kappa * mu, omega = omega)
-  # s = cos(u) integrates the upper tail and gives a smooth angular integrand.
+  # Integrate in the angle u, with s = cos(u), for a smooth integrand
   density <- function(u) {
     vmf_projected_density_canonical(cos(u), state)$density * sin(u)
   }
@@ -379,7 +377,7 @@ vmf_s1_profile_and_deriv_xi <- function(omega, xi, t_values, distance_type,
   mean_angle <- atan2(b, a)
   mean_basis <- if (kappa > 0) (A_q(kappa, 1L) / kappa) * c(a, b) else c(0, 0)
 
-  # The angular scale near the mode is O(kappa^(-1/2)).
+  # Grid concentrated near the mode, where the angular scale is O(kappa^(-1/2))
   mode <- abs(mean_angle)
   scale <- sqrt(max(1, kappa))
   grid <- mode + sinh(seq(asinh(-scale * mode), asinh(scale * (pi - mode)),
