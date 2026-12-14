@@ -200,19 +200,24 @@ fit_normal_theta <- function(data, weights = NULL, null, unknown_param) {
     sqrt(sum(prob_weights * (data - mu)^2))
   normalize_normal_theta(list(mu = mu, sigma = sigma))
 }
-# Compute the observed and auxiliary scores and estimate Vhat for the
-# univariate normal fast bootstrap
+# Prepare the univariate normal fast bootstrap with analytic scores, Fisher
+# information and profile derivatives. Taking them with respect to mu / sigma
+# (sigma fixed at its estimate) and log(sigma) makes all three scale free.
 prep_normal_fast <- function(data, theta_hat, control, unknown_param) {
-  mu <- theta_hat$mu
-  # The auxiliary draws depend on the exp(log(sigma)) round trip of a fitted
-  # sigma
-  sigma <- theta_hat$sigma
-  if (unknown_param != "mu") sigma <- exp(log(sigma))
   free <- switch(unknown_param, mu = 1L, sigma = 2L, both = 1:2)
-  prep_fast_score_model(data, control, function(sample) {
-    centered <- sample - mu
-    cbind(centered / sigma^2, -1 + centered^2 / sigma^2)[, free, drop = FALSE]
-  }, function(n_aux) rnorm(n_aux, mean = mu, sd = sigma))
+  z <- (data - theta_hat$mu) / theta_hat$sigma
+  list(
+    S_obs = cbind(z, z^2 - 1, deparse.level = 0)[, free, drop = FALSE],
+    Vhat = diag(c(1, 2))[free, free, drop = FALSE],
+    vhat_method = "analytic_fisher_information",
+    # Derivatives of Phi(a) - Phi(b), with a, b = z_i +/- t / sigma
+    derivative = function(i, thresholds) {
+      a <- z[[i]] + thresholds / theta_hat$sigma
+      b <- z[[i]] - thresholds / theta_hat$sigma
+      cbind(dnorm(b) - dnorm(a),
+            b * dnorm(b) - a * dnorm(a))[, free, drop = FALSE]
+    }
+  )
 }
 # Build the model spec of the univariate normal model
 make_normal_spec <- function(unknown_param) {
@@ -454,20 +459,6 @@ restricted_spiked_normal_profile_loglik <- function(tau, xbar, S) {
     r = abs(projection)
   )
 }
-# Upper end of the search range for tau = log(1 + lambda)
-restricted_spiked_normal_tau_upper <- function(xbar, S) {
-  q0 <- sum(xbar^2)
-  C <- eigen(tcrossprod(xbar) + S, symmetric = TRUE,
-             only.values = TRUE)$values[[1L]]
-  # Q(tau) <= C - tau and Q(0) = q0, so beyond this endpoint Q stays at least
-  # five units below Q(0)
-  tau_upper <- max(1, C - q0 + 5)
-  if (!is.finite(tau_upper) || tau_upper >= log(.Machine$double.xmax)) {
-    stop("The restricted-spiked profile requires a lambda beyond ",
-         "floating-point range.")
-  }
-  tau_upper
-}
 # Maximize the profile log-likelihood in tau: scan a grid, then refine each
 # local maximum
 restricted_spiked_normal_max_lik <- function(
@@ -475,7 +466,17 @@ restricted_spiked_normal_max_lik <- function(
   S,
   grid_size = 401L
 ) {
-  tau_upper <- restricted_spiked_normal_tau_upper(xbar, S)
+  # Upper end of the search range for tau = log(1 + lambda): Q(tau) <= C - tau
+  # and Q(0) = q0, so beyond this endpoint Q stays at least five units below
+  # Q(0)
+  q0 <- sum(xbar^2)
+  C <- eigen(tcrossprod(xbar) + S, symmetric = TRUE,
+             only.values = TRUE)$values[[1L]]
+  tau_upper <- max(1, C - q0 + 5)
+  if (!is.finite(tau_upper) || tau_upper >= log(.Machine$double.xmax)) {
+    stop("The restricted-spiked profile requires a lambda beyond ",
+         "floating-point range.")
+  }
   # A linear grid resolves interior maxima; a quadratic grid, dense near
   # tau = 0, also catches a narrow maximum next to the excluded boundary
   # lambda = 0

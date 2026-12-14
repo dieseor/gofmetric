@@ -84,6 +84,44 @@ test_that("mvnormal fast preparation uses Gaussian MLE influence correction", {
   expect_equal(prep$Vhat, diag(ncol(prep$S_obs)), tolerance = 1e-12)
 })
 
+test_that("normal fast preparation has the analytic derivatives and information", {
+  x <- c(-1.7, -0.4, 0.1, 0.8, 2.3) * 3 + 10
+  theta <- list(mu = mean(x), sigma = 2.5)
+  t <- c(0, 0.3, 1, 4, 9)
+  i <- 2L
+  # Profile derivatives in mu / sigma and log(sigma), by central differences
+  h <- 1e-5
+  profile <- function(mu, sigma) profile_normal(x[[i]], mu, sigma, t)
+  numerical <- theta$sigma * cbind(
+    profile(theta$mu + h, theta$sigma) - profile(theta$mu - h, theta$sigma),
+    profile(theta$mu, theta$sigma + h) - profile(theta$mu, theta$sigma - h)
+  ) / (2 * h)
+  # Score identity: E[1{|X - x_i| <= t} score(X)] by numerical integration
+  score <- function(x) cbind((x - theta$mu) / theta$sigma,
+                             ((x - theta$mu) / theta$sigma)^2 - 1)
+  integrated <- t(vapply(t, function(r) vapply(1:2, function(k) {
+    if (r == 0) return(0)
+    integrate(function(y) score(y)[, k] * dnorm(y, theta$mu, theta$sigma),
+              x[[i]] - r, x[[i]] + r, rel.tol = 1e-12)$value
+  }, numeric(1L)), numeric(2L)))
+  information <- outer(1:2, 1:2, Vectorize(function(k, l) {
+    integrate(function(y) score(y)[, k] * score(y)[, l] *
+                dnorm(y, theta$mu, theta$sigma), -Inf, Inf,
+              rel.tol = 1e-12)$value
+  }))
+  for (unknown in c("mu", "sigma", "both")) {
+    free <- switch(unknown, mu = 1L, sigma = 2L, both = 1:2)
+    prep <- make_normal_spec(unknown)$fast_multiplier_prepare(x, theta, list())
+    expect_null(prep$aux_sample)
+    expect_equal(prep$S_obs, score(x)[, free, drop = FALSE], tolerance = 1e-14)
+    expect_equal(prep$Vhat, information[free, free, drop = FALSE],
+                 tolerance = 1e-9)
+    derivative <- prep$derivative(i, t)
+    expect_equal(derivative, numerical[, free, drop = FALSE], tolerance = 1e-8)
+    expect_equal(derivative, integrated[, free, drop = FALSE], tolerance = 1e-9)
+  }
+})
+
 test_that("Gaussian statistics and p-values are invariant to the data scale", {
   set.seed(3)
   x <- matrix(rnorm(150L), 50L) %*% matrix(c(1, .3, .2, 0, 1, .4, 0, 0, 1), 3L)

@@ -65,8 +65,9 @@ Use `fixed = list(Sigma = diag(3))` to estimate only the mean. Supply
 either `theta` or `fixed`, or omit both to estimate all parameters.
 Gaussian covariances must be positive definite, including in bootstrap refits.
 
-The fast bootstrap uses quadrature for both von Mises–Fisher models and
-the hyperbolic von Mises–Fisher model, and score Monte Carlo otherwise.
+The fast bootstrap uses closed forms for the univariate normal model,
+quadrature for both von Mises–Fisher models and the hyperbolic von
+Mises–Fisher model, and score Monte Carlo otherwise.
 
 ### von Mises–Fisher
 
