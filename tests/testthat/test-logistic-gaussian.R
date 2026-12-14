@@ -59,13 +59,13 @@ test_that("AR(1) scalar profile likelihood equals the matrix likelihood", {
     z <- logistic_gaussian_ilr_matrix(x)
     centered <- sweep(z, 2L, colMeans(z), FUN = "-")
     weights <- rep(1 / nrow(z), nrow(z))
-    moments <- logistic_gaussian_ar1_profile_moments(centered, weights)
+    moments <- logistic_gaussian_ar1_loglik_moments(centered, weights)
     Sigma <- logistic_gaussian_ar1_covariance(d, rho)
     matrix_value <- -0.5 * (
       as.numeric(determinant(Sigma, logarithm = TRUE)$modulus) +
         mean(rowSums((centered %*% solve(Sigma)) * centered))
     )
-    expect_equal(logistic_gaussian_ar1_profile_loglik_from_moments(rho, moments),
+    expect_equal(logistic_gaussian_ar1_profile_loglik(rho, moments),
                  matrix_value, tolerance = 1e-11)
   }
 })

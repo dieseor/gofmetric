@@ -62,7 +62,7 @@ beta_shape_scores <- function(y, r, alpha, beta) {
 # Data of the rotational S^2 models (cardioid, small circle, uniform-beta
 # mixture, and the spatial part of the time mixture) as unit rows
 normalize_s2_data <- function(data, control = list(), common_radius = TRUE) {
-  if (ncol(rbind(data)) != 3L) {
+  if (NCOL(data) != 3L && !(is.vector(data) && length(data) == 3L)) {
     stop("data must be a non-empty S^2 sample with three columns.")
   }
   normalize_unit_matrix(data, "data", common_radius = common_radius)

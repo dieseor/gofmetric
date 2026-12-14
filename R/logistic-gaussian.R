@@ -155,7 +155,7 @@ logistic_gaussian_ar1_gaussian <- function(theta) {
        dSigma = lapply(c(rep(0, d), 1), `*`,
                        logistic_gaussian_ar1_covariance_deriv(d, theta$rho)))
 }
-logistic_gaussian_ar1_profile_moments <- function(
+logistic_gaussian_ar1_loglik_moments <- function(
   centered,
   probability_weights
 ) {
@@ -171,7 +171,7 @@ logistic_gaussian_ar1_profile_moments <- function(
               rowSums(centered[, -c(1L, d), drop = FALSE]^2))
   )
 }
-logistic_gaussian_ar1_profile_loglik_from_moments <- function(rho, moments) {
+logistic_gaussian_ar1_profile_loglik <- function(rho, moments) {
   m <- moments
   -0.5 * ((m$d - 1L) * log1p(-rho^2) +
             (m$A + rho^2 * m$C - 2 * rho * m$B) / (1 - rho^2))
@@ -183,7 +183,7 @@ fit_logistic_gaussian_ar1_rho_global <- function(
   # rho is searched in [-0.995, 0.995]: a bound is the estimate when no
   # interior stationary root has a larger profile likelihood.
   rho_bound <- 0.995
-  m <- logistic_gaussian_ar1_profile_moments(centered, probability_weights)
+  m <- logistic_gaussian_ar1_loglik_moments(centered, probability_weights)
   # polyroot() expects coefficients in increasing powers:
   # a0 + a1*rho + a2*rho^2 + a3*rho^3.
   roots <- polyroot(c(m$B, (m$d - 1L) - (m$A + m$C), m$B, -(m$d - 1L)))
@@ -191,7 +191,7 @@ fit_logistic_gaussian_ar1_rho_global <- function(
   candidates <- unique(c(-rho_bound, real_roots[abs(real_roots) < rho_bound],
                          rho_bound))
   objectives <- vapply(candidates,
-                       logistic_gaussian_ar1_profile_loglik_from_moments,
+                       logistic_gaussian_ar1_profile_loglik,
                        numeric(1), moments = m)
   candidates[[which.max(objectives)]]
 }

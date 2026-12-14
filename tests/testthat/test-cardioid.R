@@ -4,22 +4,21 @@ test_that("cardioid projected CDF has analytical oblique Legendre cases", {
   x <- seq(-1, 1, length.out = 101)
   rho <- 0.4
   dot <- sum(mu * gamma)
-  expect_equal(p_proj_car_gamma(x, rho, 1L, 3L, dot),
+  expect_equal(p_proj_car_gamma(x, rho, 1L, dot),
                (x + 1) / 2 + rho * dot * (x^2 - 1) / 4, tolerance = 1e-13)
-  expect_equal(p_proj_car_gamma(x, rho, 2L, 3L, dot),
+  expect_equal(p_proj_car_gamma(x, rho, 2L, dot),
                (x + 1) / 2 - rho * (3 * dot^2 - 1) / 2 * (x - x^3) / 4,
                tolerance = 1e-13)
 })
 
 test_that("cardioid rho domain depends on the parity of k", {
   even_theta <- normalize_cardioid_theta(
-    list(mu = c(0, 0, 1), rho = -0.4), k = 2L, ambient_dim = 3L
+    list(mu = c(0, 0, 1), rho = -0.4), k = 2L
   )
   expect_equal(even_theta$rho, -0.4)
 
   expect_error(
-    normalize_cardioid_theta(list(mu = c(0, 0, 1), rho = -0.4), k = 3L,
-                             ambient_dim = 3L),
+    normalize_cardioid_theta(list(mu = c(0, 0, 1), rho = -0.4), k = 3L),
     "rho.*\\[0, 1\\]"
   )
 })

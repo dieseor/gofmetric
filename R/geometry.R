@@ -54,13 +54,13 @@ normalize_unit_matrix <- function(x, arg_name = "x", min_ncol = 3L,
 
   x / norms
 }
-sample_uniform_sphere <- function(n, ambient_dim) {
-  z <- matrix(rnorm(n * ambient_dim), nrow = n, ncol = ambient_dim)
+sample_uniform_s2 <- function(n) {
+  z <- matrix(rnorm(n * 3L), nrow = n, ncol = 3L)
   z / sqrt(rowSums(z^2))
 }
 orthonormal_complement <- function(mu) {
   mu <- normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
-  q_complete <- qr.Q(qr(cbind(mu, diag(length(mu)))), complete = TRUE)
+  q_complete <- qr.Q(qr(cbind(mu, diag(3L))), complete = TRUE)
   q_complete[, -1L, drop = FALSE]
 }
 

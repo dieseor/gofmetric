@@ -1,6 +1,6 @@
 # Lower end of the range of rho, [-1, 1] for even k and [0, 1] for odd k
 cardioid_rho_lower <- function(k) if (k %% 2L == 0L) -1 else 0
-normalize_cardioid_theta <- function(theta, k, ambient_dim) {
+normalize_cardioid_theta <- function(theta, k) {
   if (!is.list(theta)) {
     stop("Cardioid theta must be a list containing mu and rho.")
   }
@@ -16,7 +16,7 @@ normalize_cardioid_theta <- function(theta, k, ambient_dim) {
                  rho_lower, as.integer(k)))
   }
   mu <- normalize_unit_vector(theta[["mu"]], arg_name = "mu", min_length = 2L)
-  if (length(mu) != ambient_dim) {
+  if (length(mu) != 3L) {
     stop("Cardioid theta has incompatible ambient dimension.")
   }
 
@@ -27,7 +27,7 @@ normalize_cardioid_theta <- function(theta, k, ambient_dim) {
   )
 }
 cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
-  p <- ncol(X)
+  p <- 3L
   # L-BFGS-B can step past a bound by rounding
   clamp_rho <- function(rho) min(max(rho, cardioid_rho_lower(k)), 1)
   scaled_weights <- if (is.null(weights)) {
@@ -49,7 +49,7 @@ cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
     rho0 <- if (zero) 0 else resultant_norm
   } else {
     start <- if (!is.null(control$theta_start)) {
-      normalize_cardioid_theta(control$theta_start, k, p)
+      normalize_cardioid_theta(control$theta_start, k)
     } else {
       # The eigenvector of the second moment whose eigenvalue stands out from
       # the mean of the others
@@ -98,7 +98,7 @@ fit_cardioid_theta <- function(
   control = list()
 ) {
   if (null$type == "simple") {
-    return(normalize_cardioid_theta(null$theta, k, ncol(data)))
+    return(normalize_cardioid_theta(null$theta, k))
   }
 
   cardioid_mle_weighted(data, k, weights, control)
@@ -113,7 +113,7 @@ make_cardioid_spec <- function(k, distance_type) {
       fit_cardioid_theta(data, k, weights, null, control)
     },
     profile_rows = function(x, r, theta, control) {
-      1 - p_proj_car_gamma(x, theta$rho, theta$k, length(theta$mu), r)
+      1 - p_proj_car_gamma(x, theta$rho, theta$k, r)
     },
     gram = FALSE, monotone = FALSE,
     fast_multiplier_fallback = function(theta_hat) {
@@ -141,7 +141,7 @@ make_cardioid_spec <- function(k, distance_type) {
 # Cardioid routines by Eduardo García-Portugués, adapted with permission.
 
 cardioid_log_density <- function(x, mu, rho, k) {
-  p <- length(mu)
+  p <- 3L
   C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
   angles <- acos(pmin(pmax(x %*% mu, -1), 1))
   log1p(rho * drop(Gegen_polyn(theta = angles, k = k, p = p)) / C1) -
@@ -149,15 +149,14 @@ cardioid_log_density <- function(x, mu, rho, k) {
 }
 r_sph_car <- function(n, mu, rho, k) {
 
-  p <- length(mu)
-  if (k %% 2 == 1 || (p == 3 && k == 2 && rho > 0)) {
+  p <- 3L
+  if (k %% 2 == 1 || (k == 2 && rho > 0)) {
 
     r_V <- if (k %% 2 == 1) {
       function(n) {
 
         # Draw from the symmetric base density
-        shape <- (p - 1) / 2
-        r <- abs(2 * rbeta(n, shape, shape) - 1)
+        r <- abs(2 * rbeta(n, 1, 1) - 1)
 
         # Sign-selection probability
         q  <- drop(Gegen_polyn(theta = acos(r), k = k, p = p)) /
@@ -214,7 +213,8 @@ Gegen_polyn <- function(theta, k, p) {
   cpp_gegen_polyn(as.numeric(theta), as.integer(k), p)
 }
 
-p_proj_car_gamma <- function(x, rho, k, p, gamma_mu) {
+p_proj_car_gamma <- function(x, rho, k, gamma_mu) {
+  p <- 3L
   gamma_mu <- max(min(gamma_mu, 1), -1)
   C1 <- drop(Gegen_polyn(theta = 0, k = k, p = p))
   # The projection of the uniform law is 2 Beta(a, a) - 1, a = (p - 1) / 2

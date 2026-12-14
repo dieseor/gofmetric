@@ -124,7 +124,7 @@ r_sph_small_circle <- function(n, mu, kappa, nu) {
   n <- as.integer(n)
   mu <- mu / sqrt(sum(mu^2))
   if (kappa <= 0) {
-    return(sample_uniform_sphere(n = n, ambient_dim = 3L))
+    return(sample_uniform_s2(n))
   }
 
   z <- small_circle_axial_quantile(runif(n), kappa, nu)

@@ -223,7 +223,7 @@ r_sph_uniform_beta_mixture <- function(
 
   x <- matrix(0, nrow = n, ncol = 3L)
   uniform <- runif(n) <= theta$weight_uniform
-  x[uniform, ] <- sample_uniform_sphere(n = sum(uniform), ambient_dim = 3L)
+  x[uniform, ] <- sample_uniform_s2(sum(uniform))
   z <- pmin(pmax(2 * rbeta(n - sum(uniform), theta$alpha, theta$beta) - 1, -1),
             1)
   x[!uniform, ] <- rotational_s2_points(z, runif(length(z), 0, 2 * pi),

@@ -388,7 +388,8 @@ restricted_spiked_normal_gaussian <- function(theta) {
   c(theta, list(M = cbind(diag(d), lambda = 0),
                 dSigma = c(dSigma, list(tcrossprod(u)))))
 }
-restricted_spiked_normal_profile_at_tau <- function(tau, xbar, S) {
+# Q is twice the profiled log-likelihood per observation up to a constant.
+restricted_spiked_normal_profile_loglik <- function(tau, xbar, S) {
   c_tau <- -expm1(-tau)
   eig <- eigen(tcrossprod(xbar) + c_tau * S, symmetric = TRUE)
   u <- eig$vectors[, 1L]
@@ -400,12 +401,12 @@ restricted_spiked_normal_profile_at_tau <- function(tau, xbar, S) {
     r = abs(projection)
   )
 }
-restricted_spiked_normal_profile_upper_tau <- function(xbar, S) {
+restricted_spiked_normal_tau_upper <- function(xbar, S) {
   q0 <- sum(xbar^2)
   C <- eigen(tcrossprod(xbar) + S, symmetric = TRUE,
              only.values = TRUE)$values[[1L]]
   # Q(tau) <= C - tau while Q(0) = q0.  The displayed upper endpoint
-  # therefore puts the entire remaining tail at least five log-likelihood
+  # therefore puts the entire remaining tail at least five objective
   # units below the boundary candidate.
   tau_upper <- max(1, C - q0 + 5)
   if (!is.finite(tau_upper) || tau_upper >= log(.Machine$double.xmax)) {
@@ -414,12 +415,12 @@ restricted_spiked_normal_profile_upper_tau <- function(xbar, S) {
   }
   tau_upper
 }
-restricted_spiked_normal_profile_maximize <- function(
+restricted_spiked_normal_max_lik <- function(
   xbar,
   S,
   grid_size = 401L
 ) {
-  tau_upper <- restricted_spiked_normal_profile_upper_tau(xbar, S)
+  tau_upper <- restricted_spiked_normal_tau_upper(xbar, S)
   # A linear scan resolves interior maxima, while the quadratic scan also
   # diagnoses a profile maximum at the excluded boundary lambda = 0.  This is
   # necessary because a narrow positive-lambda maximum can lie before the
@@ -434,7 +435,7 @@ restricted_spiked_normal_profile_maximize <- function(
     diff(tau_grid) > sqrt(.Machine$double.eps) * max(1, tau_upper)
   )]
   n_grid <- length(tau_grid)
-  profile_grid <- lapply(tau_grid, restricted_spiked_normal_profile_at_tau, xbar = xbar, S = S)
+  profile_grid <- lapply(tau_grid, restricted_spiked_normal_profile_loglik, xbar = xbar, S = S)
   values <- vapply(profile_grid, `[[`, numeric(1L), "value")
   candidate_idx <- unique(c(
     1L,
@@ -445,11 +446,11 @@ restricted_spiked_normal_profile_maximize <- function(
   refined <- lapply(candidate_idx, function(index) {
     if (index %in% c(1L, n_grid)) return(profile_grid[[index]])
     optimum <- optimize(
-      f = function(tau) -restricted_spiked_normal_profile_at_tau(tau, xbar, S)$value,
+      f = function(tau) -restricted_spiked_normal_profile_loglik(tau, xbar, S)$value,
       interval = c(tau_grid[[index - 1L]], tau_grid[[index + 1L]]),
       tol = sqrt(.Machine$double.eps)
     )
-    restricted_spiked_normal_profile_at_tau(optimum$minimum, xbar, S)
+    restricted_spiked_normal_profile_loglik(optimum$minimum, xbar, S)
   })
   all_candidates <- c(profile_grid[candidate_idx], refined)
   candidate_values <- vapply(all_candidates, `[[`, numeric(1L), "value")
@@ -466,7 +467,7 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, contr
   prob_weights <- probability_weights(weights, nrow(x))
   xbar <- colSums(x * prob_weights)
   S <- mvnormal_weighted_covariance(x, prob_weights, xbar)
-  best <- restricted_spiked_normal_profile_maximize(xbar = xbar, S = S)
+  best <- restricted_spiked_normal_max_lik(xbar = xbar, S = S)
   # Floating-point threshold; a fitted radius below it stops the fit.
   radius_tolerance <- sqrt(.Machine$double.eps) *
     max(1, sqrt(mean(rowSums(x^2))))
