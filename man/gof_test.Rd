@@ -28,14 +28,14 @@ estimated.}
 \item{bootstrap}{\code{"fast"} (default) or \code{"reestimated"}. See
 \sQuote{Details}.}
 
-\item{B}{number of bootstrap replicates. Defaults to \code{1000}.}
+\item{B}{positive integer number of bootstrap replicates. Defaults to \code{1000}.}
 
-\item{statistics}{\code{"ks"}, \code{"cvm"} or both (default).}
+\item{statistics}{\code{"ks"} (KS), \code{"cvm"} (CM) or both (default).}
 
 \item{seed}{integer seed, or \code{NULL} (default). If supplied, the random
 number generator state is restored on exit.}
 
-\item{n_cores}{number of cores. Defaults to \code{1}.}
+\item{n_cores}{positive integer number of cores. Defaults to \code{1}.}
 
 \item{...}{model arguments and advanced options. See \sQuote{Models} and
 \sQuote{Advanced options}.}
@@ -45,8 +45,10 @@ An object of class \code{gofmetric_test}, a list with:
 \describe{
   \item{\code{observed}}{\code{theta_hat}, the specified or fitted
   parameters, and, if \code{keep$observed_profiles = TRUE}, the
-  \code{empirical_profile} and \code{theoretical_profile} matrices of each
-  test.}
+  \eqn{n \times n}{n x n} \code{empirical_profile} and
+  \code{theoretical_profile} matrices of each test, whose \eqn{(i,j)} entry
+  is the profile centered at \eqn{X_i} evaluated at
+  \eqn{d(X_i,X_j)}{d(X_i, X_j)}.}
   \item{\code{bootstrap}}{\code{statistics}, a list with the \code{B}
   bootstrap statistics of each test (\code{NULL} if
   \code{keep$bootstrap_statistics = FALSE}); \code{B}; \code{multiplier},
@@ -62,8 +64,10 @@ An object of class \code{gofmetric_test}, a list with:
   \eqn{\{1 + \sum_{b=1}^B 1(T_{n,b}^* \ge T_n)\}/(B+1)}{(1 + #{b : T*_{n,b} >= T_n}) / (B + 1)},
   and \code{reject}, equal to \code{p_value <= alpha}.}
   \item{\code{diagnostics}}{\code{n}, \code{alpha}, \code{null_type}
-  (\code{"simple"} or \code{"composite"}), \code{spec_name} and, where applicable, \code{vhat_method} and
-  \code{Vhat_rcond} (information matrix of the fast bootstrap),
+  (\code{"simple"} or \code{"composite"}), \code{spec_name} and, where
+  applicable, \code{vhat_method}, how the information matrix
+  \eqn{\hat V}{V-hat} of the fast correction was computed, and
+  \code{Vhat_rcond}, its reciprocal condition number,
   \code{derivative_mc_size}, \code{derivative_mc_seed} and
   \code{bootstrap_fit_warnings}, a data frame with the replicate and message
   of each warning raised by a bootstrap refit.}
@@ -103,54 +107,80 @@ Unless stated otherwise, \code{data} is a matrix with one observation per
 row, and \code{theta} contains the parameters
 listed below. Spherical and hyperbolic data must have a common radius and
 compositions a common sum; they are rescaled to one, and \code{theta}
-refers to the rescaled data.
+refers to the rescaled data. The normal families use the Euclidean
+distance. On \eqn{\mathbb{S}^q}{S^q}, \eqn{d} is the chordal distance
+\eqn{\|x-y\|}{||x - y||} or the geodesic distance
+\eqn{\arccos(x^\top y)}{arccos(x'y)} (see \code{distance_type}).
 
 \describe{
-  \item{\code{"normal"}}{\eqn{\mathcal{N}(\mu,\sigma^2)}{N(mu, sigma^2)}; \code{data} is a vector or
-  a one-column matrix or data frame. Parameters \code{mu}, \code{sigma}.}
-  \item{\code{"mvnormal"}}{\eqn{\mathcal{N}_q(\mu,\Sigma)}{N_q(mu, Sigma)} on \eqn{R^q}. Parameters \code{mu},
-  \code{Sigma}.}
+  \item{\code{"normal"}}{\eqn{\mathcal{N}(\mu,\sigma^2)}{N(mu, sigma^2)},
+  \eqn{\sigma > 0}{sigma > 0}; \code{data} is a vector or a one-column
+  matrix or data frame. Parameters \code{mu}, \code{sigma}.}
+  \item{\code{"mvnormal"}}{\eqn{\mathcal{N}_q(\mu,\Sigma)}{N_q(mu, Sigma)}
+  on \eqn{R^q}, with \eqn{\Sigma}{Sigma} positive definite. Parameters
+  \code{mu}, \code{Sigma}.}
   \item{\code{"restricted_spiked_normal"}}{\eqn{\mathcal{N}_q(\theta, I_q +
   \lambda\theta\theta^\top/\|\theta\|^2)}{N_q(theta, I_q + lambda theta
   theta' / ||theta||^2)}, with \eqn{\theta \ne 0}{theta != 0} and
   \eqn{\lambda > 0}{lambda > 0}. Parameters \code{theta}, \code{lambda}.}
-  \item{\code{"normal_sigma_Id"}}{\eqn{\mathcal{N}_q(\mu,\sigma^2 I_q)}{N_q(mu, sigma^2 I_q)}. Parameters
-  \code{mu}, \code{sigma}.}
+  \item{\code{"normal_sigma_Id"}}{\eqn{\mathcal{N}_q(\mu,\sigma^2 I_q)}{N_q(mu, sigma^2 I_q)},
+  \eqn{\sigma > 0}{sigma > 0}. Parameters \code{mu}, \code{sigma}.}
   \item{\code{"vmf"}}{\eqn{\mathrm{vMF}(\mu,\kappa)}{vMF(mu, kappa)} on
-  \eqn{\mathbb{S}^q \subset R^{q+1}}{S^q in R^(q+1)}, \eqn{q \ge 1}. Parameters \code{mu}, \code{kappa}.}
+  \eqn{\mathbb{S}^q \subset R^{q+1}}{S^q in R^(q+1)}, \eqn{q \ge 1}, with
+  \eqn{\mu \in \mathbb{S}^q}{mu in S^q} and \eqn{\kappa \ge 0}{kappa >= 0}.
+  Parameters \code{mu}, \code{kappa}.}
   \item{\code{"vmf_fixed_kappa"}}{von Mises--Fisher with known
-  \code{kappa}, passed through \code{...}. Parameter \code{mu}.}
+  \eqn{\kappa > 0}{kappa > 0}, passed through \code{...} as \code{kappa}.
+  Parameter \code{mu}.}
   \item{\code{"hvmf"}}{\eqn{\mathrm{HvMF}(\mu,\kappa)}{HvMF(mu, kappa)} on the
-  hyperboloid \eqn{\mathbb{H}^q \subset R^{q+1}}{H^q in R^(q+1)},
-  \eqn{q \ge 2}. Parameters \code{mu},
-  \code{kappa}.}
+  upper sheet of the hyperboloid,
+  \eqn{\mathbb{H}^q = \{x \in R^{q+1}: (x,x) = -1,\ x_1 > 0\}}{H^q = {x in R^(q+1): (x, x) = -1, x_1 > 0}},
+  \eqn{q \ge 2}, where \eqn{(x,y) = -x_1y_1 + \sum_{i=2}^{q+1} x_iy_i}{(x, y) = -x_1 y_1 + sum_{i=2}^{q+1} x_i y_i}
+  is the Minkowski product, with the geodesic distance
+  \eqn{d(x,y) = \mathrm{arccosh}\{-(x,y)\}}{d(x, y) = arccosh(-(x, y))},
+  \eqn{\mu \in \mathbb{H}^q}{mu in H^q} and \eqn{\kappa > 0}{kappa > 0}.
+  Parameters \code{mu}, \code{kappa}.}
   \item{\code{"logistic_gaussian"}}{\eqn{\mathrm{LG}(\mu,\Sigma)}{LG(mu, Sigma)} on the
   simplex \eqn{\Delta^q \subset R^{q+1}}{Delta^q in R^(q+1)}, \eqn{q \ge 1}:
-  \eqn{\mathrm{ilr}(X) \sim \mathcal{N}_q(\mu,\Sigma)}{ilr(X) ~ N_q(mu, Sigma)}, with
-  \eqn{\mathrm{ilr}}{ilr} given below. Compositions must be strictly positive. Parameters \code{mu_ilr}, \code{Sigma_ilr}.}
+  \eqn{\mathrm{ilr}(X) \sim \mathcal{N}_q(\mu,\Sigma)}{ilr(X) ~ N_q(mu, Sigma)},
+  with \eqn{\Sigma}{Sigma} positive definite and \eqn{\mathrm{ilr}}{ilr}
+  given below. The distance is the Aitchison distance
+  \eqn{d(x,y) = \|\mathrm{ilr}(x) - \mathrm{ilr}(y)\|}{d(x, y) = ||ilr(x) - ilr(y)||}.
+  Compositions must be strictly positive. Parameters \code{mu_ilr},
+  \code{Sigma_ilr}.}
   \item{\code{"logistic_gaussian_ar1"}}{As \code{"logistic_gaussian"}, with
-  \eqn{\Sigma_{jk} = \rho^{|j-k|}}{Sigma_jk = rho^|j - k|}. Parameters
-  \code{mu_ilr}, \code{rho}. A composite null requires \eqn{q \ge 2}.}
-  \item{\code{"cardioid"}}{\eqn{\mathrm{C}_k(\mu,\rho)}{C_k(mu, rho)} on \eqn{\mathbb{S}^2}{S^2}, with order \code{k} passed
-  through \code{...}. Parameters \code{mu}, \code{rho}, with
-  \eqn{\rho \in [-1,1]}{rho in [-1, 1]} for even \code{k} and
-  \eqn{[0,1]}{[0, 1]} for odd \code{k}. The fast bootstrap falls back to
+  \eqn{\Sigma_{jk} = \rho^{|j-k|}}{Sigma_jk = rho^|j - k|} and
+  \eqn{\rho \in (-1,1)}{rho in (-1, 1)}. Parameters \code{mu_ilr},
+  \code{rho}. A composite null requires \eqn{q \ge 2}.}
+  \item{\code{"cardioid"}}{\eqn{\mathrm{C}_k(\mu,\rho)}{C_k(mu, rho)} on
+  \eqn{\mathbb{S}^2}{S^2}, with order \eqn{k \ge 1}{k >= 1} passed through
+  \code{...} as \code{k}. Parameters \code{mu}, \code{rho}, with
+  \eqn{\mu \in \mathbb{S}^2}{mu in S^2}, and
+  \eqn{\rho \in [-1,1]}{rho in [-1, 1]} for even \eqn{k} and
+  \eqn{[0,1]}{[0, 1]} for odd \eqn{k}. The fast bootstrap falls back to
   re-estimation, with a warning, when
   \eqn{|\hat\rho| \le 10^{-8}}{|rho-hat| <= 1e-8}.}
-  \item{\code{"small_circle"}}{\eqn{\mathrm{SC}(\mu,\kappa,\nu)}{SC(mu, kappa, nu)} on \eqn{\mathbb{S}^2}{S^2}.
-  Parameters \code{mu}, \code{kappa}, \code{nu}, with
-  \eqn{\nu \in (-1,1)}{nu in (-1, 1)}.}
+  \item{\code{"small_circle"}}{\eqn{\mathrm{SC}(\mu,\kappa,\nu)}{SC(mu, kappa, nu)}
+  on \eqn{\mathbb{S}^2}{S^2}, with \eqn{\mu \in \mathbb{S}^2}{mu in S^2},
+  \eqn{\kappa \ge 0}{kappa >= 0} and \eqn{\nu \in (-1,1)}{nu in (-1, 1)}.
+  Parameters \code{mu}, \code{kappa}, \code{nu}.}
   \item{\code{"uniform_beta_mixture"}}{\eqn{\mathrm{UB}(\mu,w,\alpha,\beta)}{UB(mu, w, alpha, beta)}:
   mixture of the uniform distribution on \eqn{\mathbb{S}^2}{S^2}, with weight
-  \eqn{w}, and a beta projection law about \eqn{\mu}{mu}. Parameters \code{mu}, \code{weight_uniform} (\eqn{w}) and the
-  beta shapes \code{alpha}, \code{beta}. The fast bootstrap falls back to
-  re-estimation, with a warning, when either fitted beta shape parameter is
-  at most one.}
+  \eqn{w \in (0,1)}{w in (0, 1)}, and a beta projection law about
+  \eqn{\mu \in \mathbb{S}^2}{mu in S^2}, with shapes
+  \eqn{\alpha,\beta > 0}{alpha, beta > 0}. Parameters \code{mu},
+  \code{weight_uniform} (\eqn{w}), \code{alpha}, \code{beta}. The fast
+  bootstrap falls back to re-estimation, with a warning, when either fitted
+  beta shape parameter is at most one.}
   \item{\code{"spherical_time_mixture"}}{Positions \eqn{X \in \mathbb{S}^2}{X in S^2} and times
-  \eqn{U \in (0,1)}{U in (0, 1)}. \eqn{U} follows a two-component beta mixture and
+  \eqn{U \in (0,1)}{U in (0, 1)}. \eqn{U} follows a two-component beta
+  mixture with weight \eqn{w \in (0,1)}{w in (0, 1)} and shapes
+  \eqn{\alpha_j,\beta_j > 0}{alpha_j, beta_j > 0}, and
   \eqn{X \mid U = u \sim \frac12 \mathrm{SC}(e_3,\kappa,\nu(u)) + \frac12 \mathrm{SC}(e_3,\kappa,-\nu(u))}{X | U = u ~ SC(e_3, kappa, nu(u)) / 2 + SC(e_3, kappa, -nu(u)) / 2},
-  with \eqn{\nu(u) = a + bu \in (0,1)}{nu(u) = a + b u in (0, 1)} and
-  \eqn{b < 0}. \code{data} is \code{list(x = ..., s = ...)}, with \code{s} the times, or an
+  with \eqn{\kappa > 0}{kappa > 0}, \eqn{b < 0} and
+  \eqn{\nu(u) = a + bu \in (0,1)}{nu(u) = a + b u in (0, 1)} for
+  \eqn{u \in [0,1]}{u in [0, 1]}. \code{data} is
+  \code{list(x = ..., s = ...)}, with \code{s} the times, or an
   \eqn{n \times 4}{n x 4} matrix with times in the last column. The
   distance is
   \eqn{d((x,u),(y,v)) = \arccos(x^\top y)/(2\pi) + |u-v|/2}{d((x, u), (y, v)) = arccos(x'y) / (2 pi) + |u - v| / 2}.
@@ -172,15 +202,19 @@ Named arguments in \code{...}:
   \item{\code{fixed}}{named list fixing the mean (\code{mu},
   \code{mu_ilr}) or the dispersion (\code{sigma}, \code{Sigma},
   \code{Sigma_ilr}) of a composite \code{"normal"}, \code{"mvnormal"} or
-  \code{"logistic_gaussian"} null.}
-  \item{\code{alpha}}{significance level. Defaults to \code{0.05}.}
+  \code{"logistic_gaussian"} null; the remaining parameters are
+  estimated.}
+  \item{\code{alpha}}{significance level in \eqn{(0,1)}. Defaults to
+  \code{0.05}.}
   \item{\code{multipliers}}{\code{NULL} (default) for Exp(1) multipliers,
   or a list with \code{generator}, a function of \code{n} returning
-  \code{n} nonnegative draws, their \code{mean} and \code{sd}, and an
-  optional \code{name}. The bootstrap process is scaled by
+  \code{n} finite nonnegative draws, their \code{mean} and \code{sd},
+  finite and strictly positive, and an optional \code{name}. The bootstrap process is scaled by
   \code{mean / sd}.}
-  \item{\code{keep}}{named list of flags \code{observed_profiles} (default
-  \code{FALSE}) and \code{bootstrap_statistics} (default \code{TRUE}).}
+  \item{\code{keep}}{named list of logical flags controlling whether to
+  retain the observed distance profiles (\code{observed_profiles}, default
+  \code{FALSE}) and bootstrap statistics (\code{bootstrap_statistics},
+  default \code{TRUE}).}
   \item{\code{distance_type}}{\code{"chordal"} (default) or
   \code{"geodesic"}, for \code{"vmf"}, \code{"vmf_fixed_kappa"},
   \code{"cardioid"}, \code{"small_circle"} and
@@ -223,8 +257,8 @@ Named arguments in \code{...}:
   occur only under \code{"reestimated"} or after a fallback, so \code{refit}
   is not available for \code{"spherical_time_mixture"} or for
   \code{"small_circle"} with \code{"fast"}. Uniform--beta refits start from
-  the observed estimate, so a cheaper optimization suffices: they default to
-  \code{maxit = 80} and \code{reltol = 1e-6}.}
+  the observed estimate and default to \code{maxit = 80} and
+  \code{reltol = 1e-6}.}
 }
 }
 
