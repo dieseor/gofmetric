@@ -1,4 +1,4 @@
-normalize_hvmf_theta <- function(theta, ambient_dim = NULL) {
+normalize_hvmf_theta <- function(theta, ambient_dim) {
   if (!is.list(theta)) {
     stop("HvMF theta must be a list containing mu and kappa.")
   }
@@ -8,8 +8,7 @@ normalize_hvmf_theta <- function(theta, ambient_dim = NULL) {
 
   # mu is scaled onto the unit hyperboloid, as the data are
   mu_matrix <- normalize_hvmf_hq_data(mu, common_scale = TRUE)
-  if (nrow(mu_matrix) != 1L ||
-      (!is.null(ambient_dim) && ncol(mu_matrix) != ambient_dim)) {
+  if (nrow(mu_matrix) != 1L || ncol(mu_matrix) != ambient_dim) {
     stop("HvMF theta requires one direction matching the data dimension.")
   }
   mu <- as.numeric(mu_matrix)

@@ -30,7 +30,7 @@ normalize_unit_vector <- function(x, arg_name = "x", min_length = 3L) {
 }
 normalize_unit_matrix <- function(x, arg_name = "x", min_ncol = 3L,
                                      common_radius = FALSE) {
-  x <- as_row_matrix(x)
+  if (!is.matrix(x)) x <- as_row_matrix(x)
 
   if (nrow(x) == 0L || ncol(x) < min_ncol) {
     stop(sprintf("%s must be a non-empty matrix with at least %d columns.",
