@@ -44,3 +44,17 @@ test_that("final estimates at computational bounds warn", {
                  "weight_uniform has reached the numerical lower bound of 0.01")
   expect_silent(warn_weight_shape_bounds(c(0.5, 2, 2), names, 0.05))
 })
+
+test_that("the uniform-beta FAST bootstrap runs without fallback in a regular case", {
+  set.seed(42L)
+  x <- sample_uniform_beta_mixture(150L, c(0, 0, 1), weight_uniform = 0.3,
+                                   alpha = 4, beta = 2)
+  fit <- gof_test(x, "uniform_beta_mixture", B = 5L, seed = 7L)
+  expect_identical(fit$bootstrap$used, "fast")
+  expect_true(is.na(fit$bootstrap$fallback_reason))
+  for (stat in c("ks", "cvm")) {
+    expect_true(all(is.finite(fit$bootstrap$statistics[[stat]])))
+    expect_true(fit$inference[[stat]]$p_value >= 0 &&
+                  fit$inference[[stat]]$p_value <= 1)
+  }
+})
