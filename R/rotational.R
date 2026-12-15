@@ -17,9 +17,9 @@ rotational_logsumexp2 <- function(log_x, log_y) {
   out[infinite] <- m[infinite]
   out
 }
-# Posterior probability of the first of two mixture components, given the logs
-# of their weighted densities, log_a and log_b
-rotational_responsibility <- function(log_a, log_b) {
+# Compute the conditional probability of belonging to the first mixture
+# component, P(Z = 1 | X = x).
+mixture_component_probability <- function(log_a, log_b) {
   exp(log_a - rotational_logsumexp2(log_a, log_b))
 }
 # Clamp x to [eps, 1 - eps]
@@ -32,34 +32,49 @@ s2_kappa_min <- 1e-8
 s2_kappa_max <- 1e6
 s2_weight_eps <- 0.01
 s2_shape_upper <- 1e3
-# Logistic transform of eta, clamped to [weight_eps, 1 - weight_eps]
-rotational_bounded_weight <- function(eta, weight_eps) {
-  pmin(pmax(plogis(eta), weight_eps), 1 - weight_eps)
-}
 # Transform a mixture weight and beta shapes into unconstrained optimizer
 # coordinates.
 rotational_pack_weight_shapes <- function(weight, shapes) {
   c(qlogis(weight), log(shapes))
 }
-# Recover an admissible mixture weight and beta shapes from the optimizer
-# coordinates.
+# Recover the model parameters from the optimizer coordinates, enforcing the
+# parameter bounds.
 rotational_unpack_weight_shapes <- function(par, shape_lower) {
-  c(rotational_bounded_weight(par[[1L]], s2_weight_eps),
+  c(rotational_clamp_unit_interval(plogis(par[[1L]]), s2_weight_eps),
     pmin(pmax(exp(par[-1L]), shape_lower), s2_shape_upper))
 }
-# Estimate beta shape parameters by matching the mean and variance, subject to
-# numerical bounds.
-beta_moment_match <- function(m, v, lower, upper, precision_max) {
+# Warn when the final estimates of a mixture weight and beta shapes reach their
+# computational bounds, which are not bounds of the parameter space.
+warn_weight_shape_bounds <- function(values, names, shape_lower) {
+  lower <- c(s2_weight_eps, rep(shape_lower, length(values) - 1L))
+  upper <- c(1 - s2_weight_eps, rep(s2_shape_upper, length(values) - 1L))
+  for (i in seq_along(values)) {
+    side <- if (values[[i]] - lower[[i]] <= 1e-5) {
+      "lower"
+    } else if (upper[[i]] - values[[i]] <= 1e-5) {
+      "upper"
+    } else {
+      next
+    }
+    warning(sprintf(paste(
+      "The estimated parameter %s has reached the numerical %s bound of %g.",
+      "The true maximum likelihood estimate may lie beyond this bound."),
+      names[[i]], side, if (side == "lower") lower[[i]] else upper[[i]]),
+      call. = FALSE)
+  }
+}
+# Obtain initial beta shape estimates by the method of moments.
+estimate_beta_shapes_moments <- function(m, v, lower, upper, precision_max) {
   v <- min(max(v, 1e-6), m * (1 - m) * (1 - 1e-6))
   precision <- min(max(m * (1 - m) / v - 1, 2 * lower), precision_max)
   list(alpha = min(max(m * precision, lower), upper),
        beta = min(max((1 - m) * precision, lower), upper))
 }
-# Scores of the log shapes of a Beta(alpha, beta) mixture component at y, with
-# responsibilities r
-beta_shape_scores <- function(y, r, alpha, beta) {
-  cbind(alpha * r * (log(y) - digamma(alpha) + digamma(alpha + beta)),
-        beta * r * (log1p(-y) - digamma(beta) + digamma(alpha + beta)))
+# Scores of the log shapes of a Beta(alpha, beta) mixture component at y, given
+# the probabilities prob of belonging to that component
+beta_shape_scores <- function(y, prob, alpha, beta) {
+  cbind(alpha * prob * (log(y) - digamma(alpha) + digamma(alpha + beta)),
+        beta * prob * (log1p(-y) - digamma(beta) + digamma(alpha + beta)))
 }
 # Check the data of the rotational S^2 models (cardioid, small circle,
 # uniform-beta mixture, and the spatial part of the time mixture) and return
@@ -76,8 +91,8 @@ rotational_unit_vector_fallback <- function(x) {
   norm_x <- sqrt(sum(x^2))
   if (!is.finite(norm_x) || norm_x <= 1e-12) c(0, 0, 1) else x / norm_x
 }
-# Build points of S^2 from their coordinates z along the unit vector mu and
-# their longitudes phi about it
+# Construct points on S^2 from their axial coordinates and rotation angles
+# around mu.
 rotational_s2_points <- function(z, phi, mu) {
   basis <- orthonormal_complement(mu)
   tangent <- tcrossprod(cos(phi), basis[, 1L]) +

@@ -207,19 +207,8 @@ fit_spherical_time_temporal_beta_mixture2 <- function(s) {
   warn_bootstrap_optim(best, "Observed spherical mixture temporal fit")
   beta <- spherical_time_temporal_unpack_beta(best$par)
 
-  # The fast correction needs an interior MLE
-  values <- unlist(beta[c("w", "alpha1", "beta1", "alpha2", "beta2")],
-                   use.names = FALSE)
-  if (any(values - c(s2_weight_eps, rep(stm_shape_lower, 4L)) <= 1e-5 |
-          c(1 - s2_weight_eps, rep(s2_shape_upper, 4L)) - values <= 1e-5)) {
-    stop(
-      paste(
-        "Temporal beta-mixture MLE is on an admissible boundary;",
-        "fast multiplier preparation is invalid for the joint model."
-      ),
-      call. = FALSE
-    )
-  }
+  names <- c("w", "alpha1", "beta1", "alpha2", "beta2")
+  warn_weight_shape_bounds(unlist(beta[names]), names, stm_shape_lower)
   c(beta, list(convergence = best$convergence))
 }
 # Fit the spatial parameter gamma by maximum likelihood, given the times
@@ -272,17 +261,16 @@ spherical_time_temporal_score_matrix <- function(s, par) {
   s <- as.numeric(s)
   beta <- spherical_time_temporal_unpack_beta(par)
   log_terms <- spherical_time_temporal_log_components(s, beta)
-  responsibility1 <- rotational_responsibility(log_terms[[1L]],
-                                               log_terms[[2L]])
-  cbind(responsibility1 - beta$w,
-        beta_shape_scores(s, responsibility1, beta$alpha1, beta$beta1),
-        beta_shape_scores(s, 1 - responsibility1, beta$alpha2, beta$beta2))
+  prob1 <- mixture_component_probability(log_terms[[1L]], log_terms[[2L]])
+  cbind(prob1 - beta$w,
+        beta_shape_scores(s, prob1, beta$alpha1, beta$beta1),
+        beta_shape_scores(s, 1 - prob1, beta$alpha2, beta$beta2))
 }
 # Scores of the spatial law in its optimizer coordinates
 spherical_time_spatial_score_matrix <- function(x, u, par) {
   gamma <- spherical_time_spatial_unpack_par(par)
   log_terms <- spherical_time_spatial_log_components(x, u, gamma)
-  north <- rotational_responsibility(log_terms$north, log_terms$south)
+  north <- mixture_component_probability(log_terms$north, log_terms$south)
   # Scores in (kappa, nu)
   scores <-
     north * small_circle_component_scores(log_terms$z, gamma$kappa,
@@ -290,7 +278,8 @@ spherical_time_spatial_score_matrix <- function(x, u, par) {
     (1 - north) * small_circle_component_scores(-log_terms$z, gamma$kappa,
                                                 log_terms$nu)
   # Chain rule to the optimizer coordinates
-  prob <- rotational_bounded_weight(par[1:2], sqrt(.Machine$double.eps))
+  prob <- rotational_clamp_unit_interval(plogis(par[1:2]),
+                                         sqrt(.Machine$double.eps))
   d_start <- (1 - 2 * s2_nu_eps) * prob[[1L]] * (1 - prob[[1L]])
   cbind(scores[, 2L] * ((1 - u) * d_start + u * (prob[[2L]] * d_start)),
         scores[, 2L] * (u * ((gamma$a - s2_nu_eps) * prob[[2L]] *
@@ -327,8 +316,8 @@ spherical_time_temporal_start_betas <- function(s) {
   moment_match <- function(s) {
     s <- rotational_clamp_unit_interval(s, eps = 1e-10)
     m <- min(max(mean(s), 1e-5), 1 - 1e-5)
-    beta_moment_match(m, var(s), stm_shape_lower, s2_shape_upper,
-                      s2_shape_upper / max(m, 1 - m))
+    estimate_beta_shapes_moments(m, var(s), stm_shape_lower, s2_shape_upper,
+                                 s2_shape_upper / max(m, 1 - m))
   }
   candidates <- list()
   for (split_prob in c(0.2, 0.35, 0.5, 0.65, 0.8)) {
@@ -389,7 +378,8 @@ spherical_time_spatial_initial_gamma <- function(x, u) {
 spherical_time_spatial_unpack_par <- function(par) {
   # BFGS can evaluate very large finite values, for which plogis rounds to 0
   # or 1
-  prob <- rotational_bounded_weight(par[1:2], sqrt(.Machine$double.eps))
+  prob <- rotational_clamp_unit_interval(plogis(par[1:2]),
+                                         sqrt(.Machine$double.eps))
   start <- s2_nu_eps + (1 - s2_nu_eps - s2_nu_eps) * prob[[1L]]
   end <- s2_nu_eps + (start - s2_nu_eps) * prob[[2L]]
   list(

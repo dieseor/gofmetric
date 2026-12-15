@@ -42,10 +42,11 @@ make_uniform_beta_mixture_spec <- function(distance_type) {
       beta <- theta_hat$beta
       prep_rotational_fast(data, theta_hat, control, function(z) {
         y <- rotational_clamp_unit_interval((z + 1) / 2, eps = 1e-12)
-        r_beta <- rotational_responsibility(
+        prob_beta <- mixture_component_probability(
           log1p(-weight) + dbeta(y, alpha, beta, log = TRUE), log(weight))
-        cbind(0.5 * r_beta * ((alpha - 1) / y - (beta - 1) / (1 - y)),
-              1 - r_beta - weight, beta_shape_scores(y, r_beta, alpha, beta))
+        cbind(0.5 * prob_beta * ((alpha - 1) / y - (beta - 1) / (1 - y)),
+              1 - prob_beta - weight,
+              beta_shape_scores(y, prob_beta, alpha, beta))
       }, function(n) {
         sample_uniform_beta_mixture(n, theta_hat$mu, weight, alpha, beta)
       })
@@ -138,8 +139,8 @@ uniform_beta_mixture_start_thetas <- function(x, prob_weights,
 
       w_beta <- normalize_probability_weights(prob_weights[beta_group])
       m <- min(max(sum(w_beta * y[beta_group]), 1e-4), 1 - 1e-4)
-      shapes <- beta_moment_match(m, sum(w_beta * (y[beta_group] - m)^2),
-                                  1e-3, 1e4, 1e4)
+      shapes <- estimate_beta_shapes_moments(
+        m, sum(w_beta * (y[beta_group] - m)^2), 1e-3, 1e4, 1e4)
       out[[length(out) + 1L]] <- uniform_beta_mixture_pars(
         mu0, weight_uniform0, shapes$alpha, shapes$beta)
     }
@@ -208,7 +209,10 @@ uniform_beta_mixture_mle_weighted <- function(x, weights = NULL, control = list(
     stop("Uniform-beta-mixture weighted MLE failed for all starting values.")
   }
 
-  c(uniform_beta_mixture_unpack_par(best$par), list(opt = best))
+  fit <- uniform_beta_mixture_unpack_par(best$par)
+  warn_weight_shape_bounds(c(fit$weight_uniform, fit$alpha, fit$beta),
+                           c("weight_uniform", "alpha", "beta"), 0.05)
+  c(fit, list(opt = best))
 }
 # Sample n points from the uniform-beta mixture
 sample_uniform_beta_mixture <- function(

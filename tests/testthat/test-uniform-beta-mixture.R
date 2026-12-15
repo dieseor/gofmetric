@@ -35,3 +35,12 @@ test_that("the uniform-beta FAST guard keeps its inclusive shape threshold", {
   theta$alpha <- 1.125
   expect_null(spec$fast_multiplier_fallback(theta))
 })
+
+test_that("final estimates at computational bounds warn", {
+  names <- c("weight_uniform", "alpha", "beta")
+  expect_warning(warn_weight_shape_bounds(c(0.5, 1000, 2), names, 0.05),
+                 "alpha has reached the numerical upper bound of 1000")
+  expect_warning(warn_weight_shape_bounds(c(0.01, 2, 2), names, 0.05),
+                 "weight_uniform has reached the numerical lower bound of 0.01")
+  expect_silent(warn_weight_shape_bounds(c(0.5, 2, 2), names, 0.05))
+})
