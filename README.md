@@ -55,11 +55,18 @@ gof_test(data = x, h0 = "mvnormal",
 #> 
 #> Model: mvnormal_euclidean (simple null)
 #> Sample size: 100
-#> Bootstrap: reestimated (B = 999)
+#> Bootstrap: simple null (B = 999)
 #> 
 #> KS: statistic = 1.318, p-value = 0.541
 #> CvM: statistic = 0.1434, p-value = 0.548
 ```
+
+Use `fixed = list(Sigma = diag(3))` to estimate only the mean. Supply
+either `theta` or `fixed`, or omit both to estimate all parameters.
+Gaussian covariances must be positive definite, including in bootstrap refits.
+
+The fast bootstrap uses quadrature for both von Mises–Fisher models and
+the hyperbolic von Mises–Fisher model, and score Monte Carlo otherwise.
 
 ### von Mises–Fisher
 
@@ -85,7 +92,7 @@ See `?gof_test` for the supported models and options.
 The code and materials to reproduce the numerical experiments and real
 data applications in the paper and its Supplementary Material are
 available in
-[paper_gofmetric](https://github.com/dieseor/paper_gofmetric). Follow
+[paper_gofmetric](https://github.com/dieseor/replicability_gofmetric). Follow
 the pinned R environment in that repository to rerun the published
 analyses.
 

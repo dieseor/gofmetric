@@ -14,3 +14,5 @@ src/*.o
 *.gcda
 .claude
 CLAUDE.md
+tests/testthat/_problems/
+tests/testthat/testthat-problems.rds
