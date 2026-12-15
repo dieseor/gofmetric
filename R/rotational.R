@@ -114,8 +114,7 @@ make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
       sphere_distance_matrix_normalized(data, omega, distance_type)
     },
     prepare_profile = prepare,
-    # Evaluate the distance profile from the projected distribution, enforcing
-    # monotonicity when using Legendre coefficients.
+    # Evaluate the distance profile from the projected distribution.
     profile_eval = function(omega, t, theta, control = list()) {
       t <- as.numeric(t)
       diameter <- sphere_diameter(distance_type)
@@ -126,7 +125,7 @@ make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
       x <- sphere_distance_to_dot_threshold(t[active], distance_type)
       out[active] <- drop(profile_rows(matrix(x, nrow = 1L),
                                        sum(as.numeric(omega) * theta$mu), theta))
-      if (is.null(coefficients)) out else monotone_profile_clip(t, out, diameter)
+      out
     },
     normalize_data = normalize_s2_data,
     ...
@@ -138,9 +137,9 @@ make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
       dot_products <- pmin(pmax(data %*% t(data), -1), 1)
       out <- profile_rows(dot_products, as.numeric(data %*% theta$mu),
                           prepare(theta, control))
-      for (i in seq_len(nrow(out))) {
-        out[i, ] <- monotone_profile_clip(acos(dot_products[i, ]), out[i, ], pi)
-      }
+      # Exact profile values at the extreme distances
+      out[dot_products >= 1] <- 0
+      out[dot_products <= -1] <- 1
       out
     }
   }
@@ -164,15 +163,3 @@ prep_rotational_fast <- function(data, theta_hat, control, axial_scores,
   )
 }
 
-# Make a profile nondecreasing in the radius, equal to 0 at radius 0 and to 1
-# from upper_bound on
-monotone_profile_clip <- function(t_values, values, upper_bound) {
-  order_idx <- order(t_values)
-  sorted_values <- pmin(pmax(values[order_idx], 0), 1)
-  sorted_values <- cummax(sorted_values)
-  sorted_values[t_values[order_idx] <= 0] <- 0
-  sorted_values[t_values[order_idx] >= upper_bound] <- 1
-  out <- numeric(length(sorted_values))
-  out[order_idx] <- sorted_values
-  out
-}

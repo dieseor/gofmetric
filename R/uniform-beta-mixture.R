@@ -155,8 +155,8 @@ uniform_beta_mixture_start_thetas <- function(x, prob_weights,
 # Recover admissible model parameters from the optimizer coordinates.
 uniform_beta_mixture_unpack_par <- function(par) {
   values <- rotational_unpack_weight_shapes(par[1:3], shape_lower = 0.05)
-  uniform_beta_mixture_pars(rotational_unit_vector_fallback(par[4:6]),
-                            values[[1L]], values[[2L]], values[[3L]])
+  uniform_beta_mixture_pars(par[4:6], values[[1L]], values[[2L]],
+                            values[[3L]])
 }
 # Fit by weighted maximum likelihood, using the observed estimate as a starting
 # value for refits when available. If that optimization does not converge, fall
@@ -175,10 +175,8 @@ uniform_beta_mixture_mle_weighted <- function(x, weights = NULL, control = list(
 
   objective <- penalized(function(par) {
     theta <- uniform_beta_mixture_unpack_par(par)
-    # Normalize mu once more: the optimizer path depends on its last bits
-    mu <- theta$mu / sqrt(sum(theta$mu^2))
     -sum(prob_weights * uniform_beta_mixture_log_density_y(
-      (as.numeric(x %*% mu) + 1) / 2, theta$weight_uniform, theta$alpha,
+      (as.numeric(x %*% theta$mu) + 1) / 2, theta$weight_uniform, theta$alpha,
       theta$beta))
   })
 
@@ -250,8 +248,7 @@ uniform_beta_mixture_profile_rows <- function(x, r, theta) {
   out[pole, ] <- cdf_y((1 - x[pole, , drop = FALSE]) / 2)
   out
 }
-# Compute the Legendre coefficients of the projected density using Gauss-Jacobi
-# quadrature for the beta component.
+# Compute the Legendre coefficients for distance profile evaluation.
 uniform_beta_mixture_legendre_coefs <- function(theta, control) {
   l_max <- as.integer(control$profile_l_max %||% 150L)
   jacobi <- gauss_jacobi_normalized(

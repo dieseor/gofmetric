@@ -172,8 +172,8 @@ infer_gof_unknown_param <- function(fixed, h0) {
 #'   \eqn{\rho \in (-1,1)}{rho in (-1, 1)}. Parameters \code{mu_ilr},
 #'   \code{rho}. A composite null requires \eqn{q \ge 2}.}
 #'   \item{\code{"cardioid"}}{\eqn{\mathrm{C}_k(\mu,\rho)}{C_k(mu, rho)} on
-#'   \eqn{\mathbb{S}^2}{S^2}, with order \eqn{k \ge 1}{k >= 1} passed through
-#'   \code{...} as \code{k}. Parameters \code{mu}, \code{rho}, with
+#'   \eqn{\mathbb{S}^2}{S^2}, with integer order \eqn{k \ge 1}{k >= 1} passed
+#'   through \code{...} as \code{k}. Parameters \code{mu}, \code{rho}, with
 #'   \eqn{\mu \in \mathbb{S}^2}{mu in S^2}, and
 #'   \eqn{\rho \in [-1,1]}{rho in [-1, 1]} for even \eqn{k} and
 #'   \eqn{[0,1]}{[0, 1]} for odd \eqn{k}. The fast bootstrap falls back to

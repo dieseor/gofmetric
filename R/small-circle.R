@@ -170,9 +170,8 @@ small_circle_mle_weighted <- function(
   }
   objective <- penalized(function(par) {
     theta <- unpack(par)
-    # Normalize mu once more: the optimizer path depends on its last bits
-    mu <- theta$mu / sqrt(sum(theta$mu^2))
-    theta$kappa * sum(prob_weights * (as.numeric(x %*% mu) - theta$nu)^2) +
+    theta$kappa * sum(prob_weights *
+                        (as.numeric(x %*% theta$mu) - theta$nu)^2) +
       small_circle_log_normalizing_constant(theta$kappa, theta$nu)
   })
 
@@ -195,8 +194,7 @@ small_circle_mle_weighted <- function(
   )
 }
 
-# Compute the Legendre coefficients of the projected density by numerical
-# quadrature.
+# Compute the Legendre coefficients for distance profile evaluation.
 small_circle_legendre_coefs <- function(kappa, nu, control) {
   l_max <- as.integer(control$profile_l_max %||% 200L)
   if (kappa == 0) return(c(1, numeric(l_max)))
