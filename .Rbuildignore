@@ -4,7 +4,6 @@
 ^README.*$
 ^logo$
 ^cran-comments\.md$
-^codecov\.yml$
 ^CRAN-SUBMISSION$
 ^LICENSE\.md$
 ^\.git$
