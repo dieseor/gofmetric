@@ -7,6 +7,7 @@ status](https://github.com/dieseor/gofmetric/workflows/R-CMD-check/badge.svg)](h
 [![R build
 status](https://github.com/dieseor/gofmetric/workflows/test-coverage/badge.svg)](https://github.com/dieseor/gofmetric/actions)
 [![](https://codecov.io/gh/dieseor/gofmetric/branch/main/graph/badge.svg)](https://app.codecov.io/gh/dieseor/gofmetric)
+[![](https://img.shields.io/badge/doi-10.48550/arXiv.2609.38158-blue.svg)](https://doi.org/10.48550/arXiv.2609.38158)
 
 ## Overview
 

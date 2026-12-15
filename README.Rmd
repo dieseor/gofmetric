@@ -19,7 +19,8 @@ cat(
                         url = "https://www.gnu.org/licenses/gpl-3.0"),
   badger::badge_github_actions(action = "R-CMD-check"),
   badger::badge_github_actions(action = "test-coverage"),
-  badger::badge_codecov()
+  badger::badge_codecov(),
+  badger::badge_doi(doi = "10.48550/arXiv.2609.38158", color = "blue")
 )
 ```
 
