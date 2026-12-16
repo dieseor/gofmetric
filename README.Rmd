@@ -32,8 +32,8 @@ Companion package for the article *Goodness-of-fit for distributions on metric s
 
 ```{r, install-GitHub, eval = FALSE}
 # Install it from GitHub
-library(pak)
-pak("dieseor/gofmetric")
+# install.packages("pak")
+pak::pak("dieseor/gofmetric")
 library(gofmetric)
 ```
 

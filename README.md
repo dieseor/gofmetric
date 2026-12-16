@@ -21,8 +21,8 @@ product spaces, calibrated by multiplier bootstrap.
 
 ``` r
 # Install it from GitHub
-library(pak)
-pak("dieseor/gofmetric")
+# install.packages("pak")
+pak::pak("dieseor/gofmetric")
 library(gofmetric)
 ```
 
