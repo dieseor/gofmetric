@@ -22,7 +22,7 @@ License: GPL-3
 Depends:
     R (>= 4.1.0)
 Imports:
-    CompQuadForm,
+    CompQuadForm (>= 1.4.4),
     movMF,
     mvtnorm,
     parallel,
