@@ -97,17 +97,18 @@ test_that("Euclidean norms survive overflow and underflow in intermediate square
 
 test_that("ilr coordinates preserve Aitchison distances and symmetry", {
   z <- rbind(c(.2, .3, .5), c(.1, .7, .2), c(.55, .33, .12))
-  external <- matrix(c(.4, .5, .1), 1)
+  external <- c(.4, .5, .1)
   # The Euclidean norm of a centered log-ratio difference is the Aitchison
   # distance.
-  ratios <- log(sweep(z, 2, external[1, ], "/"))
+  ratios <- log(sweep(z, 2, external, "/"))
   reference <- sqrt(rowSums((ratios - rowMeans(ratios))^2))
   for (spec in list(make_logistic_gaussian_spec("both"),
                     make_logistic_gaussian_ar1_spec())) {
     ilr <- spec$normalize_data(z)
-    expect_equal(as.numeric(spec$distance_matrix(ilr, spec$normalize_data(external))),
-                 reference, tolerance = 1e-14)
-    D <- spec$distance_matrix(ilr, ilr)
+    omega <- drop(spec$normalize_data(external))
+    expect_equal(as.numeric(spec$distance(ilr, omega)), reference,
+                 tolerance = 1e-14)
+    D <- sapply(1:3, function(i) spec$distance(ilr, ilr[i, ]))
     expect_identical(diag(D), numeric(nrow(z)))
     expect_identical(D, t(D))
   }

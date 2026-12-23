@@ -102,38 +102,26 @@ prep_vmf_fast <- function(data, theta_hat, control, distance_type) {
   list(
     S_obs = vmf_canonical_score_matrix(data, theta_hat$xi, q), Vhat = Vhat,
     vhat_method = "analytic_fisher_information",
-    derivative = function(i, thresholds) {
-      vmf_profile_and_deriv_xi(
-        omega = data[i, ],
-        xi = theta_hat$xi,
-        t_values = thresholds,
-        distance_type = distance_type,
-        grid_size = grid_size
-      )$derivative
+    derivative = function(omega, t) {
+      vmf_profile_and_deriv_xi(omega, theta_hat$xi, t, distance_type,
+                               grid_size)$derivative
     }
   )
 }
 # Build the model spec of the von Mises-Fisher model
 make_vmf_spec <- function(distance_type = "chordal") {
-  new_model_spec(
+  list(
     name = sprintf("vmf_%s", distance_type),
     fit_theta = fit_vmf_theta,
-    distance_matrix = function(data, omega, control = list()) {
-      sphere_distance_matrix_normalized(data, omega, distance_type)
+    distance = function(data, omega) {
+      sphere_distance(data, omega, distance_type)
     },
     # On the circle, tabulate the angular CDF once per parameter
-    prepare_profile = function(theta, control) {
-      if (theta$q == 1L) theta$cdf <- build_vmf_s1_cdf(theta$mu, theta$kappa)
-      theta
-    },
-    profile_eval = function(omega, t, theta, control = list()) {
-      profile_vmf(
-        omega = omega,
-        mu = theta$mu,
-        kappa = theta$kappa,
-        t_values = t, cdf_object = theta$cdf,
-        distance_type = distance_type
-      )
+    profile = function(theta, control = list()) {
+      cdf <- if (theta$q == 1L) build_vmf_s1_cdf(theta$mu, theta$kappa)
+      function(omega, t) {
+        profile_vmf(omega, theta$mu, theta$kappa, t, distance_type, cdf)
+      }
     },
     normalize_data = normalize_vmf_data,
     fast_multiplier_prepare = function(...) {
@@ -237,14 +225,9 @@ prep_vmf_fixed_kappa_fast <- function(data, theta_hat, control,
     S_obs = theta_hat$kappa * data %*% B,
     Vhat = diag(information, theta_hat$q),
     vhat_method = "analytic_fixed_kappa_fisher_information",
-    derivative = function(i, thresholds) {
-      vmf_profile_and_deriv_xi(
-        omega = data[i, ],
-        xi = theta_hat$xi,
-        t_values = thresholds,
-        distance_type = distance_type,
-        grid_size = grid_size
-      )$derivative %*% P
+    derivative = function(omega, t) {
+      vmf_profile_and_deriv_xi(omega, theta_hat$xi, t, distance_type,
+                               grid_size)$derivative %*% P
     }
   )
 }

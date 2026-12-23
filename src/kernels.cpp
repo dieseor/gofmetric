@@ -1,18 +1,9 @@
-#ifndef USE_FC_LEN_T
-#define USE_FC_LEN_T
-#endif
-
 #include <Rcpp.h>
 #include <Rmath.h>
-#include <R_ext/BLAS.h>
 #include <algorithm>
 #include <cmath>
 #include <vector>
 #include <limits>
-
-#ifndef FCONE
-#define FCONE
-#endif
 
 // Keep multiplication and addition separate for reproducibility.
 #if defined(__clang__)
@@ -164,103 +155,43 @@ Rcpp::NumericMatrix cpp_legendre_projection_cdf(
   return out;
 }
 
-// Compute the fast bootstrap KS and CvM on the sample grid: for each center,
-// subtract the estimation correction from the cumulative centered weights.
+// Maximum and sum of squares of each bootstrap replicate over the balls with a
+// common center. The process is the mass inside ball j minus the change of the
+// null profile, theta_change %*% derivative[j, ]. `nearest` sorts the
+// observations by their distance to the center and inside[j] counts those in
+// ball j.
 // [[Rcpp::export]]
-Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(
-    Rcpp::NumericMatrix centered_weights,
-    Rcpp::NumericMatrix weighted_scores,
-    Rcpp::IntegerMatrix obs_order_matrix,
-    Rcpp::IntegerMatrix tie_end_matrix,
-    Rcpp::NumericMatrix correction_matrix,
-    double scale_factor = 1.0) {
-  const int n_reps = centered_weights.nrow();
-  const int n = centered_weights.ncol();
-  const int n_centers = obs_order_matrix.nrow();
-  const int n_parameters = weighted_scores.ncol();
-
+Rcpp::List cpp_ball_statistics(const Rcpp::NumericMatrix& mass,
+                               const Rcpp::IntegerVector& nearest,
+                               const Rcpp::IntegerVector& inside,
+                               const Rcpp::NumericMatrix& theta_change,
+                               const Rcpp::NumericMatrix& derivative) {
   // The R caller builds all matrices with matching dimensions and orders
-  Rcpp::NumericVector ks(n_reps, 0.0);
-  Rcpp::NumericVector cvm_sum(n_reps, 0.0);
-  Rcpp::NumericMatrix correction(n_reps, n);
-  std::vector<double> running(static_cast<std::size_t>(n_reps));
-  std::vector<double> center_cvm_sum(static_cast<std::size_t>(n_reps));
-
-  // Constants for dgemm
-  const char trans_n = 'N';
-  const char trans_t = 'T';
-  const double alpha = 1.0;
-  const double beta = 0.0;
-  const int lda = n_reps;
-  const int ldb = correction_matrix.nrow();
-  const int ldc = n_reps;
-  const double root_n = std::sqrt(static_cast<double>(n));
-
-  for (int center = 0; center < n_centers; ++center) {
-    const double* correction_center = correction_matrix.begin() +
-      static_cast<R_xlen_t>(center) * n;
-    // Correction of this center for all replicates and radii (n_reps x n)
-    F77_CALL(dgemm)(
-      &trans_n,
-      &trans_t,
-      &n_reps,
-      &n,
-      &n_parameters,
-      &alpha,
-      weighted_scores.begin(),
-      &lda,
-      correction_center,
-      &ldb,
-      &beta,
-      correction.begin(),
-      &ldc FCONE FCONE
-    );
-
-    // Reset the running sums for this center
-    std::fill(running.begin(), running.end(), 0.0);
-    std::fill(center_cvm_sum.begin(), center_cvm_sum.end(), 0.0);
-    int threshold = 0;
-
-    // Add the observations by increasing distance to the center
-    for (int sorted_index = 0; sorted_index < n; ++sorted_index) {
-      const int observation = obs_order_matrix(center, sorted_index) - 1;
-      const double* weight_column = centered_weights.begin() +
-        static_cast<R_xlen_t>(observation) * n_reps;
-      for (int rep = 0; rep < n_reps; ++rep) {
-        running[static_cast<std::size_t>(rep)] += weight_column[rep];
-      }
-
-      // Include every observation tied at this radius before evaluating
-      while (threshold < n &&
-             tie_end_matrix(center, threshold) - 1 == sorted_index) {
-        const double* correction_column = correction.begin() +
-          static_cast<R_xlen_t>(threshold) * n_reps;
-        for (int rep = 0; rep < n_reps; ++rep) {
-          // Subtract the correction for parameter estimation
-          const double process =
-            scale_factor *
-            ((running[static_cast<std::size_t>(rep)] - correction_column[rep]) /
-             root_n);
-          const double absolute_process = std::abs(process);
-          if (absolute_process > ks[rep] || std::isnan(absolute_process)) {
-            ks[rep] = absolute_process;
-          }
-          center_cvm_sum[static_cast<std::size_t>(rep)] += process * process;
-        }
-        ++threshold;
-      }
+  const int B = mass.nrow(), n = mass.ncol(), p = theta_change.ncol();
+  Rcpp::NumericVector ks(B), cvm(B);
+  std::vector<double> ball_mass(B, 0.0), process(B);
+  int added = 0;
+  for (int j = 0; j < n; ++j) {
+    // Evaluate the empirical distance profile using the bootstrap weights:
+    // expand the ball up to its radius, with all the observations tied there
+    while (added < inside[j]) {
+      const double* column = &mass(0, nearest[added++] - 1);
+      for (int b = 0; b < B; ++b) ball_mass[b] += column[b];
     }
-    // Add the CvM sums of this center
-    for (int rep = 0; rep < n_reps; ++rep) {
-      cvm_sum[rep] += center_cvm_sum[static_cast<std::size_t>(rep)];
+    // Subtract the correction for parameter estimation
+    process = ball_mass;
+    for (int k = 0; k < p; ++k) {
+      const double* column = &theta_change(0, k);
+      const double slope = derivative(j, k);
+      for (int b = 0; b < B; ++b) process[b] -= slope * column[b];
+    }
+    for (int b = 0; b < B; ++b) {
+      const double value = std::abs(process[b]);
+      if (value > ks[b] || std::isnan(value)) ks[b] = value;
+      cvm[b] += value * value;
     }
   }
-
-  // R divides cvm_sum by the n^2 center-radius pairs of all center blocks
-  return Rcpp::List::create(
-    Rcpp::Named("ks") = ks,
-    Rcpp::Named("cvm_sum") = cvm_sum
-  );
+  return Rcpp::List::create(Rcpp::Named("ks") = ks, Rcpp::Named("cvm") = cvm);
 }
 
 // Evaluate the spherical time mixture profiles by integrating the conditional

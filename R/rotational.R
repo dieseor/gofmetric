@@ -102,48 +102,33 @@ rotational_s2_points <- function(z, phi, mu) {
 # Build the model spec shared by the rotationally symmetric models on S^2.
 make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
                                  coefficients = NULL, ...) {
-  # Add the Legendre coefficients to theta when the model uses them
-  prepare <- function(theta, control) {
-    if (!is.null(coefficients)) theta$coefficients <- coefficients(theta, control)
-    theta
-  }
-  spec <- new_model_spec(
+  diameter <- sphere_diameter(distance_type)
+  list(
     name = paste(name, distance_type, sep = "_"),
     fit_theta = fit_theta,
-    distance_matrix = function(data, omega, control = list()) {
-      sphere_distance_matrix_normalized(data, omega, distance_type)
+    distance = function(data, omega) {
+      sphere_distance(data, omega, distance_type)
     },
-    prepare_profile = prepare,
-    # Evaluate the distance profile from the projected distribution.
-    profile_eval = function(omega, t, theta, control = list()) {
-      t <- as.numeric(t)
-      diameter <- sphere_diameter(distance_type)
-      out <- numeric(length(t))
-      out[t >= diameter] <- 1
-      active <- which(t > 0 & t < diameter)
-      if (!length(active)) return(out)
-      x <- sphere_distance_to_dot_threshold(t[active], distance_type)
-      out[active] <- drop(profile_rows(matrix(x, nrow = 1L),
-                                       sum(as.numeric(omega) * theta$mu), theta))
-      out
+    # Evaluate the distance profile from the projected distribution, with the
+    # Legendre coefficients when the model uses them
+    profile = function(theta, control = list()) {
+      if (!is.null(coefficients)) {
+        theta$coefficients <- coefficients(theta, control)
+      }
+      function(omega, t) {
+        # Exact profile values at the extreme distances
+        out <- as.numeric(t >= diameter)
+        active <- t > 0 & t < diameter
+        if (!any(active)) return(out)
+        x <- sphere_distance_to_dot_threshold(t[active], distance_type)
+        out[active] <- profile_rows(matrix(x, nrow = 1L), sum(omega * theta$mu),
+                                    theta)
+        out
+      }
     },
     normalize_data = normalize_s2_data,
     ...
   )
-  if (!is.null(coefficients)) {
-    # Evaluate the null profiles at all sample points from their dot products
-    spec$sample_profile_matrix_eval <- function(data, distance_matrix, theta,
-                                                control = list()) {
-      dot_products <- pmin(pmax(data %*% t(data), -1), 1)
-      out <- profile_rows(dot_products, as.numeric(data %*% theta$mu),
-                          prepare(theta, control))
-      # Exact profile values at the extreme distances
-      out[dot_products >= 1] <- 0
-      out[dot_products <= -1] <- 1
-      out
-    }
-  }
-  spec
 }
 # Compute the observed and auxiliary scores, including the scores of mu in
 # tangent coordinates, for the fast multiplier bootstrap.

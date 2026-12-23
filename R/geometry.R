@@ -1,9 +1,9 @@
 # Sphere and circle coordinates and distances.
 
-# Chordal or geodesic distances between the rows of data and of centers, all
-# unit vectors
-sphere_distance_matrix_normalized <- function(data, centers, distance_type) {
-  dot_products <- pmax(pmin(data %*% t(centers), 1), -1)
+# Chordal or geodesic distances between the rows of data and omega, all unit
+# vectors
+sphere_distance <- function(data, omega, distance_type) {
+  dot_products <- pmax(pmin(drop(data %*% omega), 1), -1)
   if (distance_type == "chordal") {
     sqrt(2 * (1 - dot_products))
   } else {

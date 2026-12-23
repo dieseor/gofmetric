@@ -77,25 +77,18 @@ prep_restricted_gaussian_fast <- function(data, g, control, vhat_method,
 make_gaussian_spec <- function(name, fit_theta, unknown_param,
                                gauss = identity,
                                normalize_data = normalize_mvnormal_data) {
-  new_model_spec(
+  list(
     name = name,
     fit_theta = fit_theta,
-    distance_matrix = function(data, omega, control = list()) {
-      cpp_euclidean_distance_matrix(data, omega)
+    distance = function(data, omega) {
+      cpp_euclidean_distance_matrix(data, matrix(omega, 1L))
     },
     # Evaluate the null distance profile at a single center
-    profile_eval = function(omega, t, theta, control = list()) {
+    profile = function(theta, control = list()) {
       g <- gauss(theta)
-      drop(profile_mvnormal(matrix(g$mu - omega, 1L), matrix(t, 1L), g))
+      function(omega, t) profile_mvnormal(omega, t, g)
     },
     normalize_data = normalize_data,
-    # Evaluate the null profiles at all sample points using their pairwise
-    # distances as radii
-    sample_profile_matrix_eval = function(data, distance_matrix, theta,
-                                          control) {
-      g <- gauss(theta)
-      profile_mvnormal(t(g$mu - t(data)), distance_matrix, g)
-    },
     # Compute the observed and auxiliary scores and the Fisher information
     # correction for the fast multiplier bootstrap
     fast_multiplier_prepare = function(data, theta_hat, control) {
@@ -128,7 +121,7 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
   )
 }
 
-# Check univariate normal data and return them as a numeric vector
+# Check univariate normal data and return them as a one-column matrix
 normalize_normal_data <- function(data, control = list()) {
   if (is.matrix(data) || is.data.frame(data)) {
     if (ncol(as.matrix(data)) != 1L) {
@@ -149,7 +142,7 @@ normalize_normal_data <- function(data, control = list()) {
     stop("Normal data must be finite.")
   }
 
-  data
+  matrix(data)
 }
 # Check a user-supplied normal parameter list(mu, sigma)
 normalize_normal_theta <- function(theta) {
@@ -206,26 +199,20 @@ prep_normal_fast <- function(data, theta_hat, control, unknown_param) {
 }
 # Build the model spec of the univariate normal model
 make_normal_spec <- function(unknown_param) {
-  new_model_spec(
+  list(
     name = "normal",
     fit_theta = function(data, weights = NULL, null, control = list()) {
       fit_normal_theta(data = data, weights = weights, null = null,
                        unknown_param = unknown_param)
     },
-    distance_matrix = function(data, omega, control = list()) {
-      abs(outer(data, as.numeric(omega), FUN = "-"))
-    },
-    profile_eval = function(omega, t, theta, control = list()) {
-      omega <- as.numeric(omega)
-      t <- as.numeric(t)
-      result <- numeric(length(t))
-      valid_t <- t > 0
-      result[valid_t] <- pnorm((omega + t[valid_t] - theta$mu) / theta$sigma) -
-        pnorm((omega - t[valid_t] - theta$mu) / theta$sigma)
-      result
+    distance = function(data, omega) abs(data - omega),
+    profile = function(theta, control = list()) {
+      function(omega, t) {
+        pnorm((omega + t - theta$mu) / theta$sigma) -
+          pnorm((omega - t - theta$mu) / theta$sigma)
+      }
     },
     normalize_data = normalize_normal_data,
-    observation_at = function(data, idx) data[[idx]],
     fast_multiplier_prepare = function(...) {
       prep_normal_fast(..., unknown_param = unknown_param)
     }

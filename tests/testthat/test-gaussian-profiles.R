@@ -24,17 +24,11 @@ test_that("Gaussian Fisher information equals the negative expected Hessian", {
 
 test_that("quadratic-form profiles are chi-squared at the centre and finite", {
   mvn_theta <- normalize_mvnormal_theta(list(mu = c(0, 0), Sigma = diag(2)))
-  mvn_probability <- make_mvnormal_spec()$profile_eval(
-    omega = c(0, 0), t = 1,
-    theta = mvn_theta
-  )
+  mvn_probability <- make_mvnormal_spec()$profile(mvn_theta)(c(0, 0), 1)
   expect_equal(mvn_probability, stats::pchisq(1, df = 2), tolerance = 1e-12)
 
   lg_theta <- normalize_logistic_gaussian_theta(list(mu_ilr = 0, Sigma_ilr = matrix(1, 1, 1)))
-  lg_probability <- make_logistic_gaussian_spec("both")$profile_eval(
-    omega = 0, t = 1,
-    theta = lg_theta
-  )
+  lg_probability <- make_logistic_gaussian_spec("both")$profile(lg_theta)(0, 1)
   expect_equal(
     lg_probability,
     stats::pchisq(1, df = 1),

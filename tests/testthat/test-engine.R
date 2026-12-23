@@ -97,99 +97,28 @@ test_that("the fast score Vhat is the auxiliary score outer product", {
   expect_error(check_fast_vhat(diag(c(1, NaN)), "test"), "non-finite Vhat")
 })
 
-test_that("fast corrections are unchanged by caching", {
-  expect_cache_invariant <- function(run) {
-    cached <- run()
-    uncached <- with_mocked_bindings(
-      run(), build_fast_sample_correction_cache = function(...) NULL)
-    expect_identical(uncached$bootstrap$statistics, cached$bootstrap$statistics)
-    expect_identical(uncached$inference, cached$inference)
-  }
-  # Deterministic corrections
-  set.seed(1310L)
-  x <- rotasym::r_vMF(10, c(1, 0, 0), 2)
-  expect_cache_invariant(function() {
-    gof_test(x, "vmf", B = 5L, seed = 1311L)
-  })
-  # Score Monte Carlo corrections over several chunks
-  op <- options(gofmetric.chunk_size = 4L)
-  on.exit(options(op), add = TRUE)
-  set.seed(1310L)
-  x <- mvtnorm::rmvnorm(n = 18L, mean = rep(0, 10L), sigma = diag(10L))
-  expect_cache_invariant(function() {
-    gof_test(x, "mvnormal", B = 11L, seed = 1410L,
-             control = list(derivative_mc_size = 120L, derivative_mc_seed = 1510L))
-  })
-})
-
-test_that("correction cache limits apply to both derivative methods", {
-  for (field in c("derivative", "Psi_aux_solved")) {
-    prep <- list(obs_order_matrix = matrix(0L, 501L, 501L),
-                 S_obs = matrix(0, 501L, 1L))
-    prep[[field]] <- matrix(0, 1L, 1L)
-    expect_null(build_fast_sample_correction_cache(prep))
-    prep$obs_order_matrix <- matrix(0L, 500L, 500L)
-    prep$S_obs <- matrix(0, 500L, 68L) # 500^2 * 68 doubles exceeds 128 MiB
-    expect_null(build_fast_sample_correction_cache(prep))
-  }
-})
-
-make_cpp_kernel_stream_prep <- function(B, n, p, n_centers, seed) {
-  set.seed(seed)
-  centered_weights <- matrix(stats::rexp(B * n) - 1, nrow = B, ncol = n)
-  centered_weights[1L, ] <- seq(-1e8, 1e8, length.out = n)
-  centered_weights[2L, ] <- rep(c(1e-8, -1e-8), length.out = n)
-  S_obs <- matrix(stats::rnorm(n * p), nrow = n, ncol = p)
-  order <- t(replicate(n_centers, sample.int(n)))
-  tie_end <- matrix(0L, nrow = n_centers, ncol = n)
-  tie_groups <- c(rep.int(3L, n %/% 3L), n %% 3L)
-  tie_groups <- tie_groups[tie_groups > 0L]
-  tie_end_row <- rep.int(cumsum(tie_groups), tie_groups)
-  for (center in seq_len(n_centers)) {
-    tie_end[center, ] <- tie_end_row
-  }
-  list(
-    centered_weights = centered_weights,
-    stream_prep = list(
-      S_obs = S_obs,
-      obs_order_matrix = order,
-      tie_end_matrix = tie_end,
-      correction_cache = matrix(
-        stats::rnorm(n_centers * n * p),
-        nrow = n_centers * n,
-        ncol = p
-      ),
-      n = n
-    )
-  )
+# Direct R version of the compiled kernel: mass of each ball, with all the
+# observations tied at its radius, minus the change of the null profile
+ball_statistics_reference <- function(mass, nearest, inside, theta_change,
+                                      derivative) {
+  process <- t(apply(mass[, nearest], 1, cumsum))[, inside] -
+    theta_change %*% t(derivative)
+  list(ks = apply(abs(process), 1, max), cvm = rowSums(process^2))
 }
 
-# Direct R version of the compiled fast kernel: cumulative weights along each
-# center's distance order, read at the end of each tie, minus the correction.
-fast_kernel_reference <- function(weights, prep) {
-  n <- prep$n
-  score_block <- weights %*% prep$S_obs
-  ks <- cvm <- rep(0, nrow(weights))
-  for (j in seq_len(nrow(prep$obs_order_matrix))) {
-    empirical <- t(apply(weights[, prep$obs_order_matrix[j, ], drop = FALSE], 1,
-                         cumsum))
-    empirical <- empirical[, prep$tie_end_matrix[j, ], drop = FALSE]
-    correction <-
-      prep$correction_cache[(j - 1) * n + seq_len(n), , drop = FALSE]
-    process <- (empirical - score_block %*% t(correction)) / sqrt(n)
-    ks <- pmax(ks, apply(abs(process), 1, max))
-    cvm <- cvm + rowSums(process^2)
-  }
-  list(ks = ks, cvm = cvm / n^2)
-}
-
-test_that("the compiled fast kernel matches the R reference with ties and extreme weights", {
-  case <- make_cpp_kernel_stream_prep(B = 13L, n = 17L, p = 4L,
-                                      n_centers = 17L, seed = 20260812L)
-  reference <- fast_kernel_reference(case$centered_weights, case$stream_prep)
-  compiled <- fast_sample_ks_cvm_stats_cpp(case$centered_weights, case$stream_prep)
-  expect_equal(compiled$ks, reference$ks, tolerance = 1e-12)
-  expect_equal(compiled$cvm, reference$cvm, tolerance = 1e-12)
+test_that("the compiled kernel matches the R reference with ties and extreme weights", {
+  set.seed(20260812L)
+  n <- 17L
+  B <- 13L
+  mass <- matrix(rexp(B * n) - 1, B)
+  mass[1L, ] <- seq(-1e8, 1e8, length.out = n)
+  mass[2L, ] <- rep(c(1e-8, -1e-8), length.out = n)
+  case <- list(mass = mass, nearest = sample.int(n),
+               inside = rep(c(3L, 6L, 9L, 12L, 15L, 17L), c(3, 3, 3, 3, 3, 2)),
+               theta_change = matrix(rnorm(B * 4L), B),
+               derivative = matrix(rnorm(n * 4L), n))
+  expect_equal(do.call(cpp_ball_statistics, case),
+               do.call(ball_statistics_reference, case), tolerance = 1e-12)
 })
 
 # KS and CvM requested together share one pass over the bootstrap samples;
@@ -248,7 +177,7 @@ test_that("observed optimizer warnings are distinct from reestimated refit warni
 })
 
 # The weights of the third replicate, as drawn with seed = 1L, identify it
-# independently of chunk scheduling.
+# independently of the blocks.
 incident_run <- function(action, cores = 1L, fallback = FALSE) {
   set.seed(1L)
   zeta <- matrix(rexp(16L), nrow = 4L, ncol = 4L, byrow = TRUE)
@@ -260,8 +189,6 @@ incident_run <- function(action, cores = 1L, fallback = FALSE) {
     if (identical(weights, third)) action(fit) else fit
   }
   spec$fast_multiplier_fallback <- function(...) "test fallback"
-  op <- options(gofmetric.chunk_size = 2L)
-  on.exit(options(op), add = TRUE)
   multiplier_bootstrap_gof(
     c(-2, -1, 0, 2), spec, list(type = "composite"),
     statistics = c("ks", "cvm"), B = 4L, alpha = 0.05, n_cores = cores,
@@ -274,12 +201,17 @@ incident_run <- function(action, cores = 1L, fallback = FALSE) {
 test_that("refit errors identify the family, stage and global replicate", {
   expect_error(incident_run(function(fit) stop("original cause"), 2L, fallback = TRUE),
                "normal bootstrap replicate 3 .*reestimation.*original cause")
+  prepare <- function(theta, control) if (theta == 2) stop("original cause")
+  expect_error(prepare_refits(list(1, 2), prepare, "normal", list()),
+               "normal bootstrap replicate 2 .*preparation.*original cause")
 })
 
 test_that("a non-finite bootstrap statistic prevents inference", {
   spec <- make_normal_spec("both")
   local_mocked_bindings(
-    weighted_sample_profile_rows = function(...) matrix(Inf, 3L, 3L)
+    refit_replicates = function(...) {
+      function(...) list(ks = c(Inf, Inf), cvm = c(Inf, Inf))
+    }
   )
   expect_error(multiplier_bootstrap_gof(c(-1, 0, 1), spec,
                                         list(type = "composite"), B = 2L,
@@ -298,7 +230,7 @@ test_that("seeded contrasts restore the RNG even when the bootstrap fails", {
   run <- function() gof_test(x, "normal", bootstrap = "reestimated", B = 4L,
                              seed = 41L)
   fail <- function() with_mocked_bindings(
-    run(), weighted_sample_profile_rows = function(...) stop("sentinel"))
+    run(), run_center_block = function(...) stop("sentinel"))
 
   set.seed(82L)
   before <- .Random.seed
@@ -341,8 +273,6 @@ test_that("the auxiliary seed is local and seed = s reproduces the set.seed(s) s
 })
 
 test_that("the two bootstrap methods agree across worker counts", {
-  op <- options(gofmetric.chunk_size = 2L)
-  on.exit(options(op), add = TRUE)
   x <- c(-1.4, -0.8, -0.4, -0.1, 0.2, 0.5, 0.9, 1.3)
   run <- function(method, n_cores) {
     control <- list()
@@ -384,7 +314,7 @@ test_that("PSOCK preserves bootstrap blocks, observed profiles and the RNG", {
   skip_on_cran()
   skip_if_not(dir.exists(file.path(getNamespaceInfo("gofmetric", "path"), "Meta")),
               "PSOCK needs an installed build")
-  old <- options(gofmetric.psock = TRUE, gofmetric.chunk_size = 1L)
+  old <- options(gofmetric.psock = TRUE)
   on.exit(options(old), add = TRUE)
   set.seed(76L)
   x <- round(rnorm(70L), 1)
@@ -402,7 +332,6 @@ test_that("PSOCK preserves bootstrap blocks, observed profiles and the RNG", {
 
 test_that("retained profile blocks preserve column order and ties across workers", {
   set.seed(4L)
-  # Ties; the blocks of 64 rows split the 150 centers in three
   tied <- round(rnorm(150L), 1)
   run <- function(retain, workers) {
     set.seed(104L)

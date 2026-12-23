@@ -60,19 +60,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// cpp_fast_sample_ks_cvm_stats_contiguous_double
-Rcpp::List cpp_fast_sample_ks_cvm_stats_contiguous_double(Rcpp::NumericMatrix centered_weights, Rcpp::NumericMatrix weighted_scores, Rcpp::IntegerMatrix obs_order_matrix, Rcpp::IntegerMatrix tie_end_matrix, Rcpp::NumericMatrix correction_matrix, double scale_factor);
-RcppExport SEXP _gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double(SEXP centered_weightsSEXP, SEXP weighted_scoresSEXP, SEXP obs_order_matrixSEXP, SEXP tie_end_matrixSEXP, SEXP correction_matrixSEXP, SEXP scale_factorSEXP) {
+// cpp_ball_statistics
+Rcpp::List cpp_ball_statistics(const Rcpp::NumericMatrix& mass, const Rcpp::IntegerVector& nearest, const Rcpp::IntegerVector& inside, const Rcpp::NumericMatrix& theta_change, const Rcpp::NumericMatrix& derivative);
+RcppExport SEXP _gofmetric_cpp_ball_statistics(SEXP massSEXP, SEXP nearestSEXP, SEXP insideSEXP, SEXP theta_changeSEXP, SEXP derivativeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type centered_weights(centered_weightsSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type weighted_scores(weighted_scoresSEXP);
-    Rcpp::traits::input_parameter< Rcpp::IntegerMatrix >::type obs_order_matrix(obs_order_matrixSEXP);
-    Rcpp::traits::input_parameter< Rcpp::IntegerMatrix >::type tie_end_matrix(tie_end_matrixSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type correction_matrix(correction_matrixSEXP);
-    Rcpp::traits::input_parameter< double >::type scale_factor(scale_factorSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_fast_sample_ks_cvm_stats_contiguous_double(centered_weights, weighted_scores, obs_order_matrix, tie_end_matrix, correction_matrix, scale_factor));
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type mass(massSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type nearest(nearestSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type inside(insideSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type theta_change(theta_changeSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type derivative(derivativeSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_ball_statistics(mass, nearest, inside, theta_change, derivative));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -98,7 +97,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_gofmetric_cpp_euclidean_distance_matrix", (DL_FUNC) &_gofmetric_cpp_euclidean_distance_matrix, 2},
     {"_gofmetric_cpp_legendre_matrix", (DL_FUNC) &_gofmetric_cpp_legendre_matrix, 2},
     {"_gofmetric_cpp_legendre_projection_cdf", (DL_FUNC) &_gofmetric_cpp_legendre_projection_cdf, 3},
-    {"_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double", (DL_FUNC) &_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double, 6},
+    {"_gofmetric_cpp_ball_statistics", (DL_FUNC) &_gofmetric_cpp_ball_statistics, 5},
     {"_gofmetric_cpp_spherical_time_profile_block_sorted", (DL_FUNC) &_gofmetric_cpp_spherical_time_profile_block_sorted, 6},
     {NULL, NULL, 0}
 };

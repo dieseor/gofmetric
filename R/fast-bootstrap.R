@@ -1,88 +1,28 @@
 # Fast multiplier bootstrap for composite null hypotheses. Account for
 # parameter estimation without refitting the model in each bootstrap replicate.
 
-# Compute the estimation correction coefficients for a given center and its
-# sorted radii, using either profile derivatives or score Monte Carlo.
-fast_sample_correction <- function(stream_prep, k) {
-  if (!is.null(stream_prep$derivative)) {
-    rows <- (k - 1L) * stream_prep$n + seq_len(stream_prep$n)
-    return(stream_prep$derivative[rows, , drop = FALSE] %*%
-             stream_prep$vhat_inverse_t)
+# Replicates of the fast bootstrap at the balls of a center. The null profile
+# changes by the change of the parameters, linear in the scores, times the
+# derivative of the profile.
+fast_replicates <- function(mass, fast_prep, distance) {
+  theta_change <- mass %*% fast_prep$S_obs %*% solve(fast_prep$Vhat)
+  derivative <- fast_prep$derivative %||%
+    score_derivative(fast_prep$aux_sample, fast_prep$Psi_aux, distance)
+  function(omega, t, nearest, inside) {
+    cpp_ball_statistics(mass, nearest, inside, theta_change,
+                        derivative(omega, t))
   }
-  ordered <- stream_prep$Psi_aux_solved[stream_prep$aux_order_matrix[k, ], ,
-                                        drop = FALSE]
-  aux_cumpsi_solved <- matrix(apply(ordered, 2L, cumsum), nrow = nrow(ordered),
-                              ncol = ncol(ordered)) / stream_prep$n_aux
-  selected_counts <- findInterval(stream_prep$obs_sorted_distance_matrix[k, ],
-                                  stream_prep$aux_sorted_distance_matrix[k, ])
-  rbind(0, aux_cumpsi_solved)[selected_counts + 1L, , drop = FALSE]
 }
-# Compute the corrections of all centers at once when they fit in memory (at
-# most 500 centers and 128 MiB); otherwise return NULL
-build_fast_sample_correction_cache <- function(stream_prep) {
-  dims <- dim(stream_prep$obs_order_matrix)
-  if (dims[1L] > 500L ||
-      8 * prod(dims) * ncol(stream_prep$S_obs) > 128 * 2^20) {
-    return(NULL)
+# Monte Carlo estimate of the profile derivative: the mean over the auxiliary
+# sample of the scores inside the ball
+score_derivative <- function(aux_sample, aux_scores, distance) {
+  function(omega, t) {
+    distances <- distance(aux_sample, omega)
+    nearest <- order(distances)
+    sums <- rbind(0, apply(aux_scores[nearest, , drop = FALSE], 2L, cumsum))
+    sums[findInterval(t, distances[nearest]) + 1L, , drop = FALSE] /
+      nrow(aux_scores)
   }
-  if (!is.null(stream_prep$derivative)) {
-    return(stream_prep$derivative %*% stream_prep$vhat_inverse_t)
-  }
-  do.call(rbind, lapply(seq_len(dims[1L]), fast_sample_correction,
-                        stream_prep = stream_prep))
-}
-# Precompute what the fast bootstrap needs for every center: the sorted sample,
-# the scores and the estimation corrections (cached if they fit in memory)
-prep_fast_sample_stream <- function(fast_prep, prep, spec, data, control) {
-  n <- nrow(prep$order_matrix)
-  condition <- check_fast_vhat(fast_prep$Vhat, "fast multiplier preparation")
-  vhat_inverse_t <- t(solve(fast_prep$Vhat, diag(ncol(fast_prep$Vhat))))
-  stream_prep <- list(S_obs = fast_prep$S_obs,
-                      obs_order_matrix = prep$order_matrix,
-                      tie_end_matrix = prep$tie_end_matrix, n = n,
-                      Vhat_rcond = condition)
-  if (is.null(fast_prep$aux_sample)) {
-    derivative <- do.call(rbind, lapply(seq_len(n), function(i) {
-      fast_prep$derivative(i, prep$sorted_distance_matrix[i, ])
-    }))
-    correction_prep <- list(derivative = derivative, vhat_inverse_t = vhat_inverse_t)
-  } else {
-    # Sorted distances from each center to the auxiliary sample
-    aux <- sort_distance_matrix_rows(
-      t(spec$distance_matrix(fast_prep$aux_sample, data, control)), ties = FALSE)
-    correction_prep <- list(
-      Psi_aux_solved = fast_prep$Psi_aux %*% vhat_inverse_t,
-      aux_order_matrix = aux$order_matrix,
-      aux_sorted_distance_matrix = aux$sorted_distance_matrix,
-      obs_sorted_distance_matrix = prep$sorted_distance_matrix,
-      n_aux = nrow(fast_prep$Psi_aux)
-    )
-  }
-  cache <- build_fast_sample_correction_cache(c(stream_prep, correction_prep))
-  c(stream_prep, if (is.null(cache)) correction_prep else
-    list(correction_cache = cache))
-}
-# Compute KS and CvM for a block of replicates: one kernel call with the cached
-# corrections, otherwise one call per center
-fast_sample_ks_cvm_stats_cpp <- function(centered_weight_block, stream_prep,
-                                        scale_factor = 1) {
-  weighted_scores <- centered_weight_block %*% stream_prep$S_obs
-  cache <- stream_prep$correction_cache
-  centers <- seq_len(nrow(stream_prep$obs_order_matrix))
-  ks <- cvm_sum <- 0
-  for (rows in if (is.null(cache)) centers else list(centers)) {
-    value <- cpp_fast_sample_ks_cvm_stats_contiguous_double(
-      centered_weights = centered_weight_block,
-      weighted_scores = weighted_scores,
-      obs_order_matrix = stream_prep$obs_order_matrix[rows, , drop = FALSE],
-      tie_end_matrix = stream_prep$tie_end_matrix[rows, , drop = FALSE],
-      correction_matrix = cache %||% fast_sample_correction(stream_prep, rows),
-      scale_factor = scale_factor
-    )
-    ks <- pmax(ks, value$ks)
-    cvm_sum <- cvm_sum + value$cvm_sum
-  }
-  list(ks = ks, cvm = cvm_sum / (stream_prep$n * stream_prep$n))
 }
 
 # Draw the auxiliary sample for score Monte Carlo (control$derivative_mc_size

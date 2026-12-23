@@ -41,32 +41,27 @@ prep_hvmf_fast <- function(data, theta_hat, control) {
   grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
   list(
     S_obs = S_obs, Vhat = Vhat, vhat_method = "analytic_fisher_information",
-    derivative = function(i, thresholds) {
-      hvmf_profile_and_deriv_xi(
-        omega = data[i, ],
-        xi = xi_hat,
-        t_values = thresholds,
-        grid_size = grid_size
-      )$derivative
+    derivative = function(omega, t) {
+      hvmf_profile_and_deriv_xi(omega, xi_hat, t, grid_size)$derivative
     }
   )
 }
 # Build the model spec of the hyperbolic von Mises-Fisher model on the
 # hyperboloid
 make_hvmf_spec <- function() {
-  new_model_spec(
+  list(
     name = "hvmf_geodesic",
     fit_theta = fit_hvmf_theta,
-    distance_matrix = function(data, omega, control = list()) {
-      t(hvmf_distance_matrix_normalized(omega, data))
-    },
+    distance = hvmf_distance,
     # Evaluate the hyperbolic distance profile at a given center.
-    profile_eval = function(omega, t, theta, control = list()) {
+    profile = function(theta, control = list()) {
       h2 <- theta$q == 2L
-      chi <- acosh(pmax(-hvmf_minkowski_inner_product(theta$mu, omega), 1))
-      hvmf_radial_cdf(as.numeric(t), q = theta$q, kappa = theta$kappa,
-                      chi = chi, rel.tol = if (h2) 1e-6 else 1e-8,
-                      abs.tol = if (h2) 1e-8 else 1e-10)
+      function(omega, t) {
+        chi <- acosh(max(-hvmf_minkowski_inner_product(theta$mu, omega), 1))
+        hvmf_radial_cdf(t, q = theta$q, kappa = theta$kappa, chi = chi,
+                        rel.tol = if (h2) 1e-6 else 1e-8,
+                        abs.tol = if (h2) 1e-8 else 1e-10)
+      }
     },
     normalize_data = function(data, control) {
       normalize_hvmf_hq_data(data, common_scale = TRUE)
@@ -243,11 +238,10 @@ normalize_hvmf_hq_data <- function(data, common_scale = FALSE) {
 hvmf_minkowski_inner_product <- function(x, y) {
   -x[[1L]] * y[[1L]] + sum(x[-1L] * y[-1L])
 }
-# Hyperbolic distances between the rows of omega_matrix and of data_matrix
-hvmf_distance_matrix_normalized <- function(omega_matrix, data_matrix) {
-  minkowski_data <- data_matrix
-  minkowski_data[, 1L] <- -minkowski_data[, 1L]
-  acosh(pmax(-(omega_matrix %*% t(minkowski_data)), 1))
+# Hyperbolic distances between the rows of data and omega
+hvmf_distance <- function(data, omega) {
+  omega[1L] <- -omega[1L]
+  acosh(pmax(-drop(data %*% omega), 1))
 }
 
 # Precompute the quantities needed for the scores, Fisher information and

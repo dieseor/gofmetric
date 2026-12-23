@@ -6,62 +6,6 @@
     lhs
   }
 }
-# Collect the functions needed to run the test for a given model.
-# observation_at extracts the i-th observation. fit_theta returns the specified
-# parameter (simple null) or fits the model (composite null, optionally
-# weighted).
-# fast_multiplier_prepare(data, theta_hat, control) supplies score rows S_obs
-# and positive information Vhat (-V in the paper's notation), plus either the
-# auxiliary sample and its scores Psi_aux (score Monte Carlo) or
-# derivative(i, thresholds), the profile derivative at observation i. If it
-# supplies influence rows instead of scores, they already incorporate the
-# inverse information and Vhat is the identity. The other hooks in `...`
-# override the defaults below.
-new_model_spec <- function(name, fit_theta, distance_matrix, profile_eval,
-                           normalize_data,
-                           prepare_profile = function(theta, control) theta,
-                           observation_at = function(data, i) data[i, ],
-                           ...) {
-  # Evaluate the null distance profile at each selected sample point and its
-  # corresponding radii
-  profile_rows <- function(data, radii, theta, control,
-                           rows = seq_len(nrow(radii))) {
-    output <- matrix(0, nrow = length(rows), ncol = ncol(radii))
-    for (k in seq_along(rows)) {
-      output[k, ] <- profile_eval(observation_at(data, rows[[k]]),
-                                  radii[rows[[k]], ], theta, control)
-    }
-    output
-  }
-  spec <- list(
-    name = name,
-    fit_theta = fit_theta,
-    distance_matrix = distance_matrix,
-    # Evaluate the null distance profile at a single center
-    profile_eval = function(omega, t, theta, control = list()) {
-      profile_eval(omega, t, prepare_profile(theta, control), control)
-    },
-    normalize_data = normalize_data,
-    # Evaluate the null profiles at all sample points using their pairwise
-    # distances as radii
-    sample_profile_matrix_eval = function(data, distance_matrix, theta,
-                                          control) {
-      profile_rows(data, distance_matrix, prepare_profile(theta, control), control)
-    },
-    # Prepare a function to evaluate null profiles block by block
-    sample_profile_sorted_block = function(data, theta, control) {
-      force(data)
-      theta <- prepare_profile(theta, control)
-      force(control)
-      function(radii, rows) profile_rows(data, radii, theta, control, rows)
-    },
-    # Reason to refit instead of using the fast bootstrap, or NULL
-    fast_multiplier_fallback = function(theta_hat) NULL
-  )
-  hooks <- list(...)
-  spec[names(hooks)] <- hooks
-  spec
-}
 # Scale the weights to sum to one
 normalize_probability_weights <- function(weights) {
   weights <- as.numeric(weights)

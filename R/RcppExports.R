@@ -17,8 +17,8 @@ cpp_legendre_projection_cdf <- function(x, r, coefficients) {
     .Call(`_gofmetric_cpp_legendre_projection_cdf`, x, r, coefficients)
 }
 
-cpp_fast_sample_ks_cvm_stats_contiguous_double <- function(centered_weights, weighted_scores, obs_order_matrix, tie_end_matrix, correction_matrix, scale_factor = 1.0) {
-    .Call(`_gofmetric_cpp_fast_sample_ks_cvm_stats_contiguous_double`, centered_weights, weighted_scores, obs_order_matrix, tie_end_matrix, correction_matrix, scale_factor)
+cpp_ball_statistics <- function(mass, nearest, inside, theta_change, derivative) {
+    .Call(`_gofmetric_cpp_ball_statistics`, mass, nearest, inside, theta_change, derivative)
 }
 
 cpp_spherical_time_profile_block_sorted <- function(radii, rho, center_s, time_nodes, time_weights, coefficients) {

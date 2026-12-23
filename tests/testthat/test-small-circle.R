@@ -1,8 +1,7 @@
 # Profile of the small-circle spec at one center
 profile_small_circle <- function(omega, t_values, theta, distance_type,
                                  control = list()) {
-  make_small_circle_spec(distance_type)$profile_eval(omega, t_values, theta,
-                                                     control)
+  make_small_circle_spec(distance_type)$profile(theta, control)(omega, t_values)
 }
 
 test_that("Small Circle profile is exactly uniform at zero concentration", {

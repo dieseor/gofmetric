@@ -144,8 +144,6 @@ test_that("valid partial estimation and consistent restrictions are preserved", 
 })
 
 test_that("actual fallbacks reproduce direct re-estimation", {
-  op <- options(gofmetric.chunk_size = 2L)
-  on.exit(options(op), add = TRUE)
   set.seed(1)
   cases <- list(
     cardioid = list(

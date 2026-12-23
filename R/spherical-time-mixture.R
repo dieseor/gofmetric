@@ -2,8 +2,8 @@
 # spherical time mixture are the s2_* constants
 stm_shape_lower <- 1e-6
 
-# Check spherical time data and return them as list(x, s), with unit rows x and
-# times s in (0, 1)
+# Check spherical time data and return a matrix with unit rows x and, in the
+# last column, times s in (0, 1)
 normalize_spherical_time_spec_data <- function(data, common_radius = FALSE) {
   if (!is.list(data) || is.null(data[["x"]]) || is.null(data[["s"]])) {
     mat <- as.matrix(data)
@@ -20,35 +20,16 @@ normalize_spherical_time_spec_data <- function(data, common_radius = FALSE) {
       any(!is.finite(s)) || any(s <= 0 | s >= 1)) {
     stop("s must contain one finite value in (0, 1) for each row of x.")
   }
-  list(x = x, s = as.numeric(s))
+  unname(cbind(x, as.numeric(s)))
 }
-# Compute the joint spatial and temporal distances in blocks.
-spherical_time_spec_distance_matrix <- function(data, omega, control = list()) {
-  block_size <- 8L
-
-  n_left <- nrow(data$x)
-  n_right <- nrow(omega$x)
-  out <- matrix(0, nrow = n_left, ncol = n_right)
-
-  for (block_start in seq.int(1L, n_right, by = block_size)) {
-    block_end <- min(block_start + block_size - 1L, n_right)
-    idx <- block_start:block_end
-
-    dot_products <- data$x %*% t(omega$x[idx, , drop = FALSE])
-    dot_products <- pmin(pmax(dot_products, -1), 1)
-
-    spatial <- acos(dot_products) / pi
-    temporal <- abs(outer(data$s, omega$s[idx], FUN = "-"))
-
-    out[, idx] <- 0.5 * (spatial + temporal)
-  }
-
-  out
+# Joint spatial and temporal distances between the rows of data and omega
+spherical_time_distance <- function(data, omega) {
+  spatial <- sphere_distance(data[, 1:3, drop = FALSE], omega[1:3], "geodesic")
+  0.5 * (spatial / pi + abs(data[, 4L] - omega[4L]))
 }
 # Precompute the time quadrature and conditional Legendre coefficients to
-# evaluate distance profiles in blocks.
-spherical_time_spec_sample_profile_sorted_block <- function(data, theta,
-                                                            control) {
+# evaluate distance profiles.
+spherical_time_profile <- function(theta, control) {
   quadrature <- spherical_time_temporal_quadrature(
     theta$beta,
     n_nodes = as.integer(control$time_quad_n %||% 64L)
@@ -59,15 +40,10 @@ spherical_time_spec_sample_profile_sorted_block <- function(data, theta,
     l_max = as.integer(control$profile_l_max %||% 100L),
     quad_n = as.integer(control$profile_quad_n %||% 400L)
   )
-  function(radii, rows) {
-    cpp_spherical_time_profile_block_sorted(
-      radii[rows, , drop = FALSE],
-      as.numeric(data$x[rows, 3L]),
-      as.numeric(data$s[rows]),
-      quadrature$nodes,
-      quadrature$weights,
-      coefficients
-    )
+  function(omega, t) {
+    drop(cpp_spherical_time_profile_block_sorted(
+      matrix(t, 1L), omega[3L], omega[4L], quadrature$nodes, quadrature$weights,
+      coefficients))
   }
 }
 # Compute the observed and auxiliary scores of the spherical time mixture for
@@ -79,8 +55,10 @@ prep_spherical_time_fast <- function(data, theta_hat, control) {
   prep_fast_score_model(
     data, control,
     score_matrix_fn = function(sample) {
-      cbind(spherical_time_temporal_score_matrix(sample$s, par0[1:5]),
-            spherical_time_spatial_score_matrix(sample$x, sample$s, par0[6:8]))
+      x <- sample[, 1:3, drop = FALSE]
+      s <- sample[, 4L]
+      cbind(spherical_time_temporal_score_matrix(s, par0[1:5]),
+            spherical_time_spatial_score_matrix(x, s, par0[6:8]))
     },
     sample_fn = function(n_aux) {
       normalize_spherical_time_spec_data(sample_spherical_time_mixture(n_aux,
@@ -90,24 +68,20 @@ prep_spherical_time_fast <- function(data, theta_hat, control) {
 }
 # Build the model spec of the spherical time mixture
 make_spherical_time_mixture_spec <- function() {
-  new_model_spec(
+  list(
     name = "spherical_time_mixture_shared",
     # Composite null and fast bootstrap only, so the fit is always the
     # unweighted MLE
     fit_theta = function(data, weights = NULL, null, control = list()) {
-      list(beta = fit_spherical_time_temporal_beta_mixture2(data$s),
-           gamma = fit_spherical_time_spatial_mixture(data$x, data$s,
+      list(beta = fit_spherical_time_temporal_beta_mixture2(data[, 4L]),
+           gamma = fit_spherical_time_spatial_mixture(data[, 1:3], data[, 4L],
                                                       control = control))
     },
-    distance_matrix = spherical_time_spec_distance_matrix,
-    # No single-center profile is needed: with the fast bootstrap only, the
-    # sorted-block hook gives every observed profile
-    profile_eval = NULL,
+    distance = spherical_time_distance,
+    profile = spherical_time_profile,
     normalize_data = function(data, control = list()) {
       normalize_spherical_time_spec_data(data, common_radius = TRUE)
     },
-    sample_profile_sorted_block =
-      spherical_time_spec_sample_profile_sorted_block,
     fast_multiplier_prepare = prep_spherical_time_fast
   )
 }
