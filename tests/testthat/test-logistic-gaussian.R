@@ -9,6 +9,17 @@ test_that("logistic Gaussian ilr transform is invertible", {
   expect_equal(x3_back, x3, tolerance = 1e-12)
 })
 
+test_that("the logistic Gaussian test is the normal test of the ilr coordinates", {
+  x <- logistic_gaussian_ilr_to_simplex(cbind(c(-2, -1, 0, 1, 3, 0.5),
+                                              c(1, 0, -1, 2, 0.4, -0.3)))
+  for (method in c("fast", "reestimated")) {
+    expect_identical(
+      gof_test(x, "logistic_gaussian", bootstrap = method, B = 9, seed = 1)$inference,
+      gof_test(logistic_gaussian_ilr_matrix(x), "mvnormal", bootstrap = method,
+               B = 9, seed = 1)$inference)
+  }
+})
+
 test_that("AR(1) covariance and its derivative agree with the model", {
   R <- logistic_gaussian_ar1_covariance(5, 0.5)
 
@@ -72,12 +83,10 @@ test_that("AR(1) scalar profile likelihood equals the matrix likelihood", {
 
 test_that("AR(1) weighted MLE is the weighted ilr mean and a score root", {
   set.seed(704)
-  x <- ar1_sample(150, 5, .4)
-  weights <- rexp(nrow(x))
-  fit <- fit_logistic_gaussian_ar1_theta(normalize_logistic_gaussian_data(x),
-                                         weights = weights,
+  z <- logistic_gaussian_ilr_matrix(ar1_sample(150, 5, .4))
+  weights <- rexp(nrow(z))
+  fit <- fit_logistic_gaussian_ar1_theta(z, weights = weights,
                                          null = list(type = "composite"))
-  z <- logistic_gaussian_ilr_matrix(x)
   probability_weights <- weights / sum(weights)
   expect_equal(fit$mu_ilr, colSums(z * probability_weights), tolerance = 1e-12)
   score <- restricted_gaussian_score(z, logistic_gaussian_ar1_gaussian(fit))

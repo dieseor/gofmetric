@@ -62,46 +62,39 @@ restricted_gaussian_information <- function(g) {
   information
 }
 # Compute the observed and auxiliary scores and the Fisher information of a
-# structured Gaussian model for the fast multiplier bootstrap. coords maps the
-# data to Gaussian coordinates and from_gauss maps auxiliary draws back to the
-# data space.
+# structured Gaussian model for the fast multiplier bootstrap
 prep_restricted_gaussian_fast <- function(data, g, control, vhat_method,
-                                          mc_size = 10000L, coords = identity,
-                                          from_gauss = identity) {
+                                          mc_size = 10000L) {
   prep_fast_score_model(
-    data, control, function(x) restricted_gaussian_score(coords(x), g),
-    function(n) from_gauss(mvtnorm::rmvnorm(n, g$mu, g$Sigma)),
+    data, control, function(x) restricted_gaussian_score(x, g),
+    function(n) mvtnorm::rmvnorm(n, g$mu, g$Sigma),
     Vhat = restricted_gaussian_information(g), vhat_method = vhat_method,
     default_mc_size = mc_size
   )
 }
 # Build the model spec shared by the multivariate normal and logistic Gaussian
-# models, using ilr coordinates for the latter.
+# models. gauss expresses the parameter of the latter as that of a normal.
 make_gaussian_spec <- function(name, fit_theta, unknown_param,
-                               gauss = identity, coords = as_row_matrix,
-                               from_gauss = identity,
-                               normalize_data = normalize_mvnormal_data, ...) {
+                               gauss = identity,
+                               normalize_data = normalize_mvnormal_data) {
   new_model_spec(
     name = name,
     fit_theta = fit_theta,
-    # Compute pairwise distances in Gaussian coordinates
     distance_matrix = function(data, omega, control = list()) {
-      cpp_euclidean_distance_matrix(coords(data), coords(omega))
+      cpp_euclidean_distance_matrix(data, omega)
     },
     # Evaluate the null distance profile at a single center
     profile_eval = function(omega, t, theta, control = list()) {
       g <- gauss(theta)
-      drop(profile_mvnormal(matrix(g$mu - coords(omega)[1L, ], 1L),
-                            matrix(t, 1L), g))
+      drop(profile_mvnormal(matrix(g$mu - omega, 1L), matrix(t, 1L), g))
     },
     normalize_data = normalize_data,
-    ...,
     # Evaluate the null profiles at all sample points using their pairwise
     # distances as radii
     sample_profile_matrix_eval = function(data, distance_matrix, theta,
                                           control) {
       g <- gauss(theta)
-      profile_mvnormal(t(g$mu - t(coords(data))), distance_matrix, g)
+      profile_mvnormal(t(g$mu - t(data)), distance_matrix, g)
     },
     # Compute the observed and auxiliary scores and the Fisher information
     # correction for the fast multiplier bootstrap
@@ -121,16 +114,16 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
       }
       # Apply the inverse Fisher information to the observed scores here rather
       # than in the bootstrap engine
-      S_obs <- score(coords(data)) %*% solve(information)
+      S_obs <- score(data) %*% solve(information)
       output <- list(
         S_obs = S_obs, Vhat = diag(ncol(S_obs)),
         vhat_method = "fitted_gaussian_influence_reparameterization")
 
       aux <- draw_derivative_sample(control, 10000L, function(n) {
-        from_gauss(mvtnorm::rmvnorm(n, g$mu, g$Sigma))
+        mvtnorm::rmvnorm(n, g$mu, g$Sigma)
       })
       # Auxiliary scores estimate the profile derivative
-      c(output, list(Psi_aux = score(coords(aux$aux_sample))), aux)
+      c(output, list(Psi_aux = score(aux$aux_sample)), aux)
     }
   )
 }

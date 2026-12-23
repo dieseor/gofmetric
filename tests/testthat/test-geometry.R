@@ -95,12 +95,8 @@ test_that("Euclidean norms survive overflow and underflow in intermediate square
   expect_identical(as.numeric(distance(matrix(1e308), matrix(-1e308))), Inf)
 })
 
-test_that("simplex adapters preserve Aitchison distances and symmetry", {
-  # Closing the last composition twice can round its ilr coordinates
-  # differently.
-  z <- rbind(
-    c(.2, .3, .5), c(.1, .7, .2),
-    c(0x1.155ff849b7f21p-1, 0x1.5336bd466bcfbp-2, 0x1.0412a44c48985p-3))
+test_that("ilr coordinates preserve Aitchison distances and symmetry", {
+  z <- rbind(c(.2, .3, .5), c(.1, .7, .2), c(.55, .33, .12))
   external <- matrix(c(.4, .5, .1), 1)
   # The Euclidean norm of a centered log-ratio difference is the Aitchison
   # distance.
@@ -108,9 +104,10 @@ test_that("simplex adapters preserve Aitchison distances and symmetry", {
   reference <- sqrt(rowSums((ratios - rowMeans(ratios))^2))
   for (spec in list(make_logistic_gaussian_spec("both"),
                     make_logistic_gaussian_ar1_spec())) {
-    expect_equal(as.numeric(spec$distance_matrix(z, external)), reference,
-                 tolerance = 1e-14)
-    D <- spec$distance_matrix(z, z)
+    ilr <- spec$normalize_data(z)
+    expect_equal(as.numeric(spec$distance_matrix(ilr, spec$normalize_data(external))),
+                 reference, tolerance = 1e-14)
+    D <- spec$distance_matrix(ilr, ilr)
     expect_identical(diag(D), numeric(nrow(z)))
     expect_identical(D, t(D))
   }

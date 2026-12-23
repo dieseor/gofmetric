@@ -32,7 +32,7 @@ test_that("quadratic-form profiles are chi-squared at the centre and finite", {
 
   lg_theta <- normalize_logistic_gaussian_theta(list(mu_ilr = 0, Sigma_ilr = matrix(1, 1, 1)))
   lg_probability <- make_logistic_gaussian_spec("both")$profile_eval(
-    omega = c(0.5, 0.5), t = 1,
+    omega = 0, t = 1,
     theta = lg_theta
   )
   expect_equal(

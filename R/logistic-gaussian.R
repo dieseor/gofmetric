@@ -1,3 +1,7 @@
+# Logistic Gaussian models on the simplex with the Aitchison distance. In ilr
+# coordinates they are normal models with the Euclidean distance, so the data
+# are transformed once and the test works in those coordinates.
+
 # Compute an orthonormal basis for the ilr transformation.
 logistic_gaussian_ilr_basis <- function(ambient_dim) {
   ambient_dim <- as.integer(ambient_dim)
@@ -9,12 +13,8 @@ logistic_gaussian_ilr_basis <- function(ambient_dim) {
 
   basis
 }
-# Check compositional data and store them with their ilr coordinates
-normalize_logistic_gaussian_data <- function(data, common_scale = FALSE) {
-  if (inherits(data, "logistic_gaussian_simplex_data")) {
-    return(data)
-  }
-
+# Check compositional data and return their ilr coordinates
+logistic_gaussian_ilr_matrix <- function(data, control = list()) {
   if (is.list(data) && !is.data.frame(data)) {
     stop("Logistic Gaussian data must be a matrix or numeric data frame.")
   }
@@ -40,35 +40,18 @@ normalize_logistic_gaussian_data <- function(data, common_scale = FALSE) {
     stop("Logistic Gaussian data rows must have finite sums.", call. = FALSE)
   }
   tol <- 1e-8
-  if (common_scale) {
-    if (!all(abs(row_sums - 1) <= tol) &&
-        1 - min(row_sums) / max(row_sums) > tol) {
-      stop("Logistic Gaussian observations must have a common row sum.",
-           call. = FALSE)
-    }
-  } else if (any(abs(row_sums - 1) > tol)) {
-    stop("Logistic Gaussian data rows must sum to 1 up to tolerance.")
+  if (!all(abs(row_sums - 1) <= tol) &&
+      1 - min(row_sums) / max(row_sums) > tol) {
+    stop("Logistic Gaussian observations must have a common row sum.",
+         call. = FALSE)
   }
 
   simplex <- simplex / row_sums
   log_simplex <- log(simplex)
   clr_matrix <- log_simplex - rowMeans(log_simplex)
-  ilr_matrix <- clr_matrix %*% logistic_gaussian_ilr_basis(ncol(simplex))
-
-  structure(
-    list(
-      simplex = simplex,
-      ilr = ilr_matrix,
-      ilr_dim = ncol(simplex) - 1L
-    ),
-    class = c("logistic_gaussian_simplex_data", "list")
-  )
+  clr_matrix %*% logistic_gaussian_ilr_basis(ncol(simplex))
 }
-# ilr coordinates of compositional data
-logistic_gaussian_ilr_matrix <- function(data) {
-  normalize_logistic_gaussian_data(data)$ilr
-}
-# Map ilr coordinates back to the simplex
+# Map ilr coordinates back to the simplex, to simulate compositions
 logistic_gaussian_ilr_to_simplex <- function(z) {
   z <- as_row_matrix(z)
   basis <- logistic_gaussian_ilr_basis(ncol(z) + 1L)
@@ -101,13 +84,13 @@ logistic_gaussian_theta_from_mvnormal <- function(ilr) {
 fit_logistic_gaussian_theta <- function(data, weights = NULL, null,
                                         unknown_param) {
   if (null$type == "simple") {
-    return(normalize_logistic_gaussian_theta(null$theta, data$ilr_dim))
+    return(normalize_logistic_gaussian_theta(null$theta, ncol(data)))
   }
 
   # Composite null: fit the multivariate normal to the ilr coordinates
   fixed <- null$fixed %||% list()
   null$fixed <- list(mu = fixed[["mu_ilr"]], Sigma = fixed[["Sigma_ilr"]])
-  ilr <- fit_mvnormal_theta(data$ilr, weights = weights, null = null,
+  ilr <- fit_mvnormal_theta(data, weights = weights, null = null,
                             unknown_param = unknown_param,
                             label = "Logistic Gaussian")
   logistic_gaussian_theta_from_mvnormal(ilr)
@@ -124,12 +107,7 @@ make_logistic_gaussian_spec <- function(unknown_param) {
     gauss = function(theta) {
       c(list(mu = theta$mu_ilr, Sigma = theta$Sigma_ilr), theta)
     },
-    coords = logistic_gaussian_ilr_matrix,
-    from_gauss = logistic_gaussian_ilr_to_simplex,
-    normalize_data = function(data, control) {
-      normalize_logistic_gaussian_data(data, common_scale = TRUE)
-    },
-    observation_at = function(data, idx) data$simplex[idx, , drop = TRUE]
+    normalize_data = logistic_gaussian_ilr_matrix
   )
 }
 
@@ -215,18 +193,18 @@ fit_logistic_gaussian_ar1_rho_global <- function(
 # maximum likelihood
 fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control = list()) {
   if (null$type == "simple") {
-    return(normalize_logistic_gaussian_ar1_theta(null$theta, data$ilr_dim))
+    return(normalize_logistic_gaussian_ar1_theta(null$theta, ncol(data)))
   }
-  if (data$ilr_dim < 2L) {
+  if (ncol(data) < 2L) {
     stop("The Logistic-Gaussian AR(1) model with unknown rho requires d >= 2.")
   }
-  prob_weights <- probability_weights(weights, nrow(data$ilr))
+  prob_weights <- probability_weights(weights, nrow(data))
   # Exact profile MLE: for every fixed rho, the MLE of mu is the weighted mean
-  mu_hat <- colSums(data$ilr * prob_weights)
+  mu_hat <- colSums(data * prob_weights)
   rho_hat <- fit_logistic_gaussian_ar1_rho_global(
-    sweep(data$ilr, 2L, mu_hat, FUN = "-"), prob_weights)
+    sweep(data, 2L, mu_hat, FUN = "-"), prob_weights)
   normalize_logistic_gaussian_ar1_theta(list(mu_ilr = mu_hat, rho = rho_hat),
-                                        data$ilr_dim)
+                                        ncol(data))
 }
 # Build the model spec of the logistic Gaussian AR(1) model
 make_logistic_gaussian_ar1_spec <- function() {
@@ -235,10 +213,8 @@ make_logistic_gaussian_ar1_spec <- function() {
     fit_theta = fit_logistic_gaussian_ar1_theta,
     fast_multiplier_prepare = function(data, theta_hat, control) {
       prep_restricted_gaussian_fast(
-        data$simplex, logistic_gaussian_ar1_gaussian(theta_hat), control,
-        "logistic_gaussian_ar1_analytic_fisher",
-        coords = logistic_gaussian_ilr_matrix,
-        from_gauss = logistic_gaussian_ilr_to_simplex)
+        data, logistic_gaussian_ar1_gaussian(theta_hat), control,
+        "logistic_gaussian_ar1_analytic_fisher")
     }
   ))
 }
