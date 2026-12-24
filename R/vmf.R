@@ -278,10 +278,12 @@ vmf_projected_density_canonical <- function(s, state) {
   list(density = exp(log_density), u = u, one_minus_s2 = one_minus_s2)
 }
 
-# Angular CDF of the vMF law on the circle, tabulated on a fine grid by the
-# trapezoidal rule
-build_vmf_s1_cdf <- function(mu, kappa, n_grid = 16385) {
-  phi <- seq(0, 2 * pi, length.out = n_grid)
+# Angular CDF of the vMF law on the circle, tabulated by the trapezoidal rule on
+# a fine grid shared by all the parameters
+vmf_s1_grid <- seq(0, 2 * pi, length.out = 16385)
+build_vmf_s1_cdf <- function(mu, kappa) {
+  phi <- vmf_s1_grid
+  n_grid <- length(phi)
   mu_angle <- circle_angle_from_point(mu / sqrt(sum(mu^2)))
   log_i0 <- log(besselI(kappa, nu = 0, expon.scaled = TRUE)) + kappa
   density <- exp(kappa * cos(phi - mu_angle) - log(2 * pi) - log_i0)
@@ -294,19 +296,22 @@ build_vmf_s1_cdf <- function(mu, kappa, n_grid = 16385) {
   cdf[n_grid] <- 1
   list(phi = phi, cdf = cdf)
 }
-# Probability of the arcs in the rows of `segments`, given as (start, end)
-# angles
-vmf_s1_segments_probability <- function(segments, cdf_object) {
-  cdf <- matrix(approx(cdf_object$phi, cdf_object$cdf, segments, rule = 2,
-                       ties = "ordered")$y, ncol = 2L)
-  sum(cdf[, 2L] - cdf[, 1L])
-}
-# vMF profile on the circle at chordal radii, from the tabulated angular CDF
+# vMF profile on the circle at chordal radii: probability of the arcs within
+# each radius of omega, from the tabulated angular CDF
 profile_vmf_s1_chordal <- function(omega, t_values, cdf_object) {
-  vapply(as.numeric(t_values), function(t) {
-    vmf_s1_segments_probability(s1_event_segments_chordal(omega, t),
-                                cdf_object)
-  }, numeric(1))
+  delta <- s1_chordal_half_width(t_values)
+  # Search the start and end angles of all the arcs at once
+  arcs <- wrap_angle_2pi(circle_angle_from_point(omega) + cbind(-delta, delta))
+  cdf <- matrix(approx(cdf_object$phi, cdf_object$cdf, arcs, rule = 2,
+                       ties = "ordered")$y, ncol = 2L)
+  probability <- cdf[, 2L] - cdf[, 1L]
+  # These arcs wrap around angle 0: split them in two
+  wraps <- arcs[, 1L] >= arcs[, 2L]
+  probability[wraps] <- cdf[wraps, 2L] + (1 - cdf[wraps, 1L])
+  # Empty arc and full circle
+  probability[t_values <= 1e-12] <- 0
+  probability[t_values >= 2 - 1e-12] <- 1
+  probability
 }
 # vMF profile at omega for the radii t_values
 profile_vmf <- function(

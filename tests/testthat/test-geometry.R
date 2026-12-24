@@ -1,23 +1,14 @@
 test_that("chordal events cover empty, full and intermediate circle arcs", {
-  expect_identical(
-    s1_event_segments_chordal(c(1, 0), 0),
-    matrix(numeric(0), ncol = 2, dimnames = list(NULL, c("start", "end")))
-  )
-  expect_equal(
-    s1_event_segments_chordal(c(1, 0), 2),
-    matrix(c(0, 2 * pi), ncol = 2, dimnames = list(NULL, c("start", "end")))
-  )
-  # Chord length 1 gives half-width pi/3 about angle pi/2.
-  expect_equal(
-    s1_event_segments_chordal(c(0, 1), 1),
-    matrix(c(pi / 6, 5 * pi / 6), ncol = 2,
-           dimnames = list(NULL, c("start", "end")))
-  )
-  # The same arc about angle 0 crosses the angular origin.
-  expect_equal(
-    s1_event_segments_chordal(c(1, 0), 1),
-    rbind(c(0, pi / 3), c(5 * pi / 3, 2 * pi))
-  )
+  cdf <- build_vmf_s1_cdf(c(1, 0), kappa = 2)
+  density <- function(angle) exp(2 * cos(angle)) / (2 * pi * besselI(2, 0))
+  # Chord length 1 gives half-width pi/3. The arc about angle 0 crosses the
+  # angular origin, unlike the one about angle pi/2.
+  for (angle in c(0, pi / 2)) {
+    arc <- integrate(density, angle - pi / 3, angle + pi / 3, rel.tol = 1e-10)
+    expect_equal(
+      profile_vmf_s1_chordal(c(cos(angle), sin(angle)), c(0, 1, 2), cdf),
+      c(0, arc$value, 1), tolerance = 1e-7)
+  }
 })
 
 test_that("KS admits only geometrically compatible observations", {

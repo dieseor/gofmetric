@@ -80,33 +80,6 @@ s1_chordal_half_width <- function(t) {
   t <- pmin(pmax(t, 0), 2)
   2 * asin(t / 2)
 }
-# Arcs of the circle (start and end angles) within chordal distance t of omega
-s1_event_segments_chordal <- function(omega, t) {
-  if (t <= 1e-12) {
-    return(matrix(
-      numeric(0), ncol = 2, dimnames = list(NULL, c("start", "end"))))
-  }
-  if (t >= 2 - 1e-12) {
-    return(matrix(c(0, 2 * pi), ncol = 2, byrow = TRUE,
-                  dimnames = list(NULL, c("start", "end"))))
-  }
-  theta <- circle_angle_from_point(omega)
-  delta <- s1_chordal_half_width(t)
-  # The arc is nonempty and shorter than the circle, as 1e-12 < t < 2 - 1e-12
-  start_wrapped <- wrap_angle_2pi(theta - delta)
-  end_wrapped <- wrap_angle_2pi(theta + delta)
-  if (start_wrapped < end_wrapped) {
-    return(matrix(c(start_wrapped, end_wrapped), ncol = 2, byrow = TRUE,
-                  dimnames = list(NULL, c("start", "end"))))
-  }
-
-  # The arc wraps around angle 0: split it in two
-  rbind(
-    c(0, end_wrapped),
-    c(start_wrapped, 2 * pi)
-  )
-}
-
 # Wrap an angle to [0, 2 pi)
 wrap_angle_2pi <- function(theta) theta %% (2 * pi)
 # Angle in [0, 2 pi) of a point on the circle
