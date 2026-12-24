@@ -117,10 +117,8 @@ make_cardioid_spec <- function(k, distance_type) {
     fit_theta = function(data, weights = NULL, null, control = list()) {
       fit_cardioid_theta(data, k, weights, null, control)
     },
-    # Probability that the projection omega'X exceeds each threshold
-    profile_rows = function(x, r, theta) {
-      1 - p_proj_car_gamma(x, theta$rho, theta$k, r)
-    },
+    # The Legendre series of the density only has the terms of orders 0 and k
+    coefficients = function(theta, control) c(1, numeric(k - 1L), theta$rho),
     # With rho = 0 the model is uniform and mu is not identifiable
     fast_multiplier_fallback = function(theta_hat) {
       if (abs(theta_hat$rho) <= 1e-8) "cardioid_rho_zero_nonidentification"
@@ -133,10 +131,12 @@ make_cardioid_spec <- function(k, distance_type) {
       rho <- min(max(theta_hat$rho, lower + if (lower < 0) 1e-10 else 0),
                  1 - 1e-10)
       prep_rotational_fast(data, theta_hat, control, function(z) {
-        angle <- acos(z)
-        # Legendre polynomial of order k and its derivative
-        qk <- Gegen_polyn(theta = angle, k = k, p = 3)
-        qk_prime <- Gegen_polyn(theta = angle, k = k - 1L, p = 5)
+        # Legendre polynomial of order k and its derivative, the sum of
+        # (2 l + 1) P_l over l = k - 1, k - 3, ...
+        P <- cpp_legendre_matrix(z, k)
+        l <- seq(k - 1L, 0L, by = -2L)
+        qk <- P[, k + 1L]
+        qk_prime <- P[, l + 1L, drop = FALSE] %*% (2 * l + 1)
         denom <- 1 + rho * qk
         cbind(rho * qk_prime / denom, qk / denom)
       }, function(n) sample_cardioid(n, theta_hat$mu, rho, k))
@@ -148,11 +148,8 @@ make_cardioid_spec <- function(k, distance_type) {
 
 # Log-density of the cardioid model at the rows of x
 cardioid_log_density <- function(x, mu, rho, k) {
-  p <- 3L
-  C1 <- Gegen_polyn(theta = 0, k = k, p = p)
-  angles <- acos(pmin(pmax(x %*% mu, -1), 1))
-  log1p(rho * Gegen_polyn(theta = angles, k = k, p = p) / C1) -
-    rotasym::w_p(p = p, log = TRUE)
+  log1p(rho * legendre_polynomial(x %*% mu, k)) -
+    rotasym::w_p(p = 3, log = TRUE)
 }
 # Sample n points from the cardioid model on S^2
 sample_cardioid <- function(n, mu, rho, k) {
@@ -167,8 +164,7 @@ sample_cardioid <- function(n, mu, rho, k) {
         r <- abs(2 * rbeta(n, 1, 1) - 1)
 
         # Sign-selection probability
-        q  <- Gegen_polyn(theta = acos(r), k = k, p = p) /
-          Gegen_polyn(theta = 0, k = k, p = p)
+        q <- legendre_polynomial(r, k)
         p_plus <- pmin(pmax((1 + rho * q) / 2, 0), 1)
         ifelse(runif(n) <= p_plus, 1, -1) * r
 
@@ -199,9 +195,7 @@ sample_cardioid <- function(n, mu, rho, k) {
   n_try <- ceiling(1.25 * M * n + 10)
   X <- rotasym::r_unif_sphere(n = n_try, p = p)
   U <- runif(n_try)
-  C1 <- Gegen_polyn(theta = 0, k = k, p = p)
-  dens <- 1 + rho * Gegen_polyn(theta = acos(pmin(pmax(X %*% mu, -1), 1)),
-                                     k = k, p = p) / C1
+  dens <- 1 + rho * legendre_polynomial(X %*% mu, k)
   samp <- X[U <= dens / M, , drop = FALSE]
   samp <- samp[seq_len(min(n, nrow(samp))), , drop = FALSE]
   if (nrow(samp) < n) {
@@ -212,28 +206,5 @@ sample_cardioid <- function(n, mu, rho, k) {
 
 }
 
-# Evaluate the Gegenbauer polynomial of order k at cos(theta).
-Gegen_polyn <- function(theta, k, p) {
-  stopifnot(length(p) == 1L, is.finite(p), p >= 3,
-            length(k) == 1L, is.finite(k), k >= 0,
-            k == as.integer(k), length(theta) > 0L,
-            all(is.finite(theta)), all(0 <= theta & theta <= pi))
-  cpp_gegen_polyn(as.numeric(theta), as.integer(k), p)
-}
-
-# Evaluate the CDF of the projection onto a given center under the cardioid
-# model.
-p_proj_car_gamma <- function(x, rho, k, gamma_mu) {
-  p <- 3L
-  gamma_mu <- max(min(gamma_mu, 1), -1)
-  C1 <- Gegen_polyn(theta = 0, k = k, p = p)
-  # CDF of the projection under the uniform law
-  cdf_1 <- pbeta((x + 1) / 2, (p - 1) / 2, (p - 1) / 2)
-  lambda_k <- rho * rotasym::w_p(p = p - 1) / rotasym::w_p(p = p) *
-    Gegen_polyn(theta = acos(gamma_mu), k = k, p = p) / C1^2
-  G_k <- (p - 2) / (k * (k + p - 2)) *
-    Gegen_polyn(theta = acos(x), k = k - 1, p = p + 2) *
-    (1 - x^2)^((p - 1) / 2)
-  pmax(pmin(cdf_1 - lambda_k * G_k, 1), 0)
-
-}
+# Evaluate the Legendre polynomial of order k at x.
+legendre_polynomial <- function(x, k) cpp_legendre_matrix(x, k)[, k + 1L]

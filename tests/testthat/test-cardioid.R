@@ -1,14 +1,16 @@
-test_that("cardioid projected CDF has analytical oblique Legendre cases", {
-  mu <- c(1, 0, 0)
+test_that("cardioid profiles have analytical oblique Legendre cases", {
   gamma <- c(0.5, sqrt(3) / 2, 0)
-  x <- seq(-1, 1, length.out = 101)
-  rho <- 0.4
-  dot <- sum(mu * gamma)
-  expect_equal(p_proj_car_gamma(x, rho, 1L, dot),
-               (x + 1) / 2 + rho * dot * (x^2 - 1) / 4, tolerance = 1e-13)
-  expect_equal(p_proj_car_gamma(x, rho, 2L, dot),
-               (x + 1) / 2 - rho * (3 * dot^2 - 1) / 2 * (x - x^3) / 4,
-               tolerance = 1e-13)
+  theta <- list(mu = c(1, 0, 0), rho = 0.4)
+  dot <- sum(theta$mu * gamma)
+  # CDF of the projection on gamma, at the thresholds x of increasing radii
+  x <- seq(1, -1, length.out = 101)
+  cdf <- list((x + 1) / 2 + theta$rho * dot * (x^2 - 1) / 4,
+              (x + 1) / 2 - theta$rho * (3 * dot^2 - 1) / 2 * (x - x^3) / 4)
+  for (k in 1:2) {
+    profile <- make_cardioid_spec(k, "chordal")$profile(theta)
+    expect_equal(profile(gamma, sqrt(2 * (1 - x))), 1 - cdf[[k]],
+                 tolerance = 1e-13)
+  }
 })
 
 test_that("cardioid rho domain depends on the parity of k", {

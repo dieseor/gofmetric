@@ -24,8 +24,7 @@ fit_uniform_beta_mixture_theta <- function(
 make_uniform_beta_mixture_spec <- function(distance_type) {
   make_rotational_spec(
     "uniform_beta_mixture", distance_type, fit_uniform_beta_mixture_theta,
-    uniform_beta_mixture_profile_rows,
-    coefficients = uniform_beta_mixture_legendre_coefs,
+    uniform_beta_mixture_legendre_coefs, uniform_beta_mixture_profile_rows,
     # Refits start from the observed estimate.
     refit_from_estimate = TRUE,
     # The model is not regular when a beta shape is at most 1
@@ -236,7 +235,7 @@ sample_uniform_beta_mixture <- function(
 # Evaluate the profiles using Legendre coefficients, with exact probabilities at
 # the poles.
 uniform_beta_mixture_profile_rows <- function(x, r, theta) {
-  out <- 1 - cpp_legendre_projection_cdf(x, r, theta$coefficients)
+  out <- legendre_profile_rows(x, r, theta)
   cdf_y <- function(y) {
     y <- pmin(pmax(y, 0), 1)
     w <- theta$weight_uniform

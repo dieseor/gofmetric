@@ -99,9 +99,13 @@ rotational_s2_points <- function(z, phi, mu) {
     tcrossprod(sin(phi), basis[, 2L])
   tcrossprod(z, mu) + tangent * sqrt(pmax(0, 1 - z^2))
 }
+# Probability that the projection omega'X exceeds each threshold in x
+legendre_profile_rows <- function(x, r, theta) {
+  1 - cpp_legendre_projection_cdf(x, r, theta$coefficients)
+}
 # Build the model spec shared by the rotationally symmetric models on S^2.
-make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
-                                 coefficients = NULL, ...) {
+make_rotational_spec <- function(name, distance_type, fit_theta, coefficients,
+                                 profile_rows = legendre_profile_rows, ...) {
   diameter <- sphere_diameter(distance_type)
   list(
     name = paste(name, distance_type, sep = "_"),
@@ -110,11 +114,9 @@ make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
       sphere_distance(data, omega, distance_type)
     },
     # Evaluate the distance profile from the projected distribution, with the
-    # Legendre coefficients when the model uses them
+    # Legendre coefficients of the density of mu'X
     profile = function(theta, control = list()) {
-      if (!is.null(coefficients)) {
-        theta$coefficients <- coefficients(theta, control)
-      }
+      theta$coefficients <- coefficients(theta, control)
       function(omega, t) {
         # Exact profile values at the extreme distances
         out <- as.numeric(t >= diameter)

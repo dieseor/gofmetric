@@ -10,19 +10,6 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
-// cpp_gegen_polyn
-Rcpp::NumericVector cpp_gegen_polyn(Rcpp::NumericVector theta, int k, int p);
-RcppExport SEXP _gofmetric_cpp_gegen_polyn(SEXP thetaSEXP, SEXP kSEXP, SEXP pSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type theta(thetaSEXP);
-    Rcpp::traits::input_parameter< int >::type k(kSEXP);
-    Rcpp::traits::input_parameter< int >::type p(pSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_gegen_polyn(theta, k, p));
-    return rcpp_result_gen;
-END_RCPP
-}
 // cpp_euclidean_distance_matrix
 Rcpp::NumericMatrix cpp_euclidean_distance_matrix(const Rcpp::NumericMatrix& x, const Rcpp::NumericMatrix& centers);
 RcppExport SEXP _gofmetric_cpp_euclidean_distance_matrix(SEXP xSEXP, SEXP centersSEXP) {
@@ -93,7 +80,6 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_gofmetric_cpp_gegen_polyn", (DL_FUNC) &_gofmetric_cpp_gegen_polyn, 3},
     {"_gofmetric_cpp_euclidean_distance_matrix", (DL_FUNC) &_gofmetric_cpp_euclidean_distance_matrix, 2},
     {"_gofmetric_cpp_legendre_matrix", (DL_FUNC) &_gofmetric_cpp_legendre_matrix, 2},
     {"_gofmetric_cpp_legendre_projection_cdf", (DL_FUNC) &_gofmetric_cpp_legendre_projection_cdf, 3},
