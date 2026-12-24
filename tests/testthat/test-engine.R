@@ -1,7 +1,8 @@
 test_that("normal KS and CvM agree with direct multiplier calculations", {
   x <- c(-1, -0.5, 0, 0.5, 2)
   n <- length(x)
-  B <- 5L
+  # The refits are evaluated in blocks of 100
+  B <- 105L
   # The Exp(1) multipliers that gof_test() draws with seed = 41L
   set.seed(41L)
   weights <- matrix(rexp(B * n), B, byrow = TRUE)

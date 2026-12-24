@@ -32,6 +32,9 @@ test_that("Gaussian scores are the influence functions times the information", {
     rows <- free[[unknown]]
     expect_equal(prep$Psi_aux, prep$S_obs %*% information[rows, rows],
                  tolerance = 1e-7)
+    # Fixing a parameter does not change the influence functions of the other
+    if (unknown == "both") influence <- prep$S_obs
+    expect_equal(prep$S_obs, influence[, rows])
   }
 })
 

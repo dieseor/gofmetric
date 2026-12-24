@@ -37,15 +37,13 @@ test_that("Small Circle profile at the opposite pole matches the axial CDF", {
     (small_circle_erf(r * (z - nu)) + small_circle_erf(r * (1 + nu))) /
       (small_circle_erf(r * (1 - nu)) + small_circle_erf(r * (1 + nu)))
   }
-  profile_minus_mu <- profile_small_circle(
-    omega = -mu,
-    t_values = t_grid,
-    theta = list(mu = mu, kappa = 5, nu = 0.3),
-    distance_type = "geodesic"
-  )
+  # Profile of the second of two refits
+  thetas <- list(list(mu = c(1, 0, 0), kappa = 12, nu = 0.6),
+                 list(mu = mu, kappa = 5, nu = 0.3))
+  profiles <- make_small_circle_spec("geodesic")$profiles(thetas)
 
-  expect_equal(profile_minus_mu, axis_cdf(-z_threshold, kappa = 5, nu = 0.3),
-               tolerance = 5e-8)
+  expect_equal(drop(profiles(-mu, t_grid, 2L)),
+               axis_cdf(-z_threshold, kappa = 5, nu = 0.3), tolerance = 5e-8)
 })
 
 test_that("compiled Small Circle projection agrees with its R reference", {

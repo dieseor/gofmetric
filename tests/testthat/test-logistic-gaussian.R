@@ -48,15 +48,16 @@ test_that("AR(1) fast bootstrap runs in smoke size", {
 
 test_that("AR(1) fit maximizes the normal likelihood in rho", {
   set.seed(701)
-  for (d in c(2L, 5L)) {
-    z <- mvtnorm::rmvnorm(80, sigma = logistic_gaussian_ar1_covariance(d, -.7))
+  # With few observations the likelihood can have several maxima
+  for (n in c(2:5, 80L)) for (d in c(2L, 5L)) {
+    z <- mvtnorm::rmvnorm(n, sigma = logistic_gaussian_ar1_covariance(d, -.7))
     fit <- fit_logistic_gaussian_ar1_theta(z, null = list(type = "composite"))
     loglik <- function(rho) {
       gaussian_mean_loglik(z, list(
         mu = fit$mu, Sigma = logistic_gaussian_ar1_covariance(d, rho)))
     }
-    best <- optimize(loglik, c(-.995, .995), maximum = TRUE, tol = 1e-8)
-    expect_equal(fit$rho, best$maximum, tolerance = 1e-6)
+    expect_gt(loglik(fit$rho),
+              max(vapply(seq(-.995, .995, .001), loglik, 0)) - 1e-9)
   }
 })
 

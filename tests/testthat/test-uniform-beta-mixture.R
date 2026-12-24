@@ -14,11 +14,13 @@ test_that("uniform-beta densities and both pole profiles handle shapes below one
   spec <- make_uniform_beta_mixture_spec("geodesic")
   y <- (cos(radii) + 1) / 2
   axial <- .25 * (1 - y) + .75 * pbeta(y, .10, .15, lower.tail = FALSE)
-  profile <- spec$profile(theta, list(profile_quad_n = 100L))
-  expect_equal(profile(mu, radii), axial, tolerance = 1e-14)
+  # Profile of the second of two refits
+  other <- list(mu = c(1, 0, 0), weight_uniform = .5, alpha = 2, beta = 3)
+  profiles <- spec$profiles(list(other, theta), list(profile_quad_n = 100L))
+  expect_equal(drop(profiles(mu, radii, 2L)), axial, tolerance = 1e-14)
   opposite <- (1 - cos(radii)) / 2
   axial <- .25 * opposite + .75 * pbeta(opposite, .10, .15)
-  expect_equal(profile(-mu, radii), axial, tolerance = 1e-14)
+  expect_equal(drop(profiles(-mu, radii, 2L)), axial, tolerance = 1e-14)
 })
 
 test_that("the uniform-beta FAST guard keeps its inclusive shape threshold", {
