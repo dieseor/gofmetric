@@ -1,12 +1,8 @@
 # Scores of (kappa, nu) for one small-circle component at the axial
 # coordinates s
 small_circle_component_scores <- function(s, kappa, nu) {
-  root_kappa <- sqrt(as.numeric(kappa))
-  # Normalizing constant
-  c_value <- (sqrt(pi) / (2 * root_kappa)) * (
-    small_circle_erf(root_kappa * (1 - nu)) +
-      small_circle_erf(root_kappa * (1 + nu))
-  )
+  # Integral of exp(-kappa (z - nu)^2) over [-1, 1]
+  c_value <- 2 * exp(small_circle_log_normalizing_constant(kappa, nu))
   exp_minus <- exp(-kappa * (1 - nu)^2)
   exp_plus <- exp(-kappa * (1 + nu)^2)
   cbind(1 / (2 * kappa) - ((1 - nu) * exp_minus + (1 + nu) * exp_plus) /

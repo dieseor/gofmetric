@@ -130,7 +130,7 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
     fast_prep <- spec$fast_multiplier_prepare(data, theta_hat, control)
     # Influence rows have no Vhat: it would be the identity
     condition <- if (is.null(fast_prep$Vhat)) 1 else
-      check_fast_vhat(fast_prep$Vhat, "fast multiplier preparation")
+      check_fast_vhat(fast_prep$Vhat)
     replicates <- fast_replicates(mass, fast_prep, spec$distance)
   } else {
     no_change <- list(theta = matrix(0, B, 0L), derivative = matrix(0, n, 0L))

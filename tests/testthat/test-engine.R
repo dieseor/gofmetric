@@ -93,8 +93,8 @@ test_that("the fast score Vhat is the auxiliary score outer product", {
                                 sample_fn = function(n) c(-1, 0, 2))
   expect_equal(prep$Vhat, crossprod(prep$Psi_aux) / nrow(prep$Psi_aux),
                tolerance = 1e-12)
-  expect_error(check_fast_vhat(matrix(1, 2L, 2L), "test"), "ill-conditioned Vhat")
-  expect_error(check_fast_vhat(diag(c(1, NaN)), "test"), "non-finite Vhat")
+  expect_error(check_fast_vhat(matrix(1, 2L, 2L)), "ill-conditioned Vhat")
+  expect_error(check_fast_vhat(diag(c(1, NaN))), "non-finite Vhat")
 })
 
 # Direct R version of the compiled kernel: mass of each ball, with all the

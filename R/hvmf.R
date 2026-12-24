@@ -82,7 +82,6 @@ hvmf_mle_hq <- function(data, weights = NULL) {
   q <- ncol(data) - 1L
 
   if (is.null(weights)) weights <- rep.int(1, nrow(data))
-  weights <- as.numeric(weights)
   W <- sum(weights)
 
   resultant <- colSums(data * weights)
@@ -124,9 +123,6 @@ hvmf_radial_density <- function(
   kappa,
   chi
 ) {
-  chi <- as.numeric(chi)
-
-  u <- as.numeric(u)
   log_density <- rep.int(-Inf, length(u))
   valid <- is.finite(u) & u > 0 & u < log(.Machine$double.xmax) - 2
   if (any(valid)) {

@@ -46,18 +46,19 @@ draw_derivative_sample <- function(control, size, draw) {
 # Stop unless Vhat is finite, positive definite and well conditioned: its
 # reciprocal condition number must exceed 1e-12, to retain about four
 # significant digits in double precision
-check_fast_vhat <- function(Vhat, label) {
+check_fast_vhat <- function(Vhat) {
   if (any(!is.finite(Vhat))) {
-    stop("The ", label, " produced a non-finite Vhat.", call. = FALSE)
+    stop("The fast multiplier preparation produced a non-finite Vhat.",
+         call. = FALSE)
   }
   min_eigenvalue <- min(eigen((Vhat + t(Vhat)) / 2, symmetric = TRUE,
                               only.values = TRUE)$values)
   rcond_value <- rcond(Vhat)
   if (min_eigenvalue <= 0 || rcond_value <= 1e-12) {
-    stop(sprintf(paste("The %s produced a singular, indefinite or",
-                       "ill-conditioned Vhat: min_eigenvalue = %.6e,",
-                       "rcond = %.6e."),
-                 label, min_eigenvalue, rcond_value), call. = FALSE)
+    stop(sprintf(paste("The fast multiplier preparation produced a singular,",
+                       "indefinite or ill-conditioned Vhat:",
+                       "min_eigenvalue = %.6e, rcond = %.6e."),
+                 min_eigenvalue, rcond_value), call. = FALSE)
   }
   rcond_value
 }

@@ -289,11 +289,7 @@ restricted_spiked_normal_profile_loglik <- function(tau, xbar, S) {
 }
 # Maximize the profile log-likelihood in tau: scan a grid, then refine each
 # local maximum
-restricted_spiked_normal_max_lik <- function(
-  xbar,
-  S,
-  grid_size = 401L
-) {
+restricted_spiked_normal_max_lik <- function(xbar, S) {
   # Upper end of the search range for tau = log(1 + lambda): Q(tau) <= C - tau
   # and Q(0) = q0, so beyond this endpoint Q stays at least five units below
   # Q(0)
@@ -308,7 +304,7 @@ restricted_spiked_normal_max_lik <- function(
   # A linear grid resolves interior maxima; a quadratic grid, dense near
   # tau = 0, also catches a narrow maximum next to the excluded boundary
   # lambda = 0
-  grid_fraction <- seq(0, 1, length.out = grid_size)
+  grid_fraction <- seq(0, 1, length.out = 401L)
   tau_grid <- sort(c(
     tau_upper * grid_fraction,
     tau_upper * grid_fraction^2

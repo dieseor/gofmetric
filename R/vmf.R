@@ -41,15 +41,9 @@ fit_vmf_theta <- function(data, weights = NULL, null,
   # Compute the weighted MLE directly, since movMF does not implement it.
   resultant <- colSums(data * probability_weights(weights, nrow(data)))
   r_bar <- sqrt(sum(resultant^2))
-
-  if (r_bar <= 1e-12) {
-    mu_hat <- c(1, numeric(ncol(data) - 1L))
-    kappa_hat <- 0
-  } else {
-    mu_hat <- resultant / r_bar
-    kappa_hat <- solve_vmf_kappa_from_rbar(r_bar, q = ncol(data) - 1L)
-  }
-
+  mu_hat <- if (r_bar > 1e-12) resultant / r_bar else
+    c(1, numeric(ncol(data) - 1L))
+  kappa_hat <- solve_vmf_kappa_from_rbar(r_bar, q = ncol(data) - 1L)
   normalize_vmf_theta(list(mu = mu_hat, kappa = kappa_hat), ncol(data))
 }
 # Compute the analytic scores, Fisher information and profile derivatives of the

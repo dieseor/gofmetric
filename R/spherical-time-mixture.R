@@ -96,7 +96,6 @@ make_spherical_time_mixture_spec <- function() {
 # Sample the times and then the spatial observations from the conditional
 # mixture.
 sample_spherical_time_mixture <- function(n, theta) {
-  n <- as.integer(n)
   s <- sample_spherical_time_temporal_beta_mixture2(n, theta$beta)
   gamma <- theta$gamma
   north <- runif(n) <= 0.5
@@ -113,39 +112,24 @@ sample_spherical_time_mixture <- function(n, theta) {
 # Construct the quadrature rule for the time distribution by combining the rules
 # of both beta components.
 spherical_time_temporal_quadrature <- function(beta, n_nodes) {
-  n_nodes <- as.integer(n_nodes)
-  # Gauss-Jacobi rule of a Beta(shape1, shape2) component, mapped to (0, 1)
-  component_rule <- function(shape1, shape2, weight) {
-    rule <- gauss_jacobi_normalized(n_nodes, alpha = shape2 - 1,
-                                       beta = shape1 - 1)
-    list(
-      nodes = (rule$nodes + 1) / 2,
-      weights = weight * rule$weights
-    )
-  }
-  first <- component_rule(beta$alpha1, beta$beta1, beta$w)
-  second <- component_rule(beta$alpha2, beta$beta2, 1 - beta$w)
-  order_index <- order(c(first$nodes, second$nodes))
-  list(
-    nodes = c(first$nodes, second$nodes)[order_index],
-    weights = c(first$weights, second$weights)[order_index]
-  )
+  # Gauss-Jacobi rules on (-1, 1), mapped to (0, 1)
+  first <- gauss_jacobi_normalized(n_nodes, beta$beta1 - 1, beta$alpha1 - 1)
+  second <- gauss_jacobi_normalized(n_nodes, beta$beta2 - 1, beta$alpha2 - 1)
+  list(nodes = (c(first$nodes, second$nodes) + 1) / 2,
+       weights = c(beta$w * first$weights, (1 - beta$w) * second$weights))
 }
 # Legendre coefficients of the conditional densities of x3 at the times
 # time_nodes, one column per time
 spherical_time_conditional_legendre_coefs <- function(gamma, time_nodes, l_max,
                                                       quad_n) {
   nu <- spherical_time_spatial_nu(time_nodes, gamma)
-  log_norm <- log(2) + small_circle_log_normalizing_constant(gamma$kappa, nu)
   coefficients <- legendre_coefficients(function(z) {
-    north_log_density <- sweep(
-      -gamma$kappa * outer(z, nu, FUN = "-")^2, 2L, log_norm, FUN = "-"
-    )
-    south_log_density <- sweep(
-      -gamma$kappa * outer(-z, nu, FUN = "-")^2, 2L, log_norm, FUN = "-"
-    )
-    exp(north_log_density) + exp(south_log_density)
-  }, as.integer(l_max), as.integer(quad_n))
+    # Densities of both small circles, one column per time
+    outer(z, nu, function(z, nu) {
+      exp(small_circle_log_axial_density(z, gamma$kappa, nu)) +
+        exp(small_circle_log_axial_density(-z, gamma$kappa, nu))
+    })
+  }, l_max, quad_n)
   coefficients[1L, ] <- 1
   coefficients
 }
@@ -180,15 +164,11 @@ fit_spherical_time_temporal_beta_mixture2 <- function(s) {
   }
   warn_bootstrap_optim(best, "Observed spherical mixture temporal fit")
   beta <- spherical_time_temporal_unpack_beta(best$par)
-
-  names <- c("w", "alpha1", "beta1", "alpha2", "beta2")
-  warn_weight_shape_bounds(unlist(beta[names]), names, stm_shape_lower)
+  warn_weight_shape_bounds(unlist(beta), names(beta), stm_shape_lower)
   c(beta, list(convergence = best$convergence))
 }
 # Fit the spatial parameter gamma by maximum likelihood, given the times
 fit_spherical_time_spatial_mixture <- function(x, u, control = list()) {
-  u <- as.numeric(u)
-
   base_start <- spherical_time_spatial_initial_gamma(x, u)
   start_gammas <- c(list(base_start), lapply(c(10, 30, 60), function(kappa) {
     modifyList(base_start, list(kappa = kappa))
@@ -215,7 +195,7 @@ spherical_time_temporal_log_components <- function(s, beta) {
 }
 # Log-density of the time law at s
 spherical_time_temporal_log_density <- function(s, beta) {
-  log_terms <- spherical_time_temporal_log_components(as.numeric(s), beta)
+  log_terms <- spherical_time_temporal_log_components(s, beta)
   rotational_logsumexp2(log_terms[[1L]], log_terms[[2L]])
 }
 # Transform the time parameters for unconstrained optimization.
@@ -232,7 +212,6 @@ spherical_time_spatial_pack_gamma <- function(gamma) {
 }
 # Scores of the time law in (w, alpha1, beta1, alpha2, beta2)
 spherical_time_temporal_score_matrix <- function(s, beta) {
-  s <- as.numeric(s)
   log_terms <- spherical_time_temporal_log_components(s, beta)
   prob1 <- mixture_component_probability(log_terms[[1L]], log_terms[[2L]])
   cbind((prob1 - beta$w) / (beta$w * (1 - beta$w)),
@@ -254,7 +233,6 @@ spherical_time_spatial_score_matrix <- function(x, u, gamma) {
 }
 # Sample n times from the two-beta mixture
 sample_spherical_time_temporal_beta_mixture2 <- function(n, beta) {
-  n <- as.integer(n)
   component1 <- runif(n) <= beta$w
   out <- numeric(n)
   out[component1] <- rbeta(sum(component1), beta$alpha1, beta$beta1)
@@ -263,11 +241,10 @@ sample_spherical_time_temporal_beta_mixture2 <- function(n, beta) {
 }
 # Axial offset nu(u) = a + b u at the times u
 spherical_time_spatial_nu <- function(u, gamma) {
-  gamma$a + gamma$b * as.numeric(u)
+  gamma$a + gamma$b * u
 }
 # Label the components so that the first has the smaller mean
 spherical_time_temporal_canonicalize_beta <- function(beta) {
-  beta <- lapply(beta[c("w", "alpha1", "beta1", "alpha2", "beta2")], as.numeric)
   means <- c(beta$alpha1 / (beta$alpha1 + beta$beta1),
              beta$alpha2 / (beta$alpha2 + beta$beta2))
   if (means[[1L]] > means[[2L]]) {
