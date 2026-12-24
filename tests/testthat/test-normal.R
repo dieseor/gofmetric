@@ -87,16 +87,22 @@ test_that("mvnormal fast preparation uses Gaussian MLE influence correction", {
 test_that("Gaussian statistics and p-values are invariant to the data scale", {
   set.seed(3)
   x <- matrix(rnorm(150L), 50L) %*% matrix(c(1, .3, .2, 0, 1, .4, 0, 0, 1), 3L)
-  run <- function(scale) gof_test(scale * x, "mvnormal", B = 19L, seed = 1L)
-  reference <- run(1)
-  expect_identical(reference$diagnostics$derivative_mc_size, 10000L)
-  for (scale in c(1e-6, 1e6)) {
-    scaled <- run(scale)
-    for (name in c("ks", "cvm")) {
-      expect_equal(scaled$inference[[name]]$observed,
-                   reference$inference[[name]]$observed, tolerance = 1e-8)
-      expect_identical(scaled$inference[[name]]$p_value,
-                       reference$inference[[name]]$p_value)
+  samples <- list(mvnormal = x, normal = x[, 2L])
+  for (model in names(samples)) {
+    run <- function(scale) {
+      gof_test(scale * samples[[model]], model, B = 19L, seed = 1L)
+    }
+    reference <- run(1)
+    expect_identical(reference$diagnostics$derivative_mc_size,
+                     if (model == "mvnormal") 10000L else 1000L)
+    for (scale in c(1e-6, 1e6)) {
+      scaled <- run(scale)
+      for (name in c("ks", "cvm")) {
+        expect_equal(scaled$inference[[name]]$observed,
+                     reference$inference[[name]]$observed, tolerance = 1e-8)
+        expect_identical(scaled$inference[[name]]$p_value,
+                         reference$inference[[name]]$p_value)
+      }
     }
   }
 })

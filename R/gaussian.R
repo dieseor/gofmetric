@@ -192,9 +192,10 @@ prep_normal_fast <- function(data, theta_hat, control, unknown_param) {
   mu <- theta_hat$mu
   sigma <- theta_hat$sigma
   free <- switch(unknown_param, mu = 1L, sigma = 2L, both = 1:2)
+  # Scores in (mu, sigma)
   prep_fast_score_model(data, control, function(sample) {
-    centered <- sample - mu
-    cbind(centered / sigma^2, -1 + centered^2 / sigma^2)[, free, drop = FALSE]
+    z <- (sample - mu) / sigma
+    cbind(z / sigma, (z^2 - 1) / sigma)[, free, drop = FALSE]
   }, function(n_aux) rnorm(n_aux, mean = mu, sd = sigma))
 }
 # Build the model spec of the univariate normal model

@@ -18,16 +18,15 @@ joint_test_gamma <- function() {
 # Analytic scores of the two-beta time law against central differences of its
 # log density at the times s
 expect_temporal_scores <- function(s, eta) {
-  par <- spherical_time_temporal_pack_beta(eta)
-  analytic <- spherical_time_temporal_score_matrix(s, par)
+  analytic <- spherical_time_temporal_score_matrix(s, eta)
   step <- 1e-6
-  numeric <- vapply(seq_along(par), function(index) {
-    plus <- par
-    minus <- par
+  numeric <- vapply(seq_along(eta), function(index) {
+    plus <- eta
+    minus <- eta
     plus[[index]] <- plus[[index]] + step
     minus[[index]] <- minus[[index]] - step
-    (spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_beta(plus)) -
-       spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_beta(minus))) / (2 * step)
+    (spherical_time_temporal_log_density(s, plus) -
+       spherical_time_temporal_log_density(s, minus)) / (2 * step)
   }, numeric(length(s)))
   expect_equal(
     as.numeric(analytic),

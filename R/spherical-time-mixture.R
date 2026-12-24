@@ -49,20 +49,17 @@ spherical_time_profile <- function(theta, control) {
 # Compute the observed and auxiliary scores of the spherical time mixture for
 # the fast multiplier bootstrap
 prep_spherical_time_fast <- function(data, theta_hat, control) {
-  # Scores in the optimizer coordinates of both fits
-  par0 <- c(spherical_time_temporal_pack_beta(theta_hat$beta),
-            spherical_time_spatial_pack_gamma(theta_hat$gamma))
   prep_fast_score_model(
     data, control,
     score_matrix_fn = function(sample) {
       x <- sample[, 1:3, drop = FALSE]
       s <- sample[, 4L]
-      cbind(spherical_time_temporal_score_matrix(s, par0[1:5]),
-            spherical_time_spatial_score_matrix(x, s, par0[6:8]))
+      cbind(spherical_time_temporal_score_matrix(s, theta_hat$beta),
+            spherical_time_spatial_score_matrix(x, s, theta_hat$gamma))
     },
     sample_fn = function(n_aux) {
-      normalize_spherical_time_spec_data(sample_spherical_time_mixture(n_aux,
-                                                                       par0))
+      normalize_spherical_time_spec_data(
+        sample_spherical_time_mixture(n_aux, theta_hat))
     }
   )
 }
@@ -94,11 +91,10 @@ make_spherical_time_mixture_spec <- function() {
 
 # Sample the times and then the spatial observations from the conditional
 # mixture.
-sample_spherical_time_mixture <- function(n, par) {
+sample_spherical_time_mixture <- function(n, theta) {
   n <- as.integer(n)
-  s <- sample_spherical_time_temporal_beta_mixture2(
-    n, spherical_time_temporal_unpack_beta(par[1:5]))
-  gamma <- spherical_time_spatial_unpack_par(par[6:8])
+  s <- sample_spherical_time_temporal_beta_mixture2(n, theta$beta)
+  gamma <- theta$gamma
   north <- runif(n) <= 0.5
   u <- matrix(runif(2L * n), nrow = 2L)
   z <- small_circle_axial_quantile(u[1L, ], gamma$kappa,
@@ -230,19 +226,17 @@ spherical_time_spatial_pack_gamma <- function(gamma) {
   c(qlogis(start_prob), qlogis(end_prob),
     inverse_softplus(gamma$kappa))
 }
-# Scores of the time law in its optimizer coordinates
-spherical_time_temporal_score_matrix <- function(s, par) {
+# Scores of the time law in (w, alpha1, beta1, alpha2, beta2)
+spherical_time_temporal_score_matrix <- function(s, beta) {
   s <- as.numeric(s)
-  beta <- spherical_time_temporal_unpack_beta(par)
   log_terms <- spherical_time_temporal_log_components(s, beta)
   prob1 <- mixture_component_probability(log_terms[[1L]], log_terms[[2L]])
-  cbind(prob1 - beta$w,
+  cbind((prob1 - beta$w) / (beta$w * (1 - beta$w)),
         beta_shape_scores(s, prob1, beta$alpha1, beta$beta1),
         beta_shape_scores(s, 1 - prob1, beta$alpha2, beta$beta2))
 }
-# Scores of the spatial law in its optimizer coordinates
-spherical_time_spatial_score_matrix <- function(x, u, par) {
-  gamma <- spherical_time_spatial_unpack_par(par)
+# Scores of the spatial law in (a, b, kappa)
+spherical_time_spatial_score_matrix <- function(x, u, gamma) {
   log_terms <- spherical_time_spatial_log_components(x, u, gamma)
   north <- mixture_component_probability(log_terms$north, log_terms$south)
   # Scores in (kappa, nu)
@@ -251,14 +245,8 @@ spherical_time_spatial_score_matrix <- function(x, u, par) {
                                           log_terms$nu) +
     (1 - north) * small_circle_component_scores(-log_terms$z, gamma$kappa,
                                                 log_terms$nu)
-  # Chain rule to the optimizer coordinates
-  prob <- rotational_clamp_unit_interval(plogis(par[1:2]),
-                                         sqrt(.Machine$double.eps))
-  d_start <- (1 - 2 * s2_nu_eps) * prob[[1L]] * (1 - prob[[1L]])
-  cbind(scores[, 2L] * ((1 - u) * d_start + u * (prob[[2L]] * d_start)),
-        scores[, 2L] * (u * ((gamma$a - s2_nu_eps) * prob[[2L]] *
-                               (1 - prob[[2L]]))),
-        scores[, 1L] * plogis(par[[3L]]))
+  # Chain rule for nu = a + b u
+  cbind(scores[, 2L], u * scores[, 2L], scores[, 1L])
 }
 # Sample n times from the two-beta mixture
 sample_spherical_time_temporal_beta_mixture2 <- function(n, beta) {

@@ -70,11 +70,11 @@ estimate_beta_shapes_moments <- function(m, v, lower, upper, precision_max) {
   list(alpha = min(max(m * precision, lower), upper),
        beta = min(max((1 - m) * precision, lower), upper))
 }
-# Scores of the log shapes of a Beta(alpha, beta) mixture component at y, given
-# the probabilities prob of belonging to that component
+# Scores of the shapes of a Beta(alpha, beta) mixture component at y, given the
+# probabilities prob of belonging to that component
 beta_shape_scores <- function(y, prob, alpha, beta) {
-  cbind(alpha * prob * (log(y) - digamma(alpha) + digamma(alpha + beta)),
-        beta * prob * (log1p(-y) - digamma(beta) + digamma(alpha + beta)))
+  cbind(prob * (log(y) - digamma(alpha) + digamma(alpha + beta)),
+        prob * (log1p(-y) - digamma(beta) + digamma(alpha + beta)))
 }
 # Check the data of the rotational S^2 models (cardioid, small circle,
 # uniform-beta mixture, and the spatial part of the time mixture) and return
