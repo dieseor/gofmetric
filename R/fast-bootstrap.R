@@ -8,7 +8,7 @@ fast_replicates <- function(mass, fast_prep, distance) {
   theta_change <- mass %*% fast_prep$S_obs %*% solve(fast_prep$Vhat)
   derivative <- fast_prep$derivative %||%
     score_derivative(fast_prep$aux_sample, fast_prep$Psi_aux, distance)
-  function(omega, t, nearest, inside) {
+  function(omega, t, nearest, inside, null_profile) {
     cpp_ball_statistics(mass, nearest, inside, theta_change,
                         derivative(omega, t))
   }

@@ -125,18 +125,20 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
     } else {
       spec$profiles(thetas, control)
     }
-    replicates <- refit_replicates(mass, profiles, profile)
+    replicates <- refit_replicates(mass, profiles)
   } else if (used == "fast") {
     fast_prep <- spec$fast_multiplier_prepare(data, theta_hat, control)
     condition <- check_fast_vhat(fast_prep$Vhat, "fast multiplier preparation")
     replicates <- fast_replicates(mass, fast_prep, spec$distance)
   } else {
     no_change <- list(theta = matrix(0, B, 0L), derivative = matrix(0, n, 0L))
-    replicates <- function(omega, t, nearest, inside) {
+    replicates <- function(omega, t, nearest, inside, null_profile) {
       cpp_ball_statistics(mass, nearest, inside, no_change$theta,
                           no_change$derivative)
     }
   }
+  # From here on, only the masses are needed
+  rm(W)
 
   ## Statistics
   blocks <- map_checked_blocks(
@@ -232,7 +234,7 @@ run_center_block <- function(rows, state) {
     inside <- findInterval(radii, radii)
     null_profile <- state$profile(omega, radii)
     process <- inside / n - null_profile
-    replicates <- state$replicates(omega, radii, nearest, inside)
+    replicates <- state$replicates(omega, radii, nearest, inside, null_profile)
     ks <- pmax(ks, c(max(abs(process)), replicates$ks))
     cvm <- cvm + c(sum(process^2), replicates$cvm)
     if (state$keep_profiles) {
@@ -290,14 +292,13 @@ separate_profiles <- function(thetas, spec, control) {
   }
 }
 # Replicates of the re-estimated bootstrap at the balls of a center: the null
-# profile changes from `fitted` to the one of each refit. Blocks of 100 refits
-# keep the matrices of profiles small. The compiled routine adds the weights in
-# double precision, as cumsum would accumulate in long double.
-refit_replicates <- function(mass, profiles, fitted) {
+# profile changes from `null_profile` to the one of each refit. Blocks of 100
+# refits keep the matrices of profiles small. The compiled routine adds the
+# weights in double precision, as cumsum would accumulate in long double.
+refit_replicates <- function(mass, profiles) {
   blocks <- split(seq_len(nrow(mass)), ceiling(seq_len(nrow(mass)) / 100))
   one <- matrix(1)
-  function(omega, t, nearest, inside) {
-    null_profile <- fitted(omega, t)
+  function(omega, t, nearest, inside, null_profile) {
     ks <- cvm <- numeric(nrow(mass))
     for (rows in blocks) {
       change <- profiles(omega, t, rows) - null_profile
