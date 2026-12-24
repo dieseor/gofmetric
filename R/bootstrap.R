@@ -22,7 +22,7 @@
 #     auxiliary sample and its scores Psi_aux (score Monte Carlo) or the profile
 #     derivative, a function of omega and t. If it supplies influence rows
 #     instead of scores, they already incorporate the inverse information and
-#     Vhat is the identity
+#     there is no Vhat
 # and, optionally:
 #   fast_multiplier_fallback(theta_hat): reason to refit instead of using the
 #     fast bootstrap, or NULL
@@ -128,7 +128,9 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
     replicates <- refit_replicates(mass, profiles)
   } else if (used == "fast") {
     fast_prep <- spec$fast_multiplier_prepare(data, theta_hat, control)
-    condition <- check_fast_vhat(fast_prep$Vhat, "fast multiplier preparation")
+    # Influence rows have no Vhat: it would be the identity
+    condition <- if (is.null(fast_prep$Vhat)) 1 else
+      check_fast_vhat(fast_prep$Vhat, "fast multiplier preparation")
     replicates <- fast_replicates(mass, fast_prep, spec$distance)
   } else {
     no_change <- list(theta = matrix(0, B, 0L), derivative = matrix(0, n, 0L))

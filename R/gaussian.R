@@ -1,40 +1,15 @@
-# Stack the lower triangle of a matrix, diagonal included, column by column
-vech <- function(mat) {
-  mat <- as.matrix(mat)
-  mat[lower.tri(mat, diag = TRUE)]
-}
-# Scores of N(mu, Sigma) at the rows of x, in (mu, vech(Sigma))
-gaussian_score_matrix_vech <- function(x, mu, Sigma) {
-  Sigma_inv <- solve(0.5 * (Sigma + t(Sigma)))
-  centered <- sweep(x, 2L, mu, FUN = "-")
-  score_mu <- centered %*% Sigma_inv
-  # Column (i, j) of vech: 0.5 * (s_i s_j - Sigma_inv[i, j]), doubled off the
-  # diagonal
-  index <- which(lower.tri(Sigma, diag = TRUE), arr.ind = TRUE)
-  score_sigma <- sweep(
-    sweep(score_mu[, index[, 1L], drop = FALSE] *
-            score_mu[, index[, 2L], drop = FALSE], 2L, Sigma_inv[index]),
-    2L, 0.5 * vech(2 - diag(nrow(Sigma))), FUN = "*"
-  )
-  cbind(score_mu, score_sigma)
-}
-# Fisher information of N(mu, Sigma) in (mu, vech(Sigma))
-gaussian_fisher_information_vech <- function(Sigma) {
-  q <- nrow(Sigma)
-  Sigma_inv <- solve(0.5 * (Sigma + t(Sigma)))
-  index <- which(lower.tri(Sigma, diag = TRUE), arr.ind = TRUE)
-  i <- index[, 1L]
-  j <- index[, 2L]
-  weights <- ifelse(i == j, 0.5, 1)
-  output <- matrix(0, q + length(weights), q + length(weights))
-  output[seq_len(q), seq_len(q)] <- Sigma_inv
-  # Expanding D' (A %x% A) D / 2, with A = Sigma_inv and D the duplication
-  # matrix, gives A[i,k] A[j,l] + A[i,l] A[j,k], with a factor 1/2 for each
-  # diagonal index
-  output[-seq_len(q), -seq_len(q)] <- tcrossprod(weights) *
-    (Sigma_inv[i, i, drop = FALSE] * Sigma_inv[j, j, drop = FALSE] +
-       Sigma_inv[i, j, drop = FALSE] * Sigma_inv[j, i, drop = FALSE])
-  output
+# Influence functions of the estimators of the unknown parameters of
+# N(mu, Sigma), one row per centered observation z: z for mu and
+# z_i z_j - S_ij, i >= j, with S = Sigma, for Sigma. With Sigma^{-1} z in place
+# of z, S = Sigma^{-1} and variance_factor = 1 / 2, they are the scores.
+gaussian_moments <- function(z, S, unknown_param, variance_factor = 1) {
+  if (unknown_param == "mu") return(z)
+  index <- which(lower.tri(S, diag = TRUE), arr.ind = TRUE)
+  products <- sweep(z[, index[, 1L], drop = FALSE] *
+                      z[, index[, 2L], drop = FALSE], 2L, S[index])
+  variances <- index[, 1L] == index[, 2L]
+  products[, variances] <- variance_factor * products[, variances]
+  if (unknown_param == "sigma") products else cbind(z, products)
 }
 # Compute the scores of a Gaussian model with a structured mean or covariance,
 # with respect to its free parameters. g stores the mean Jacobian M (one column
@@ -87,34 +62,19 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
       function(omega, t) profile_mvnormal(omega, t, g)
     },
     normalize_data = normalize_data,
-    # Compute the observed and auxiliary scores and the Fisher information
-    # correction for the fast multiplier bootstrap
+    # Compute the observed influence functions and the auxiliary scores, which
+    # estimate the profile derivative, for the fast multiplier bootstrap
     fast_multiplier_prepare = function(data, theta_hat, control) {
       g <- gauss(theta_hat)
-      if (unknown_param == "mu") {
-        information <- solve(0.5 * (g$Sigma + t(g$Sigma)))
-        score <- function(z) sweep(z, 2L, g$mu, FUN = "-") %*% information
-      } else {
-        d <- length(g$mu)
-        free <- seq_len(d + d * (d + 1L) / 2L)
-        if (unknown_param == "sigma") free <- free[-seq_len(d)]
-        score <- function(z) {
-          gaussian_score_matrix_vech(z, g$mu, g$Sigma)[, free, drop = FALSE]
-        }
-        information <- gaussian_fisher_information_vech(g$Sigma)[free, free, drop = FALSE]
-      }
-      # Apply the inverse Fisher information to the observed scores here rather
-      # than in the bootstrap engine
-      S_obs <- score(data) %*% solve(information)
-      output <- list(
-        S_obs = S_obs, Vhat = diag(ncol(S_obs)),
-        vhat_method = "fitted_gaussian_influence_reparameterization")
-
       aux <- draw_derivative_sample(control, 10000L, function(n) {
         mvtnorm::rmvnorm(n, g$mu, g$Sigma)
       })
-      # Auxiliary scores estimate the profile derivative
-      c(output, list(Psi_aux = score(aux$aux_sample)), aux)
+      Sigma_inv <- solve(g$Sigma)
+      z_aux <- sweep(aux$aux_sample, 2L, g$mu) %*% Sigma_inv
+      c(aux, list(
+        S_obs = gaussian_moments(sweep(data, 2L, g$mu), g$Sigma, unknown_param),
+        Psi_aux = gaussian_moments(z_aux, Sigma_inv, unknown_param, 1 / 2),
+        vhat_method = "fitted_gaussian_influence_reparameterization"))
     }
   )
 }

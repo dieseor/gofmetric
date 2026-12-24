@@ -5,21 +5,34 @@ gaussian_test_theta_to_state <- function(theta, q) {
   )
 }
 
-test_that("Gaussian Fisher information equals the negative expected Hessian", {
+test_that("Gaussian scores are the influence functions times the information", {
   skip_if_not_installed("numDeriv")
   q <- 2L
   mu <- c(0.2, -0.3)
   Sigma <- matrix(c(0.8, 0.16, 0.16, 0.5), q)
-  information <- gaussian_fisher_information_vech(Sigma)
 
+  # The information is minus the expected Hessian
   expected_log_likelihood <- function(value) {
     state <- gaussian_test_theta_to_state(value, q)
     shift <- state$mu - mu
     log_det <- as.numeric(determinant(state$Sigma, logarithm = TRUE)$modulus)
     -0.5 * (log_det + sum(diag(solve(state$Sigma, Sigma + tcrossprod(shift)))))
   }
-  expected_hessian <- numDeriv::hessian(expected_log_likelihood, c(mu, vech(Sigma)))
-  expect_equal(-expected_hessian, information, tolerance = 1e-7)
+  information <- -numDeriv::hessian(expected_log_likelihood, c(mu, vech(Sigma)))
+
+  theta <- normalize_mvnormal_theta(list(mu = mu, Sigma = Sigma))
+  free <- list(both = 1:5, mu = 1:2, sigma = 3:5)
+  for (unknown in names(free)) {
+    prepare <- function(data) {
+      make_mvnormal_spec(unknown)$fast_multiplier_prepare(
+        data, theta, list(derivative_mc_size = 12L, derivative_mc_seed = 31L))
+    }
+    # Both at the auxiliary sample
+    prep <- prepare(prepare(diag(2))$aux_sample)
+    rows <- free[[unknown]]
+    expect_equal(prep$Psi_aux, prep$S_obs %*% information[rows, rows],
+                 tolerance = 1e-7)
+  }
 })
 
 test_that("quadratic-form profiles are chi-squared at the centre and finite", {
@@ -82,17 +95,4 @@ test_that("finite Gaussian profile radii cannot silently overflow the CDF", {
   reference <- pchisq(sum((scaled[1L, ] - scaled[2L, ])^2),
                      df = 2, ncp = sum(scaled[1L, ]^2))
   expect_equal(fit$observed$ks$theoretical_profile[1L, 2L], reference)
-})
-
-test_that("known covariance uses the same mean scores and information block", {
-  x <- rbind(c(0, 1), c(1, 0), c(1, 2))
-  Sigma <- matrix(c(2, .4, .4, 1), 2)
-  spec <- make_mvnormal_spec("mu")
-  theta <- spec$fit_theta(x, null = list(type = "composite", fixed = list(Sigma = Sigma)))
-  fast <- spec$fast_multiplier_prepare(x, theta, list(derivative_mc_size = 12L,
-                                                      derivative_mc_seed = 31L))
-  info <- gaussian_fisher_information_vech(Sigma)[1:2, 1:2]
-  score <- function(z) gaussian_score_matrix_vech(z, theta$mu, Sigma)[, 1:2]
-  expect_identical(fast$S_obs, score(x) %*% solve(info))
-  expect_identical(fast$Psi_aux, score(fast$aux_sample))
 })

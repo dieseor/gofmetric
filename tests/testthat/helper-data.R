@@ -1,4 +1,7 @@
-# Symmetric matrix from its vech (lower triangle by columns).
+# Lower triangle of a matrix, diagonal included, by columns.
+vech <- function(mat) mat[lower.tri(mat, diag = TRUE)]
+
+# Symmetric matrix from its vech.
 ivech <- function(values, q) {
   out <- matrix(0, q, q)
   out[lower.tri(out, diag = TRUE)] <- values

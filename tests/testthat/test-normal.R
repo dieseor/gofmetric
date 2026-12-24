@@ -81,7 +81,7 @@ test_that("mvnormal fast preparation uses Gaussian MLE influence correction", {
     vech(tcrossprod(row) - theta$Sigma)
   }))
   expect_equal(prep$S_obs, cbind(centered, covariance_influence), tolerance = 1e-12)
-  expect_equal(prep$Vhat, diag(ncol(prep$S_obs)), tolerance = 1e-12)
+  expect_null(prep$Vhat)
 })
 
 test_that("Gaussian statistics and p-values are invariant to the data scale", {
