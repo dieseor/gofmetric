@@ -47,37 +47,6 @@ prep_restricted_gaussian_fast <- function(data, g, control, vhat_method,
     default_mc_size = mc_size
   )
 }
-# Build the model spec shared by the multivariate normal and logistic Gaussian
-# models. gauss expresses the parameter of the latter as that of a normal.
-make_gaussian_spec <- function(name, fit_theta, unknown_param,
-                               gauss = identity,
-                               normalize_data = normalize_mvnormal_data) {
-  list(
-    name = name,
-    fit_theta = fit_theta,
-    distance = cpp_euclidean_distance,
-    # Evaluate the null distance profile at a single center
-    profile = function(theta, control = list()) {
-      g <- gauss(theta)
-      function(omega, t) profile_mvnormal(omega, t, g)
-    },
-    normalize_data = normalize_data,
-    # Compute the observed influence functions and the auxiliary scores, which
-    # estimate the profile derivative, for the fast multiplier bootstrap
-    fast_multiplier_prepare = function(data, theta_hat, control) {
-      g <- gauss(theta_hat)
-      aux <- draw_derivative_sample(control, 10000L, function(n) {
-        mvtnorm::rmvnorm(n, g$mu, g$Sigma)
-      })
-      Sigma_inv <- solve(g$Sigma)
-      z_aux <- sweep(aux$aux_sample, 2L, g$mu) %*% Sigma_inv
-      c(aux, list(
-        S_obs = gaussian_moments(sweep(data, 2L, g$mu), g$Sigma, unknown_param),
-        Psi_aux = gaussian_moments(z_aux, Sigma_inv, unknown_param, 1 / 2),
-        vhat_method = "fitted_gaussian_influence_reparameterization"))
-    }
-  )
-}
 
 # Check univariate normal data and return them as a one-column matrix
 normalize_normal_data <- function(data) {
@@ -244,14 +213,35 @@ fit_mvnormal_theta <- function(data, weights = NULL, null, unknown_param) {
     mvnormal_weighted_covariance(data, prob_weights, mu)
   normalize_mvnormal_theta(list(mu = mu, Sigma = Sigma), ncol(data))
 }
-# Build the model spec of the multivariate normal model
+# Build the model spec of the multivariate normal model, on which the logistic
+# Gaussian and the structured Gaussian models are based
 make_mvnormal_spec <- function(unknown_param = "both") {
-  make_gaussian_spec(
+  list(
     name = "mvnormal_euclidean",
     fit_theta = function(data, weights = NULL, null, control = list()) {
       fit_mvnormal_theta(data, weights, null, unknown_param)
     },
-    unknown_param = unknown_param
+    distance = cpp_euclidean_distance,
+    # Evaluate the null distance profile at a single center
+    profile = function(theta, control = list()) {
+      function(omega, t) profile_mvnormal(omega, t, theta)
+    },
+    normalize_data = normalize_mvnormal_data,
+    # Compute the observed influence functions and the auxiliary scores, which
+    # estimate the profile derivative, for the fast multiplier bootstrap
+    fast_multiplier_prepare = function(data, theta_hat, control) {
+      mu <- theta_hat$mu
+      Sigma <- theta_hat$Sigma
+      aux <- draw_derivative_sample(control, 10000L, function(n) {
+        mvtnorm::rmvnorm(n, mu, Sigma)
+      })
+      Sigma_inv <- solve(Sigma)
+      z_aux <- sweep(aux$aux_sample, 2L, mu) %*% Sigma_inv
+      c(aux, list(
+        S_obs = gaussian_moments(sweep(data, 2L, mu), Sigma, unknown_param),
+        Psi_aux = gaussian_moments(z_aux, Sigma_inv, unknown_param, 1 / 2),
+        vhat_method = "fitted_gaussian_influence_reparameterization"))
+    }
   )
 }
 

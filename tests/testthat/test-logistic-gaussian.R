@@ -53,7 +53,7 @@ test_that("AR(1) fit maximizes the normal likelihood in rho", {
     fit <- fit_logistic_gaussian_ar1_theta(z, null = list(type = "composite"))
     loglik <- function(rho) {
       gaussian_mean_loglik(z, list(
-        mu = fit$mu_ilr, Sigma = logistic_gaussian_ar1_covariance(d, rho)))
+        mu = fit$mu, Sigma = logistic_gaussian_ar1_covariance(d, rho)))
     }
     best <- optimize(loglik, c(-.995, .995), maximum = TRUE, tol = 1e-8)
     expect_equal(fit$rho, best$maximum, tolerance = 1e-6)
@@ -67,7 +67,7 @@ test_that("AR(1) weighted MLE is the weighted ilr mean and a score root", {
   fit <- fit_logistic_gaussian_ar1_theta(z, weights = weights,
                                          null = list(type = "composite"))
   probability_weights <- weights / sum(weights)
-  expect_equal(fit$mu_ilr, colSums(z * probability_weights), tolerance = 1e-12)
+  expect_equal(fit$mu, colSums(z * probability_weights), tolerance = 1e-12)
   score <- restricted_gaussian_score(z, logistic_gaussian_ar1_gaussian(fit))
   expect_lt(max(abs(colSums(score * probability_weights))), 1e-8)
 })

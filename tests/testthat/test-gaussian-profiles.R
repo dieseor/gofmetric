@@ -40,7 +40,7 @@ test_that("quadratic-form profiles are chi-squared at the centre and finite", {
   mvn_probability <- make_mvnormal_spec()$profile(mvn_theta)(c(0, 0), 1)
   expect_equal(mvn_probability, stats::pchisq(1, df = 2), tolerance = 1e-12)
 
-  lg_theta <- normalize_logistic_gaussian_theta(list(mu_ilr = 0, Sigma_ilr = matrix(1, 1, 1)), 1L)
+  lg_theta <- normalize_mvnormal_theta(list(mu = 0, Sigma = matrix(1)), 1L)
   lg_probability <- make_logistic_gaussian_spec("both")$profile(lg_theta)(0, 1)
   expect_equal(
     lg_probability,

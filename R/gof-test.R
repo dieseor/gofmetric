@@ -28,20 +28,14 @@ check_gof_argument_names <- function(args, allowed, name) {
 infer_gof_unknown_param <- function(fixed, h0) {
   if (is.null(fixed)) return("both")
 
-  parameters <- switch(h0,
-    normal = list(mu = "mu", sigma = "sigma"),
-    mvnormal = list(mu = "mu", sigma = "Sigma"),
-    logistic_gaussian = list(mu = "mu_ilr", sigma = "Sigma_ilr")
-  )
-  if (is.null(parameters)) {
-    stop(
-      "fixed is not supported for h0 = \"", h0, "\".", call. = FALSE)
+  dispersion <- switch(h0, normal = "sigma", mvnormal = ,
+                       logistic_gaussian = "Sigma")
+  if (is.null(dispersion)) {
+    stop("fixed is not supported for h0 = \"", h0, "\".", call. = FALSE)
   }
-  check_gof_argument_names(fixed, unlist(parameters, use.names = FALSE),
-                           "fixed")
-  supplied <- names(fixed)[!vapply(fixed, is.null, logical(1L))]
-  fixed_mean <- any(supplied %in% parameters$mu)
-  fixed_dispersion <- any(supplied %in% parameters$sigma)
+  check_gof_argument_names(fixed, c("mu", dispersion), "fixed")
+  fixed_mean <- !is.null(fixed[["mu"]])
+  fixed_dispersion <- !is.null(fixed[[dispersion]])
   if (fixed_mean && fixed_dispersion) {
     stop("To fix both the mean and dispersion, specify a simple null with ",
          "theta.", call. = FALSE)
@@ -165,11 +159,11 @@ infer_gof_unknown_param <- function(fixed, h0) {
 #'   with \eqn{\Sigma}{Sigma} positive definite and \eqn{\mathrm{ilr}}{ilr}
 #'   given below. The distance is the Aitchison distance
 #'   \eqn{d(x,y) = \|\mathrm{ilr}(x) - \mathrm{ilr}(y)\|}{d(x, y) = ||ilr(x) - ilr(y)||}.
-#'   Compositions must be strictly positive. Parameters \code{mu_ilr},
-#'   \code{Sigma_ilr}.}
+#'   Compositions must be strictly positive. Parameters \code{mu},
+#'   \code{Sigma}.}
 #'   \item{\code{"logistic_gaussian_ar1"}}{As \code{"logistic_gaussian"}, with
 #'   \eqn{\Sigma_{jk} = \rho^{|j-k|}}{Sigma_jk = rho^|j - k|} and
-#'   \eqn{\rho \in (-1,1)}{rho in (-1, 1)}. Parameters \code{mu_ilr},
+#'   \eqn{\rho \in (-1,1)}{rho in (-1, 1)}. Parameters \code{mu},
 #'   \code{rho}. A composite null requires \eqn{q \ge 2}.}
 #'   \item{\code{"cardioid"}}{\eqn{\mathrm{C}_k(\mu,\rho)}{C_k(mu, rho)} on
 #'   \eqn{\mathbb{S}^2}{S^2}, with integer order \eqn{k \ge 1}{k >= 1} passed
@@ -215,11 +209,10 @@ infer_gof_unknown_param <- function(fixed, h0) {
 #' @section Advanced options:
 #' Named arguments in \code{...}:
 #' \describe{
-#'   \item{\code{fixed}}{named list fixing the mean (\code{mu},
-#'   \code{mu_ilr}) or the dispersion (\code{sigma}, \code{Sigma},
-#'   \code{Sigma_ilr}) of a composite \code{"normal"}, \code{"mvnormal"} or
-#'   \code{"logistic_gaussian"} null; the remaining parameters are
-#'   estimated.}
+#'   \item{\code{fixed}}{named list fixing the mean (\code{mu}) or the
+#'   dispersion (\code{sigma} or \code{Sigma}) of a composite
+#'   \code{"normal"}, \code{"mvnormal"} or \code{"logistic_gaussian"} null;
+#'   the remaining parameters are estimated.}
 #'   \item{\code{alpha}}{significance level in \eqn{(0,1)}. Defaults to
 #'   \code{0.05}.}
 #'   \item{\code{multipliers}}{\code{NULL} (default) for Exp(1) multipliers,

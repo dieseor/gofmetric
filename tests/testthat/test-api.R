@@ -123,8 +123,8 @@ test_that("valid partial estimation and consistent restrictions are preserved", 
   cases <- list(
     normal = list(data = x, mu = 0, sigma = 2),
     mvnormal = list(data = matrix(x), mu = 0, Sigma = matrix(2)),
-    logistic_gaussian = list(data = cbind(plogis(x), plogis(-x)), mu_ilr = 0,
-                             Sigma_ilr = matrix(2))
+    logistic_gaussian = list(data = cbind(plogis(x), plogis(-x)), mu = 0,
+                             Sigma = matrix(2))
   )
   for (family in names(cases)) {
     args <- cases[[family]]

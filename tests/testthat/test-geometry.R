@@ -25,7 +25,7 @@ test_that("KS admits only geometrically compatible observations", {
                 ), error = "x[1] > 0"),
     logistic_gaussian = list(
       x = simplex, bad = rbind(c(0, .5, .5), simplex[-1, ]),
-      theta = list(mu_ilr = c(0, 0), Sigma_ilr = diag(2)),
+      theta = list(mu = c(0, 0), Sigma = diag(2)),
       error = "interior of the simplex")
   )
   for (family in names(tests)) {

@@ -36,48 +36,24 @@ logistic_gaussian_ilr_matrix <- function(data) {
   clr_matrix <- log_simplex - rowMeans(log_simplex)
   clr_matrix %*% logistic_gaussian_ilr_basis(ncol(simplex))
 }
-# Check a logistic Gaussian parameter: in ilr coordinates, the model is
-# multivariate normal
-normalize_logistic_gaussian_theta <- function(theta, ilr_dim) {
-  logistic_gaussian_theta_from_mvnormal(normalize_mvnormal_theta(
-    list(mu = theta[["mu_ilr"]], Sigma = theta[["Sigma_ilr"]]), ilr_dim))
-}
-# Express a normal parameter of the ilr coordinates as a logistic Gaussian
-# parameter
+# Express the normal parameter of the ilr coordinates as a logistic Gaussian
+# parameter, with the dimensions of the simplex and of the coordinates
 logistic_gaussian_theta_from_mvnormal <- function(ilr) {
-  c(list(mu_ilr = ilr$mu, Sigma_ilr = ilr$Sigma,
-         ambient_dim = ilr$ambient_dim + 1L, ilr_dim = ilr$ambient_dim),
+  c(ilr[c("mu", "Sigma")],
+    list(ambient_dim = ilr$ambient_dim + 1L, ilr_dim = ilr$ambient_dim),
     ilr[c("eigenvalues_full", "eigenvectors_full")])
 }
-# Return the specified logistic Gaussian parameter (simple null) or fit the
-# model (composite null)
-fit_logistic_gaussian_theta <- function(data, weights = NULL, null,
-                                        unknown_param) {
-  if (null$type == "simple") {
-    return(normalize_logistic_gaussian_theta(null$theta, ncol(data)))
-  }
-
-  # Composite null: fit the multivariate normal to the ilr coordinates
-  fixed <- null$fixed %||% list()
-  null$fixed <- list(mu = fixed[["mu_ilr"]], Sigma = fixed[["Sigma_ilr"]])
-  ilr <- fit_mvnormal_theta(data, weights = weights, null = null,
-                            unknown_param = unknown_param)
-  logistic_gaussian_theta_from_mvnormal(ilr)
-}
 # Build the model spec of the logistic Gaussian model on the simplex, with the
-# Aitchison distance
+# Aitchison distance: a multivariate normal model of the ilr coordinates
 make_logistic_gaussian_spec <- function(unknown_param) {
-  make_gaussian_spec(
+  modifyList(make_mvnormal_spec(unknown_param), list(
     name = "logistic_gaussian_aitchison",
     fit_theta = function(data, weights = NULL, null, control = list()) {
-      fit_logistic_gaussian_theta(data, weights, null, unknown_param)
-    },
-    unknown_param = unknown_param,
-    gauss = function(theta) {
-      c(list(mu = theta$mu_ilr, Sigma = theta$Sigma_ilr), theta)
+      logistic_gaussian_theta_from_mvnormal(
+        fit_mvnormal_theta(data, weights, null, unknown_param))
     },
     normalize_data = logistic_gaussian_ilr_matrix
-  )
+  ))
 }
 
 # AR(1) correlation matrix with entries rho^|i - j|
@@ -89,22 +65,22 @@ logistic_gaussian_ar1_covariance_deriv <- function(ilr_dim, rho) {
   lag <- seq_len(ilr_dim) - 1L
   stats::toeplitz(lag * rho^pmax(lag - 1, 0))
 }
-# Check a logistic Gaussian AR(1) parameter list(mu_ilr, rho)
+# Check a logistic Gaussian AR(1) parameter list(mu, rho)
 normalize_logistic_gaussian_ar1_theta <- function(theta, ilr_dim) {
   rho <- check_number_argument(as.numeric(theta[["rho"]]), "rho", -1, 1)
-  base <- normalize_logistic_gaussian_theta(
-    list(mu_ilr = theta[["mu_ilr"]],
-         Sigma_ilr = logistic_gaussian_ar1_covariance(ilr_dim, rho)), ilr_dim)
-  c(base, list(rho = rho))
+  Sigma <- logistic_gaussian_ar1_covariance(ilr_dim, rho)
+  base <- normalize_mvnormal_theta(list(mu = theta[["mu"]], Sigma = Sigma),
+                                   ilr_dim)
+  c(logistic_gaussian_theta_from_mvnormal(base), list(rho = rho))
 }
 # Express the ilr model as a structured Gaussian model with free parameters
-# (mu_ilr, rho)
+# (mu, rho)
 logistic_gaussian_ar1_gaussian <- function(theta) {
   d <- theta$ilr_dim
-  list(mu = theta$mu_ilr, Sigma = theta$Sigma_ilr,
-       M = cbind(diag(d), rho = 0),
-       dSigma = lapply(c(rep(0, d), 1), `*`,
-                       logistic_gaussian_ar1_covariance_deriv(d, theta$rho)))
+  c(theta, list(
+    M = cbind(diag(d), rho = 0),
+    dSigma = lapply(c(rep(0, d), 1), `*`,
+                    logistic_gaussian_ar1_covariance_deriv(d, theta$rho))))
 }
 # Global maximizer in rho of the AR(1) profile likelihood, which depends on the
 # centered ilr coordinates through their weighted moments A, B and C
@@ -141,7 +117,7 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
   mu_hat <- colSums(data * prob_weights)
   rho_hat <- fit_logistic_gaussian_ar1_rho(
     sweep(data, 2L, mu_hat, FUN = "-"), prob_weights)
-  normalize_logistic_gaussian_ar1_theta(list(mu_ilr = mu_hat, rho = rho_hat),
+  normalize_logistic_gaussian_ar1_theta(list(mu = mu_hat, rho = rho_hat),
                                         ncol(data))
 }
 # Build the model spec of the logistic Gaussian AR(1) model
