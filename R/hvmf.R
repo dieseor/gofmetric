@@ -1,26 +1,15 @@
 # Check a user-supplied HvMF parameter and add the canonical parameter
 # xi = kappa mu
 normalize_hvmf_theta <- function(theta, ambient_dim) {
-  if (!is.list(theta)) {
-    stop("HvMF theta must be a list containing mu and kappa.")
-  }
-
-  mu <- theta[["mu"]]
-  kappa <- as.numeric(theta[["kappa"]])
-
   # Scale mu onto the unit hyperboloid, like the data
-  mu_matrix <- normalize_hvmf_hq_data(mu, common_scale = TRUE)
-  if (nrow(mu_matrix) != 1L || ncol(mu_matrix) != ambient_dim) {
+  mu <- normalize_hvmf_hq_data(theta[["mu"]])
+  if (nrow(mu) != 1L || ncol(mu) != ambient_dim) {
     stop("HvMF theta requires one direction matching the data dimension.")
   }
-  mu <- as.numeric(mu_matrix)
-  q <- length(mu) - 1L
-
-  if (length(kappa) != 1L || !is.finite(kappa) || kappa <= 0) {
-    stop("HvMF theta requires a strictly positive finite scalar kappa.")
-  }
-
-  list(xi = kappa * mu, mu = mu, kappa = kappa, q = q)
+  mu <- as.numeric(mu)
+  kappa <- check_number_argument(as.numeric(theta[["kappa"]]), "kappa",
+                                 lower = 0)
+  list(xi = kappa * mu, mu = mu, kappa = kappa, q = length(mu) - 1L)
 }
 # Return the specified HvMF parameter (simple null) or fit it by weighted
 # maximum likelihood
@@ -63,9 +52,7 @@ make_hvmf_spec <- function() {
                         abs.tol = if (h2) 1e-8 else 1e-10)
       }
     },
-    normalize_data = function(data, control) {
-      normalize_hvmf_hq_data(data, common_scale = TRUE)
-    },
+    normalize_data = normalize_hvmf_hq_data,
     fast_multiplier_prepare = prep_hvmf_fast
   )
 }
@@ -195,17 +182,10 @@ hvmf_radial_cdf <- function(
   }, numeric(1))
   pmin(pmax(output, 0), 1)
 }
-# Check hyperboloid data and scale the rows so that <x, x>_M = -1
-normalize_hvmf_hq_data <- function(data, common_scale = FALSE) {
-  data <- as_row_matrix(data)
-
-  if (nrow(data) == 0L || ncol(data) < 3L) {
-    stop("data must be a non-empty n x (q + 1) matrix with q >= 2.")
-  }
-
-  if (!is.numeric(data) || any(!is.finite(data))) {
-    stop("HvMF data must have finite numeric coordinates.")
-  }
+# Check that the data lie on a common hyperboloid and scale the rows so that
+# <x, x>_M = -1
+normalize_hvmf_hq_data <- function(data) {
+  data <- normalize_data_matrix(data, 3L)
   if (any(data[, 1L] <= 0)) {
     stop("HvMF data rows must satisfy x[1] > 0.")
   }
@@ -224,15 +204,12 @@ normalize_hvmf_hq_data <- function(data, common_scale = FALSE) {
   # Also allow relative discrepancies in the input radii.
   tol <- 1e-12 * squared_radii + rounding
   scale_range <- c(max(squared_radii - tol), min(squared_radii + tol))
-  unit <- scale_range[1L] <= 1 && scale_range[2L] >= 1
-  if (common_scale && scale_range[1L] > scale_range[2L]) {
+  if (scale_range[1L] > scale_range[2L]) {
     stop("HvMF observations must lie on a common hyperboloid.", call. = FALSE)
-  } else if (!common_scale && !unit) {
-    stop("HvMF data rows must satisfy <x, x>_M = -1 up to tolerance.")
   }
 
-  if (!unit) data <- data / sqrt(squared_radii)
-  data
+  unit <- scale_range[1L] <= 1 && scale_range[2L] >= 1
+  if (unit) data else data / sqrt(squared_radii)
 }
 # Minkowski inner product -x_1 y_1 + x_2 y_2 + ... + x_{q+1} y_{q+1}
 hvmf_minkowski_inner_product <- function(x, y) {

@@ -15,24 +15,11 @@ small_circle_component_scores <- function(s, kappa, nu) {
 }
 # Validate a user-supplied parameter (null$theta or a starting value)
 normalize_small_circle_theta <- function(theta) {
-  if (!is.list(theta)) {
-    stop("Small Circle theta must be a list containing mu, kappa and nu.")
-  }
-
-  mu <- normalize_unit_vector(theta[["mu"]], arg_name = "mu", min_length = 3L)
-  if (length(mu) != 3L) {
-    stop("The Small Circle implementation currently supports only S^2, i.e. ",
-         "mu of length 3.")
-  }
-  kappa <- as.numeric(theta[["kappa"]])
-  if (length(kappa) != 1L || !is.finite(kappa) || kappa < 0) {
-    stop("kappa must be a finite scalar in [0, Inf).")
-  }
-  canonical <- small_circle_canonicalize_theta(mu, theta[["nu"]])
-
+  canonical <- small_circle_canonicalize_theta(theta[["mu"]], theta[["nu"]])
   list(
     mu = canonical$mu,
-    kappa = kappa,
+    kappa = check_number_argument(as.numeric(theta[["kappa"]]), "kappa",
+                                  lower = 0, closed = TRUE),
     nu = canonical$nu,
     ambient_dim = 3L
   )
@@ -80,12 +67,8 @@ make_small_circle_spec <- function(distance_type) {
 
 # Ensure a nonnegative nu by reversing mu when necessary.
 small_circle_canonicalize_theta <- function(mu, nu) {
-  mu <- normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
-  nu <- as.numeric(nu)
-  if (length(nu) != 1L || !is.finite(nu) || abs(nu) >= 1) {
-    stop("nu must be a finite scalar in (-1, 1).")
-  }
-
+  mu <- normalize_unit_vector(mu, "mu", 3L)
+  nu <- check_number_argument(as.numeric(nu), "nu", -1, 1)
   if (nu < 0) {
     mu <- -mu
     nu <- -nu

@@ -2,28 +2,14 @@
 cardioid_rho_lower <- function(k) if (k %% 2L == 0L) -1 else 0
 # Check a user-supplied cardioid parameter and return it as list(mu, rho, k)
 normalize_cardioid_theta <- function(theta, k) {
-  if (!is.list(theta)) {
-    stop("Cardioid theta must be a list containing mu and rho.")
-  }
-
   if (!is.null(theta[["k"]]) && !isTRUE(theta[["k"]] == k)) {
     stop("theta$k is inconsistent with the cardioid argument k.",
          call. = FALSE)
   }
-  rho_lower <- cardioid_rho_lower(k)
-  rho <- as.numeric(theta[["rho"]])
-  if (length(rho) != 1L || !is.finite(rho) || rho < rho_lower || rho > 1) {
-    stop(sprintf("Cardioid theta requires rho in [%g, 1] for k = %d.",
-                 rho_lower, as.integer(k)))
-  }
-  mu <- normalize_unit_vector(theta[["mu"]], arg_name = "mu", min_length = 2L)
-  if (length(mu) != 3L) {
-    stop("Cardioid theta has incompatible ambient dimension.")
-  }
-
   list(
-    mu = mu,
-    rho = rho,
+    mu = normalize_unit_vector(theta[["mu"]], "mu", 3L),
+    rho = check_number_argument(as.numeric(theta[["rho"]]), "rho",
+                                cardioid_rho_lower(k), 1, closed = TRUE),
     k = k
   )
 }

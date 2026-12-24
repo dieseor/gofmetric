@@ -14,23 +14,8 @@ logistic_gaussian_ilr_basis <- function(ambient_dim) {
   basis
 }
 # Check compositional data and return their ilr coordinates
-logistic_gaussian_ilr_matrix <- function(data, control = list()) {
-  if (is.list(data) && !is.data.frame(data)) {
-    stop("Logistic Gaussian data must be a matrix or numeric data frame.")
-  }
-  simplex <- as_row_matrix(data)
-  if (nrow(simplex) == 0L || ncol(simplex) < 2L) {
-    stop("Logistic Gaussian data need at least one row and two columns.")
-  }
-  if (!is.numeric(simplex) || any(!is.finite(simplex))) {
-    stop("Logistic Gaussian data must have finite numeric coordinates.")
-  }
-  simplex <- matrix(
-    as.numeric(simplex),
-    nrow = nrow(simplex),
-    ncol = ncol(simplex)
-  )
-
+logistic_gaussian_ilr_matrix <- function(data) {
+  simplex <- unname(normalize_data_matrix(data, 2L))
   if (any(simplex <= 0)) {
     stop("Logistic Gaussian data must lie in the interior of the simplex.")
   }
@@ -53,13 +38,9 @@ logistic_gaussian_ilr_matrix <- function(data, control = list()) {
 }
 # Check a logistic Gaussian parameter: in ilr coordinates, the model is
 # multivariate normal
-normalize_logistic_gaussian_theta <- function(theta, ilr_dim = NULL) {
-  if (!is.list(theta)) {
-    stop("Logistic Gaussian theta must be a list.")
-  }
+normalize_logistic_gaussian_theta <- function(theta, ilr_dim) {
   logistic_gaussian_theta_from_mvnormal(normalize_mvnormal_theta(
-    list(mu = theta[["mu_ilr"]], Sigma = theta[["Sigma_ilr"]]), ilr_dim,
-    "Logistic Gaussian"))
+    list(mu = theta[["mu_ilr"]], Sigma = theta[["Sigma_ilr"]]), ilr_dim))
 }
 # Express a normal parameter of the ilr coordinates as a logistic Gaussian
 # parameter
@@ -80,8 +61,7 @@ fit_logistic_gaussian_theta <- function(data, weights = NULL, null,
   fixed <- null$fixed %||% list()
   null$fixed <- list(mu = fixed[["mu_ilr"]], Sigma = fixed[["Sigma_ilr"]])
   ilr <- fit_mvnormal_theta(data, weights = weights, null = null,
-                            unknown_param = unknown_param,
-                            label = "Logistic Gaussian")
+                            unknown_param = unknown_param)
   logistic_gaussian_theta_from_mvnormal(ilr)
 }
 # Build the model spec of the logistic Gaussian model on the simplex, with the
@@ -110,19 +90,11 @@ logistic_gaussian_ar1_covariance_deriv <- function(ilr_dim, rho) {
   stats::toeplitz(lag * rho^pmax(lag - 1, 0))
 }
 # Check a logistic Gaussian AR(1) parameter list(mu_ilr, rho)
-normalize_logistic_gaussian_ar1_theta <- function(theta, ilr_dim = NULL) {
-  if (!is.list(theta)) {
-    stop("Logistic-Gaussian AR(1) theta must contain mu_ilr and rho.")
-  }
-  rho <- as.numeric(theta[["rho"]])
-  if (length(rho) != 1L || !is.finite(rho) || abs(rho) >= 1) {
-    stop("Logistic-Gaussian AR(1) rho must lie in (-1, 1).")
-  }
-  mu_ilr <- as.numeric(theta[["mu_ilr"]])
+normalize_logistic_gaussian_ar1_theta <- function(theta, ilr_dim) {
+  rho <- check_number_argument(as.numeric(theta[["rho"]]), "rho", -1, 1)
   base <- normalize_logistic_gaussian_theta(
-    list(mu_ilr = mu_ilr,
-         Sigma_ilr = logistic_gaussian_ar1_covariance(length(mu_ilr), rho)),
-    ilr_dim)
+    list(mu_ilr = theta[["mu_ilr"]],
+         Sigma_ilr = logistic_gaussian_ar1_covariance(ilr_dim, rho)), ilr_dim)
   c(base, list(rho = rho))
 }
 # Express the ilr model as a structured Gaussian model with free parameters

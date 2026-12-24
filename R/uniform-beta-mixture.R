@@ -54,27 +54,16 @@ make_uniform_beta_mixture_spec <- function(distance_type) {
 
 # Validate a user-supplied parameter (null$theta or a starting value)
 normalize_uniform_beta_mixture_theta <- function(theta) {
-  if (!is.list(theta)) {
-    stop("Uniform-beta-mixture theta must be a list.")
-  }
-  mu <- normalize_unit_vector(theta[["mu"]], arg_name = "mu", min_length = 3L)
-  weight_uniform <- as.numeric(theta[["weight_uniform"]])
-  alpha <- as.numeric(theta[["alpha"]])
-  beta <- as.numeric(theta[["beta"]])
-  if (length(mu) != 3L) {
-    stop("Uniform-beta-mixture theta has incompatible ambient dimension.")
-  }
-  if (length(weight_uniform) != 1L || !is.finite(weight_uniform) ||
-      weight_uniform <= 0 || weight_uniform >= 1) {
-    stop("weight_uniform must be a finite scalar in (0, 1).")
-  }
-  if (length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 ||
-      length(beta) != 1L || !is.finite(beta) || beta <= 0) {
-    stop("Uniform-beta-mixture shape parameters must be finite and strictly ",
-         "positive.")
-  }
-  list(mu = mu, weight_uniform = weight_uniform, alpha = alpha, beta = beta,
-       ambient_dim = 3L)
+  list(
+    mu = normalize_unit_vector(theta[["mu"]], "mu", 3L),
+    weight_uniform = check_number_argument(
+      as.numeric(theta[["weight_uniform"]]), "weight_uniform", 0, 1),
+    alpha = check_number_argument(as.numeric(theta[["alpha"]]), "alpha",
+                                  lower = 0),
+    beta = check_number_argument(as.numeric(theta[["beta"]]), "beta",
+                                 lower = 0),
+    ambient_dim = 3L
+  )
 }
 
 # Parameter list, with mu scaled to unit length

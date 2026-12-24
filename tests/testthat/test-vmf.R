@@ -16,8 +16,7 @@ test_that("weighted vMF estimator satisfies the resultant equation", {
   )
 
   prob_weights <- normalize_probability_weights(weights)
-  x_normalized <- normalize_vmf_data(x)
-  resultant <- colSums(x_normalized * prob_weights)
+  resultant <- colSums(x * prob_weights)
   r_bar <- sqrt(sum(resultant^2))
 
   expect_equal(A_q(theta_hat$kappa, q = 2), r_bar, tolerance = 1e-8)
@@ -289,5 +288,5 @@ test_that("circular profiles respect both ends of the angular CDF", {
   }
   expect_error(solve_vmf_kappa_from_rbar(1, 2), "finite")
   expect_error(solve_vmf_kappa_from_rbar(1 - 1e-11, 2), "bracket")
-  expect_error(normalize_vmf_theta(list(mu = c(1e200, 0), kappa = 1)), "norm")
+  expect_error(normalize_vmf_theta(list(mu = c(1e200, 0), kappa = 1), 2L), "norm")
 })

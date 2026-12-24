@@ -31,7 +31,7 @@ gaussian_mean_loglik <- function(x, theta) {
 # u = theta / |theta|.
 rrestricted_spiked_normal <- function(n, theta, lambda) {
   theta <- normalize_restricted_spiked_normal_theta(
-    list(theta = theta, lambda = lambda))
+    list(theta = theta, lambda = lambda), length(theta))
   mvtnorm::rmvnorm(n, mean = theta$theta, sigma = theta$Sigma)
 }
 

@@ -11,7 +11,7 @@
 # in the fast bootstrap.
 #
 # Each model is a list with its name and these functions:
-#   normalize_data(data, control): checked data, one observation per row
+#   normalize_data(data): checked data, one observation per row
 #   fit_theta(data, weights, null, control): specified parameter (simple null)
 #     or fitted model (composite null, optionally weighted)
 #   distance(data, omega): distances from the observations to omega
@@ -48,7 +48,7 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   # below). Use control[["optim"]] in the fits to avoid accidentally reading
   # optim_control when optim is absent.
   control$optim <- control$optim_control$observed
-  data <- spec$normalize_data(data, control)
+  data <- spec$normalize_data(data)
   n <- nrow(data)
 
   ## Null distribution

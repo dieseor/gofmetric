@@ -20,7 +20,7 @@ test_that("Gaussian scores are the influence functions times the information", {
   }
   information <- -numDeriv::hessian(expected_log_likelihood, c(mu, vech(Sigma)))
 
-  theta <- normalize_mvnormal_theta(list(mu = mu, Sigma = Sigma))
+  theta <- normalize_mvnormal_theta(list(mu = mu, Sigma = Sigma), q)
   free <- list(both = 1:5, mu = 1:2, sigma = 3:5)
   for (unknown in names(free)) {
     prepare <- function(data) {
@@ -36,11 +36,11 @@ test_that("Gaussian scores are the influence functions times the information", {
 })
 
 test_that("quadratic-form profiles are chi-squared at the centre and finite", {
-  mvn_theta <- normalize_mvnormal_theta(list(mu = c(0, 0), Sigma = diag(2)))
+  mvn_theta <- normalize_mvnormal_theta(list(mu = c(0, 0), Sigma = diag(2)), 2L)
   mvn_probability <- make_mvnormal_spec()$profile(mvn_theta)(c(0, 0), 1)
   expect_equal(mvn_probability, stats::pchisq(1, df = 2), tolerance = 1e-12)
 
-  lg_theta <- normalize_logistic_gaussian_theta(list(mu_ilr = 0, Sigma_ilr = matrix(1, 1, 1)))
+  lg_theta <- normalize_logistic_gaussian_theta(list(mu_ilr = 0, Sigma_ilr = matrix(1, 1, 1)), 1L)
   lg_probability <- make_logistic_gaussian_spec("both")$profile(lg_theta)(0, 1)
   expect_equal(
     lg_probability,

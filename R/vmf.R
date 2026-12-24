@@ -1,42 +1,10 @@
-# Check vMF data and scale their rows to unit length
-normalize_vmf_data <- function(data, control = list(), common_radius = TRUE) {
-  normalize_unit_matrix(data, "vMF data", min_ncol = 2L,
-                           common_radius = common_radius)
-}
 # Check a vMF parameter list(mu, kappa) and add the natural parameter
 # xi = kappa mu
-normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
-  if (!is.list(theta)) {
-    stop("vMF theta must be a list containing mu and kappa.")
-  }
-  mu <- as.numeric(theta[["mu"]])
-  kappa <- as.numeric(theta[["kappa"]])
-
-  if (length(mu) < 2L || any(!is.finite(mu))) {
-    stop("vMF theta requires a finite vector mu of length at least 2.")
-  }
-  if (length(kappa) != 1L || !is.finite(kappa) || kappa < 0) {
-    stop("vMF theta requires a nonnegative finite scalar kappa.")
-  }
-
-  mu_norm <- sqrt(sum(mu^2))
-  if (!is.finite(mu_norm) || mu_norm <= 0) {
-    stop("vMF theta requires mu with strictly positive norm.")
-  }
-
-  mu <- mu / mu_norm
-  xi <- if (kappa > 0) kappa * mu else rep(0, length(mu))
-
-  if (!is.null(ambient_dim) && length(mu) != ambient_dim) {
-    stop("vMF theta has incompatible dimension.")
-  }
-
-  list(
-    xi = xi,
-    mu = mu,
-    kappa = kappa,
-    q = length(mu) - 1L
-  )
+normalize_vmf_theta <- function(theta, ambient_dim) {
+  mu <- normalize_unit_vector(theta[["mu"]], "mu", ambient_dim)
+  kappa <- check_number_argument(as.numeric(theta[["kappa"]]), "kappa",
+                                 lower = 0, closed = TRUE)
+  list(xi = kappa * mu, mu = mu, kappa = kappa, q = length(mu) - 1L)
 }
 # Concentration MLE of the vMF law: the solution of A_q(kappa) = r_bar
 solve_vmf_kappa_from_rbar <- function(r_bar, q) {
@@ -59,10 +27,7 @@ solve_vmf_kappa_from_rbar <- function(r_bar, q) {
 fit_vmf_theta <- function(data, weights = NULL, null,
                           control = list()) {
   if (null$type == "simple") {
-    return(normalize_vmf_theta(
-      null$theta,
-      ambient_dim = ncol(data)
-    ))
+    return(normalize_vmf_theta(null$theta, ncol(data)))
   }
 
   if (is.null(weights)) {
@@ -70,7 +35,7 @@ fit_vmf_theta <- function(data, weights = NULL, null,
     kappa_hat <- sqrt(sum(xi_hat^2))
     mu_hat <- if (kappa_hat > 0) xi_hat else c(1, numeric(ncol(data) - 1L))
     return(normalize_vmf_theta(list(mu = mu_hat, kappa = kappa_hat),
-                               ambient_dim = ncol(data)))
+                               ncol(data)))
   }
 
   # Compute the weighted MLE directly, since movMF does not implement it.
@@ -86,10 +51,7 @@ fit_vmf_theta <- function(data, weights = NULL, null,
     kappa_hat <- solve_vmf_kappa_from_rbar(r_bar, q = ncol(data) - 1L)
   }
 
-  normalize_vmf_theta(
-    list(mu = mu_hat, kappa = kappa_hat),
-    ambient_dim = ncol(data)
-  )
+  normalize_vmf_theta(list(mu = mu_hat, kappa = kappa_hat), ncol(data))
 }
 # Compute the analytic scores, Fisher information and profile derivatives of the
 # vMF model for the fast multiplier bootstrap
@@ -123,7 +85,7 @@ make_vmf_spec <- function(distance_type = "chordal") {
         profile_vmf(omega, theta$mu, theta$kappa, t, distance_type, cdf)
       }
     },
-    normalize_data = normalize_vmf_data,
+    normalize_data = normalize_sphere_data,
     fast_multiplier_prepare = function(...) {
       prep_vmf_fast(..., distance_type = distance_type)
     }
@@ -172,14 +134,6 @@ vmf_canonical_information <- function(xi, q) {
     (A_q(kappa, q) / kappa) * (diag(q + 1) - mu_outer)
 }
 
-# Check the fixed vMF concentration kappa
-vmf_fixed_kappa_validate <- function(kappa) {
-  if (!is_finite_numeric_scalar(kappa) || kappa <= 0) {
-    stop("The fixed vMF concentration kappa must be a strictly positive ",
-         "finite scalar.", call. = FALSE)
-  }
-  as.numeric(kappa)
-}
 # Orthonormal basis of the tangent space at mu
 vmf_fixed_kappa_tangent_basis <- function(mu) {
   mu <- mu / sqrt(sum(mu^2))
@@ -195,12 +149,9 @@ fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
                                       control = list(), kappa) {
   if (null$type == "simple") {
     theta <- null$theta
-    if (!is.list(theta)) {
-      stop("Fixed-kappa vMF theta must be a list containing mu.")
-    }
     if (!is.null(theta[["kappa"]]) &&
-        abs(vmf_fixed_kappa_validate(theta[["kappa"]]) - kappa) >
-          1e-12 * max(1, kappa)) {
+        abs(check_number_argument(theta[["kappa"]], "theta$kappa", lower = 0) -
+              kappa) > 1e-12 * max(1, kappa)) {
       stop("theta$kappa is inconsistent with the fixed concentration ",
            "argument kappa.", call. = FALSE)
     }

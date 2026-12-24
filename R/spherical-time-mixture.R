@@ -4,7 +4,7 @@ stm_shape_lower <- 1e-6
 
 # Check spherical time data and return a matrix with unit rows x and, in the
 # last column, times s in (0, 1)
-normalize_spherical_time_spec_data <- function(data, common_radius = FALSE) {
+normalize_spherical_time_spec_data <- function(data) {
   if (!is.list(data) || is.null(data[["x"]]) || is.null(data[["s"]])) {
     mat <- as.matrix(data)
     if (ncol(mat) != 4L) {
@@ -14,7 +14,7 @@ normalize_spherical_time_spec_data <- function(data, common_radius = FALSE) {
     data <- list(x = mat[, 1:3, drop = FALSE], s = mat[, 4L])
   }
 
-  x <- normalize_s2_data(data[["x"]], common_radius = common_radius)
+  x <- normalize_s2_data(data[["x"]])
   s <- data[["s"]]
   if (!is.numeric(s) || length(s) != nrow(x) ||
       any(!is.finite(s)) || any(s <= 0 | s >= 1)) {
@@ -82,9 +82,7 @@ make_spherical_time_mixture_spec <- function() {
     },
     distance = spherical_time_distance,
     profile = spherical_time_profile,
-    normalize_data = function(data, control = list()) {
-      normalize_spherical_time_spec_data(data, common_radius = TRUE)
-    },
+    normalize_data = normalize_spherical_time_spec_data,
     fast_multiplier_prepare = prep_spherical_time_fast
   )
 }

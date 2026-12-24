@@ -1,4 +1,7 @@
-spiked_theta <- function(...) normalize_restricted_spiked_normal_theta(list(...))
+spiked_theta <- function(theta, lambda) {
+  normalize_restricted_spiked_normal_theta(
+    list(theta = theta, lambda = lambda), length(theta))
+}
 
 test_that("restricted-spiked custom MLE agrees with weighted replicated data", {
   set.seed(4102)
@@ -29,10 +32,10 @@ test_that("restricted-spiked lambda can reach zero only in bootstrap refits", {
   x <- rbind(c(1.05, 0), c(0.55, 0), c(0.8, 0.25), c(0.8, -0.25))
   theta <- list(theta = c(0.8, 0), lambda = 0, allow_boundary_lambda_zero = TRUE)
   expect_error(gof_test(x, "restricted_spiked_normal", theta = theta),
-               "lambda must be a strictly positive")
+               "lambda must be")
   expect_error(
     fit_restricted_spiked_normal_theta(x, null = list(type = "composite")),
-    "lambda must be a strictly positive"
+    "lambda must be"
   )
 
   x <- rbind(x, c(5, 0))

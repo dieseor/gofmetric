@@ -41,7 +41,7 @@ test_that("KS admits only geometrically compatible observations", {
     expect_error(ks(x * c(2, 1, 1, 1)), "common")
     expect_error(ks(case$bad), case$error, fixed = TRUE)
   }
-  expect_error(ks(list(c(.5, .5), c(.25, .25, .5))), "matrix or numeric data frame")
+  expect_error(ks(list(c(.5, .5), c(.25, .25, .5))), "numeric coordinates")
   expect_error(ks(rbind(x, rep(.Machine$double.xmax, ncol(x)))),
                "finite sums")
   expect_error(gof_test(uv + Inf, "mvnormal",
@@ -105,11 +105,11 @@ test_that("spherical observations use a common radius", {
   )
   times <- c(0.25, 0.5, 0.75)
   spec <- make_vmf_spec("geodesic")
-  expect_identical(spec$normalize_data(2 * x, list()), x)
-  expect_identical(spec$normalize_data(x * c(1, 1 + 1e-10, 1), list()), x)
+  expect_identical(spec$normalize_data(2 * x), x)
+  expect_identical(spec$normalize_data(x * c(1, 1 + 1e-10, 1)), x)
   joint <- make_spherical_time_mixture_spec()
-  expect_identical(joint$normalize_data(cbind(2 * x, times), list()),
-                   joint$normalize_data(cbind(x, times), list()))
+  expect_identical(joint$normalize_data(cbind(2 * x, times)),
+                   joint$normalize_data(cbind(x, times)))
   # All spherical families share this check of the radii
   test <- function(data) gof_test(data, "vmf", B = 1L)
   expect_error(test(x * c(1, 1 + 1e-7, 1)), "common sphere")
@@ -124,9 +124,9 @@ test_that("HvMF observations must lie on a common hyperboloid", {
   # Distant points do not relax the scale check of other points
   far <- c(sqrt(1 + 1e12), 1e6, 0)
   x <- rbind(c(1, 0, 0), far)
-  expect_identical(normalize_hvmf_hq_data(x, common_scale = TRUE), x)
-  expect_error(normalize_hvmf_hq_data(rbind(x, c(1.002, 0, 0)),
-                                      common_scale = TRUE), "common hyperboloid")
+  expect_identical(normalize_hvmf_hq_data(x), x)
+  expect_error(normalize_hvmf_hq_data(rbind(x, c(1.002, 0, 0))),
+               "common hyperboloid")
   uv <- cbind(c(-.3, -.1, .2, .27), c(-.15, .22, .11, .08))
   x <- cbind(sqrt(1 + rowSums(uv^2)), uv)
   x[1L, 1L] <- x[1L, 1L] + 1e-8

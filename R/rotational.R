@@ -79,12 +79,12 @@ beta_shape_scores <- function(y, prob, alpha, beta) {
 # Check the data of the rotational S^2 models (cardioid, small circle,
 # uniform-beta mixture, and the spatial part of the time mixture) and return
 # them as unit rows
-normalize_s2_data <- function(data, control = list(), common_radius = TRUE) {
-  data <- as_row_matrix(data)
+normalize_s2_data <- function(data) {
+  data <- normalize_sphere_data(data)
   if (ncol(data) != 3L) {
-    stop("data must be a non-empty S^2 sample with three columns.")
+    stop("data must be an S^2 sample with three columns.", call. = FALSE)
   }
-  normalize_unit_matrix(data, "data", common_radius = common_radius)
+  data
 }
 # Scale x to unit length, or return e3 if its norm is (nearly) zero
 rotational_unit_vector_fallback <- function(x) {
@@ -160,9 +160,7 @@ prep_rotational_fast <- function(data, theta_hat, control, axial_scores,
       scores <- axial_scores(pmin(pmax(as.numeric(sample %*% mu), -1), 1))
       cbind((sample %*% basis) * scores[, 1L], scores[, -1L])
     },
-    sample_fn = function(n_aux) {
-      normalize_s2_data(sampler(n_aux), common_radius = FALSE)
-    }
+    sample_fn = function(n_aux) normalize_s2_data(sampler(n_aux))
   )
 }
 

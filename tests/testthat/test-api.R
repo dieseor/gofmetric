@@ -21,8 +21,8 @@ test_that("gof_test checks scalar arguments", {
   expect_error(gof_test(NULL, "normal", B = 2.8), "B must be")
   expect_error(gof_test(NULL, "normal", n_cores = 0), "n_cores must be")
   expect_error(gof_test(NULL, "normal", alpha = 1), "alpha must be")
-  expect_error(gof_test(NULL, "vmf_fixed_kappa", kappa = 0),
-               "strictly positive")
+  expect_error(gof_test(NULL, "vmf_fixed_kappa"), "kappa must be")
+  expect_error(gof_test(NULL, "vmf_fixed_kappa", kappa = 0), "kappa must be")
 })
 
 test_that("gof_test checks control values", {
@@ -53,7 +53,7 @@ test_that("gof_test checks the null hypothesis", {
   v <- rbind(c(1, 0, 0), c(0, 1, 0), c(0, 0, 1), c(.6, .8, 0))
   expect_error(gof_test(v, "vmf", theta = list(mu = c(0, 0, 0, 1), kappa = 3),
                         B = 2L),
-               "incompatible dimension")
+               "mu must be a vector of length 3")
   singular <- list(Sigma = diag(c(1, 1, 0)))
   expect_error(gof_test(cbind(x, x^2, x^3), "mvnormal", fixed = singular, B = 2L),
                "positive definite")
@@ -70,12 +70,12 @@ test_that("gof_test checks that the data fit the model", {
 
 test_that("explicit control options must apply to the requested procedure", {
   expect_error(gof_test(NULL, "vmf", control = list(derivative_mc_size = 100L)),
-               "requires a fast score")
+               "derivative_mc_size does not apply")
   expect_error(gof_test(NULL, "mvnormal", control = list(derivative_grid_size = 17L)),
-               "requires fast directional")
+               "derivative_grid_size does not apply")
   expect_error(gof_test(NULL, "small_circle", control = list(optim_control =
                           list(refit = list(optim = list(maxit = 5L))))),
-               "refit.*requires a route that can refit")
+               "refit requires a bootstrap that can refit")
 })
 
 test_that("a simple null runs the same multiplier bootstrap for any method", {
@@ -92,7 +92,7 @@ test_that("a simple null runs the same multiplier bootstrap for any method", {
   expect_output(print(base), "Bootstrap: simple null (B = 19)", fixed = TRUE)
   # Control options are checked against the procedure actually run
   expect_error(suppressMessages(run(bootstrap = "fast", control = list(
-    derivative_mc_size = 10L))), "requires a fast score")
+    derivative_mc_size = 10L))), "derivative_mc_size does not apply")
 })
 
 test_that("retaining observed profiles or discarding bootstrap statistics preserves inference", {

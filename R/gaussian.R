@@ -80,45 +80,19 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
 }
 
 # Check univariate normal data and return them as a one-column matrix
-normalize_normal_data <- function(data, control = list()) {
-  if (is.matrix(data) || is.data.frame(data)) {
-    if (ncol(as.matrix(data)) != 1L) {
-      stop("Normal data must be a numeric vector or a one-column matrix/data ",
-           "frame.")
-    }
-    data <- as.matrix(data)[, 1]
+normalize_normal_data <- function(data) {
+  if (is.data.frame(data)) data <- as.matrix(data)
+  if (!is.numeric(data) || (is.matrix(data) && ncol(data) != 1L)) {
+    stop("Normal data must be a numeric vector or a one-column matrix/data ",
+         "frame.", call. = FALSE)
   }
-
-  if (!is.numeric(data)) {
-    stop("Normal data must have real numeric coordinates.")
-  }
-  data <- as.numeric(data)
-  if (length(data) == 0) {
-    stop("data cannot be empty.")
-  }
-  if (any(!is.finite(data))) {
-    stop("Normal data must be finite.")
-  }
-
-  matrix(data)
+  normalize_data_matrix(matrix(as.numeric(data)))
 }
-# Check a user-supplied normal parameter list(mu, sigma)
+# Check a normal parameter list(mu, sigma)
 normalize_normal_theta <- function(theta) {
-  if (!is.list(theta)) {
-    stop("Normal theta must be a list with entries mu and sigma.")
-  }
-
-  mu <- as.numeric(theta[["mu"]])
-  sigma <- as.numeric(theta[["sigma"]])
-
-  if (length(mu) != 1L || !is.finite(mu)) {
-    stop("Normal theta requires a finite scalar mu.")
-  }
-  if (length(sigma) != 1L || !is.finite(sigma) || sigma <= 0) {
-    stop("Normal theta requires a strictly positive finite scalar sigma.")
-  }
-
-  list(mu = mu, sigma = sigma)
+  list(mu = check_number_argument(as.numeric(theta[["mu"]]), "mu"),
+       sigma = check_number_argument(as.numeric(theta[["sigma"]]), "sigma",
+                                     lower = 0))
 }
 # Check exactly whether the sample is constant: a rounded weighted mean can
 # leave a nonzero residual on a constant sample
@@ -137,11 +111,8 @@ fit_normal_theta <- function(data, weights = NULL, null, unknown_param) {
   if (unknown_param == "both" && constant_gaussian_sample(data, prob_weights)) {
     stop("Normal sigma must be strictly positive.")
   }
-  fixed <- null$fixed %||% list()
-  mu <- if (unknown_param == "sigma") as.numeric(fixed[["mu"]]) else
-    sum(prob_weights * data)
-  sigma <- if (unknown_param == "mu") fixed[["sigma"]] else
-    sqrt(sum(prob_weights * (data - mu)^2))
+  mu <- as.numeric(null$fixed[["mu"]] %||% sum(prob_weights * data))
+  sigma <- null$fixed[["sigma"]] %||% sqrt(sum(prob_weights * (data - mu)^2))
   normalize_normal_theta(list(mu = mu, sigma = sigma))
 }
 # Compute the observed and auxiliary scores and estimate Vhat for the
@@ -178,19 +149,12 @@ make_normal_spec <- function(unknown_param) {
   )
 }
 
-# Check a user-supplied parameter of N(mu, sigma^2 I)
-normalize_normal_sigma_Id_theta <- function(theta, ambient_dim = NULL) {
-  if (!is.list(theta)) {
-    stop("Normal-sigma-Id theta must be a list containing mu and sigma.")
-  }
-  sigma <- as.numeric(theta[["sigma"]])
-  if (length(sigma) != 1L || !is.finite(sigma) || sigma <= 0) {
-    stop("Normal-sigma-Id sigma must be a strictly positive finite scalar.")
-  }
-  mu <- as.numeric(theta[["mu"]])
+# Check a parameter of N(mu, sigma^2 I)
+normalize_normal_sigma_Id_theta <- function(theta, ambient_dim) {
+  sigma <- check_number_argument(as.numeric(theta[["sigma"]]), "sigma",
+                                 lower = 0)
   base <- normalize_mvnormal_theta(
-    list(mu = mu, Sigma = diag(sigma^2, length(mu))), ambient_dim,
-    "Normal-sigma-Id")
+    list(mu = theta[["mu"]], Sigma = diag(sigma^2, ambient_dim)), ambient_dim)
   c(base, list(sigma = sigma))
 }
 # Express N(mu, sigma^2 I) as a structured Gaussian model with free parameters
@@ -203,24 +167,18 @@ normal_sigma_Id_gaussian <- function(theta) {
 # Return the specified parameter of N(mu, sigma^2 I) (simple null) or fit it by
 # weighted maximum likelihood
 fit_normal_sigma_Id_theta <- function(data, weights = NULL, null, control = list()) {
-  x <- data
   if (null$type == "simple") {
-    return(normalize_normal_sigma_Id_theta(
-      null$theta,
-      ambient_dim = ncol(x)
-    ))
+    return(normalize_normal_sigma_Id_theta(null$theta, ncol(data)))
   }
-  prob_weights <- probability_weights(weights, nrow(x))
-  if (constant_gaussian_sample(x, prob_weights)) {
+  prob_weights <- probability_weights(weights, nrow(data))
+  if (constant_gaussian_sample(data, prob_weights)) {
     stop("Normal-sigma-Id sigma must be strictly positive.")
   }
-  mu_hat <- colSums(x * prob_weights)
-  z <- sweep(x, 2L, mu_hat, FUN = "-")
-  sigma2_hat <- sum(prob_weights * rowSums(z^2)) / ncol(x)
-  normalize_normal_sigma_Id_theta(
-    list(mu = mu_hat, sigma = sqrt(sigma2_hat)),
-    ambient_dim = ncol(x)
-  )
+  mu_hat <- colSums(data * prob_weights)
+  z <- sweep(data, 2L, mu_hat, FUN = "-")
+  sigma2_hat <- sum(prob_weights * rowSums(z^2)) / ncol(data)
+  normalize_normal_sigma_Id_theta(list(mu = mu_hat, sigma = sqrt(sigma2_hat)),
+                                  ncol(data))
 }
 # Build the model spec of N(mu, sigma^2 I)
 make_normal_sigma_Id_spec <- function() {
@@ -236,62 +194,26 @@ make_normal_sigma_Id_spec <- function() {
 }
 
 # Check multivariate normal data and return them as a numeric matrix
-normalize_mvnormal_data <- function(data, control = list()) {
-  data <- as_row_matrix(data)
-
-  if (nrow(data) == 0L || ncol(data) == 0L) {
-    stop("Multivariate normal data must be a non-empty matrix.")
-  }
-
-  if (!is.numeric(data)) {
-    stop("Multivariate normal data must have real numeric coordinates.")
-  }
-  data <- matrix(
-    as.numeric(data),
-    nrow = nrow(data),
-    ncol = ncol(data)
-  )
-
-  if (any(!is.finite(data))) {
-    stop("Multivariate normal data must be finite.")
-  }
-
-  data
-}
-# Check a user-supplied multivariate normal parameter and add the
-# eigendecomposition of Sigma used by the profiles
-normalize_mvnormal_theta <- function(theta, ambient_dim = NULL,
-                                     label = "Multivariate normal") {
-  if (!is.list(theta)) {
-    stop(label, " theta must be a list containing mu and Sigma.")
-  }
-
+normalize_mvnormal_data <- function(data) unname(normalize_data_matrix(data))
+# Check a multivariate normal parameter and add the eigendecomposition of Sigma
+# used by the profiles
+normalize_mvnormal_theta <- function(theta, ambient_dim) {
   mu <- as.numeric(theta[["mu"]])
-  Sigma <- theta[["Sigma"]]
-  ambient_dim <- ambient_dim %||% length(mu)
-
-  if (length(mu) == 0L || any(!is.finite(mu))) {
-    stop(label, " theta requires a finite vector mu.")
+  if (length(mu) != ambient_dim || any(!is.finite(mu))) {
+    stop("The mean mu must be a finite vector of length ", ambient_dim, ".",
+         call. = FALSE)
   }
-  if (length(mu) != ambient_dim) {
-    stop(label, " theta has incompatible dimension.")
+  Sigma <- as.matrix(theta[["Sigma"]] %||% NA)
+  if (any(dim(Sigma) != ambient_dim) || any(!is.finite(Sigma))) {
+    stop("The covariance Sigma must be a finite ", ambient_dim, " x ",
+         ambient_dim, " matrix.", call. = FALSE)
   }
-
-  if (is.null(Sigma)) stop(label, " theta requires Sigma.")
-  Sigma <- as.matrix(Sigma)
-  if (!all(dim(Sigma) == c(ambient_dim, ambient_dim))) {
-    stop(label, " theta requires a square covariance matrix Sigma.")
-  }
-  if (any(!is.finite(Sigma))) {
-    stop(label, " covariance must be finite.")
-  }
-
   Sigma <- 0.5 * (Sigma + t(Sigma))
 
   spectral <- eigen(Sigma, symmetric = TRUE)
   # Relative numerical rank threshold, invariant to a change of scale
   if (min(spectral$values) <= ambient_dim * .Machine$double.eps * spectral$values[1L]) {
-    stop(label, " covariance Sigma must be positive definite.", call. = FALSE)
+    stop("The covariance Sigma must be positive definite.", call. = FALSE)
   }
   list(mu = mu, Sigma = Sigma, ambient_dim = ambient_dim,
        eigenvalues_full = spectral$values, eigenvectors_full = spectral$vectors)
@@ -304,27 +226,23 @@ mvnormal_weighted_covariance <- function(x, prob_weights, center) {
 }
 # Return the specified parameter (simple null) or fit the model (composite
 # null). A fixed mean or covariance comes from null$fixed and is validated here.
-fit_mvnormal_theta <- function(data, weights = NULL, null,
-                               unknown_param,
-                               label = "Multivariate normal") {
+fit_mvnormal_theta <- function(data, weights = NULL, null, unknown_param) {
   if (null$type == "simple") {
-    return(normalize_mvnormal_theta(null$theta, ncol(data), label))
+    return(normalize_mvnormal_theta(null$theta, ncol(data)))
   }
   prob_weights <- probability_weights(weights, nrow(data))
   if (unknown_param == "both" && ncol(data) == 1L &&
       constant_gaussian_sample(data, prob_weights)) {
-    stop(label, " covariance Sigma must be positive definite.", call. = FALSE)
+    stop("The covariance Sigma must be positive definite.", call. = FALSE)
   }
-  fixed <- null$fixed %||% list()
-  mu <- if (unknown_param == "sigma") as.numeric(fixed[["mu"]]) else
-    colSums(data * prob_weights)
-  if (length(mu) != ncol(data) || any(!is.finite(mu))) {
-    stop(label, " fixed mean mu must be a finite vector of length ",
-         ncol(data), ".", call. = FALSE)
+  mu <- as.numeric(null$fixed[["mu"]] %||% colSums(data * prob_weights))
+  if (length(mu) != ncol(data)) {
+    stop("The fixed mean mu must be a vector of length ", ncol(data), ".",
+         call. = FALSE)
   }
-  Sigma <- if (unknown_param == "mu") fixed[["Sigma"]] else
+  Sigma <- null$fixed[["Sigma"]] %||%
     mvnormal_weighted_covariance(data, prob_weights, mu)
-  normalize_mvnormal_theta(list(mu = mu, Sigma = Sigma), ncol(data), label)
+  normalize_mvnormal_theta(list(mu = mu, Sigma = Sigma), ncol(data))
 }
 # Build the model spec of the multivariate normal model
 make_mvnormal_spec <- function(unknown_param = "both") {
@@ -339,30 +257,18 @@ make_mvnormal_spec <- function(unknown_param = "both") {
 
 # Check a parameter of the restricted spiked normal N(theta, I + lambda u u'),
 # with u = theta / |theta|
-normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim = NULL,
+normalize_restricted_spiked_normal_theta <- function(theta, ambient_dim,
                                                      allow_boundary = FALSE) {
-  if (!is.list(theta)) {
-    stop("Restricted-spiked normal theta must be a list containing theta ",
-         "and lambda.")
-  }
+  lambda <- check_number_argument(as.numeric(theta[["lambda"]]), "lambda",
+                                  lower = 0, closed = allow_boundary)
   theta_vector <- as.numeric(theta[["theta"]])
-  lambda <- as.numeric(theta[["lambda"]])
-  if (length(lambda) != 1L || !is.finite(lambda) || lambda < 0 ||
-      (lambda == 0 && !allow_boundary)) {
-    stop("Restricted-spiked normal lambda must be a strictly positive ",
-         "finite scalar.")
-  }
-  radius <- sqrt(sum(theta_vector^2))
-  if (!is.finite(radius) || radius == 0) {
-    stop("Restricted-spiked normal theta must be a finite non-zero vector.")
-  }
-  u <- theta_vector / radius
+  u <- normalize_unit_vector(theta_vector, "theta", ambient_dim)
   # N(theta, I + lambda u u') is a multivariate normal
   base <- normalize_mvnormal_theta(
-    list(mu = theta_vector, Sigma = diag(length(u)) + lambda * tcrossprod(u)),
-    ambient_dim, "Restricted-spiked normal")
+    list(mu = theta_vector, Sigma = diag(ambient_dim) + lambda * tcrossprod(u)),
+    ambient_dim)
   c(list(theta = theta_vector, mu = base$mu, lambda = lambda, u = u,
-         radius = radius), base[-1L])
+         radius = sqrt(sum(theta_vector^2))), base[-1L])
 }
 # Express the model as a structured Gaussian model with free parameters
 # (theta, lambda), using
@@ -446,20 +352,16 @@ restricted_spiked_normal_max_lik <- function(
 # Return the specified restricted spiked normal parameter (simple null) or fit
 # it by weighted maximum likelihood
 fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, control = list()) {
-  x <- data
   if (null$type == "simple") {
-    return(normalize_restricted_spiked_normal_theta(
-      null$theta,
-      ambient_dim = ncol(x)
-    ))
+    return(normalize_restricted_spiked_normal_theta(null$theta, ncol(data)))
   }
-  prob_weights <- probability_weights(weights, nrow(x))
-  xbar <- colSums(x * prob_weights)
-  S <- mvnormal_weighted_covariance(x, prob_weights, xbar)
+  prob_weights <- probability_weights(weights, nrow(data))
+  xbar <- colSums(data * prob_weights)
+  S <- mvnormal_weighted_covariance(data, prob_weights, xbar)
   best <- restricted_spiked_normal_max_lik(xbar = xbar, S = S)
   # A fitted radius below this floating-point threshold stops the fit
   radius_tolerance <- sqrt(.Machine$double.eps) *
-    max(1, sqrt(mean(rowSums(x^2))))
+    max(1, sqrt(mean(rowSums(data^2))))
   if (!is.finite(best$r) || best$r <= radius_tolerance) {
     stop(sprintf(
       paste0(
@@ -473,7 +375,7 @@ fit_restricted_spiked_normal_theta <- function(data, weights = NULL, null, contr
   # its supremum at the excluded boundary lambda = 0, which is allowed there.
   normalize_restricted_spiked_normal_theta(
     list(theta = best$r * best$u, lambda = best$lambda),
-    ambient_dim = ncol(x), allow_boundary = !is.null(weights)
+    ncol(data), allow_boundary = !is.null(weights)
   )
 }
 # Build the model spec of the restricted spiked normal model
