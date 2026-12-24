@@ -27,6 +27,8 @@
 #   fast_multiplier_fallback(theta_hat): reason to refit instead of using the
 #     fast bootstrap, or NULL
 #   refit_from_estimate: TRUE to start the refits from the observed estimate
+#   profiles(thetas, control): profiles of several parameters at once, as a
+#     function of omega, t and the indices of the parameters, one per column
 
 # Run the test: compute the observed statistics, the multiplier bootstrap
 # replicates and the p-values
@@ -117,9 +119,13 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
                              control = control, weights = W,
                              theta_hat = theta_hat)), recursive = FALSE)
     issues <- do.call(rbind, lapply(refits, `[[`, "warnings"))
-    profiles <- prepare_refits(lapply(refits, `[[`, "theta"), spec$profile,
-                               spec$name, control)
-    replicates <- refit_replicates(mass, profiles, profile, spec$name)
+    thetas <- lapply(refits, `[[`, "theta")
+    profiles <- if (is.null(spec$profiles)) {
+      separate_profiles(thetas, spec, control)
+    } else {
+      spec$profiles(thetas, control)
+    }
+    replicates <- refit_replicates(mass, profiles, profile)
   } else if (used == "fast") {
     fast_prep <- spec$fast_multiplier_prepare(data, theta_hat, control)
     condition <- check_fast_vhat(fast_prep$Vhat, "fast multiplier preparation")
@@ -273,23 +279,35 @@ prepare_refits <- function(thetas, prepare, name, control) {
              error = stop_replicate(name, b, "profile preparation"))
   })
 }
+# Null profiles of the refits, evaluated one by one
+separate_profiles <- function(thetas, spec, control) {
+  profiles <- prepare_refits(thetas, spec$profile, spec$name, control)
+  function(omega, t, rows) {
+    matrix(vapply(rows, function(b) {
+      tryCatch(profiles[[b]](omega, t),
+               error = stop_replicate(spec$name, b, "profile evaluation"))
+    }, numeric(length(t))), nrow = length(t))
+  }
+}
 # Replicates of the re-estimated bootstrap at the balls of a center: the null
-# profile changes from `fitted` to the one of each refit. The compiled routine
-# adds the weights in double precision, as cumsum would accumulate in long
-# double.
-refit_replicates <- function(mass, profiles, fitted, name) {
+# profile changes from `fitted` to the one of each refit. Blocks of 100 refits
+# keep the matrices of profiles small. The compiled routine adds the weights in
+# double precision, as cumsum would accumulate in long double.
+refit_replicates <- function(mass, profiles, fitted) {
+  blocks <- split(seq_len(nrow(mass)), ceiling(seq_len(nrow(mass)) / 100))
   one <- matrix(1)
   function(omega, t, nearest, inside) {
     null_profile <- fitted(omega, t)
-    ks <- cvm <- numeric(length(profiles))
-    for (b in seq_along(profiles)) {
-      change <- tryCatch(profiles[[b]](omega, t) - null_profile,
-                         error = stop_replicate(name, b, "profile evaluation"))
-      replicate <- cpp_ball_statistics(mass[b, , drop = FALSE], nearest, inside,
-                                       theta_change = one,
-                                       derivative = matrix(change))
-      ks[b] <- replicate$ks
-      cvm[b] <- replicate$cvm
+    ks <- cvm <- numeric(nrow(mass))
+    for (rows in blocks) {
+      change <- profiles(omega, t, rows) - null_profile
+      for (k in seq_along(rows)) {
+        replicate <- cpp_ball_statistics(mass[rows[k], , drop = FALSE], nearest,
+                                         inside, theta_change = one,
+                                         derivative = change[, k, drop = FALSE])
+        ks[rows[k]] <- replicate$ks
+        cvm[rows[k]] <- replicate$cvm
+      }
     }
     list(ks = ks, cvm = cvm)
   }

@@ -232,8 +232,9 @@ sample_uniform_beta_mixture <- function(
   x
 }
 
-# Evaluate the profiles using Legendre coefficients, with exact probabilities at
-# the poles.
+# Evaluate the profiles using Legendre coefficients. For centers sufficiently
+# close to a pole, approximate the distance profile by the exact profile at that
+# pole.
 uniform_beta_mixture_profile_rows <- function(x, r, theta) {
   out <- legendre_profile_rows(x, r, theta)
   cdf_y <- function(y) {
