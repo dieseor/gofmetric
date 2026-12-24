@@ -35,11 +35,6 @@ rrestricted_spiked_normal <- function(n, theta, lambda) {
   mvtnorm::rmvnorm(n, mean = theta$theta, sigma = theta$Sigma)
 }
 
-# N(mu, sigma^2 I) sample.
-rnormal_sigma_Id <- function(n, mu, sigma) {
-  mvtnorm::rmvnorm(n, mean = mu, sigma = diag(sigma^2, length(mu)))
-}
-
 # Point of H^q at distance chi from the vertex (1, 0, ..., 0), in the direction
 # of angle in the plane of the first two spatial coordinates.
 hyperboloid_point <- function(chi, angle = 0, q = 2L) {
