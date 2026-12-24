@@ -80,9 +80,7 @@ make_gaussian_spec <- function(name, fit_theta, unknown_param,
   list(
     name = name,
     fit_theta = fit_theta,
-    distance = function(data, omega) {
-      cpp_euclidean_distance_matrix(data, matrix(omega, 1L))
-    },
+    distance = cpp_euclidean_distance,
     # Evaluate the null distance profile at a single center
     profile = function(theta, control = list()) {
       g <- gauss(theta)

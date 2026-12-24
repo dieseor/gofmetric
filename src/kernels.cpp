@@ -34,46 +34,43 @@ inline double legendre_next(const int ell, const double x,
 
 }  // namespace
 
-// Euclidean distances between the rows of x and the rows of centers
+// Euclidean distances from the rows of x to omega
 // [[Rcpp::export]]
-Rcpp::NumericMatrix cpp_euclidean_distance_matrix(const Rcpp::NumericMatrix& x,
-                                                  const Rcpp::NumericMatrix& centers) {
-  const int n = x.nrow(), d = x.ncol(), m = centers.nrow();
-  if (centers.ncol() != d) {
-    Rcpp::stop("x and centers have incompatible dimensions.");
+Rcpp::NumericVector cpp_euclidean_distance(const Rcpp::NumericMatrix& x,
+                                           const Rcpp::NumericVector& omega) {
+  const int n = x.nrow(), d = x.ncol();
+  if (omega.size() != d) {
+    Rcpp::stop("x and omega have incompatible dimensions.");
   }
-  Rcpp::NumericMatrix out(n, m);
-  const double tiny = d * std::numeric_limits<double>::min();
-  for (int j = 0; j < m; ++j) {
-    Rcpp::checkUserInterrupt();
-    double* norms = out.begin() + static_cast<R_xlen_t>(j) * n;
-    for (int k = 0; k < d; ++k) {
-      const double center = centers(j, k);
-      const double* column = x.begin() + static_cast<R_xlen_t>(k) * n;
-      for (int i = 0; i < n; ++i) {
-        const double delta = column[i] - center;
-        norms[i] += delta * delta;
-      }
-    }
+  Rcpp::NumericVector out(n);
+  double* norms = out.begin();
+  for (int k = 0; k < d; ++k) {
+    const double center = omega[k];
+    const double* column = &x(0, k);
     for (int i = 0; i < n; ++i) {
-      if (norms[i] > tiny && std::isfinite(norms[i])) {
-        norms[i] = std::sqrt(norms[i]);
-      } else {
-        // Underflow or overflow: rescale by the largest coordinate difference
-        // before squaring.
-        double scale = 0;
+      const double delta = column[i] - center;
+      norms[i] += delta * delta;
+    }
+  }
+  const double tiny = d * std::numeric_limits<double>::min();
+  for (int i = 0; i < n; ++i) {
+    if (norms[i] > tiny && std::isfinite(norms[i])) {
+      norms[i] = std::sqrt(norms[i]);
+    } else {
+      // Underflow or overflow: rescale by the largest coordinate difference
+      // before squaring.
+      double scale = 0;
+      for (int k = 0; k < d; ++k) {
+        scale = std::max(scale, std::abs(x(i, k) - omega[k]));
+      }
+      norms[i] = scale;
+      if (scale > 0 && std::isfinite(scale)) {
+        double sum = 0;
         for (int k = 0; k < d; ++k) {
-          scale = std::max(scale, std::abs(x(i, k) - centers(j, k)));
+          const double ratio = (x(i, k) - omega[k]) / scale;
+          sum += ratio * ratio;
         }
-        norms[i] = scale;
-        if (scale > 0 && std::isfinite(scale)) {
-          double sum = 0;
-          for (int k = 0; k < d; ++k) {
-            const double ratio = (x(i, k) - centers(j, k)) / scale;
-            sum += ratio * ratio;
-          }
-          norms[i] = scale * std::sqrt(sum);
-        }
+        norms[i] = scale * std::sqrt(sum);
       }
     }
   }
