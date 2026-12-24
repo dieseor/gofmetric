@@ -106,49 +106,26 @@ logistic_gaussian_ar1_gaussian <- function(theta) {
        dSigma = lapply(c(rep(0, d), 1), `*`,
                        logistic_gaussian_ar1_covariance_deriv(d, theta$rho)))
 }
-# Weighted moments of the centered ilr coordinates on which the AR(1) profile
-# likelihood depends
-logistic_gaussian_ar1_loglik_moments <- function(
-  centered,
-  probability_weights
-) {
+# Global maximizer in rho of the AR(1) profile likelihood, which depends on the
+# centered ilr coordinates through their weighted moments A, B and C
+fit_logistic_gaussian_ar1_rho <- function(centered, prob_weights) {
   d <- ncol(centered)
-  probability_weights <- probability_weights / sum(probability_weights)
-  list(
-    d = d,
-    A = sum(probability_weights * rowSums(centered^2)),
-    B = sum(probability_weights *
-              rowSums(centered[, -d, drop = FALSE] *
-                        centered[, -1L, drop = FALSE])),
-    C = sum(probability_weights *
-              rowSums(centered[, -c(1L, d), drop = FALSE]^2))
-  )
-}
-# AR(1) profile log-likelihood in rho, up to a constant
-logistic_gaussian_ar1_profile_loglik <- function(rho, moments) {
-  m <- moments
-  -0.5 * ((m$d - 1L) * log1p(-rho^2) +
-            (m$A + rho^2 * m$C - 2 * rho * m$B) / (1 - rho^2))
-}
-# Global maximizer in rho of the AR(1) profile likelihood
-fit_logistic_gaussian_ar1_rho_global <- function(
-  centered,
-  probability_weights
-) {
+  A <- sum(prob_weights * rowSums(centered^2))
+  B <- sum(prob_weights * rowSums(centered[, -d, drop = FALSE] *
+                                    centered[, -1L, drop = FALSE]))
+  C <- sum(prob_weights * rowSums(centered[, -c(1L, d), drop = FALSE]^2))
+  # The stationary points of the profile likelihood are the roots of a cubic
+  # in rho (coefficients in increasing powers for polyroot)
+  roots <- polyroot(c(B, (d - 1L) - (A + C), B, -(d - 1L)))
+  real_roots <- Re(roots[abs(Im(roots)) <= 1e-9 * pmax(1, abs(Re(roots)))])
   # Maximize the profile likelihood over [-0.995, 0.995], allowing boundary
   # solutions.
   rho_bound <- 0.995
-  m <- logistic_gaussian_ar1_loglik_moments(centered, probability_weights)
-  # The stationary points of the profile likelihood are the roots of a cubic
-  # in rho (coefficients in increasing powers for polyroot)
-  roots <- polyroot(c(m$B, (m$d - 1L) - (m$A + m$C), m$B, -(m$d - 1L)))
-  real_roots <- Re(roots[abs(Im(roots)) <= 1e-9 * pmax(1, abs(Re(roots)))])
-  candidates <- unique(c(-rho_bound, real_roots[abs(real_roots) < rho_bound],
-                         rho_bound))
-  objectives <- vapply(candidates,
-                       logistic_gaussian_ar1_profile_loglik,
-                       numeric(1), moments = m)
-  candidates[[which.max(objectives)]]
+  rho <- unique(c(-rho_bound, real_roots[abs(real_roots) < rho_bound],
+                  rho_bound))
+  loglik <- -0.5 * ((d - 1L) * log1p(-rho^2) +
+                      (A + rho^2 * C - 2 * rho * B) / (1 - rho^2))
+  rho[[which.max(loglik)]]
 }
 # Return the specified AR(1) parameter (simple null) or fit it by weighted
 # maximum likelihood
@@ -162,7 +139,7 @@ fit_logistic_gaussian_ar1_theta <- function(data, weights = NULL, null, control 
   prob_weights <- probability_weights(weights, nrow(data))
   # Exact profile MLE: for every fixed rho, the MLE of mu is the weighted mean
   mu_hat <- colSums(data * prob_weights)
-  rho_hat <- fit_logistic_gaussian_ar1_rho_global(
+  rho_hat <- fit_logistic_gaussian_ar1_rho(
     sweep(data, 2L, mu_hat, FUN = "-"), prob_weights)
   normalize_logistic_gaussian_ar1_theta(list(mu_ilr = mu_hat, rho = rho_hat),
                                         ncol(data))

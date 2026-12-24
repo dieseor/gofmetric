@@ -39,8 +39,7 @@ fit_vmf_theta <- function(data, weights = NULL, null,
   }
 
   # Compute the weighted MLE directly, since movMF does not implement it.
-  prob_weights <- normalize_probability_weights(weights)
-  resultant <- colSums(data * prob_weights)
+  resultant <- colSums(data * probability_weights(weights, nrow(data)))
   r_bar <- sqrt(sum(resultant^2))
 
   if (r_bar <= 1e-12) {

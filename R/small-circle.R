@@ -24,28 +24,6 @@ normalize_small_circle_theta <- function(theta) {
     ambient_dim = 3L
   )
 }
-# Return the specified small-circle parameter (simple null) or fit it by
-# weighted maximum likelihood
-fit_small_circle_theta <- function(
-  data,
-  weights = NULL,
-  null,
-  control = list()
-) {
-  if (null$type == "simple") {
-    return(normalize_small_circle_theta(null$theta))
-  }
-
-  fit <- small_circle_mle_weighted(
-    x = data,
-    weights = weights,
-    control = control
-  )
-
-  warn_bootstrap_optim(fit$opt,
-                       if (is.null(weights)) "Observed small-circle fit")
-  list(mu = fit$mu, kappa = fit$kappa, nu = fit$nu, ambient_dim = 3L)
-}
 # Build the model spec of the small-circle model on S^2
 make_small_circle_spec <- function(distance_type) {
   make_rotational_spec(
@@ -119,18 +97,19 @@ sample_small_circle <- function(n, mu, kappa, nu) {
   z <- small_circle_axial_quantile(runif(n), kappa, nu)
   rotational_s2_points(z, runif(n, min = 0, max = 2 * pi), mu)
 }
-# Fit the small-circle model by weighted maximum likelihood
-small_circle_mle_weighted <- function(
-  x,
-  weights = NULL,
-  control = list()
-) {
-  prob_weights <- probability_weights(weights, nrow(x))
+# Return the specified small-circle parameter (simple null) or fit it by
+# weighted maximum likelihood (composite null)
+fit_small_circle_theta <- function(data, weights = NULL, null,
+                                   control = list()) {
+  if (null$type == "simple") {
+    return(normalize_small_circle_theta(null$theta))
+  }
+  prob_weights <- probability_weights(weights, nrow(data))
 
   start <- if (is.null(control$theta_start)) {
     # Start from the direction of least weighted variance.
-    xbar <- colSums(x * prob_weights)
-    eig <- eigen(crossprod(sweep(x, 1, sqrt(prob_weights), "*")) -
+    xbar <- colSums(data * prob_weights)
+    eig <- eigen(crossprod(sweep(data, 1, sqrt(prob_weights), "*")) -
                    tcrossprod(xbar), symmetric = TRUE)
     mu0 <- eig$vectors[, which.min(eig$values)]
     c(small_circle_canonicalize_theta(mu0, sum(mu0 * xbar)),
@@ -150,7 +129,7 @@ small_circle_mle_weighted <- function(
   objective <- penalized(function(par) {
     theta <- unpack(par)
     theta$kappa * sum(prob_weights *
-                        (as.numeric(x %*% theta$mu) - theta$nu)^2) +
+                        (as.numeric(data %*% theta$mu) - theta$nu)^2) +
       small_circle_log_normalizing_constant(theta$kappa, theta$nu)
   })
 
@@ -162,15 +141,11 @@ small_circle_mle_weighted <- function(
     method = "BFGS",
     control = control[["optim"]] %||% list(maxit = 500L, reltol = 1e-10)
   )
+  warn_bootstrap_optim(opt, if (is.null(weights)) "Observed small-circle fit")
   theta <- unpack(opt$par)
   canonical <- small_circle_canonicalize_theta(theta$mu, theta$nu)
-
-  list(
-    mu = canonical$mu,
-    kappa = theta$kappa,
-    nu = canonical$nu,
-    opt = opt
-  )
+  list(mu = canonical$mu, kappa = theta$kappa, nu = canonical$nu,
+       ambient_dim = 3L)
 }
 
 # Compute the Legendre coefficients for distance profile evaluation.

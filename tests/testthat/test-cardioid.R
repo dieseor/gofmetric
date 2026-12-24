@@ -28,7 +28,7 @@ test_that("cardioid rho domain depends on the parity of k", {
 test_that("weighted C2 MLE can select the negative rho branch", {
   set.seed(923)
   x <- sample_cardioid(n = 500L, mu = c(0, 0, 1), rho = -0.6, k = 2)
-  fit <- cardioid_mle_weighted(x, k = 2)
+  fit <- fit_cardioid_theta(x, null = list(type = "composite"), k = 2)
 
   expect_lt(fit$rho, 0)
 })
@@ -134,10 +134,11 @@ test_that("cardioid density and fitting accommodate rounded unit products", {
   x <- rbind(u, .8 * u + .6 * a, .8 * u - .6 * a, .8 * u + .6 * b,
              .8 * u - .6 * b, .5 * u + sqrt(.75) * a, .5 * u - sqrt(.75) * a)
   # L-BFGS-B can stop at rho = 1 with a nonzero code on this symmetric sample.
-  fit <- suppressWarnings(fit_cardioid_theta(x, 2L, null = list(type = "composite")))
+  fit <- suppressWarnings(fit_cardioid_theta(x, null = list(type = "composite"),
+                                             k = 2L))
   expect_true(is.finite(fit$convergence))
   x[7L, ] <- .59 * u - sqrt(1 - .59^2) * a
-  expect_no_warning(fit <- fit_cardioid_theta(x, 2L,
-                                              null = list(type = "composite")))
+  expect_no_warning(fit <- fit_cardioid_theta(x, null = list(type = "composite"),
+                                              k = 2L))
   expect_true(is.finite(fit$convergence))
 })

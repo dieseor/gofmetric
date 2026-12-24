@@ -6,18 +6,13 @@
     lhs
   }
 }
-# Scale the weights to sum to one
-normalize_probability_weights <- function(weights) {
-  weights <- as.numeric(weights)
-  weights / sum(weights)
-}
 # Probability weights of a fit: uniform for the observed fit (NULL weights),
 # the normalized multiplier weights for a refit
 probability_weights <- function(weights, n) {
   if (is.null(weights)) {
     rep.int(1 / n, n)
   } else {
-    normalize_probability_weights(weights)
+    weights / sum(weights)
   }
 }
 

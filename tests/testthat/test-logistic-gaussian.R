@@ -46,21 +46,17 @@ test_that("AR(1) fast bootstrap runs in smoke size", {
               result$inference$cvm$p_value <= 1)
 })
 
-test_that("AR(1) scalar profile likelihood equals the matrix likelihood", {
+test_that("AR(1) fit maximizes the normal likelihood in rho", {
   set.seed(701)
   for (d in c(2L, 5L)) {
-    rho <- if (d == 2L) -0.7 else 0.5
-    z <- matrix(rnorm(80 * d), 80)
-    centered <- sweep(z, 2L, colMeans(z), FUN = "-")
-    weights <- rep(1 / nrow(z), nrow(z))
-    moments <- logistic_gaussian_ar1_loglik_moments(centered, weights)
-    Sigma <- logistic_gaussian_ar1_covariance(d, rho)
-    matrix_value <- -0.5 * (
-      as.numeric(determinant(Sigma, logarithm = TRUE)$modulus) +
-        mean(rowSums((centered %*% solve(Sigma)) * centered))
-    )
-    expect_equal(logistic_gaussian_ar1_profile_loglik(rho, moments),
-                 matrix_value, tolerance = 1e-11)
+    z <- mvtnorm::rmvnorm(80, sigma = logistic_gaussian_ar1_covariance(d, -.7))
+    fit <- fit_logistic_gaussian_ar1_theta(z, null = list(type = "composite"))
+    loglik <- function(rho) {
+      gaussian_mean_loglik(z, list(
+        mu = fit$mu_ilr, Sigma = logistic_gaussian_ar1_covariance(d, rho)))
+    }
+    best <- optimize(loglik, c(-.995, .995), maximum = TRUE, tol = 1e-8)
+    expect_equal(fit$rho, best$maximum, tolerance = 1e-6)
   }
 })
 

@@ -13,24 +13,29 @@ normalize_cardioid_theta <- function(theta, k) {
     k = k
   )
 }
-# Fit the cardioid model by weighted maximum likelihood
-cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
+# Return the specified cardioid parameter (simple null) or fit the model by
+# weighted maximum likelihood (composite null)
+fit_cardioid_theta <- function(data, weights = NULL, null, control = list(),
+                               k) {
+  if (null$type == "simple") {
+    return(normalize_cardioid_theta(null$theta, k))
+  }
   p <- 3L
   # L-BFGS-B can step past a bound by rounding
   clamp_rho <- function(rho) min(max(rho, cardioid_rho_lower(k)), 1)
   scaled_weights <- if (is.null(weights)) {
-    rep.int(1, nrow(X))
+    rep.int(1, nrow(data))
   } else {
-    as.numeric(weights) / mean(as.numeric(weights))
+    weights / mean(weights)
   }
 
   # Start from control$theta_start, or else from the moment estimator for k = 2
   # and the mean resultant otherwise.
   if (is.null(control$theta_start) && k != 2L) {
     resultant <- if (is.null(weights)) {
-      colMeans(X)
+      colMeans(data)
     } else {
-      colSums(X * normalize_probability_weights(weights))
+      colSums(data * probability_weights(weights, nrow(data)))
     }
     resultant_norm <- sqrt(sum(resultant^2))
     zero <- resultant_norm <= 1e-12
@@ -41,7 +46,7 @@ cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
       normalize_cardioid_theta(control$theta_start, k)
     } else {
       # Select the direction whose eigenvalue differs most from the others.
-      eig <- eigen(crossprod(X, X * (scaled_weights / sum(scaled_weights))),
+      eig <- eigen(crossprod(data, data * (scaled_weights / sum(scaled_weights))),
                    symmetric = TRUE)
       values <- eig$values
       index <- if (abs(values[[1L]] - mean(values[-1L])) >=
@@ -58,7 +63,7 @@ cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
     if (!is.finite(mu_norm) || mu_norm <= 0) {
       return(Inf)
     }
-    -sum(scaled_weights * cardioid_log_density(X, par[-1L] / mu_norm,
+    -sum(scaled_weights * cardioid_log_density(data, par[-1L] / mu_norm,
                                                clamp_rho(par[[1L]]), k))
   })
 
@@ -74,24 +79,9 @@ cardioid_mle_weighted <- function(X, k, weights = NULL, control = list()) {
   list(
     mu = opt$par[-1L] / sqrt(sum(opt$par[-1L]^2)),
     rho = clamp_rho(opt$par[[1L]]),
-    k = as.integer(k),
+    k = k,
     convergence = opt$convergence
   )
-}
-# Return the specified cardioid parameter (simple null) or fit the model
-# (composite null)
-fit_cardioid_theta <- function(
-  data,
-  k,
-  weights = NULL,
-  null,
-  control = list()
-) {
-  if (null$type == "simple") {
-    return(normalize_cardioid_theta(null$theta, k))
-  }
-
-  cardioid_mle_weighted(data, k, weights, control)
 }
 # Build the model spec of the cardioid model of order k on S^2
 make_cardioid_spec <- function(k, distance_type) {
@@ -100,9 +90,7 @@ make_cardioid_spec <- function(k, distance_type) {
 
   make_rotational_spec(
     sprintf("cardioid_k%d", k), distance_type,
-    fit_theta = function(data, weights = NULL, null, control = list()) {
-      fit_cardioid_theta(data, k, weights, null, control)
-    },
+    fit_theta = function(...) fit_cardioid_theta(..., k = k),
     # The Legendre series of the density only has the terms of orders 0 and k
     coefficients = function(theta, control) c(1, numeric(k - 1L), theta$rho),
     # With rho = 0 the model is uniform and mu is not identifiable

@@ -15,8 +15,7 @@ test_that("weighted vMF estimator satisfies the resultant equation", {
     control = list()
   )
 
-  prob_weights <- normalize_probability_weights(weights)
-  resultant <- colSums(x * prob_weights)
+  resultant <- colSums(x * weights / sum(weights))
   r_bar <- sqrt(sum(resultant^2))
 
   expect_equal(A_q(theta_hat$kappa, q = 2), r_bar, tolerance = 1e-8)
