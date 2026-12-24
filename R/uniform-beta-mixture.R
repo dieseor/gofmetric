@@ -33,8 +33,7 @@ make_uniform_beta_mixture_spec <- function(distance_type) {
         "uniform_beta_mixture_shape_nonregular"
       }
     },
-    # Scores in the tangent coordinates of mu, in the logit of the weight and in
-    # the log shapes
+    # Scores in the tangent coordinates of mu and in (weight, alpha, beta)
     fast_multiplier_prepare = function(data, theta_hat, control) {
       weight <- theta_hat$weight_uniform
       alpha <- theta_hat$alpha
@@ -44,9 +43,8 @@ make_uniform_beta_mixture_spec <- function(distance_type) {
         prob_beta <- mixture_component_probability(
           log1p(-weight) + dbeta(y, alpha, beta, log = TRUE), log(weight))
         cbind(0.5 * prob_beta * ((alpha - 1) / y - (beta - 1) / (1 - y)),
-              1 - prob_beta - weight,
-              beta_shape_scores(y, prob_beta, alpha, beta) %*%
-                diag(c(alpha, beta)))
+              (1 - prob_beta - weight) / (weight * (1 - weight)),
+              beta_shape_scores(y, prob_beta, alpha, beta))
       }, function(n) {
         sample_uniform_beta_mixture(n, theta_hat$mu, weight, alpha, beta)
       })
