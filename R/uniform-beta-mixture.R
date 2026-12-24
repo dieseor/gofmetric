@@ -24,7 +24,7 @@ fit_uniform_beta_mixture_theta <- function(
 make_uniform_beta_mixture_spec <- function(distance_type) {
   make_rotational_spec(
     "uniform_beta_mixture", distance_type, fit_uniform_beta_mixture_theta,
-    uniform_beta_mixture_legendre_coefs, uniform_beta_mixture_profile_rows,
+    uniform_beta_mixture_legendre_coefs, uniform_beta_mixture_pole_profile,
     # Refits start from the observed estimate.
     refit_from_estimate = TRUE,
     # The model is not regular when a beta shape is at most 1
@@ -231,21 +231,15 @@ sample_uniform_beta_mixture <- function(
   x
 }
 
-# Evaluate the profiles using Legendre coefficients. For centers sufficiently
-# close to a pole, approximate the distance profile by the exact profile at that
-# pole.
-uniform_beta_mixture_profile_rows <- function(x, r, theta) {
-  out <- legendre_profile_rows(x, r, theta)
+# Exact profile at the pole mu (r = 1) or at the opposite one (r = -1), given
+# the thresholds x of the projection
+uniform_beta_mixture_pole_profile <- function(x, r, theta) {
   cdf_y <- function(y) {
     y <- pmin(pmax(y, 0), 1)
     w <- theta$weight_uniform
     pmin(pmax(w * y + (1 - w) * pbeta(y, theta$alpha, theta$beta), 0), 1)
   }
-  pole <- abs(r - 1) <= 1e-12
-  out[pole, ] <- 1 - cdf_y((x[pole, , drop = FALSE] + 1) / 2)
-  pole <- abs(r + 1) <= 1e-12
-  out[pole, ] <- cdf_y((1 - x[pole, , drop = FALSE]) / 2)
-  out
+  if (r > 0) 1 - cdf_y((x + 1) / 2) else cdf_y((1 - x) / 2)
 }
 # Compute the Legendre coefficients for distance profile evaluation.
 uniform_beta_mixture_legendre_coefs <- function(theta, control) {

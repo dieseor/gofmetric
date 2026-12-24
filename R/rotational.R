@@ -99,27 +99,34 @@ rotational_s2_points <- function(z, phi, mu) {
     tcrossprod(sin(phi), basis[, 2L])
   tcrossprod(z, mu) + tangent * sqrt(pmax(0, 1 - z^2))
 }
-# Probability that the projection omega'X exceeds each threshold in x
-legendre_profile_rows <- function(x, r, theta) {
-  1 - cpp_legendre_projection_cdf(x, r, theta$coefficients)
+# CDFs of omega'X at the thresholds x for several parameters, one per column,
+# from r = omega'mu and the Legendre coefficients of the densities of mu'X
+legendre_projection_cdf <- function(x, r, coefs) {
+  cpp_legendre_cdf(x, coefs * t(cpp_legendre_matrix(r, nrow(coefs) - 1L)))
 }
 # Build the model spec shared by the rotationally symmetric models on S^2.
+# `coefficients` gives the Legendre coefficients of the density of mu'X and
+# `pole_profile`, if available, the exact profile at a pole.
 make_rotational_spec <- function(name, distance_type, fit_theta, coefficients,
-                                 profile_rows = legendre_profile_rows, ...) {
+                                 pole_profile = NULL, ...) {
   diameter <- sphere_diameter(distance_type)
   name <- paste(name, distance_type, sep = "_")
-  # Evaluate the distance profile from the projected distribution, with the
-  # Legendre coefficients of the density of mu'X
-  profile <- function(theta, control = list()) {
-    theta$coefficients <- coefficients(theta, control)
-    function(omega, t) {
-      # Exact profile values at the extreme distances
-      out <- as.numeric(t >= diameter)
-      active <- t > 0 & t < diameter
-      if (!any(active)) return(out)
-      x <- sphere_distance_to_dot_threshold(t[active], distance_type)
-      out[active] <- profile_rows(matrix(x, nrow = 1L), sum(omega * theta$mu),
-                                  theta)
+  # Distance profiles of several parameters, one per column, from the projected
+  # distributions
+  joint_profiles <- function(thetas, coefs) {
+    mu <- vapply(thetas, `[[`, numeric(3L), "mu")
+    coefs <- do.call(cbind, coefs)
+    function(omega, t, rows = seq_along(thetas)) {
+      r <- drop(omega %*% mu[, rows, drop = FALSE])
+      x <- sphere_distance_to_dot_threshold(pmin(t, diameter), distance_type)
+      out <- 1 - legendre_projection_cdf(x, r, coefs[, rows, drop = FALSE])
+      # For centers sufficiently close to a pole, approximate the distance
+      # profile by the exact profile at that pole
+      if (!is.null(pole_profile)) {
+        for (k in which(abs(r) >= 1 - 1e-12)) {
+          out[, k] <- pole_profile(x, r[k], thetas[[rows[k]]])
+        }
+      }
       out
     }
   }
@@ -129,29 +136,13 @@ make_rotational_spec <- function(name, distance_type, fit_theta, coefficients,
     distance = function(data, omega) {
       sphere_distance(data, omega, distance_type)
     },
-    profile = profile,
-    # Profiles of several parameters at once. They share the integrals of the
-    # Legendre polynomials up to each threshold: (2 l + 1) P_l is the derivative
-    # of P_{l + 1} - P_{l - 1}
+    profile = function(theta, control = list()) {
+      joint <- joint_profiles(list(theta), list(coefficients(theta, control)))
+      function(omega, t) drop(joint(omega, t))
+    },
     profiles = function(thetas, control = list()) {
-      mu <- vapply(thetas, `[[`, numeric(3L), "mu")
-      coefs <- do.call(cbind, prepare_refits(thetas, coefficients, name, control))
-      coefs <- coefs[-1L, , drop = FALSE]
-      l <- seq_len(nrow(coefs))
-      function(omega, t, rows = seq_along(thetas)) {
-        r <- drop(omega %*% mu[, rows, drop = FALSE])
-        x <- sphere_distance_to_dot_threshold(pmin(t, diameter), distance_type)
-        P <- cpp_legendre_matrix(x, length(l) + 1L)
-        at_mu <- t(cpp_legendre_matrix(r, length(l))[, -1L, drop = FALSE])
-        weights <- coefs[, rows, drop = FALSE] * at_mu / (4 * l + 2)
-        cdf <- (x + 1) / 2 + (P[, l + 2L] - P[, l]) %*% weights
-        out <- 1 - pmin(pmax(cdf, 0), 1)
-        # Close to a pole, the model may use the exact profile at that pole
-        for (k in which(abs(r) >= 1 - 1e-12)) {
-          out[, k] <- profile(thetas[[rows[k]]], control)(omega, t)
-        }
-        out
-      }
+      joint_profiles(thetas,
+                     prepare_refits(thetas, coefficients, name, control))
     },
     normalize_data = normalize_s2_data,
     ...

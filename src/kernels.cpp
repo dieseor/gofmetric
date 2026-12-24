@@ -1,5 +1,4 @@
 #include <Rcpp.h>
-#include <Rmath.h>
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -31,32 +30,6 @@ inline double legendre_next(const int ell, const double x,
   return (static_cast<double>(2 * ell + 1) * x * p_current -
           static_cast<double>(ell) * p_previous) /
     static_cast<double>(ell + 1);
-}
-
-// Legendre polynomials P_0(x), ..., P_l_max(x)
-inline void legendre_values(const double x, const int l_max, double* out) {
-  out[0] = 1.0;
-  if (l_max >= 1) out[1] = x;
-  for (int ell = 1; ell < l_max; ++ell) {
-    out[ell + 1] = legendre_next(ell, x, out[ell], out[ell - 1]);
-  }
-}
-
-// Evaluate the projected CDF from the Legendre coefficients.
-inline double legendre_projection_cdf(const double x,
-                                      const double* coefficient_r,
-                                      const int l_max) {
-  double cdf = (x + 1.0) / 2.0;
-  double p_previous = 1.0;
-  double p_current = x;
-  for (int ell = 1; ell <= l_max; ++ell) {
-    const double p_next = legendre_next(ell, x, p_current, p_previous);
-    cdf += coefficient_r[ell] * (p_next - p_previous) /
-      (2.0 * static_cast<double>(2 * ell + 1));
-    p_previous = p_current;
-    p_current = p_next;
-  }
-  return clip_probability(cdf);
 }
 
 }  // namespace
@@ -109,50 +82,51 @@ Rcpp::NumericMatrix cpp_euclidean_distance_matrix(const Rcpp::NumericMatrix& x,
 
 // Legendre polynomials P_0, ..., P_l_max at each x, one row per x
 // [[Rcpp::export]]
-Rcpp::NumericMatrix cpp_legendre_matrix(Rcpp::NumericVector x,
-                                           const int l_max) {
+Rcpp::NumericMatrix cpp_legendre_matrix(const Rcpp::NumericVector& x,
+                                        const int l_max) {
   if (l_max < 0) {
     Rcpp::stop("l_max must be a nonnegative integer.");
   }
   const int n = x.size();
   Rcpp::NumericMatrix out(n, l_max + 1);
-  std::vector<double> values(static_cast<std::size_t>(l_max + 1));
   for (int i = 0; i < n; ++i) {
-    legendre_values(clip_unit(x[i]), l_max, values.data());
-    for (int ell = 0; ell <= l_max; ++ell) {
-      out(i, ell) = values[static_cast<std::size_t>(ell)];
+    const double z = clip_unit(x[i]);
+    out(i, 0) = 1.0;
+    if (l_max >= 1) out(i, 1) = z;
+    for (int ell = 1; ell < l_max; ++ell) {
+      out(i, ell + 1) = legendre_next(ell, z, out(i, ell), out(i, ell - 1));
     }
   }
   return out;
 }
 
-// Evaluate the projected CDF at multiple thresholds and centers using Legendre
-// coefficients.
+// CDFs at the thresholds x of the densities sum_ell coefs(ell, k) P_ell / 2 on
+// [-1, 1], where coefs(0, k) = 1. The integral of (2 ell + 1) P_ell up to x is
+// P_{ell + 1}(x) - P_{ell - 1}(x).
 // [[Rcpp::export]]
-Rcpp::NumericMatrix cpp_legendre_projection_cdf(
-    Rcpp::NumericMatrix x,
-    Rcpp::NumericVector r,
-    Rcpp::NumericVector coefficients) {
-  const int n_rows = x.nrow();
-  const int n_cols = x.ncol();
-  const int l_max = coefficients.size() - 1;
-  if (l_max < 0) Rcpp::stop("coefficients must not be empty.");
-  if (r.size() != n_rows) {
-    Rcpp::stop("r must have one value per row of x.");
-  }
-  Rcpp::NumericMatrix out(n_rows, n_cols);
-  std::vector<double> coefficient_r(static_cast<std::size_t>(l_max + 1));
-  for (int row = 0; row < n_rows; ++row) {
-    legendre_values(clip_unit(r[row]), l_max, coefficient_r.data());
-    for (int ell = 0; ell <= l_max; ++ell) {
-      coefficient_r[static_cast<std::size_t>(ell)] *= coefficients[ell];
+Rcpp::NumericMatrix cpp_legendre_cdf(const Rcpp::NumericVector& x,
+                                     const Rcpp::NumericMatrix& coefs) {
+  const int n = x.size(), m = coefs.ncol(), l_max = coefs.nrow() - 1;
+  const double* threshold = x.begin();
+  Rcpp::NumericMatrix cdf(n, m);
+  for (int k = 0; k < m; ++k) cdf(Rcpp::_, k) = (x + 1.0) / 2.0;
+  std::vector<double> previous(n, 1.0), current(threshold, threshold + n);
+  std::vector<double> next(n), integral(n);
+  for (int ell = 1; ell <= l_max; ++ell) {
+    for (int i = 0; i < n; ++i) {
+      next[i] = legendre_next(ell, threshold[i], current[i], previous[i]);
+      integral[i] = (next[i] - previous[i]) / (2 * ell + 1);
     }
-    for (int col = 0; col < n_cols; ++col) {
-      out(row, col) = legendre_projection_cdf(clip_unit(x(row, col)),
-                                              coefficient_r.data(), l_max);
+    for (int k = 0; k < m; ++k) {
+      const double weight = coefs(ell, k) / 2.0;
+      double* column = &cdf(0, k);
+      for (int i = 0; i < n; ++i) column[i] += weight * integral[i];
     }
+    previous.swap(current);
+    current.swap(next);
   }
-  return out;
+  std::transform(cdf.begin(), cdf.end(), cdf.begin(), clip_probability);
+  return cdf;
 }
 
 // Maximum and sum of squares of each bootstrap replicate over the balls with a
@@ -192,80 +166,4 @@ Rcpp::List cpp_ball_statistics(const Rcpp::NumericMatrix& mass,
     }
   }
   return Rcpp::List::create(Rcpp::Named("ks") = ks, Rcpp::Named("cvm") = cvm);
-}
-
-// Evaluate the spherical time mixture profiles by integrating the conditional
-// spatial probabilities over time. Each time node only needs the Legendre
-// recurrence at the radii where its conditional probability is not zero or one.
-// [[Rcpp::export]]
-Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(
-    Rcpp::NumericMatrix radii,
-    Rcpp::NumericVector rho,
-    Rcpp::NumericVector center_s,
-    Rcpp::NumericVector time_nodes,
-    Rcpp::NumericVector time_weights,
-    Rcpp::NumericMatrix coefficients) {
-  const int n_rows = radii.nrow();
-  const int n_cols = radii.ncol();
-  const int n_time = time_nodes.size();
-  const int l_max = coefficients.ncol() - 1;
-  if (l_max < 0) Rcpp::stop("coefficients must not be empty.");
-  const std::size_t n_coefficients = static_cast<std::size_t>(l_max + 1);
-
-  // Work space of a row (radii sorted by the R caller)
-  std::vector<double> row_radii(static_cast<std::size_t>(n_cols));
-  std::vector<double> active_sum(static_cast<std::size_t>(n_cols));
-  std::vector<double> suffix_events(static_cast<std::size_t>(n_cols + 1));
-  std::vector<double> rho_legendre(n_coefficients);
-  std::vector<double> coefficient_rho(n_coefficients);
-  Rcpp::NumericMatrix out(n_rows, n_cols);
-
-  for (int row = 0; row < n_rows; ++row) {
-    for (int col = 0; col < n_cols; ++col) {
-      row_radii[static_cast<std::size_t>(col)] = radii(row, col);
-    }
-    std::fill(active_sum.begin(), active_sum.end(), 0.0);
-    std::fill(suffix_events.begin(), suffix_events.end(), 0.0);
-    legendre_values(clip_unit(rho[row]), l_max, rho_legendre.data());
-
-    for (int node = 0; node < n_time; ++node) {
-      const double quadrature_weight = time_weights[node];
-      if (quadrature_weight == 0.0) {
-        continue;
-      }
-      const double delta = std::abs(center_s[row] - time_nodes[node]);
-      const std::ptrdiff_t active_begin = std::upper_bound(
-        row_radii.begin(), row_radii.end(), delta / 2.0) - row_radii.begin();
-      const std::ptrdiff_t active_end = std::lower_bound(
-        row_radii.begin(), row_radii.end(), (1.0 + delta) / 2.0) -
-        row_radii.begin();
-
-      // Probability one from active_end on
-      suffix_events[static_cast<std::size_t>(active_end)] += quadrature_weight;
-
-      if (active_begin >= active_end) {
-        continue;
-      }
-      for (int ell = 1; ell <= l_max; ++ell) {
-        coefficient_rho[static_cast<std::size_t>(ell)] =
-          coefficients(node, ell) * rho_legendre[static_cast<std::size_t>(ell)];
-      }
-      for (std::ptrdiff_t col = active_begin; col < active_end; ++col) {
-        const double spherical_fraction =
-          2.0 * row_radii[static_cast<std::size_t>(col)] - delta;
-        const double x = std::cos(M_PI * spherical_fraction);
-        active_sum[static_cast<std::size_t>(col)] += quadrature_weight *
-          (1.0 - legendre_projection_cdf(x, coefficient_rho.data(), l_max));
-      }
-    }
-
-    double suffix_weight = 0.0;
-    for (int col = 0; col < n_cols; ++col) {
-      suffix_weight += suffix_events[static_cast<std::size_t>(col)];
-      out(row, col) = clip_probability(
-        active_sum[static_cast<std::size_t>(col)] + suffix_weight);
-    }
-  }
-
-  return out;
 }

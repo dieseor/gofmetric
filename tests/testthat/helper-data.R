@@ -6,36 +6,15 @@ ivech <- function(values, q) {
   out
 }
 
-# R reference for cpp_legendre_projection_cdf: CDF of omega'X at the
-# thresholds in each row of x_matrix, with one r = omega'mu per row, from the
-# Legendre coefficients of the density of mu'X
-legendre_projection_cdf_r <- function(x_matrix, r, coefficients) {
-  x_matrix <- pmin(pmax(as.matrix(x_matrix), -1), 1)
-  l_max <- length(coefficients) - 1L
-  p_r <- cpp_legendre_matrix(as.numeric(r), l_max = l_max)
-  p_x <- cpp_legendre_matrix(as.numeric(x_matrix), l_max = l_max + 1L)
-  out <- (x_matrix + 1) / 2
-  for (ell in seq_len(l_max)) {
-    out <- out + (p_x[, ell + 2L] - p_x[, ell]) / (2 * (2 * ell + 1)) *
-      (coefficients[[ell + 1L]] * p_r[, ell + 1L])
-  }
-  pmin(pmax(out, 0), 1)
-}
-
-# R reference for the compiled joint (sphere-time) profile: sums the weighted
-# small-circle CDFs over the temporal quadrature nodes.
-spherical_time_profile_block_r <- function(radii, rho, center_s, time_nodes,
-                                           time_weights, coefficients) {
-  radii <- as.matrix(radii)
-  rho <- pmin(pmax(rho, -1), 1)
-  out <- matrix(0, nrow(radii), ncol(radii))
-  for (q in seq_along(time_nodes)) {
-    sphere_radius <- pi * pmin(
-      pmax(2 * radii - abs(center_s - time_nodes[q]), 0), 1)
-    cdf <- legendre_projection_cdf_r(cos(sphere_radius), rho,
-                                     coefficients[q, ])
-    out <- out + time_weights[q] * (1 - cdf)
-  }
+# R reference for legendre_projection_cdf(): CDFs of omega'X at the thresholds x,
+# with one r = omega'mu per column, from the Legendre coefficients of the
+# densities of mu'X in the columns of coefs
+legendre_projection_cdf_r <- function(x, r, coefs) {
+  l <- seq_len(nrow(coefs) - 1L)
+  p_r <- cpp_legendre_matrix(r, length(l))
+  p_x <- cpp_legendre_matrix(x, length(l) + 1L)
+  weights <- (coefs * t(p_r))[-1L, , drop = FALSE] / (2 * (2 * l + 1))
+  out <- (x + 1) / 2 + (p_x[, l + 2L] - p_x[, l]) %*% weights
   pmin(pmax(out, 0), 1)
 }
 

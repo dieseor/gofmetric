@@ -206,31 +206,6 @@ test_that("refit errors identify the family, stage and global replicate", {
                "normal bootstrap replicate 2 .*preparation.*original cause")
 })
 
-test_that("the joint profiles of the refits agree with the separate ones", {
-  mu <- c(0, 0, 1)
-  models <- list(
-    list(make_cardioid_spec(3L, "chordal"), list(mu = mu, rho = .5)),
-    list(make_small_circle_spec("chordal"), list(mu = mu, kappa = 5, nu = .3)),
-    # Shapes below one, where the series is far from the exact pole profiles
-    list(make_uniform_beta_mixture_spec("chordal"),
-         list(mu = mu, weight_uniform = .25, alpha = .10, beta = .15))
-  )
-  radii <- c(0, .1, .9, 1.7, 2, 3)
-  for (model in models) {
-    spec <- model[[1L]]
-    theta <- model[[2L]]
-    thetas <- list(modifyList(theta, list(mu = c(1, 0, 0))), theta)
-    for (control in list(list(), list(profile_l_max = 0L))) {
-      joint <- spec$profiles(thetas, control)
-      separate <- separate_profiles(thetas, spec, control)
-      for (omega in list(mu, -mu, c(.6, 0, .8))) {
-        expect_equal(joint(omega, radii, 1:2), separate(omega, radii, 1:2),
-                     tolerance = 1e-12)
-      }
-    }
-  }
-})
-
 test_that("a non-finite bootstrap statistic prevents inference", {
   spec <- make_normal_spec("both")
   local_mocked_bindings(

@@ -23,27 +23,26 @@ BEGIN_RCPP
 END_RCPP
 }
 // cpp_legendre_matrix
-Rcpp::NumericMatrix cpp_legendre_matrix(Rcpp::NumericVector x, const int l_max);
+Rcpp::NumericMatrix cpp_legendre_matrix(const Rcpp::NumericVector& x, const int l_max);
 RcppExport SEXP _gofmetric_cpp_legendre_matrix(SEXP xSEXP, SEXP l_maxSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type x(xSEXP);
     Rcpp::traits::input_parameter< const int >::type l_max(l_maxSEXP);
     rcpp_result_gen = Rcpp::wrap(cpp_legendre_matrix(x, l_max));
     return rcpp_result_gen;
 END_RCPP
 }
-// cpp_legendre_projection_cdf
-Rcpp::NumericMatrix cpp_legendre_projection_cdf(Rcpp::NumericMatrix x, Rcpp::NumericVector r, Rcpp::NumericVector coefficients);
-RcppExport SEXP _gofmetric_cpp_legendre_projection_cdf(SEXP xSEXP, SEXP rSEXP, SEXP coefficientsSEXP) {
+// cpp_legendre_cdf
+Rcpp::NumericMatrix cpp_legendre_cdf(const Rcpp::NumericVector& x, const Rcpp::NumericMatrix& coefs);
+RcppExport SEXP _gofmetric_cpp_legendre_cdf(SEXP xSEXP, SEXP coefsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type x(xSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type r(rSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type coefficients(coefficientsSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_legendre_projection_cdf(x, r, coefficients));
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type coefs(coefsSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_legendre_cdf(x, coefs));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -62,29 +61,12 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// cpp_spherical_time_profile_block_sorted
-Rcpp::NumericMatrix cpp_spherical_time_profile_block_sorted(Rcpp::NumericMatrix radii, Rcpp::NumericVector rho, Rcpp::NumericVector center_s, Rcpp::NumericVector time_nodes, Rcpp::NumericVector time_weights, Rcpp::NumericMatrix coefficients);
-RcppExport SEXP _gofmetric_cpp_spherical_time_profile_block_sorted(SEXP radiiSEXP, SEXP rhoSEXP, SEXP center_sSEXP, SEXP time_nodesSEXP, SEXP time_weightsSEXP, SEXP coefficientsSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type radii(radiiSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type rho(rhoSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type center_s(center_sSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type time_nodes(time_nodesSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type time_weights(time_weightsSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type coefficients(coefficientsSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_spherical_time_profile_block_sorted(radii, rho, center_s, time_nodes, time_weights, coefficients));
-    return rcpp_result_gen;
-END_RCPP
-}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_gofmetric_cpp_euclidean_distance_matrix", (DL_FUNC) &_gofmetric_cpp_euclidean_distance_matrix, 2},
     {"_gofmetric_cpp_legendre_matrix", (DL_FUNC) &_gofmetric_cpp_legendre_matrix, 2},
-    {"_gofmetric_cpp_legendre_projection_cdf", (DL_FUNC) &_gofmetric_cpp_legendre_projection_cdf, 3},
+    {"_gofmetric_cpp_legendre_cdf", (DL_FUNC) &_gofmetric_cpp_legendre_cdf, 2},
     {"_gofmetric_cpp_ball_statistics", (DL_FUNC) &_gofmetric_cpp_ball_statistics, 5},
-    {"_gofmetric_cpp_spherical_time_profile_block_sorted", (DL_FUNC) &_gofmetric_cpp_spherical_time_profile_block_sorted, 6},
     {NULL, NULL, 0}
 };
 

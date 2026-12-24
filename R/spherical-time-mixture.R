@@ -41,9 +41,15 @@ spherical_time_profile <- function(theta, control) {
     quad_n = as.integer(control$profile_quad_n %||% 400L)
   )
   function(omega, t) {
-    drop(cpp_spherical_time_profile_block_sorted(
-      matrix(t, 1L), omega[3L], omega[4L], quadrature$nodes, quadrature$weights,
-      coefficients))
+    profile <- 0
+    for (j in seq_along(quadrature$nodes)) {
+      # Spatial radius left by the difference of times, as a fraction of pi
+      radius <- pmin(pmax(2 * t - abs(omega[4L] - quadrature$nodes[j]), 0), 1)
+      cdf <- legendre_projection_cdf(cos(pi * radius), omega[3L],
+                                     coefficients[, j, drop = FALSE])
+      profile <- profile + quadrature$weights[j] * (1 - cdf)
+    }
+    pmin(drop(profile), 1)
   }
 }
 # Compute the observed and auxiliary scores of the spherical time mixture for
@@ -128,12 +134,12 @@ spherical_time_temporal_quadrature <- function(beta, n_nodes) {
   )
 }
 # Legendre coefficients of the conditional densities of x3 at the times
-# time_nodes, one row per time
+# time_nodes, one column per time
 spherical_time_conditional_legendre_coefs <- function(gamma, time_nodes, l_max,
                                                       quad_n) {
   nu <- spherical_time_spatial_nu(time_nodes, gamma)
   log_norm <- log(2) + small_circle_log_normalizing_constant(gamma$kappa, nu)
-  coefficients <- t(legendre_coefficients(function(z) {
+  coefficients <- legendre_coefficients(function(z) {
     north_log_density <- sweep(
       -gamma$kappa * outer(z, nu, FUN = "-")^2, 2L, log_norm, FUN = "-"
     )
@@ -141,8 +147,8 @@ spherical_time_conditional_legendre_coefs <- function(gamma, time_nodes, l_max,
       -gamma$kappa * outer(-z, nu, FUN = "-")^2, 2L, log_norm, FUN = "-"
     )
     exp(north_log_density) + exp(south_log_density)
-  }, as.integer(l_max), as.integer(quad_n)))
-  coefficients[, 1L] <- 1
+  }, as.integer(l_max), as.integer(quad_n))
+  coefficients[1L, ] <- 1
   coefficients
 }
 # Fit the two-beta mixture of the times by maximum likelihood

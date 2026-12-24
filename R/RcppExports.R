@@ -9,15 +9,11 @@ cpp_legendre_matrix <- function(x, l_max) {
     .Call(`_gofmetric_cpp_legendre_matrix`, x, l_max)
 }
 
-cpp_legendre_projection_cdf <- function(x, r, coefficients) {
-    .Call(`_gofmetric_cpp_legendre_projection_cdf`, x, r, coefficients)
+cpp_legendre_cdf <- function(x, coefs) {
+    .Call(`_gofmetric_cpp_legendre_cdf`, x, coefs)
 }
 
 cpp_ball_statistics <- function(mass, nearest, inside, theta_change, derivative) {
     .Call(`_gofmetric_cpp_ball_statistics`, mass, nearest, inside, theta_change, derivative)
-}
-
-cpp_spherical_time_profile_block_sorted <- function(radii, rho, center_s, time_nodes, time_weights, coefficients) {
-    .Call(`_gofmetric_cpp_spherical_time_profile_block_sorted`, radii, rho, center_s, time_nodes, time_weights, coefficients)
 }
 
