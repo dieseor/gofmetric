@@ -120,7 +120,7 @@ test_that("a Gaussian fit requires positive dispersion in its free directions", 
   }
   expect_error(refit(1:3, "normal"), "replicate 1 .*positive")
   expect_error(refit(x, "mvnormal"), "replicate 1 .*positive definite")
-  expect_error(refit(logistic_gaussian_ilr_to_simplex(x), "logistic_gaussian"),
+  expect_error(refit((1 + diag(3)) / 4, "logistic_gaussian"),
                "replicate 1 .*positive definite")
   expect_silent(refit(x, "mvnormal", fixed = list(Sigma = diag(2))))
   expect_silent(gof_test(x[1:2, ], "normal_sigma_Id", B = 1, bootstrap = "reestimated"))

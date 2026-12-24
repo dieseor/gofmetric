@@ -51,17 +51,6 @@ logistic_gaussian_ilr_matrix <- function(data, control = list()) {
   clr_matrix <- log_simplex - rowMeans(log_simplex)
   clr_matrix %*% logistic_gaussian_ilr_basis(ncol(simplex))
 }
-# Map ilr coordinates back to the simplex, to simulate compositions
-logistic_gaussian_ilr_to_simplex <- function(z) {
-  z <- as_row_matrix(z)
-  basis <- logistic_gaussian_ilr_basis(ncol(z) + 1L)
-  clr_matrix <- z %*% t(basis)
-  # Softmax of the clr rows, shifted by their maxima to avoid overflow
-  row_max <- do.call(pmax.int, lapply(seq_len(ncol(clr_matrix)),
-                                      function(j) clr_matrix[, j]))
-  exp_shifted <- exp(sweep(clr_matrix, 1L, row_max, FUN = "-"))
-  exp_shifted / rowSums(exp_shifted)
-}
 # Check a logistic Gaussian parameter: in ilr coordinates, the model is
 # multivariate normal
 normalize_logistic_gaussian_theta <- function(theta, ilr_dim = NULL) {

@@ -1,17 +1,6 @@
-test_that("logistic Gaussian ilr transform is invertible", {
-  x3 <- rbind(
-    c(0.2, 0.3, 0.5),
-    c(0.5, 0.2, 0.3),
-    c(0.25, 0.35, 0.40)
-  )
-  z3 <- logistic_gaussian_ilr_matrix(x3)
-  x3_back <- logistic_gaussian_ilr_to_simplex(z3)
-  expect_equal(x3_back, x3, tolerance = 1e-12)
-})
-
 test_that("the logistic Gaussian test is the normal test of the ilr coordinates", {
-  x <- logistic_gaussian_ilr_to_simplex(cbind(c(-2, -1, 0, 1, 3, 0.5),
-                                              c(1, 0, -1, 2, 0.4, -0.3)))
+  set.seed(1)
+  x <- prop.table(matrix(rexp(18), 6), 1)
   for (method in c("fast", "reestimated")) {
     expect_identical(
       gof_test(x, "logistic_gaussian", bootstrap = method, B = 9, seed = 1)$inference,
@@ -41,15 +30,10 @@ test_that("AR(1) covariance and its derivative agree with the model", {
   expect_equal(analytic, numeric, tolerance = 1e-7)
 })
 
-ar1_sample <- function(n, d, rho) {
-  z <- mvtnorm::rmvnorm(n, numeric(d), logistic_gaussian_ar1_covariance(d, rho))
-  logistic_gaussian_ilr_to_simplex(z)
-}
-
 test_that("AR(1) fast bootstrap runs in smoke size", {
   set.seed(640)
 
-  x <- ar1_sample(25, 2, .4)
+  x <- prop.table(matrix(rexp(75), 25), 1)
 
   result <- gof_test(x, "logistic_gaussian_ar1", B = 5, seed = 123,
                      control = list(derivative_mc_size = 100,
@@ -66,8 +50,7 @@ test_that("AR(1) scalar profile likelihood equals the matrix likelihood", {
   set.seed(701)
   for (d in c(2L, 5L)) {
     rho <- if (d == 2L) -0.7 else 0.5
-    x <- ar1_sample(80, d, .5)
-    z <- logistic_gaussian_ilr_matrix(x)
+    z <- matrix(rnorm(80 * d), 80)
     centered <- sweep(z, 2L, colMeans(z), FUN = "-")
     weights <- rep(1 / nrow(z), nrow(z))
     moments <- logistic_gaussian_ar1_loglik_moments(centered, weights)
@@ -83,7 +66,7 @@ test_that("AR(1) scalar profile likelihood equals the matrix likelihood", {
 
 test_that("AR(1) weighted MLE is the weighted ilr mean and a score root", {
   set.seed(704)
-  z <- logistic_gaussian_ilr_matrix(ar1_sample(150, 5, .4))
+  z <- mvtnorm::rmvnorm(150, sigma = logistic_gaussian_ar1_covariance(5, .4))
   weights <- rexp(nrow(z))
   fit <- fit_logistic_gaussian_ar1_theta(z, weights = weights,
                                          null = list(type = "composite"))
