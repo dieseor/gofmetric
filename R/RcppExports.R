@@ -13,7 +13,7 @@ cpp_legendre_cdf <- function(x, coefs) {
     .Call(`_gofmetric_cpp_legendre_cdf`, x, coefs)
 }
 
-cpp_ball_statistics <- function(mass, nearest, inside, theta_change, derivative) {
-    .Call(`_gofmetric_cpp_ball_statistics`, mass, nearest, inside, theta_change, derivative)
+cpp_ball_statistics <- function(weight_diff, nearest, inside, theta_change, derivative) {
+    .Call(`_gofmetric_cpp_ball_statistics`, weight_diff, nearest, inside, theta_change, derivative)
 }
 

@@ -126,31 +126,29 @@ Rcpp::NumericMatrix cpp_legendre_cdf(const Rcpp::NumericVector& x,
   return cdf;
 }
 
-// Maximum and sum of squares of each bootstrap replicate over the balls with a
-// common center. The process is the mass inside ball j minus the change of the
-// null profile, theta_change %*% derivative[j, ]. `nearest` sorts the
-// observations by their distance to the center and inside[j] counts those in
-// ball j.
+// Compute the maximum absolute value and sum of squares of each bootstrap
+// process at a given center
 // [[Rcpp::export]]
-Rcpp::List cpp_ball_statistics(const Rcpp::NumericMatrix& mass,
+Rcpp::List cpp_ball_statistics(const Rcpp::NumericMatrix& weight_diff,
                                const Rcpp::IntegerVector& nearest,
                                const Rcpp::IntegerVector& inside,
                                const Rcpp::NumericMatrix& theta_change,
                                const Rcpp::NumericMatrix& derivative) {
   // The R caller builds all matrices with matching dimensions and orders
-  const int B = mass.nrow(), n = mass.ncol(), p = theta_change.ncol();
+  const int B = weight_diff.nrow(), n = weight_diff.ncol(),
+            p = theta_change.ncol();
   Rcpp::NumericVector ks(B), cvm(B);
-  std::vector<double> ball_mass(B, 0.0), process(B);
+  std::vector<double> ball_weight_diff(B, 0.0), process(B);
   int added = 0;
   for (int j = 0; j < n; ++j) {
-    // Evaluate the empirical distance profile using the bootstrap weights:
-    // expand the ball up to its radius, with all the observations tied there
+    // Accumulate the weight differences in each ball in double precision for
+    // reproducibility
     while (added < inside[j]) {
-      const double* column = &mass(0, nearest[added++] - 1);
-      for (int b = 0; b < B; ++b) ball_mass[b] += column[b];
+      const double* column = &weight_diff(0, nearest[added++] - 1);
+      for (int b = 0; b < B; ++b) ball_weight_diff[b] += column[b];
     }
     // Subtract the correction for parameter estimation
-    process = ball_mass;
+    process = ball_weight_diff;
     for (int k = 0; k < p; ++k) {
       const double* column = &theta_change(0, k);
       const double slope = derivative(j, k);

@@ -47,17 +47,17 @@ BEGIN_RCPP
 END_RCPP
 }
 // cpp_ball_statistics
-Rcpp::List cpp_ball_statistics(const Rcpp::NumericMatrix& mass, const Rcpp::IntegerVector& nearest, const Rcpp::IntegerVector& inside, const Rcpp::NumericMatrix& theta_change, const Rcpp::NumericMatrix& derivative);
-RcppExport SEXP _gofmetric_cpp_ball_statistics(SEXP massSEXP, SEXP nearestSEXP, SEXP insideSEXP, SEXP theta_changeSEXP, SEXP derivativeSEXP) {
+Rcpp::List cpp_ball_statistics(const Rcpp::NumericMatrix& weight_diff, const Rcpp::IntegerVector& nearest, const Rcpp::IntegerVector& inside, const Rcpp::NumericMatrix& theta_change, const Rcpp::NumericMatrix& derivative);
+RcppExport SEXP _gofmetric_cpp_ball_statistics(SEXP weight_diffSEXP, SEXP nearestSEXP, SEXP insideSEXP, SEXP theta_changeSEXP, SEXP derivativeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type mass(massSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type weight_diff(weight_diffSEXP);
     Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type nearest(nearestSEXP);
     Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type inside(insideSEXP);
     Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type theta_change(theta_changeSEXP);
     Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type derivative(derivativeSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_ball_statistics(mass, nearest, inside, theta_change, derivative));
+    rcpp_result_gen = Rcpp::wrap(cpp_ball_statistics(weight_diff, nearest, inside, theta_change, derivative));
     return rcpp_result_gen;
 END_RCPP
 }

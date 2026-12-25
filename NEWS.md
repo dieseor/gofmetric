@@ -2,6 +2,8 @@
 
 * The tests are faster and need much less memory with large samples.
 * The fast bootstrap of h0 = "normal" now works with data of any scale.
+* Renamed mu_ilr and Sigma_ilr to mu and Sigma, respectively, in the logistic
+  Gaussian models.
 
 # gofmetric 1.0.0
 

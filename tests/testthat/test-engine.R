@@ -100,9 +100,9 @@ test_that("the fast score Vhat is the auxiliary score outer product", {
 
 # Direct R version of the compiled kernel: mass of each ball, with all the
 # observations tied at its radius, minus the change of the null profile
-ball_statistics_reference <- function(mass, nearest, inside, theta_change,
-                                      derivative) {
-  process <- t(apply(mass[, nearest], 1, cumsum))[, inside] -
+ball_statistics_reference <- function(weight_diff, nearest, inside,
+                                      theta_change, derivative) {
+  process <- t(apply(weight_diff[, nearest], 1, cumsum))[, inside] -
     theta_change %*% t(derivative)
   list(ks = apply(abs(process), 1, max), cvm = rowSums(process^2))
 }
@@ -111,10 +111,10 @@ test_that("the compiled kernel matches the R reference with ties and extreme wei
   set.seed(20260812L)
   n <- 17L
   B <- 13L
-  mass <- matrix(rexp(B * n) - 1, B)
-  mass[1L, ] <- seq(-1e8, 1e8, length.out = n)
-  mass[2L, ] <- rep(c(1e-8, -1e-8), length.out = n)
-  case <- list(mass = mass, nearest = sample.int(n),
+  weight_diff <- matrix(rexp(B * n) - 1, B)
+  weight_diff[1L, ] <- seq(-1e8, 1e8, length.out = n)
+  weight_diff[2L, ] <- rep(c(1e-8, -1e-8), length.out = n)
+  case <- list(weight_diff = weight_diff, nearest = sample.int(n),
                inside = rep(c(3L, 6L, 9L, 12L, 15L, 17L), c(3, 3, 3, 3, 3, 2)),
                theta_change = matrix(rnorm(B * 4L), B),
                derivative = matrix(rnorm(n * 4L), n))

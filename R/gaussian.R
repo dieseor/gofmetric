@@ -1,7 +1,4 @@
-# Influence functions of the estimators of the unknown parameters of
-# N(mu, Sigma), one row per centered observation z: z for mu and
-# z_i z_j - S_ij, i >= j, with S = Sigma, for Sigma. With Sigma^{-1} z in place
-# of z, S = Sigma^{-1} and variance_factor = 1 / 2, they are the scores.
+# Compute the influence functions or scores of the unknown Gaussian parameters
 gaussian_moments <- function(z, S, unknown_param, variance_factor = 1) {
   if (unknown_param == "mu") return(z)
   index <- which(lower.tri(S, diag = TRUE), arr.ind = TRUE)

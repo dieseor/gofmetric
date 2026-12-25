@@ -1,35 +1,3 @@
-# Distance-profile tests calibrated by multiplier bootstrap.
-#
-# Each observation is the center of n balls, whose radii are its distances to
-# the sample. The engine goes over the centers and evaluates, at the balls of
-# each one, the observed process and all its bootstrap replicates:
-#   sqrt(n) {F_n(t) - F_theta_hat(t)} and
-#   sqrt(n) (mean / sd) {F_n^*(t) - F_n(t) - C(t)},
-# where mean and sd are those of the multipliers and C(t) is the change of the
-# null profile in the replicate: zero under a simple null, F_theta^*(t) -
-# F_theta_hat(t) if the model is fitted again, and its first-order approximation
-# in the fast bootstrap.
-#
-# Each model is a list with its name and these functions:
-#   normalize_data(data): checked data, one observation per row
-#   fit_theta(data, weights, null, control): specified parameter (simple null)
-#     or fitted model (composite null, optionally weighted)
-#   distance(data, omega): distances from the observations to omega
-#   profile(theta, control): null distance profile, as a function of the center
-#     omega and its sorted radii t
-#   fast_multiplier_prepare(data, theta_hat, control): score rows S_obs and
-#     positive information Vhat (-V in the paper's notation), plus either the
-#     auxiliary sample and its scores Psi_aux (score Monte Carlo) or the profile
-#     derivative, a function of omega and t. If it supplies influence rows
-#     instead of scores, they already incorporate the inverse information and
-#     there is no Vhat
-# and, optionally:
-#   fast_multiplier_fallback(theta_hat): reason to refit instead of using the
-#     fast bootstrap, or NULL
-#   refit_from_estimate: TRUE to start the refits from the observed estimate
-#   profiles(thetas, control): profiles of several parameters at once, as a
-#     function of omega, t and the indices of the parameters, one per column
-
 # Run the test: compute the observed statistics, the multiplier bootstrap
 # replicates and the p-values
 multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
@@ -104,11 +72,10 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   }
   W <- W / means
   scale_factor <- multiplier$mean / multiplier$sd
-  # Masses of P_n^* - P_n
-  mass <- (W - 1) / n
+  # Difference between the bootstrap and empirical weights
+  weight_diff <- (W - 1) / n
 
-  # Replicates at the balls of a center, from one fit (fast) or one per
-  # replicate (re-estimated). A simple null has no estimated parameters.
+  # Prepare the bootstrap replicates
   fast_prep <- issues <- condition <- NULL
   if (used == "reestimated") {
     control$theta_start <- if (isTRUE(spec$refit_from_estimate)) theta_hat
@@ -125,21 +92,21 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
     } else {
       spec$profiles(thetas, control)
     }
-    replicates <- refit_replicates(mass, profiles)
+    replicates <- refit_replicates(weight_diff, profiles)
   } else if (used == "fast") {
     fast_prep <- spec$fast_multiplier_prepare(data, theta_hat, control)
-    # Influence rows have no Vhat: it would be the identity
+    # Skip the conditioning check when the influence functions are supplied
     condition <- if (is.null(fast_prep$Vhat)) 1 else
       check_fast_vhat(fast_prep$Vhat)
-    replicates <- fast_replicates(mass, fast_prep, spec$distance)
+    replicates <- fast_replicates(weight_diff, fast_prep, spec$distance)
   } else {
     no_change <- list(theta = matrix(0, B, 0L), derivative = matrix(0, n, 0L))
     replicates <- function(omega, t, nearest, inside, null_profile) {
-      cpp_ball_statistics(mass, nearest, inside, no_change$theta,
+      cpp_ball_statistics(weight_diff, nearest, inside, no_change$theta,
                           no_change$derivative)
     }
   }
-  # From here on, only the masses are needed
+  # Discard the original bootstrap weights to free memory
   rm(W)
 
   ## Statistics
@@ -218,8 +185,8 @@ split_blocks <- function(size) {
   split(seq_len(size), ceiling(seq_len(size) / ceiling(size / 200)))
 }
 
-# Evaluate the observed process and its replicates at the balls centered at the
-# observations `rows`. Return the maximum and sum of squares of each process.
+# Compute the maximum absolute value and sum of squares of the observed and
+# bootstrap processes for a block of centers
 run_center_block <- function(rows, state) {
   data <- state$data
   n <- nrow(data)
@@ -232,7 +199,7 @@ run_center_block <- function(rows, state) {
     radii <- state$distance(data, omega)
     nearest <- order(radii)
     radii <- radii[nearest]
-    # Observations in each ball, including all those tied at its radius
+    # Count the observations in each ball
     inside <- findInterval(radii, radii)
     null_profile <- state$profile(omega, radii)
     process <- inside / n - null_profile
@@ -240,7 +207,7 @@ run_center_block <- function(rows, state) {
     ks <- pmax(ks, c(max(abs(process)), replicates$ks))
     cvm <- cvm + c(sum(process^2), replicates$cvm)
     if (state$keep_profiles) {
-      # Back from the sorted to the original order of the row
+      # Restore the original order of the row
       empirical[match(i, rows), nearest] <- inside / n
       theoretical[match(i, rows), nearest] <- null_profile
     }
@@ -249,12 +216,12 @@ run_center_block <- function(rows, state) {
        theoretical_profile = theoretical)
 }
 
-# Refit the model in the replicates `rows`, collecting the warnings
+# Refit the model for a block of bootstrap replicates
 run_refit_block <- function(rows, state) {
   spec <- state$spec
   lapply(rows, function(b) {
     weights <- state$weights[b, ]
-    # The zero measure keeps the observed estimate
+    # Keep the observed estimate if all bootstrap weights are zero
     if (!any(weights > 0)) return(list(theta = state$theta_hat))
     messages <- character()
     theta <- withCallingHandlers(
@@ -293,20 +260,19 @@ separate_profiles <- function(thetas, spec, control) {
     }, numeric(length(t))), nrow = length(t))
   }
 }
-# Replicates of the re-estimated bootstrap at the balls of a center: the null
-# profile changes from `null_profile` to the one of each refit. Blocks of 100
-# refits keep the matrices of profiles small. The compiled routine adds the
-# weights in double precision, as cumsum would accumulate in long double.
-refit_replicates <- function(mass, profiles) {
-  blocks <- split(seq_len(nrow(mass)), ceiling(seq_len(nrow(mass)) / 100))
+# Compute the re-estimated bootstrap replicates at a given center
+refit_replicates <- function(weight_diff, profiles) {
+  # Process refits in blocks of 100 to keep the profile matrices small
+  blocks <- split(seq_len(nrow(weight_diff)),
+                  ceiling(seq_len(nrow(weight_diff)) / 100))
   one <- matrix(1)
   function(omega, t, nearest, inside, null_profile) {
-    ks <- cvm <- numeric(nrow(mass))
+    ks <- cvm <- numeric(nrow(weight_diff))
     for (rows in blocks) {
       change <- profiles(omega, t, rows) - null_profile
       for (k in seq_along(rows)) {
-        replicate <- cpp_ball_statistics(mass[rows[k], , drop = FALSE], nearest,
-                                         inside, theta_change = one,
+        replicate <- cpp_ball_statistics(weight_diff[rows[k], , drop = FALSE],
+                                         nearest, inside, theta_change = one,
                                          derivative = change[, k, drop = FALSE])
         ks[rows[k]] <- replicate$ks
         cvm[rows[k]] <- replicate$cvm

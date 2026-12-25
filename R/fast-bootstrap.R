@@ -1,23 +1,21 @@
 # Fast multiplier bootstrap for composite null hypotheses. Account for
 # parameter estimation without refitting the model in each bootstrap replicate.
 
-# Replicates of the fast bootstrap at the balls of a center. The null profile
-# changes by the change of the parameters, linear in the scores, times the
-# derivative of the profile.
-fast_replicates <- function(mass, fast_prep, distance) {
-  theta_change <- mass %*% fast_prep$S_obs
+# Compute the fast bootstrap replicates at a given center
+fast_replicates <- function(weight_diff, fast_prep, distance) {
+  theta_change <- weight_diff %*% fast_prep$S_obs
+  # Vhat estimates -V in the paper's notation
   if (!is.null(fast_prep$Vhat)) {
     theta_change <- theta_change %*% solve(fast_prep$Vhat)
   }
   derivative <- fast_prep$derivative %||%
     score_derivative(fast_prep$aux_sample, fast_prep$Psi_aux, distance)
   function(omega, t, nearest, inside, null_profile) {
-    cpp_ball_statistics(mass, nearest, inside, theta_change,
+    cpp_ball_statistics(weight_diff, nearest, inside, theta_change,
                         derivative(omega, t))
   }
 }
-# Monte Carlo estimate of the profile derivative: the mean over the auxiliary
-# sample of the scores inside the ball
+# Estimate the profile derivative by Monte Carlo using the auxiliary scores
 score_derivative <- function(aux_sample, aux_scores, distance) {
   function(omega, t) {
     distances <- distance(aux_sample, omega)

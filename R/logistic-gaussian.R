@@ -82,8 +82,7 @@ logistic_gaussian_ar1_gaussian <- function(theta) {
     dSigma = lapply(c(rep(0, d), 1), `*`,
                     logistic_gaussian_ar1_covariance_deriv(d, theta$rho))))
 }
-# Global maximizer in rho of the AR(1) profile likelihood, which depends on the
-# centered ilr coordinates through their weighted moments A, B and C
+# Find the MLE of rho in the AR(1) model
 fit_logistic_gaussian_ar1_rho <- function(centered, prob_weights) {
   d <- ncol(centered)
   A <- sum(prob_weights * rowSums(centered^2))
@@ -94,8 +93,7 @@ fit_logistic_gaussian_ar1_rho <- function(centered, prob_weights) {
   # in rho (coefficients in increasing powers for polyroot)
   roots <- polyroot(c(B, (d - 1L) - (A + C), B, -(d - 1L)))
   real_roots <- Re(roots[abs(Im(roots)) <= 1e-9 * pmax(1, abs(Re(roots)))])
-  # Maximize the profile likelihood over [-0.995, 0.995], allowing boundary
-  # solutions.
+  # Keep rho away from -1 and 1 for numerical stability
   rho_bound <- 0.995
   rho <- unique(c(-rho_bound, real_roots[abs(real_roots) < rho_bound],
                   rho_bound))
