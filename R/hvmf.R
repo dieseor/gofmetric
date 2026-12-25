@@ -1,26 +1,15 @@
 # Check a user-supplied HvMF parameter and add the canonical parameter
 # xi = kappa mu
 normalize_hvmf_theta <- function(theta, ambient_dim) {
-  if (!is.list(theta)) {
-    stop("HvMF theta must be a list containing mu and kappa.")
-  }
-
-  mu <- theta[["mu"]]
-  kappa <- as.numeric(theta[["kappa"]])
-
   # Scale mu onto the unit hyperboloid, like the data
-  mu_matrix <- normalize_hvmf_hq_data(mu, common_scale = TRUE)
-  if (nrow(mu_matrix) != 1L || ncol(mu_matrix) != ambient_dim) {
+  mu <- normalize_hvmf_hq_data(theta[["mu"]])
+  if (nrow(mu) != 1L || ncol(mu) != ambient_dim) {
     stop("HvMF theta requires one direction matching the data dimension.")
   }
-  mu <- as.numeric(mu_matrix)
-  q <- length(mu) - 1L
-
-  if (length(kappa) != 1L || !is.finite(kappa) || kappa <= 0) {
-    stop("HvMF theta requires a strictly positive finite scalar kappa.")
-  }
-
-  list(xi = kappa * mu, mu = mu, kappa = kappa, q = q)
+  mu <- as.numeric(mu)
+  kappa <- check_number_argument(as.numeric(theta[["kappa"]]), "kappa",
+                                 lower = 0)
+  list(xi = kappa * mu, mu = mu, kappa = kappa, q = length(mu) - 1L)
 }
 # Return the specified HvMF parameter (simple null) or fit it by weighted
 # maximum likelihood
@@ -41,36 +30,29 @@ prep_hvmf_fast <- function(data, theta_hat, control) {
   grid_size <- as.integer(control$derivative_grid_size %||% 4097L)
   list(
     S_obs = S_obs, Vhat = Vhat, vhat_method = "analytic_fisher_information",
-    derivative = function(i, thresholds) {
-      hvmf_profile_and_deriv_xi(
-        omega = data[i, ],
-        xi = xi_hat,
-        t_values = thresholds,
-        grid_size = grid_size
-      )$derivative
+    derivative = function(omega, t) {
+      hvmf_profile_and_deriv_xi(omega, xi_hat, t, grid_size)$derivative
     }
   )
 }
 # Build the model spec of the hyperbolic von Mises-Fisher model on the
 # hyperboloid
 make_hvmf_spec <- function() {
-  new_model_spec(
+  list(
     name = "hvmf_geodesic",
     fit_theta = fit_hvmf_theta,
-    distance_matrix = function(data, omega, control = list()) {
-      t(hvmf_distance_matrix_normalized(omega, data))
-    },
+    distance = hvmf_distance,
     # Evaluate the hyperbolic distance profile at a given center.
-    profile_eval = function(omega, t, theta, control = list()) {
+    profile = function(theta, control = list()) {
       h2 <- theta$q == 2L
-      chi <- acosh(pmax(-hvmf_minkowski_inner_product(theta$mu, omega), 1))
-      hvmf_radial_cdf(as.numeric(t), q = theta$q, kappa = theta$kappa,
-                      chi = chi, rel.tol = if (h2) 1e-6 else 1e-8,
-                      abs.tol = if (h2) 1e-8 else 1e-10)
+      function(omega, t) {
+        chi <- acosh(max(-hvmf_minkowski_inner_product(theta$mu, omega), 1))
+        hvmf_radial_cdf(t, q = theta$q, kappa = theta$kappa, chi = chi,
+                        rel.tol = if (h2) 1e-6 else 1e-8,
+                        abs.tol = if (h2) 1e-8 else 1e-10)
+      }
     },
-    normalize_data = function(data, control) {
-      normalize_hvmf_hq_data(data, common_scale = TRUE)
-    },
+    normalize_data = normalize_hvmf_hq_data,
     fast_multiplier_prepare = prep_hvmf_fast
   )
 }
@@ -100,7 +82,6 @@ hvmf_mle_hq <- function(data, weights = NULL) {
   q <- ncol(data) - 1L
 
   if (is.null(weights)) weights <- rep.int(1, nrow(data))
-  weights <- as.numeric(weights)
   W <- sum(weights)
 
   resultant <- colSums(data * weights)
@@ -142,9 +123,6 @@ hvmf_radial_density <- function(
   kappa,
   chi
 ) {
-  chi <- as.numeric(chi)
-
-  u <- as.numeric(u)
   log_density <- rep.int(-Inf, length(u))
   valid <- is.finite(u) & u > 0 & u < log(.Machine$double.xmax) - 2
   if (any(valid)) {
@@ -200,17 +178,10 @@ hvmf_radial_cdf <- function(
   }, numeric(1))
   pmin(pmax(output, 0), 1)
 }
-# Check hyperboloid data and scale the rows so that <x, x>_M = -1
-normalize_hvmf_hq_data <- function(data, common_scale = FALSE) {
-  data <- as_row_matrix(data)
-
-  if (nrow(data) == 0L || ncol(data) < 3L) {
-    stop("data must be a non-empty n x (q + 1) matrix with q >= 2.")
-  }
-
-  if (!is.numeric(data) || any(!is.finite(data))) {
-    stop("HvMF data must have finite numeric coordinates.")
-  }
+# Check that the data lie on a common hyperboloid and scale the rows so that
+# <x, x>_M = -1
+normalize_hvmf_hq_data <- function(data) {
+  data <- normalize_data_matrix(data, 3L)
   if (any(data[, 1L] <= 0)) {
     stop("HvMF data rows must satisfy x[1] > 0.")
   }
@@ -229,25 +200,21 @@ normalize_hvmf_hq_data <- function(data, common_scale = FALSE) {
   # Also allow relative discrepancies in the input radii.
   tol <- 1e-12 * squared_radii + rounding
   scale_range <- c(max(squared_radii - tol), min(squared_radii + tol))
-  unit <- scale_range[1L] <= 1 && scale_range[2L] >= 1
-  if (common_scale && scale_range[1L] > scale_range[2L]) {
+  if (scale_range[1L] > scale_range[2L]) {
     stop("HvMF observations must lie on a common hyperboloid.", call. = FALSE)
-  } else if (!common_scale && !unit) {
-    stop("HvMF data rows must satisfy <x, x>_M = -1 up to tolerance.")
   }
 
-  if (!unit) data <- data / sqrt(squared_radii)
-  data
+  unit <- scale_range[1L] <= 1 && scale_range[2L] >= 1
+  if (unit) data else data / sqrt(squared_radii)
 }
 # Minkowski inner product -x_1 y_1 + x_2 y_2 + ... + x_{q+1} y_{q+1}
 hvmf_minkowski_inner_product <- function(x, y) {
   -x[[1L]] * y[[1L]] + sum(x[-1L] * y[-1L])
 }
-# Hyperbolic distances between the rows of omega_matrix and of data_matrix
-hvmf_distance_matrix_normalized <- function(omega_matrix, data_matrix) {
-  minkowski_data <- data_matrix
-  minkowski_data[, 1L] <- -minkowski_data[, 1L]
-  acosh(pmax(-(omega_matrix %*% t(minkowski_data)), 1))
+# Hyperbolic distances between the rows of data and omega
+hvmf_distance <- function(data, omega) {
+  omega[1L] <- -omega[1L]
+  acosh(pmax(-drop(data %*% omega), 1))
 }
 
 # Precompute the quantities needed for the scores, Fisher information and

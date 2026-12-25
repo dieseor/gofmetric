@@ -1,12 +1,8 @@
 # Scores of (kappa, nu) for one small-circle component at the axial
 # coordinates s
 small_circle_component_scores <- function(s, kappa, nu) {
-  root_kappa <- sqrt(as.numeric(kappa))
-  # Normalizing constant
-  c_value <- (sqrt(pi) / (2 * root_kappa)) * (
-    small_circle_erf(root_kappa * (1 - nu)) +
-      small_circle_erf(root_kappa * (1 + nu))
-  )
+  # Integral of exp(-kappa (z - nu)^2) over [-1, 1]
+  c_value <- 2 * exp(small_circle_log_normalizing_constant(kappa, nu))
   exp_minus <- exp(-kappa * (1 - nu)^2)
   exp_plus <- exp(-kappa * (1 + nu)^2)
   cbind(1 / (2 * kappa) - ((1 - nu) * exp_minus + (1 + nu) * exp_plus) /
@@ -15,49 +11,14 @@ small_circle_component_scores <- function(s, kappa, nu) {
 }
 # Validate a user-supplied parameter (null$theta or a starting value)
 normalize_small_circle_theta <- function(theta) {
-  if (!is.list(theta)) {
-    stop("Small Circle theta must be a list containing mu, kappa and nu.")
-  }
-
-  mu <- normalize_unit_vector(theta[["mu"]], arg_name = "mu", min_length = 3L)
-  if (length(mu) != 3L) {
-    stop("The Small Circle implementation currently supports only S^2, i.e. ",
-         "mu of length 3.")
-  }
-  kappa <- as.numeric(theta[["kappa"]])
-  if (length(kappa) != 1L || !is.finite(kappa) || kappa < 0) {
-    stop("kappa must be a finite scalar in [0, Inf).")
-  }
-  canonical <- small_circle_canonicalize_theta(mu, theta[["nu"]])
-
+  canonical <- small_circle_canonicalize_theta(theta[["mu"]], theta[["nu"]])
   list(
     mu = canonical$mu,
-    kappa = kappa,
+    kappa = check_number_argument(as.numeric(theta[["kappa"]]), "kappa",
+                                  lower = 0, closed = TRUE),
     nu = canonical$nu,
     ambient_dim = 3L
   )
-}
-# Return the specified small-circle parameter (simple null) or fit it by
-# weighted maximum likelihood
-fit_small_circle_theta <- function(
-  data,
-  weights = NULL,
-  null,
-  control = list()
-) {
-  if (null$type == "simple") {
-    return(normalize_small_circle_theta(null$theta))
-  }
-
-  fit <- small_circle_mle_weighted(
-    x = data,
-    weights = weights,
-    control = control
-  )
-
-  warn_bootstrap_optim(fit$opt,
-                       if (is.null(weights)) "Observed small-circle fit")
-  list(mu = fit$mu, kappa = fit$kappa, nu = fit$nu, ambient_dim = 3L)
 }
 # Build the model spec of the small-circle model on S^2
 make_small_circle_spec <- function(distance_type) {
@@ -65,10 +26,6 @@ make_small_circle_spec <- function(distance_type) {
     "small_circle", distance_type, fit_small_circle_theta,
     coefficients = function(theta, control) {
       small_circle_legendre_coefs(theta$kappa, theta$nu, control)
-    },
-    # Probability that the projection omega'X exceeds each threshold
-    profile_rows = function(x, r, theta) {
-      1 - cpp_legendre_projection_cdf(x, r, theta$coefficients)
     },
     # Scores in the tangent coordinates of mu and in (kappa, nu)
     fast_multiplier_prepare = function(data, theta_hat, control) {
@@ -84,12 +41,8 @@ make_small_circle_spec <- function(distance_type) {
 
 # Ensure a nonnegative nu by reversing mu when necessary.
 small_circle_canonicalize_theta <- function(mu, nu) {
-  mu <- normalize_unit_vector(mu, arg_name = "mu", min_length = 3L)
-  nu <- as.numeric(nu)
-  if (length(nu) != 1L || !is.finite(nu) || abs(nu) >= 1) {
-    stop("nu must be a finite scalar in (-1, 1).")
-  }
-
+  mu <- normalize_unit_vector(mu, "mu", 3L)
+  nu <- check_number_argument(as.numeric(nu), "nu", -1, 1)
   if (nu < 0) {
     mu <- -mu
     nu <- -nu
@@ -140,18 +93,19 @@ sample_small_circle <- function(n, mu, kappa, nu) {
   z <- small_circle_axial_quantile(runif(n), kappa, nu)
   rotational_s2_points(z, runif(n, min = 0, max = 2 * pi), mu)
 }
-# Fit the small-circle model by weighted maximum likelihood
-small_circle_mle_weighted <- function(
-  x,
-  weights = NULL,
-  control = list()
-) {
-  prob_weights <- probability_weights(weights, nrow(x))
+# Return the specified small-circle parameter (simple null) or fit it by
+# weighted maximum likelihood (composite null)
+fit_small_circle_theta <- function(data, weights = NULL, null,
+                                   control = list()) {
+  if (null$type == "simple") {
+    return(normalize_small_circle_theta(null$theta))
+  }
+  prob_weights <- probability_weights(weights, nrow(data))
 
   start <- if (is.null(control$theta_start)) {
     # Start from the direction of least weighted variance.
-    xbar <- colSums(x * prob_weights)
-    eig <- eigen(crossprod(sweep(x, 1, sqrt(prob_weights), "*")) -
+    xbar <- colSums(data * prob_weights)
+    eig <- eigen(crossprod(sweep(data, 1, sqrt(prob_weights), "*")) -
                    tcrossprod(xbar), symmetric = TRUE)
     mu0 <- eig$vectors[, which.min(eig$values)]
     c(small_circle_canonicalize_theta(mu0, sum(mu0 * xbar)),
@@ -171,7 +125,7 @@ small_circle_mle_weighted <- function(
   objective <- penalized(function(par) {
     theta <- unpack(par)
     theta$kappa * sum(prob_weights *
-                        (as.numeric(x %*% theta$mu) - theta$nu)^2) +
+                        (as.numeric(data %*% theta$mu) - theta$nu)^2) +
       small_circle_log_normalizing_constant(theta$kappa, theta$nu)
   })
 
@@ -183,15 +137,11 @@ small_circle_mle_weighted <- function(
     method = "BFGS",
     control = control[["optim"]] %||% list(maxit = 500L, reltol = 1e-10)
   )
+  warn_bootstrap_optim(opt, if (is.null(weights)) "Observed small-circle fit")
   theta <- unpack(opt$par)
   canonical <- small_circle_canonicalize_theta(theta$mu, theta$nu)
-
-  list(
-    mu = canonical$mu,
-    kappa = theta$kappa,
-    nu = canonical$nu,
-    opt = opt
-  )
+  list(mu = canonical$mu, kappa = theta$kappa, nu = canonical$nu,
+       ambient_dim = 3L)
 }
 
 # Compute the Legendre coefficients for distance profile evaluation.

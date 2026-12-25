@@ -70,21 +70,21 @@ estimate_beta_shapes_moments <- function(m, v, lower, upper, precision_max) {
   list(alpha = min(max(m * precision, lower), upper),
        beta = min(max((1 - m) * precision, lower), upper))
 }
-# Scores of the log shapes of a Beta(alpha, beta) mixture component at y, given
-# the probabilities prob of belonging to that component
+# Scores of the shapes of a Beta(alpha, beta) mixture component at y, given the
+# probabilities prob of belonging to that component
 beta_shape_scores <- function(y, prob, alpha, beta) {
-  cbind(alpha * prob * (log(y) - digamma(alpha) + digamma(alpha + beta)),
-        beta * prob * (log1p(-y) - digamma(beta) + digamma(alpha + beta)))
+  cbind(prob * (log(y) - digamma(alpha) + digamma(alpha + beta)),
+        prob * (log1p(-y) - digamma(beta) + digamma(alpha + beta)))
 }
 # Check the data of the rotational S^2 models (cardioid, small circle,
 # uniform-beta mixture, and the spatial part of the time mixture) and return
 # them as unit rows
-normalize_s2_data <- function(data, control = list(), common_radius = TRUE) {
-  data <- as_row_matrix(data)
+normalize_s2_data <- function(data) {
+  data <- normalize_sphere_data(data)
   if (ncol(data) != 3L) {
-    stop("data must be a non-empty S^2 sample with three columns.")
+    stop("data must be an S^2 sample with three columns.", call. = FALSE)
   }
-  normalize_unit_matrix(data, "data", common_radius = common_radius)
+  data
 }
 # Scale x to unit length, or return e3 if its norm is (nearly) zero
 rotational_unit_vector_fallback <- function(x) {
@@ -99,51 +99,54 @@ rotational_s2_points <- function(z, phi, mu) {
     tcrossprod(sin(phi), basis[, 2L])
   tcrossprod(z, mu) + tangent * sqrt(pmax(0, 1 - z^2))
 }
+# CDFs of omega'X at the thresholds x for several parameters, one per column,
+# from r = omega'mu and the Legendre coefficients of the densities of mu'X
+legendre_projection_cdf <- function(x, r, coefs) {
+  cpp_legendre_cdf(x, coefs * t(cpp_legendre_matrix(r, nrow(coefs) - 1L)))
+}
 # Build the model spec shared by the rotationally symmetric models on S^2.
-make_rotational_spec <- function(name, distance_type, fit_theta, profile_rows,
-                                 coefficients = NULL, ...) {
-  # Add the Legendre coefficients to theta when the model uses them
-  prepare <- function(theta, control) {
-    if (!is.null(coefficients)) theta$coefficients <- coefficients(theta, control)
-    theta
-  }
-  spec <- new_model_spec(
-    name = paste(name, distance_type, sep = "_"),
-    fit_theta = fit_theta,
-    distance_matrix = function(data, omega, control = list()) {
-      sphere_distance_matrix_normalized(data, omega, distance_type)
-    },
-    prepare_profile = prepare,
-    # Evaluate the distance profile from the projected distribution.
-    profile_eval = function(omega, t, theta, control = list()) {
-      t <- as.numeric(t)
-      diameter <- sphere_diameter(distance_type)
-      out <- numeric(length(t))
-      out[t >= diameter] <- 1
-      active <- which(t > 0 & t < diameter)
-      if (!length(active)) return(out)
-      x <- sphere_distance_to_dot_threshold(t[active], distance_type)
-      out[active] <- drop(profile_rows(matrix(x, nrow = 1L),
-                                       sum(as.numeric(omega) * theta$mu), theta))
+# `coefficients` gives the Legendre coefficients of the density of mu'X and
+# `pole_profile`, if available, the exact profile at a pole.
+make_rotational_spec <- function(name, distance_type, fit_theta, coefficients,
+                                 pole_profile = NULL, ...) {
+  diameter <- sphere_diameter(distance_type)
+  name <- paste(name, distance_type, sep = "_")
+  # Distance profiles of several parameters, one per column, from the projected
+  # distributions
+  joint_profiles <- function(thetas, coefs) {
+    mu <- vapply(thetas, `[[`, numeric(3L), "mu")
+    coefs <- do.call(cbind, coefs)
+    function(omega, t, rows = seq_along(thetas)) {
+      r <- drop(omega %*% mu[, rows, drop = FALSE])
+      x <- sphere_distance_to_dot_threshold(pmin(t, diameter), distance_type)
+      out <- 1 - legendre_projection_cdf(x, r, coefs[, rows, drop = FALSE])
+      # For centers sufficiently close to a pole, approximate the distance
+      # profile by the exact profile at that pole
+      if (!is.null(pole_profile)) {
+        for (k in which(abs(r) >= 1 - 1e-12)) {
+          out[, k] <- pole_profile(x, r[k], thetas[[rows[k]]])
+        }
+      }
       out
+    }
+  }
+  list(
+    name = name,
+    fit_theta = fit_theta,
+    distance = function(data, omega) {
+      sphere_distance(data, omega, distance_type)
+    },
+    profile = function(theta, control = list()) {
+      joint <- joint_profiles(list(theta), list(coefficients(theta, control)))
+      function(omega, t) drop(joint(omega, t))
+    },
+    profiles = function(thetas, control = list()) {
+      joint_profiles(thetas,
+                     prepare_refits(thetas, coefficients, name, control))
     },
     normalize_data = normalize_s2_data,
     ...
   )
-  if (!is.null(coefficients)) {
-    # Evaluate the null profiles at all sample points from their dot products
-    spec$sample_profile_matrix_eval <- function(data, distance_matrix, theta,
-                                                control = list()) {
-      dot_products <- pmin(pmax(data %*% t(data), -1), 1)
-      out <- profile_rows(dot_products, as.numeric(data %*% theta$mu),
-                          prepare(theta, control))
-      # Exact profile values at the extreme distances
-      out[dot_products >= 1] <- 0
-      out[dot_products <= -1] <- 1
-      out
-    }
-  }
-  spec
 }
 # Compute the observed and auxiliary scores, including the scores of mu in
 # tangent coordinates, for the fast multiplier bootstrap.
@@ -157,9 +160,7 @@ prep_rotational_fast <- function(data, theta_hat, control, axial_scores,
       scores <- axial_scores(pmin(pmax(as.numeric(sample %*% mu), -1), 1))
       cbind((sample %*% basis) * scores[, 1L], scores[, -1L])
     },
-    sample_fn = function(n_aux) {
-      normalize_s2_data(sampler(n_aux), common_radius = FALSE)
-    }
+    sample_fn = function(n_aux) normalize_s2_data(sampler(n_aux))
   )
 }
 

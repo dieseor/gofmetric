@@ -67,7 +67,7 @@ test_that("unrepresentable multiplier weights or scale fail explicitly", {
   expect_error(run(function(n) c(5e-324, rep(0, n - 1L))), "rescale the generator")
   expect_error(run(function(n) rep(Inf, n)), "finite nonnegative")
   expect_error(run(function(n) rep(-1, n)), "finite nonnegative")
-  expect_error(run(rexp, 1e308, 1e-308), "must be positive and finite")
+  expect_error(run(rexp, 1e308, 1e-308), "mean / multipliers\\$sd must be")
   # On platforms without extended precision, rowMeans may overflow even
   # when each draw and its mathematical mean are representable.
   huge <- rep(1e308, 5L)

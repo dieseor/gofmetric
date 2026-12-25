@@ -146,11 +146,11 @@ distance. On \eqn{\mathbb{S}^q}{S^q}, \eqn{d} is the chordal distance
   with \eqn{\Sigma}{Sigma} positive definite and \eqn{\mathrm{ilr}}{ilr}
   given below. The distance is the Aitchison distance
   \eqn{d(x,y) = \|\mathrm{ilr}(x) - \mathrm{ilr}(y)\|}{d(x, y) = ||ilr(x) - ilr(y)||}.
-  Compositions must be strictly positive. Parameters \code{mu_ilr},
-  \code{Sigma_ilr}.}
+  Compositions must be strictly positive. Parameters \code{mu},
+  \code{Sigma}.}
   \item{\code{"logistic_gaussian_ar1"}}{As \code{"logistic_gaussian"}, with
   \eqn{\Sigma_{jk} = \rho^{|j-k|}}{Sigma_jk = rho^|j - k|} and
-  \eqn{\rho \in (-1,1)}{rho in (-1, 1)}. Parameters \code{mu_ilr},
+  \eqn{\rho \in (-1,1)}{rho in (-1, 1)}. Parameters \code{mu},
   \code{rho}. A composite null requires \eqn{q \ge 2}.}
   \item{\code{"cardioid"}}{\eqn{\mathrm{C}_k(\mu,\rho)}{C_k(mu, rho)} on
   \eqn{\mathbb{S}^2}{S^2}, with integer order \eqn{k \ge 1}{k >= 1} passed
@@ -199,11 +199,10 @@ The isometric log-ratio transform \eqn{\mathrm{ilr}: \Delta^q \to R^q}{ilr: Delt
 
 Named arguments in \code{...}:
 \describe{
-  \item{\code{fixed}}{named list fixing the mean (\code{mu},
-  \code{mu_ilr}) or the dispersion (\code{sigma}, \code{Sigma},
-  \code{Sigma_ilr}) of a composite \code{"normal"}, \code{"mvnormal"} or
-  \code{"logistic_gaussian"} null; the remaining parameters are
-  estimated.}
+  \item{\code{fixed}}{named list fixing the mean (\code{mu}) or the
+  dispersion (\code{sigma} or \code{Sigma}) of a composite
+  \code{"normal"}, \code{"mvnormal"} or \code{"logistic_gaussian"} null;
+  the remaining parameters are estimated.}
   \item{\code{alpha}}{significance level in \eqn{(0,1)}. Defaults to
   \code{0.05}.}
   \item{\code{multipliers}}{\code{NULL} (default) for Exp(1) multipliers,

@@ -1,42 +1,10 @@
-# Check vMF data and scale their rows to unit length
-normalize_vmf_data <- function(data, control = list(), common_radius = TRUE) {
-  normalize_unit_matrix(data, "vMF data", min_ncol = 2L,
-                           common_radius = common_radius)
-}
 # Check a vMF parameter list(mu, kappa) and add the natural parameter
 # xi = kappa mu
-normalize_vmf_theta <- function(theta, ambient_dim = NULL) {
-  if (!is.list(theta)) {
-    stop("vMF theta must be a list containing mu and kappa.")
-  }
-  mu <- as.numeric(theta[["mu"]])
-  kappa <- as.numeric(theta[["kappa"]])
-
-  if (length(mu) < 2L || any(!is.finite(mu))) {
-    stop("vMF theta requires a finite vector mu of length at least 2.")
-  }
-  if (length(kappa) != 1L || !is.finite(kappa) || kappa < 0) {
-    stop("vMF theta requires a nonnegative finite scalar kappa.")
-  }
-
-  mu_norm <- sqrt(sum(mu^2))
-  if (!is.finite(mu_norm) || mu_norm <= 0) {
-    stop("vMF theta requires mu with strictly positive norm.")
-  }
-
-  mu <- mu / mu_norm
-  xi <- if (kappa > 0) kappa * mu else rep(0, length(mu))
-
-  if (!is.null(ambient_dim) && length(mu) != ambient_dim) {
-    stop("vMF theta has incompatible dimension.")
-  }
-
-  list(
-    xi = xi,
-    mu = mu,
-    kappa = kappa,
-    q = length(mu) - 1L
-  )
+normalize_vmf_theta <- function(theta, ambient_dim) {
+  mu <- normalize_unit_vector(theta[["mu"]], "mu", ambient_dim)
+  kappa <- check_number_argument(as.numeric(theta[["kappa"]]), "kappa",
+                                 lower = 0, closed = TRUE)
+  list(xi = kappa * mu, mu = mu, kappa = kappa, q = length(mu) - 1L)
 }
 # Concentration MLE of the vMF law: the solution of A_q(kappa) = r_bar
 solve_vmf_kappa_from_rbar <- function(r_bar, q) {
@@ -59,10 +27,7 @@ solve_vmf_kappa_from_rbar <- function(r_bar, q) {
 fit_vmf_theta <- function(data, weights = NULL, null,
                           control = list()) {
   if (null$type == "simple") {
-    return(normalize_vmf_theta(
-      null$theta,
-      ambient_dim = ncol(data)
-    ))
+    return(normalize_vmf_theta(null$theta, ncol(data)))
   }
 
   if (is.null(weights)) {
@@ -70,26 +35,16 @@ fit_vmf_theta <- function(data, weights = NULL, null,
     kappa_hat <- sqrt(sum(xi_hat^2))
     mu_hat <- if (kappa_hat > 0) xi_hat else c(1, numeric(ncol(data) - 1L))
     return(normalize_vmf_theta(list(mu = mu_hat, kappa = kappa_hat),
-                               ambient_dim = ncol(data)))
+                               ncol(data)))
   }
 
   # Compute the weighted MLE directly, since movMF does not implement it.
-  prob_weights <- normalize_probability_weights(weights)
-  resultant <- colSums(data * prob_weights)
+  resultant <- colSums(data * probability_weights(weights, nrow(data)))
   r_bar <- sqrt(sum(resultant^2))
-
-  if (r_bar <= 1e-12) {
-    mu_hat <- c(1, numeric(ncol(data) - 1L))
-    kappa_hat <- 0
-  } else {
-    mu_hat <- resultant / r_bar
-    kappa_hat <- solve_vmf_kappa_from_rbar(r_bar, q = ncol(data) - 1L)
-  }
-
-  normalize_vmf_theta(
-    list(mu = mu_hat, kappa = kappa_hat),
-    ambient_dim = ncol(data)
-  )
+  mu_hat <- if (r_bar > 1e-12) resultant / r_bar else
+    c(1, numeric(ncol(data) - 1L))
+  kappa_hat <- solve_vmf_kappa_from_rbar(r_bar, q = ncol(data) - 1L)
+  normalize_vmf_theta(list(mu = mu_hat, kappa = kappa_hat), ncol(data))
 }
 # Compute the analytic scores, Fisher information and profile derivatives of the
 # vMF model for the fast multiplier bootstrap
@@ -102,40 +57,28 @@ prep_vmf_fast <- function(data, theta_hat, control, distance_type) {
   list(
     S_obs = vmf_canonical_score_matrix(data, theta_hat$xi, q), Vhat = Vhat,
     vhat_method = "analytic_fisher_information",
-    derivative = function(i, thresholds) {
-      vmf_profile_and_deriv_xi(
-        omega = data[i, ],
-        xi = theta_hat$xi,
-        t_values = thresholds,
-        distance_type = distance_type,
-        grid_size = grid_size
-      )$derivative
+    derivative = function(omega, t) {
+      vmf_profile_and_deriv_xi(omega, theta_hat$xi, t, distance_type,
+                               grid_size)$derivative
     }
   )
 }
 # Build the model spec of the von Mises-Fisher model
 make_vmf_spec <- function(distance_type = "chordal") {
-  new_model_spec(
+  list(
     name = sprintf("vmf_%s", distance_type),
     fit_theta = fit_vmf_theta,
-    distance_matrix = function(data, omega, control = list()) {
-      sphere_distance_matrix_normalized(data, omega, distance_type)
+    distance = function(data, omega) {
+      sphere_distance(data, omega, distance_type)
     },
     # On the circle, tabulate the angular CDF once per parameter
-    prepare_profile = function(theta, control) {
-      if (theta$q == 1L) theta$cdf <- build_vmf_s1_cdf(theta$mu, theta$kappa)
-      theta
+    profile = function(theta, control = list()) {
+      cdf <- if (theta$q == 1L) build_vmf_s1_cdf(theta$mu, theta$kappa)
+      function(omega, t) {
+        profile_vmf(omega, theta$mu, theta$kappa, t, distance_type, cdf)
+      }
     },
-    profile_eval = function(omega, t, theta, control = list()) {
-      profile_vmf(
-        omega = omega,
-        mu = theta$mu,
-        kappa = theta$kappa,
-        t_values = t, cdf_object = theta$cdf,
-        distance_type = distance_type
-      )
-    },
-    normalize_data = normalize_vmf_data,
+    normalize_data = normalize_sphere_data,
     fast_multiplier_prepare = function(...) {
       prep_vmf_fast(..., distance_type = distance_type)
     }
@@ -184,14 +127,6 @@ vmf_canonical_information <- function(xi, q) {
     (A_q(kappa, q) / kappa) * (diag(q + 1) - mu_outer)
 }
 
-# Check the fixed vMF concentration kappa
-vmf_fixed_kappa_validate <- function(kappa) {
-  if (!is_finite_numeric_scalar(kappa) || kappa <= 0) {
-    stop("The fixed vMF concentration kappa must be a strictly positive ",
-         "finite scalar.", call. = FALSE)
-  }
-  as.numeric(kappa)
-}
 # Orthonormal basis of the tangent space at mu
 vmf_fixed_kappa_tangent_basis <- function(mu) {
   mu <- mu / sqrt(sum(mu^2))
@@ -207,12 +142,9 @@ fit_vmf_fixed_kappa_theta <- function(data, weights = NULL, null,
                                       control = list(), kappa) {
   if (null$type == "simple") {
     theta <- null$theta
-    if (!is.list(theta)) {
-      stop("Fixed-kappa vMF theta must be a list containing mu.")
-    }
     if (!is.null(theta[["kappa"]]) &&
-        abs(vmf_fixed_kappa_validate(theta[["kappa"]]) - kappa) >
-          1e-12 * max(1, kappa)) {
+        abs(check_number_argument(theta[["kappa"]], "theta$kappa", lower = 0) -
+              kappa) > 1e-12 * max(1, kappa)) {
       stop("theta$kappa is inconsistent with the fixed concentration ",
            "argument kappa.", call. = FALSE)
     }
@@ -237,14 +169,9 @@ prep_vmf_fixed_kappa_fast <- function(data, theta_hat, control,
     S_obs = theta_hat$kappa * data %*% B,
     Vhat = diag(information, theta_hat$q),
     vhat_method = "analytic_fixed_kappa_fisher_information",
-    derivative = function(i, thresholds) {
-      vmf_profile_and_deriv_xi(
-        omega = data[i, ],
-        xi = theta_hat$xi,
-        t_values = thresholds,
-        distance_type = distance_type,
-        grid_size = grid_size
-      )$derivative %*% P
+    derivative = function(omega, t) {
+      vmf_profile_and_deriv_xi(omega, theta_hat$xi, t, distance_type,
+                               grid_size)$derivative %*% P
     }
   )
 }
@@ -295,10 +222,12 @@ vmf_projected_density_canonical <- function(s, state) {
   list(density = exp(log_density), u = u, one_minus_s2 = one_minus_s2)
 }
 
-# Angular CDF of the vMF law on the circle, tabulated on a fine grid by the
-# trapezoidal rule
-build_vmf_s1_cdf <- function(mu, kappa, n_grid = 16385) {
-  phi <- seq(0, 2 * pi, length.out = n_grid)
+# Angular CDF of the vMF law on the circle, tabulated by the trapezoidal rule on
+# a fine grid shared by all the parameters
+vmf_s1_grid <- seq(0, 2 * pi, length.out = 16385)
+build_vmf_s1_cdf <- function(mu, kappa) {
+  phi <- vmf_s1_grid
+  n_grid <- length(phi)
   mu_angle <- circle_angle_from_point(mu / sqrt(sum(mu^2)))
   log_i0 <- log(besselI(kappa, nu = 0, expon.scaled = TRUE)) + kappa
   density <- exp(kappa * cos(phi - mu_angle) - log(2 * pi) - log_i0)
@@ -311,19 +240,22 @@ build_vmf_s1_cdf <- function(mu, kappa, n_grid = 16385) {
   cdf[n_grid] <- 1
   list(phi = phi, cdf = cdf)
 }
-# Probability of the arcs in the rows of `segments`, given as (start, end)
-# angles
-vmf_s1_segments_probability <- function(segments, cdf_object) {
-  cdf <- matrix(approx(cdf_object$phi, cdf_object$cdf, segments, rule = 2,
-                       ties = "ordered")$y, ncol = 2L)
-  sum(cdf[, 2L] - cdf[, 1L])
-}
-# vMF profile on the circle at chordal radii, from the tabulated angular CDF
+# vMF profile on the circle at chordal radii: probability of the arcs within
+# each radius of omega, from the tabulated angular CDF
 profile_vmf_s1_chordal <- function(omega, t_values, cdf_object) {
-  vapply(as.numeric(t_values), function(t) {
-    vmf_s1_segments_probability(s1_event_segments_chordal(omega, t),
-                                cdf_object)
-  }, numeric(1))
+  delta <- s1_chordal_half_width(t_values)
+  # Search the start and end angles of all the arcs at once
+  arcs <- wrap_angle_2pi(circle_angle_from_point(omega) + cbind(-delta, delta))
+  cdf <- matrix(approx(cdf_object$phi, cdf_object$cdf, arcs, rule = 2,
+                       ties = "ordered")$y, ncol = 2L)
+  probability <- cdf[, 2L] - cdf[, 1L]
+  # These arcs wrap around angle 0: split them in two
+  wraps <- arcs[, 1L] >= arcs[, 2L]
+  probability[wraps] <- cdf[wraps, 2L] + (1 - cdf[wraps, 1L])
+  # Empty arc and full circle
+  probability[t_values <= 1e-12] <- 0
+  probability[t_values >= 2 - 1e-12] <- 1
+  probability
 }
 # vMF profile at omega for the radii t_values
 profile_vmf <- function(

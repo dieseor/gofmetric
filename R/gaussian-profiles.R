@@ -120,14 +120,10 @@ mvnormal_quadform_cdf <- function(q, lambda, delta = rep(0, length(lambda))) {
   }
   probability
 }
-# Evaluate the Gaussian distance profiles at the given centers and radii, using
+# Evaluate the Gaussian distance profile at the given center and radii, using
 # the eigendecomposition of the covariance matrix.
-profile_mvnormal <- function(shift_matrix, t_matrix, g) {
-  nu <- shift_matrix %*% g$eigenvectors_full
+profile_mvnormal <- function(omega, t, g) {
+  nu <- drop((g$mu - omega) %*% g$eigenvectors_full)
   lambda <- g$eigenvalues_full
-  output <- matrix(0, nrow(t_matrix), ncol(t_matrix))
-  for (i in seq_len(nrow(t_matrix))) {
-    output[i, ] <- mvnormal_quadform_cdf(t_matrix[i, ]^2, lambda, nu[i, ]^2 / lambda)
-  }
-  pmin(pmax(output, 0), 1)
+  pmin(pmax(mvnormal_quadform_cdf(t^2, lambda, nu^2 / lambda), 0), 1)
 }

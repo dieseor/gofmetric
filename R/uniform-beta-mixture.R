@@ -1,31 +1,8 @@
-# Return the specified uniform-beta parameter (simple null) or fit it by
-# weighted maximum likelihood
-fit_uniform_beta_mixture_theta <- function(
-  data,
-  weights = NULL,
-  null,
-  control = list()
-) {
-  if (null$type == "simple") {
-    return(normalize_uniform_beta_mixture_theta(null$theta))
-  }
-
-  fit <- uniform_beta_mixture_mle_weighted(
-    x = data,
-    weights = weights,
-    control = control
-  )
-
-  warn_bootstrap_optim(fit$opt,
-                       if (is.null(weights)) "Observed uniform-beta fit")
-  uniform_beta_mixture_pars(fit$mu, fit$weight_uniform, fit$alpha, fit$beta)
-}
 # Build the model spec of the uniform-beta mixture on S^2
 make_uniform_beta_mixture_spec <- function(distance_type) {
   make_rotational_spec(
     "uniform_beta_mixture", distance_type, fit_uniform_beta_mixture_theta,
-    uniform_beta_mixture_profile_rows,
-    coefficients = uniform_beta_mixture_legendre_coefs,
+    uniform_beta_mixture_legendre_coefs, uniform_beta_mixture_pole_profile,
     # Refits start from the observed estimate.
     refit_from_estimate = TRUE,
     # The model is not regular when a beta shape is at most 1
@@ -34,8 +11,7 @@ make_uniform_beta_mixture_spec <- function(distance_type) {
         "uniform_beta_mixture_shape_nonregular"
       }
     },
-    # Scores in the tangent coordinates of mu and in the transformed weight and
-    # shapes
+    # Scores in the tangent coordinates of mu and in (weight, alpha, beta)
     fast_multiplier_prepare = function(data, theta_hat, control) {
       weight <- theta_hat$weight_uniform
       alpha <- theta_hat$alpha
@@ -45,7 +21,7 @@ make_uniform_beta_mixture_spec <- function(distance_type) {
         prob_beta <- mixture_component_probability(
           log1p(-weight) + dbeta(y, alpha, beta, log = TRUE), log(weight))
         cbind(0.5 * prob_beta * ((alpha - 1) / y - (beta - 1) / (1 - y)),
-              1 - prob_beta - weight,
+              (1 - prob_beta - weight) / (weight * (1 - weight)),
               beta_shape_scores(y, prob_beta, alpha, beta))
       }, function(n) {
         sample_uniform_beta_mixture(n, theta_hat$mu, weight, alpha, beta)
@@ -56,27 +32,16 @@ make_uniform_beta_mixture_spec <- function(distance_type) {
 
 # Validate a user-supplied parameter (null$theta or a starting value)
 normalize_uniform_beta_mixture_theta <- function(theta) {
-  if (!is.list(theta)) {
-    stop("Uniform-beta-mixture theta must be a list.")
-  }
-  mu <- normalize_unit_vector(theta[["mu"]], arg_name = "mu", min_length = 3L)
-  weight_uniform <- as.numeric(theta[["weight_uniform"]])
-  alpha <- as.numeric(theta[["alpha"]])
-  beta <- as.numeric(theta[["beta"]])
-  if (length(mu) != 3L) {
-    stop("Uniform-beta-mixture theta has incompatible ambient dimension.")
-  }
-  if (length(weight_uniform) != 1L || !is.finite(weight_uniform) ||
-      weight_uniform <= 0 || weight_uniform >= 1) {
-    stop("weight_uniform must be a finite scalar in (0, 1).")
-  }
-  if (length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 ||
-      length(beta) != 1L || !is.finite(beta) || beta <= 0) {
-    stop("Uniform-beta-mixture shape parameters must be finite and strictly ",
-         "positive.")
-  }
-  list(mu = mu, weight_uniform = weight_uniform, alpha = alpha, beta = beta,
-       ambient_dim = 3L)
+  list(
+    mu = normalize_unit_vector(theta[["mu"]], "mu", 3L),
+    weight_uniform = check_number_argument(
+      as.numeric(theta[["weight_uniform"]]), "weight_uniform", 0, 1),
+    alpha = check_number_argument(as.numeric(theta[["alpha"]]), "alpha",
+                                  lower = 0),
+    beta = check_number_argument(as.numeric(theta[["beta"]]), "beta",
+                                 lower = 0),
+    ambient_dim = 3L
+  )
 }
 
 # Parameter list, with mu scaled to unit length
@@ -137,7 +102,7 @@ uniform_beta_mixture_start_thetas <- function(x, prob_weights,
       weight_uniform0 <- sum(prob_weights[!beta_group])
       if (weight_uniform0 >= 1 - 1e-6) next
 
-      w_beta <- normalize_probability_weights(prob_weights[beta_group])
+      w_beta <- prob_weights[beta_group] / sum(prob_weights[beta_group])
       m <- min(max(sum(w_beta * y[beta_group]), 1e-4), 1 - 1e-4)
       shapes <- estimate_beta_shapes_moments(
         m, sum(w_beta * (y[beta_group] - m)^2), 1e-3, 1e4, 1e4)
@@ -158,26 +123,31 @@ uniform_beta_mixture_unpack_par <- function(par) {
   uniform_beta_mixture_pars(par[4:6], values[[1L]], values[[2L]],
                             values[[3L]])
 }
-# Fit by weighted maximum likelihood, using the observed estimate as a starting
-# value for refits when available. If that optimization does not converge, fall
-# back to the full multistart, led by that estimate.
-uniform_beta_mixture_mle_weighted <- function(x, weights = NULL, control = list(),
-                                warm_start = !is.null(weights) &&
-                                  !is.null(control$theta_start)) {
-  prob_weights <- probability_weights(weights, nrow(x))
+# Return the specified uniform-beta parameter (simple null) or fit it by
+# weighted maximum likelihood (composite null), using the observed estimate as a
+# starting value for refits when available. If that optimization does not
+# converge, fall back to the full multistart, led by that estimate.
+fit_uniform_beta_mixture_theta <- function(data, weights = NULL, null,
+                                           control = list(),
+                                           warm_start = !is.null(weights) &&
+                                             !is.null(control$theta_start)) {
+  if (null$type == "simple") {
+    return(normalize_uniform_beta_mixture_theta(null$theta))
+  }
+  prob_weights <- probability_weights(weights, nrow(data))
 
   candidate_thetas <- if (warm_start) {
     list(normalize_uniform_beta_mixture_theta(control$theta_start))
   } else {
-    uniform_beta_mixture_start_thetas(x, prob_weights,
+    uniform_beta_mixture_start_thetas(data, prob_weights,
                                       control$theta_start)
   }
 
   objective <- penalized(function(par) {
     theta <- uniform_beta_mixture_unpack_par(par)
     -sum(prob_weights * uniform_beta_mixture_log_density_y(
-      (as.numeric(x %*% theta$mu) + 1) / 2, theta$weight_uniform, theta$alpha,
-      theta$beta))
+      (as.numeric(data %*% theta$mu) + 1) / 2, theta$weight_uniform,
+      theta$alpha, theta$beta))
   })
 
   optim_control <- control[["optim"]] %||% if (warm_start) {
@@ -195,12 +165,8 @@ uniform_beta_mixture_mle_weighted <- function(x, weights = NULL, control = list(
 
   if (warm_start && (is.null(best) || best$convergence != 0L)) {
     control$optim <- optim_control
-    return(uniform_beta_mixture_mle_weighted(
-      x = x,
-      weights = weights,
-      control = control,
-      warm_start = FALSE
-    ))
+    return(fit_uniform_beta_mixture_theta(data, weights, null, control,
+                                          warm_start = FALSE))
   }
 
   if (is.null(best)) {
@@ -210,7 +176,8 @@ uniform_beta_mixture_mle_weighted <- function(x, weights = NULL, control = list(
   fit <- uniform_beta_mixture_unpack_par(best$par)
   warn_weight_shape_bounds(c(fit$weight_uniform, fit$alpha, fit$beta),
                            c("weight_uniform", "alpha", "beta"), 0.05)
-  c(fit, list(opt = best))
+  warn_bootstrap_optim(best, if (is.null(weights)) "Observed uniform-beta fit")
+  fit
 }
 # Sample n points from the uniform-beta mixture
 sample_uniform_beta_mixture <- function(
@@ -233,20 +200,15 @@ sample_uniform_beta_mixture <- function(
   x
 }
 
-# Evaluate the profiles using Legendre coefficients, with exact probabilities at
-# the poles.
-uniform_beta_mixture_profile_rows <- function(x, r, theta) {
-  out <- 1 - cpp_legendre_projection_cdf(x, r, theta$coefficients)
+# Exact profile at the pole mu (r = 1) or at the opposite one (r = -1), given
+# the thresholds x of the projection
+uniform_beta_mixture_pole_profile <- function(x, r, theta) {
   cdf_y <- function(y) {
     y <- pmin(pmax(y, 0), 1)
     w <- theta$weight_uniform
     pmin(pmax(w * y + (1 - w) * pbeta(y, theta$alpha, theta$beta), 0), 1)
   }
-  pole <- abs(r - 1) <= 1e-12
-  out[pole, ] <- 1 - cdf_y((x[pole, , drop = FALSE] + 1) / 2)
-  pole <- abs(r + 1) <= 1e-12
-  out[pole, ] <- cdf_y((1 - x[pole, , drop = FALSE]) / 2)
-  out
+  if (r > 0) 1 - cdf_y((x + 1) / 2) else cdf_y((1 - x) / 2)
 }
 # Compute the Legendre coefficients for distance profile evaluation.
 uniform_beta_mixture_legendre_coefs <- function(theta, control) {

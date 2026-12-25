@@ -1,29 +1,29 @@
 # Profile of the small-circle spec at one center
 profile_small_circle <- function(omega, t_values, theta, distance_type,
                                  control = list()) {
-  make_small_circle_spec(distance_type)$profile_eval(omega, t_values, theta,
-                                                     control)
+  make_small_circle_spec(distance_type)$profile(theta, control)(omega, t_values)
 }
 
 test_that("Small Circle profile is exactly uniform at zero concentration", {
-  control <- list(profile_l_max = 8L, profile_quad_n = 1L)
-
   mu <- c(0, 0, 1)
   omega <- c(1, 0, 0)
   t_grid <- seq(0, pi, length.out = 21)
 
-  observed <- profile_small_circle(
-    omega = omega,
-    t_values = t_grid,
-    theta = list(mu = mu, kappa = 0, nu = 0.4),
-    distance_type = "geodesic", control = control
-  )
+  for (l_max in c(0L, 8L)) {
+    observed <- profile_small_circle(
+      omega = omega,
+      t_values = t_grid,
+      theta = list(mu = mu, kappa = 0, nu = 0.4),
+      distance_type = "geodesic",
+      control = list(profile_l_max = l_max, profile_quad_n = 1L)
+    )
 
-  expect_equal(
-    observed,
-    (1 - cos(t_grid)) / 2,
-    tolerance = 1e-12
-  )
+    expect_equal(
+      observed,
+      (1 - cos(t_grid)) / 2,
+      tolerance = 1e-12
+    )
+  }
 })
 
 test_that("Small Circle profile at the opposite pole matches the axial CDF", {
@@ -37,36 +37,24 @@ test_that("Small Circle profile at the opposite pole matches the axial CDF", {
     (small_circle_erf(r * (z - nu)) + small_circle_erf(r * (1 + nu))) /
       (small_circle_erf(r * (1 - nu)) + small_circle_erf(r * (1 + nu)))
   }
-  profile_minus_mu <- profile_small_circle(
-    omega = -mu,
-    t_values = t_grid,
-    theta = list(mu = mu, kappa = 5, nu = 0.3),
-    distance_type = "geodesic"
-  )
+  # Profile of the second of two refits
+  thetas <- list(list(mu = c(1, 0, 0), kappa = 12, nu = 0.6),
+                 list(mu = mu, kappa = 5, nu = 0.3))
+  profiles <- make_small_circle_spec("geodesic")$profiles(thetas)
 
-  expect_equal(profile_minus_mu, axis_cdf(-z_threshold, kappa = 5, nu = 0.3),
-               tolerance = 5e-8)
+  expect_equal(drop(profiles(-mu, t_grid, 2L)),
+               axis_cdf(-z_threshold, kappa = 5, nu = 0.3), tolerance = 5e-8)
 })
 
 test_that("compiled Small Circle projection agrees with its R reference", {
-  mu <- normalize_unit_vector(c(0.2, -0.3, 0.93), arg_name = "mu",
-                                 min_length = 3L)
-  kappa <- 12
-  nu <- 0.65
-  set.seed(20260604)
-  x <- sample_small_circle(
-    n = 6,
-    mu = mu,
-    kappa = kappa,
-    nu = nu
-  )
-  dot_products <- pmin(pmax(x %*% t(x), -1), 1)
   control <- list(profile_l_max = 80L, profile_quad_n = 250L)
-  # The compiled projection CDF against its R reference
-  coeffs <- small_circle_legendre_coefs(kappa, nu, control)
+  coeffs <- cbind(small_circle_legendre_coefs(12, 0.65, control),
+                  small_circle_legendre_coefs(5, 0.3, control))
+  thresholds <- seq(-1, 1, length.out = 21)
+  r <- c(0.8, -0.35)
   expect_equal(
-    cpp_legendre_projection_cdf(dot_products, x %*% mu, coeffs),
-    legendre_projection_cdf_r(dot_products, x %*% mu, coeffs),
+    legendre_projection_cdf(thresholds, r, coeffs),
+    legendre_projection_cdf_r(thresholds, r, coeffs),
     tolerance = 1e-12
   )
 })

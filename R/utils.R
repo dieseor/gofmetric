@@ -6,80 +6,30 @@
     lhs
   }
 }
-# Collect the functions needed to run the test for a given model.
-# observation_at extracts the i-th observation. fit_theta returns the specified
-# parameter (simple null) or fits the model (composite null, optionally
-# weighted).
-# fast_multiplier_prepare(data, theta_hat, control) supplies score rows S_obs
-# and positive information Vhat (-V in the paper's notation), plus either the
-# auxiliary sample and its scores Psi_aux (score Monte Carlo) or
-# derivative(i, thresholds), the profile derivative at observation i. If it
-# supplies influence rows instead of scores, they already incorporate the
-# inverse information and Vhat is the identity. The other hooks in `...`
-# override the defaults below.
-new_model_spec <- function(name, fit_theta, distance_matrix, profile_eval,
-                           normalize_data,
-                           prepare_profile = function(theta, control) theta,
-                           observation_at = function(data, i) data[i, ],
-                           ...) {
-  # Evaluate the null distance profile at each selected sample point and its
-  # corresponding radii
-  profile_rows <- function(data, radii, theta, control,
-                           rows = seq_len(nrow(radii))) {
-    output <- matrix(0, nrow = length(rows), ncol = ncol(radii))
-    for (k in seq_along(rows)) {
-      output[k, ] <- profile_eval(observation_at(data, rows[[k]]),
-                                  radii[rows[[k]], ], theta, control)
-    }
-    output
-  }
-  spec <- list(
-    name = name,
-    fit_theta = fit_theta,
-    distance_matrix = distance_matrix,
-    # Evaluate the null distance profile at a single center
-    profile_eval = function(omega, t, theta, control = list()) {
-      profile_eval(omega, t, prepare_profile(theta, control), control)
-    },
-    normalize_data = normalize_data,
-    # Evaluate the null profiles at all sample points using their pairwise
-    # distances as radii
-    sample_profile_matrix_eval = function(data, distance_matrix, theta,
-                                          control) {
-      profile_rows(data, distance_matrix, prepare_profile(theta, control), control)
-    },
-    # Prepare a function to evaluate null profiles block by block
-    sample_profile_sorted_block = function(data, theta, control) {
-      force(data)
-      theta <- prepare_profile(theta, control)
-      force(control)
-      function(radii, rows) profile_rows(data, radii, theta, control, rows)
-    },
-    # Reason to refit instead of using the fast bootstrap, or NULL
-    fast_multiplier_fallback = function(theta_hat) NULL
-  )
-  hooks <- list(...)
-  spec[names(hooks)] <- hooks
-  spec
-}
-# Scale the weights to sum to one
-normalize_probability_weights <- function(weights) {
-  weights <- as.numeric(weights)
-  weights / sum(weights)
-}
 # Probability weights of a fit: uniform for the observed fit (NULL weights),
 # the normalized multiplier weights for a refit
 probability_weights <- function(weights, n) {
   if (is.null(weights)) {
     rep.int(1 / n, n)
   } else {
-    normalize_probability_weights(weights)
+    weights / sum(weights)
   }
 }
 
-# Treat a vector as a single observation (a one-row matrix)
-as_row_matrix <- function(x) {
-  if (is.vector(x)) matrix(x, nrow = 1L) else as.matrix(x)
+# Return the data as a numeric matrix with one observation per row, taking a
+# vector as a single observation. Stop unless they are finite and have at least
+# min_ncol columns.
+normalize_data_matrix <- function(data, min_ncol = 1L) {
+  data <- if (is.vector(data)) matrix(data, nrow = 1L) else as.matrix(data)
+  if (nrow(data) == 0L || ncol(data) < min_ncol) {
+    stop("data must be a non-empty matrix with at least ", min_ncol,
+         " column(s).", call. = FALSE)
+  }
+  if (!is.numeric(data) || any(!is.finite(data))) {
+    stop("data must have finite numeric coordinates.", call. = FALSE)
+  }
+  storage.mode(data) <- "double"
+  data
 }
 
 # Warn when an optim fit did not converge, with the meaning of its code
@@ -180,6 +130,18 @@ check_integer_argument <- function(x, name, lower = 1L) {
     stop(name, " must be a single integer between ", lower, " and ",
          .Machine$integer.max, ".", call. = FALSE)
   }
+}
+# Return x as a number. Stop unless it is a single finite one between lower and
+# upper, which are only admitted if closed = TRUE.
+check_number_argument <- function(x, name, lower = -Inf, upper = Inf,
+                                  closed = FALSE) {
+  if (!is_finite_numeric_scalar(x) || x < lower || x > upper ||
+      (!closed && x %in% c(lower, upper))) {
+    stop(name, " must be a single finite number in ",
+         sprintf(if (closed) "[%g, %g]" else "(%g, %g)", lower, upper), ".",
+         call. = FALSE)
+  }
+  as.numeric(x)
 }
 
 # Return a function that restores the current global RNG state

@@ -28,20 +28,14 @@ check_gof_argument_names <- function(args, allowed, name) {
 infer_gof_unknown_param <- function(fixed, h0) {
   if (is.null(fixed)) return("both")
 
-  parameters <- switch(h0,
-    normal = list(mu = "mu", sigma = "sigma"),
-    mvnormal = list(mu = "mu", sigma = "Sigma"),
-    logistic_gaussian = list(mu = "mu_ilr", sigma = "Sigma_ilr")
-  )
-  if (is.null(parameters)) {
-    stop(
-      "fixed is not supported for h0 = \"", h0, "\".", call. = FALSE)
+  dispersion <- switch(h0, normal = "sigma", mvnormal = ,
+                       logistic_gaussian = "Sigma")
+  if (is.null(dispersion)) {
+    stop("fixed is not supported for h0 = \"", h0, "\".", call. = FALSE)
   }
-  check_gof_argument_names(fixed, unlist(parameters, use.names = FALSE),
-                           "fixed")
-  supplied <- names(fixed)[!vapply(fixed, is.null, logical(1L))]
-  fixed_mean <- any(supplied %in% parameters$mu)
-  fixed_dispersion <- any(supplied %in% parameters$sigma)
+  check_gof_argument_names(fixed, c("mu", dispersion), "fixed")
+  fixed_mean <- !is.null(fixed[["mu"]])
+  fixed_dispersion <- !is.null(fixed[[dispersion]])
   if (fixed_mean && fixed_dispersion) {
     stop("To fix both the mean and dispersion, specify a simple null with ",
          "theta.", call. = FALSE)
@@ -165,11 +159,11 @@ infer_gof_unknown_param <- function(fixed, h0) {
 #'   with \eqn{\Sigma}{Sigma} positive definite and \eqn{\mathrm{ilr}}{ilr}
 #'   given below. The distance is the Aitchison distance
 #'   \eqn{d(x,y) = \|\mathrm{ilr}(x) - \mathrm{ilr}(y)\|}{d(x, y) = ||ilr(x) - ilr(y)||}.
-#'   Compositions must be strictly positive. Parameters \code{mu_ilr},
-#'   \code{Sigma_ilr}.}
+#'   Compositions must be strictly positive. Parameters \code{mu},
+#'   \code{Sigma}.}
 #'   \item{\code{"logistic_gaussian_ar1"}}{As \code{"logistic_gaussian"}, with
 #'   \eqn{\Sigma_{jk} = \rho^{|j-k|}}{Sigma_jk = rho^|j - k|} and
-#'   \eqn{\rho \in (-1,1)}{rho in (-1, 1)}. Parameters \code{mu_ilr},
+#'   \eqn{\rho \in (-1,1)}{rho in (-1, 1)}. Parameters \code{mu},
 #'   \code{rho}. A composite null requires \eqn{q \ge 2}.}
 #'   \item{\code{"cardioid"}}{\eqn{\mathrm{C}_k(\mu,\rho)}{C_k(mu, rho)} on
 #'   \eqn{\mathbb{S}^2}{S^2}, with integer order \eqn{k \ge 1}{k >= 1} passed
@@ -215,11 +209,10 @@ infer_gof_unknown_param <- function(fixed, h0) {
 #' @section Advanced options:
 #' Named arguments in \code{...}:
 #' \describe{
-#'   \item{\code{fixed}}{named list fixing the mean (\code{mu},
-#'   \code{mu_ilr}) or the dispersion (\code{sigma}, \code{Sigma},
-#'   \code{Sigma_ilr}) of a composite \code{"normal"}, \code{"mvnormal"} or
-#'   \code{"logistic_gaussian"} null; the remaining parameters are
-#'   estimated.}
+#'   \item{\code{fixed}}{named list fixing the mean (\code{mu}) or the
+#'   dispersion (\code{sigma} or \code{Sigma}) of a composite
+#'   \code{"normal"}, \code{"mvnormal"} or \code{"logistic_gaussian"} null;
+#'   the remaining parameters are estimated.}
 #'   \item{\code{alpha}}{significance level in \eqn{(0,1)}. Defaults to
 #'   \code{0.05}.}
 #'   \item{\code{multipliers}}{\code{NULL} (default) for Exp(1) multipliers,
@@ -332,20 +325,11 @@ gof_test <- function(data,
                 if (h0 %in% spherical) "distance_type",
                 if (h0 == "cardioid") "k", if (h0 == "vmf_fixed_kappa") "kappa")
   check_gof_argument_names(extra, advanced, "...")
-  control <- extra[["control"]]
-  if (!is.null(control)) {
-    check_gof_argument_names(control, c(
-      "derivative_grid_size", "derivative_mc_seed", "derivative_mc_size",
-      "optim_control", "profile_l_max", "profile_quad_n", "progress_bar",
-      "theta_start", "time_quad_n"), "control")
-  }
+  control <- extra[["control"]] %||% list()
   # Bootstrap size, workers, level and seed
   check_integer_argument(B, "B")
   check_integer_argument(n_cores, "n_cores")
-  alpha <- extra[["alpha"]] %||% 0.05
-  if (!is_finite_numeric_scalar(alpha) || alpha <= 0 || alpha >= 1) {
-    stop("alpha must be a single number in (0, 1).", call. = FALSE)
-  }
+  alpha <- check_number_argument(extra[["alpha"]] %||% 0.05, "alpha", 0, 1)
   if (!is.null(seed)) {
     check_integer_argument(seed, "seed", lower = -.Machine$integer.max)
   }
@@ -358,23 +342,21 @@ gof_test <- function(data,
     check_gof_argument_names(multipliers, c("generator", "mean", "sd", "name"),
                              "multipliers")
     for (moment in c("mean", "sd")) {
-      if (!is_finite_numeric_scalar(multipliers[[moment]]) ||
-          multipliers[[moment]] <= 0) {
-        stop("multipliers$", moment, " must be a positive finite scalar.",
-             call. = FALSE)
-      }
+      check_number_argument(multipliers[[moment]],
+                            paste0("multipliers$", moment), lower = 0)
     }
-    ratio <- multipliers$mean / multipliers$sd
-    if (!is.finite(ratio) || ratio <= 0) {
-      stop("multipliers$mean / multipliers$sd must be positive and finite.",
-           call. = FALSE)
-    }
+    check_number_argument(multipliers$mean / multipliers$sd,
+                          "multipliers$mean / multipliers$sd", lower = 0)
   }
   ## Null hypothesis
   fixed <- extra[["fixed"]]
   simple_null <- !is.null(theta)
   if (simple_null && !is.null(fixed)) {
     stop("Supply either theta or fixed.", call. = FALSE)
+  }
+  if (simple_null && !is.list(theta)) {
+    stop("theta must be a list with the parameters of the null.",
+         call. = FALSE)
   }
   unknown_param <- infer_gof_unknown_param(fixed, h0)
   null <- if (simple_null) list(type = "simple", theta = theta) else
@@ -412,11 +394,7 @@ gof_test <- function(data,
     keep[names(extra[["keep"]])] <- extra[["keep"]]
   }
   if (h0 == "vmf_fixed_kappa") {
-    if (is.null(extra[["kappa"]])) {
-      stop('Supply kappa through ... for h0 = "vmf_fixed_kappa".',
-           call. = FALSE)
-    }
-    kappa <- vmf_fixed_kappa_validate(extra[["kappa"]])
+    kappa <- check_number_argument(extra[["kappa"]], "kappa", lower = 0)
   }
   check_gof_control(control, h0, simple_null, bootstrap)
   ## Model and bootstrap
@@ -442,7 +420,7 @@ gof_test <- function(data,
     data = data, spec = spec, null = null, statistics = statistics,
     B = B, alpha = alpha, n_cores = n_cores, seed = seed,
     bootstrap_method = bootstrap,
-    keep = keep, control = control %||% list(), multipliers = multipliers
+    keep = keep, control = control, multipliers = multipliers
   )
 
   ## Result
@@ -485,35 +463,35 @@ print.gofmetric_test <- function(x, ...) {
 # Check that the control options are valid for the selected model and
 # bootstrap method
 check_gof_control <- function(control, h0, simple_null, bootstrap) {
+  check_gof_argument_names(control, c(
+    "derivative_grid_size", "derivative_mc_seed", "derivative_mc_size",
+    "optim_control", "profile_l_max", "profile_quad_n", "progress_bar",
+    "theta_start", "time_quad_n"), "control")
   control <- Filter(Negate(is.null), control)
-  if (!length(control)) return(invisible(NULL))
-  error <- function(name, reason) {
-    stop("control$", name, " ", reason, call. = FALSE)
-  }
-  applicable <- function(keys, ok, reason) {
-    supplied <- intersect(keys, names(control))
-    if (length(supplied) && !ok) error(supplied[[1L]], reason)
-  }
   fast <- bootstrap == "fast"
   directional <- h0 %in% c("vmf", "vmf_fixed_kappa", "hvmf")
   legendre <- h0 %in% c("small_circle", "uniform_beta_mixture",
                         "spherical_time_mixture")
   optim_fit <- !simple_null && (legendre || h0 == "cardioid")
+  applicable <- c(
+    "progress_bar",
+    if (fast && directional) "derivative_grid_size",
+    if (fast && !directional) c("derivative_mc_size", "derivative_mc_seed"),
+    if (legendre) c("profile_l_max", "profile_quad_n"),
+    if (h0 == "spherical_time_mixture") "time_quad_n",
+    if (optim_fit) "optim_control",
+    if (optim_fit && h0 != "spherical_time_mixture") "theta_start")
+  inapplicable <- setdiff(names(control), applicable)
+  if (length(inapplicable)) {
+    stop("control$", inapplicable[[1L]], " does not apply to h0 = '", h0,
+         "' with bootstrap = '", bootstrap, "'.", call. = FALSE)
+  }
   if (!is.null(control$progress_bar)) {
     check_flag(control$progress_bar, "control$progress_bar")
   }
-  applicable(c("derivative_mc_size", "derivative_mc_seed"),
-             fast && !directional,
-             "requires a fast score Monte Carlo correction.")
-  applicable("derivative_grid_size", fast && directional,
-             "requires fast directional quadrature.")
-  applicable(c("profile_l_max", "profile_quad_n"), legendre,
-             "requires a Legendre profile.")
-  applicable("time_quad_n", h0 == "spherical_time_mixture",
-             "requires spherical time mixture profiles.")
-  applicable("optim_control", optim_fit, "requires a composite model fitted with optim.")
-  applicable("theta_start", optim_fit && h0 != "spherical_time_mixture",
-             "requires a composite cardioid, small-circle or uniform-beta model.")
+  if (!is.null(control$theta_start) && !is.list(control$theta_start)) {
+    stop("control$theta_start must be a list of parameters.", call. = FALSE)
+  }
   # Integer options and their lower bounds
   lower <- c(derivative_mc_size = 1L,
              derivative_mc_seed = -.Machine$integer.max,
@@ -528,32 +506,28 @@ check_gof_control <- function(control, h0, simple_null, bootstrap) {
   if (h0 %in% c("vmf", "vmf_fixed_kappa") &&
       !is.null(control$derivative_grid_size) &&
       control$derivative_grid_size %% 2L != 1L) {
-    error("derivative_grid_size", "must be odd for vMF.")
+    stop("control$derivative_grid_size must be odd for vMF.", call. = FALSE)
   }
   # optim options of the observed fit and of the refits
-  optim <- control$optim_control
-  if (!is.null(optim)) {
-    check_gof_argument_names(optim, c("observed", "refit"),
-                             "control$optim_control")
-    if (!is.null(optim$refit)) {
-      if (h0 == "spherical_time_mixture" || (fast && h0 == "small_circle")) {
-        error("optim_control$refit", "requires a route that can refit the model.")
-      }
-      check_gof_argument_names(optim$refit, "optim",
-                               "control$optim_control$refit")
-    }
-    options <- list(observed = optim$observed,
-                    "refit$optim" = optim$refit$optim)
-    for (name in names(options)) {
-      label <- paste0("optim_control$", name)
-      value <- options[[name]]
-      if (is.null(value)) next
-      allowed <- c("maxit", if (h0 == "cardioid") "factr" else "reltol")
-      check_gof_argument_names(value, allowed, paste0("control$", label))
-      if (!is.null(value$maxit)) {
-        check_integer_argument(value$maxit, paste0("control$", label, "$maxit"),
-                               lower = 0L)
-      }
+  optim <- control$optim_control %||% list()
+  check_gof_argument_names(optim, c("observed", "refit"),
+                           "control$optim_control")
+  if (!is.null(optim$refit) &&
+      (h0 == "spherical_time_mixture" || (fast && h0 == "small_circle"))) {
+    stop("control$optim_control$refit requires a bootstrap that can refit the ",
+         "model.", call. = FALSE)
+  }
+  check_gof_argument_names(optim$refit %||% list(), "optim",
+                           "control$optim_control$refit")
+  options <- list(observed = optim$observed, "refit$optim" = optim$refit$optim)
+  for (name in names(options)) {
+    label <- paste0("control$optim_control$", name)
+    check_gof_argument_names(options[[name]] %||% list(),
+                             c("maxit", if (h0 == "cardioid") "factr" else "reltol"),
+                             label)
+    maxit <- options[[name]]$maxit
+    if (!is.null(maxit)) {
+      check_integer_argument(maxit, paste0(label, "$maxit"), lower = 0L)
     }
   }
 }

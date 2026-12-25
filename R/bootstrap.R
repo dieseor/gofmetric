@@ -16,26 +16,23 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   # below). Use control[["optim"]] in the fits to avoid accidentally reading
   # optim_control when optim is absent.
   control$optim <- control$optim_control$observed
-  data <- spec$normalize_data(data, control)
+  data <- spec$normalize_data(data)
+  n <- nrow(data)
 
-  ## Observed statistics
+  ## Null distribution
   # Use the specified parameter under a simple null, or fit the model under a
   # composite null
   theta_hat <- spec$fit_theta(data = data, weights = NULL, null = null,
                               control = control)
   # Fall back to refitting when the fitted parameter makes the fast correction
   # nonregular
-  fallback_reason <- if (bootstrap_method == "fast") {
+  fallback_reason <- if (bootstrap_method == "fast" &&
+                         !is.null(spec$fast_multiplier_fallback)) {
     spec$fast_multiplier_fallback(theta_hat)
   }
   fallback <- !is.null(fallback_reason)
-  use_fast <- bootstrap_method == "fast" && !fallback
-  # KS uses balls centered at the sample points, with the observed distances as
-  # radii; CvM averages over the same balls
-  prep <- prep_sample_obs(data, spec, theta_hat, control, light = use_fast,
-                          keep_profiles = keep$observed_profiles,
-                          n_cores = n_cores)
-  n <- nrow(prep$order_matrix)
+  used <- if (fallback) "reestimated" else bootstrap_method
+  profile <- spec$profile(theta_hat, control)
 
   ## Bootstrap
   # Unless a separate seed is supplied, draw the auxiliary sample after the
@@ -75,49 +72,66 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   }
   W <- W / means
   scale_factor <- multiplier$mean / multiplier$sd
+  # Difference between the bootstrap and empirical weights
+  weight_diff <- (W - 1) / n
 
-  # Bootstrap statistics, either fast (one fit, blocks of 100 replicates) or
-  # re-estimated (one fit per replicate, one block per worker). Use smaller
-  # blocks when displaying a progress bar to allow more frequent updates
-  # (about eight per worker). The option gofmetric.chunk_size lets the tests
-  # force several blocks.
-  if (use_fast) {
-    fast_prep <- spec$fast_multiplier_prepare(data, theta_hat, control)
-    # KS and CvM share one pass over the sorted sample distances
-    stream_prep <- prep_fast_sample_stream(fast_prep, prep, spec, data,
-                                           control)
-    chunk_size <- 100L
-    worker <- run_fast_weight_block
-    state <- list(prep = stream_prep, scale_factor = scale_factor)
-  } else {
-    fast_prep <- NULL
-    chunk_size <- ceiling(B / if (progress) 8L * n_cores else n_cores)
+  # Prepare the bootstrap replicates
+  fast_prep <- issues <- condition <- NULL
+  if (used == "reestimated") {
     control$theta_start <- if (isTRUE(spec$refit_from_estimate)) theta_hat
     control$optim <- control$optim_control$refit$optim
-    worker <- run_refit_weight_block
-    state <- list(spec = spec, data = data, null = null, control = control,
-                  prep = prep[c("order_matrix", "rank_matrix", "distance_matrix",
-                                "empirical_profile", "theoretical_profile")],
-                  scale_factor = scale_factor)
+    refits <- unlist(map_checked_blocks(
+      split_blocks(B), run_refit_block, n_cores, "Reestimated bootstrap",
+      progress, state = list(spec = spec, data = data, null = null,
+                             control = control, weights = W,
+                             theta_hat = theta_hat)), recursive = FALSE)
+    issues <- do.call(rbind, lapply(refits, `[[`, "warnings"))
+    thetas <- lapply(refits, `[[`, "theta")
+    profiles <- if (is.null(spec$profiles)) {
+      separate_profiles(thetas, spec, control)
+    } else {
+      spec$profiles(thetas, control)
+    }
+    replicates <- refit_replicates(weight_diff, profiles)
+  } else if (used == "fast") {
+    fast_prep <- spec$fast_multiplier_prepare(data, theta_hat, control)
+    # Skip the conditioning check when the influence functions are supplied
+    condition <- if (is.null(fast_prep$Vhat)) 1 else
+      check_fast_vhat(fast_prep$Vhat)
+    replicates <- fast_replicates(weight_diff, fast_prep, spec$distance)
+  } else {
+    no_change <- list(theta = matrix(0, B, 0L), derivative = matrix(0, n, 0L))
+    replicates <- function(omega, t, nearest, inside, null_profile) {
+      cpp_ball_statistics(weight_diff, nearest, inside, no_change$theta,
+                          no_change$derivative)
+    }
   }
-  chunk_size <- getOption("gofmetric.chunk_size") %||% chunk_size
-  blocks <- split(seq_len(B), ceiling(seq_len(B) / chunk_size))
-  results <- map_checked_blocks(
-    blocks, worker, n_cores,
-    if (use_fast) "Fast bootstrap" else "Reestimated bootstrap", progress,
-    state = state, payload = function(rows) {
-      list(weights = W[rows, , drop = FALSE], rows = rows)
-    })
+  # Discard the original bootstrap weights to free memory
+  rm(W)
+
+  ## Statistics
+  blocks <- map_checked_blocks(
+    split_blocks(n), run_center_block, n_cores, "Center", progress,
+    state = list(data = data, distance = spec$distance, profile = profile,
+                 replicates = replicates,
+                 keep_profiles = keep$observed_profiles))
+  # KS uses balls centered at the sample points, with the observed distances as
+  # radii; CvM averages over the same balls
+  values <- list(
+    ks = sqrt(n) * do.call(pmax, lapply(blocks, `[[`, "ks")),
+    cvm = Reduce(`+`, lapply(blocks, `[[`, "cvm")) / n
+  )[statistics]
+  scales <- c(ks = scale_factor, cvm = scale_factor^2)[statistics]
+  bootstrap_statistics <- Map(function(value, scale) scale * value[-1L], values,
+                              scales)
 
   ## Inference
-  # Gather the replicates of all workers
-  bootstrap_statistics <- setNames(lapply(statistics, function(stat) {
-    unlist(lapply(results, `[[`, stat), use.names = FALSE)
-  }), statistics)
   observed <- list(theta_hat = theta_hat)
   if (keep$observed_profiles) {
-    observed[statistics] <- list(prep[c("empirical_profile",
-                                        "theoretical_profile")])
+    observed[statistics] <- list(sapply(
+      c("empirical_profile", "theoretical_profile"), function(name) {
+        do.call(rbind, lapply(blocks, `[[`, name))
+      }, simplify = FALSE))
   }
 
   ## Result
@@ -128,13 +142,12 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
       B = B,
       multiplier = multiplier,
       requested = bootstrap_method,
-      used = if (use_fast) "fast" else if (fallback) "reestimated" else
-        bootstrap_method,
+      used = used,
       fallback = fallback,
       fallback_reason = fallback_reason %||% NA_character_
     ),
-    inference = inference_summary(prep[statistics], bootstrap_statistics,
-                                  alpha, spec$name),
+    inference = inference_summary(vapply(values, `[[`, numeric(1L), 1L),
+                                  bootstrap_statistics, alpha, spec$name),
     # Omit the fields that do not apply
     diagnostics = Filter(Negate(is.null), list(
       n = n,
@@ -142,7 +155,7 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
       null_type = null$type,
       spec_name = spec$name,
       vhat_method = fast_prep$vhat_method,
-      Vhat_rcond = if (use_fast) stream_prep$Vhat_rcond,
+      Vhat_rcond = condition,
       derivative_mc_size = fast_prep$derivative_mc_size,
       derivative_mc_seed = fast_prep$derivative_mc_seed
     ))
@@ -150,7 +163,6 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
 
   # Report all refit warnings in a single warning; the diagnostics keep every
   # replicate and message
-  issues <- do.call(rbind, lapply(results, `[[`, "fit_warnings"))
   fallback_note <- if (fallback) {
     sprintf("The fast bootstrap could not be used (%s); ", fallback_reason)
   } else ""
@@ -167,30 +179,107 @@ multiplier_bootstrap_gof <- function(data, spec, null, statistics, B, alpha,
   result
 }
 
-# Compute the fast bootstrap statistics for one block of multiplier weights
-run_fast_weight_block <- function(job, state) {
-  fast_sample_ks_cvm_stats_cpp(job$weights - 1, state$prep, state$scale_factor)
+# Split 1, ..., size in at most 200 blocks. They do not depend on the number of
+# cores, and neither does the order of the sums.
+split_blocks <- function(size) {
+  split(seq_len(size), ceiling(seq_len(size) / ceiling(size / 200)))
 }
 
-# Sort each row of distances: the order, the sorted distances and, for each of
-# them, the position of its last tie (the number of distances in the row that
-# do not exceed it)
-sort_distance_matrix_rows <- function(distance_matrix, ties = TRUE) {
-  nr <- nrow(distance_matrix)
-  nc <- ncol(distance_matrix)
-  order_matrix <- matrix(0L, nr, nc)
-  sorted <- matrix(0, nr, nc)
-  tie_end_matrix <- if (ties) matrix(0L, nr, nc)
-  for (i in seq_len(nr)) {
-    distances <- distance_matrix[i, ]
-    ordered <- order(distances)
-    order_matrix[i, ] <- ordered
-    sorted_row <- distances[ordered]
-    sorted[i, ] <- sorted_row
-    if (ties) tie_end_matrix[i, ] <- findInterval(sorted_row, sorted_row)
+# Compute the maximum absolute value and sum of squares of the observed and
+# bootstrap processes for a block of centers
+run_center_block <- function(rows, state) {
+  data <- state$data
+  n <- nrow(data)
+  ks <- cvm <- 0
+  empirical <- theoretical <- if (state$keep_profiles) {
+    matrix(0, length(rows), n)
   }
-  list(order_matrix = order_matrix, sorted_distance_matrix = sorted,
-       tie_end_matrix = tie_end_matrix)
+  for (i in rows) {
+    omega <- data[i, ]
+    radii <- state$distance(data, omega)
+    nearest <- order(radii)
+    radii <- radii[nearest]
+    # Count the observations in each ball
+    inside <- findInterval(radii, radii)
+    null_profile <- state$profile(omega, radii)
+    process <- inside / n - null_profile
+    replicates <- state$replicates(omega, radii, nearest, inside, null_profile)
+    ks <- pmax(ks, c(max(abs(process)), replicates$ks))
+    cvm <- cvm + c(sum(process^2), replicates$cvm)
+    if (state$keep_profiles) {
+      # Restore the original order of the row
+      empirical[match(i, rows), nearest] <- inside / n
+      theoretical[match(i, rows), nearest] <- null_profile
+    }
+  }
+  list(ks = ks, cvm = cvm, empirical_profile = empirical,
+       theoretical_profile = theoretical)
+}
+
+# Refit the model for a block of bootstrap replicates
+run_refit_block <- function(rows, state) {
+  spec <- state$spec
+  lapply(rows, function(b) {
+    weights <- state$weights[b, ]
+    # Keep the observed estimate if all bootstrap weights are zero
+    if (!any(weights > 0)) return(list(theta = state$theta_hat))
+    messages <- character()
+    theta <- withCallingHandlers(
+      tryCatch(spec$fit_theta(data = state$data, weights = weights,
+                              null = state$null, control = state$control),
+               error = stop_replicate(spec$name, b, "reestimation")),
+      warning = function(w) {
+        messages <<- c(messages, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      })
+    list(theta = theta, warnings = if (length(messages)) {
+      data.frame(replicate = b, message = messages, stringsAsFactors = FALSE)
+    })
+  })
+}
+# Error handler that identifies the replicate and the stage
+stop_replicate <- function(name, b, stage) {
+  function(e) stop(sprintf("%s bootstrap replicate %d (%s): %s", name, b, stage,
+                           conditionMessage(e)), call. = FALSE)
+}
+# Apply `prepare` to the parameter of each refit, naming the replicate if it
+# fails
+prepare_refits <- function(thetas, prepare, name, control) {
+  lapply(seq_along(thetas), function(b) {
+    tryCatch(prepare(thetas[[b]], control),
+             error = stop_replicate(name, b, "profile preparation"))
+  })
+}
+# Null profiles of the refits, evaluated one by one
+separate_profiles <- function(thetas, spec, control) {
+  profiles <- prepare_refits(thetas, spec$profile, spec$name, control)
+  function(omega, t, rows) {
+    matrix(vapply(rows, function(b) {
+      tryCatch(profiles[[b]](omega, t),
+               error = stop_replicate(spec$name, b, "profile evaluation"))
+    }, numeric(length(t))), nrow = length(t))
+  }
+}
+# Compute the re-estimated bootstrap replicates at a given center
+refit_replicates <- function(weight_diff, profiles) {
+  # Process refits in blocks of 100 to keep the profile matrices small
+  blocks <- split(seq_len(nrow(weight_diff)),
+                  ceiling(seq_len(nrow(weight_diff)) / 100))
+  one <- matrix(1)
+  function(omega, t, nearest, inside, null_profile) {
+    ks <- cvm <- numeric(nrow(weight_diff))
+    for (rows in blocks) {
+      change <- profiles(omega, t, rows) - null_profile
+      for (k in seq_along(rows)) {
+        replicate <- cpp_ball_statistics(weight_diff[rows[k], , drop = FALSE],
+                                         nearest, inside, theta_change = one,
+                                         derivative = change[, k, drop = FALSE])
+        ks[rows[k]] <- replicate$ks
+        cvm[rows[k]] <- replicate$cvm
+      }
+    }
+    list(ks = ks, cvm = cvm)
+  }
 }
 
 # Run one block and capture any errors for reporting
@@ -201,8 +290,7 @@ run_checked_block <- function(job, worker, state) {
 # Workers never draw from the global RNG stream: forked workers keep the
 # caller's state (mc.set.seed = FALSE)
 map_checked_blocks <- function(blocks, worker, n_cores, label,
-                               progress = FALSE, state = NULL,
-                               payload = identity) {
+                               progress = FALSE, state = NULL) {
   ids <- seq_along(blocks)
   sizes <- lengths(blocks)
   cores <- min(n_cores, length(ids))
@@ -240,7 +328,7 @@ map_checked_blocks <- function(blocks, worker, n_cores, label,
     on.exit(close(pb), add = TRUE)
     cat("\n[bootstrap] ", file = stderr())
   }
-  run <- function(i) run_checked_block(payload(blocks[[i]]), worker, state)
+  run <- function(i) run_checked_block(blocks[[i]], worker, state)
   results <- vector("list", length(ids))
   completed <- 0L
   store <- function(i, item) {
@@ -275,9 +363,8 @@ map_checked_blocks <- function(blocks, worker, n_cores, label,
       batch <- if (is.null(cl)) {
         parallel::mclapply(wave, run, mc.cores = cores, mc.set.seed = FALSE)
       } else {
-        jobs <- lapply(blocks[wave], payload)
-        parallel::parLapply(cl, jobs, run_checked_block, worker = worker,
-                            state = state)
+        parallel::parLapply(cl, blocks[wave], run_checked_block,
+                            worker = worker, state = state)
       }
       for (k in seq_along(wave)) store(wave[[k]], batch[[k]])
     }
@@ -285,148 +372,6 @@ map_checked_blocks <- function(blocks, worker, n_cores, label,
   results
 }
 
-# Compute the observed test statistics and prepare the quantities needed for
-# the bootstrap
-prep_sample_obs <- function(data, spec, theta_hat, control, light,
-                            keep_profiles, n_cores) {
-  distance_matrix <- spec$distance_matrix(data, data, control)
-  prep <- sort_distance_matrix_rows(distance_matrix)
-  n <- nrow(distance_matrix)
-  # Back from the sorted to the original order of each row
-  if (!light || keep_profiles) {
-    unsorted <- c(row(distance_matrix) + (prep$order_matrix - 1L) * n)
-  }
-  unsort <- function(x) replace(x, unsorted, x)
-
-  # For the re-estimated bootstrap, retain the ranks and profiles needed by the
-  # refits
-  if (!light) {
-    rank_matrix <- unsort(prep$tie_end_matrix)
-    empirical_profile <- rank_matrix / n
-    theoretical_profile <- spec$sample_profile_matrix_eval(
-      data, distance_matrix, theta_hat, control)
-    process_matrix <- sqrt(n) * (empirical_profile - theoretical_profile)
-    return(c(prep, list(
-      distance_matrix = distance_matrix,
-      rank_matrix = rank_matrix,
-      empirical_profile = empirical_profile,
-      theoretical_profile = theoretical_profile,
-      ks = max(abs(process_matrix)),
-      cvm = mean(process_matrix^2)
-    )))
-  }
-
-  # Light preparation of the fast bootstrap: process blocks of 64 centers (in
-  # parallel with n_cores) and store the n x n profiles only with
-  # keep_profiles
-  evaluate <- spec$sample_profile_sorted_block(data, theta_hat, control)
-  row_blocks <- split(seq_len(n), ceiling(seq_len(n) / 64L))
-  state <- list(evaluate = evaluate, radii = prep$sorted_distance_matrix,
-                ties = prep$tie_end_matrix, n = n, keep_profiles = keep_profiles)
-  blocks <- map_checked_blocks(row_blocks, run_observed_block, n_cores,
-                               "Observed-profile", state = state)
-  prep$ks <- max(vapply(blocks, `[[`, numeric(1L), "ks"))
-  prep$cvm <- sum(vapply(blocks, `[[`, numeric(1L), "cvm_sum")) / (n * n)
-  if (keep_profiles) {
-    prep$empirical_profile <- unsort(prep$tie_end_matrix / n)
-    prep$theoretical_profile <- unsort(do.call(rbind, lapply(
-      blocks, `[[`, "theoretical")))
-  }
-  prep
-}
-
-# Compute the block maximum and sum of squares of the observed process
-run_observed_block <- function(rows, state) {
-  theoretical <- state$evaluate(state$radii, rows)
-  process <- sqrt(state$n) *
-    (state$ties[rows, , drop = FALSE] / state$n - theoretical)
-  list(ks = max(abs(process)), cvm_sum = sum(process^2),
-       theoretical = if (state$keep_profiles) theoretical)
-}
-# Evaluate the empirical distance profiles using the bootstrap weights: running
-# sums of `weights` along the distance order of each row, read at the ranks.
-# The running sum goes column by column, as cumsum would accumulate in long
-# double.
-weighted_sample_profile_rows <- function(order_matrix, rank_matrix, weights) {
-  n <- ncol(order_matrix)
-  cumulative <- matrix(weights[order_matrix], nrow = nrow(order_matrix))
-  for (j in seq_len(n - 1L)) {
-    cumulative[, j + 1L] <- cumulative[, j + 1L] + cumulative[, j]
-  }
-  rows <- nrow(rank_matrix)
-  matrix(cumulative[c(row(rank_matrix) + (rank_matrix - 1L) * rows)] / n,
-         nrow = rows)
-}
-
-# Compute the re-estimated bootstrap statistics for one block of multiplier
-# weights, refitting the model in each replicate
-run_refit_weight_block <- function(job, state) {
-  weight_chunk <- job$weights
-  replicate_indices <- job$rows
-  spec <- state$spec
-  data <- state$data
-  null <- state$null
-  control <- state$control
-  prep <- state$prep
-  scale_factor <- state$scale_factor
-  n_reps <- nrow(weight_chunk)
-  n <- ncol(weight_chunk)
-  composite_null <- null$type == "composite"
-  ks_values <- cvm_values <- numeric(n_reps)
-  # Re-estimated process at the sample points: the centered difference
-  # (F_n^* - F_{theta_hat^*}) - (F_n - F_{theta_hat}) scaled by sqrt(n). A
-  # simple null subtracts no null profiles.
-  observed_difference <- prep$empirical_profile -
-    if (composite_null) prep$theoretical_profile else 0
-
-  fit_warnings <- list()
-  tryCatch(for (b in seq_len(n_reps)) {
-    replicate_index <- replicate_indices[[b]]
-    normalized_weights <- weight_chunk[b, ]
-    zero_measure <- !any(normalized_weights > 0)
-
-    stage <- "reestimation"
-    if (composite_null && !zero_measure) {
-      bootstrap_fit_warnings <- character()
-      theta_star <- withCallingHandlers({
-        spec$fit_theta(data = data, weights = normalized_weights,
-                       null = null, control = control)
-      }, warning = function(w) {
-        bootstrap_fit_warnings <<- c(
-          bootstrap_fit_warnings, conditionMessage(w))
-        invokeRestart("muffleWarning")
-      })
-      if (length(bootstrap_fit_warnings)) {
-        fit_warnings[[length(fit_warnings) + 1L]] <- data.frame(
-          replicate = replicate_index, message = bootstrap_fit_warnings,
-          stringsAsFactors = FALSE)
-      }
-    }
-
-    stage <- "profile/statistic evaluation"
-    f_star_sample <- weighted_sample_profile_rows(
-      prep$order_matrix, prep$rank_matrix, normalized_weights)
-    f_theta_star_sample <- if (composite_null && zero_measure) {
-      prep$theoretical_profile
-    } else if (composite_null) {
-      spec$sample_profile_matrix_eval(data, prep$distance_matrix, theta_star,
-                                      control)
-    } else 0
-    process_star_sample <- scale_factor * (sqrt(n) *
-      ((f_star_sample - f_theta_star_sample) - observed_difference))
-    ks_values[b] <- max(abs(process_star_sample))
-    cvm_values[b] <- mean(process_star_sample^2)
-  }, error = function(e) {
-    stop(sprintf("%s bootstrap replicate %d (%s): %s", spec$name, replicate_index,
-                 stage, conditionMessage(e)), call. = FALSE)
-  })
-
-  list(
-    fit_warnings = do.call(rbind, fit_warnings),
-    ks = ks_values,
-    cvm = cvm_values
-  )
-}
 # Compute the p-values and critical values. Stop if a replicate is not finite,
 # as the p-value would be wrong.
 inference_summary <- function(observed, bootstrap, alpha, label) {

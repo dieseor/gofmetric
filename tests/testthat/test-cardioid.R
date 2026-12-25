@@ -1,14 +1,16 @@
-test_that("cardioid projected CDF has analytical oblique Legendre cases", {
-  mu <- c(1, 0, 0)
+test_that("cardioid profiles have analytical oblique Legendre cases", {
   gamma <- c(0.5, sqrt(3) / 2, 0)
-  x <- seq(-1, 1, length.out = 101)
-  rho <- 0.4
-  dot <- sum(mu * gamma)
-  expect_equal(p_proj_car_gamma(x, rho, 1L, dot),
-               (x + 1) / 2 + rho * dot * (x^2 - 1) / 4, tolerance = 1e-13)
-  expect_equal(p_proj_car_gamma(x, rho, 2L, dot),
-               (x + 1) / 2 - rho * (3 * dot^2 - 1) / 2 * (x - x^3) / 4,
-               tolerance = 1e-13)
+  theta <- list(mu = c(1, 0, 0), rho = 0.4)
+  dot <- sum(theta$mu * gamma)
+  # CDF of the projection on gamma, at the thresholds x of increasing radii
+  x <- seq(1, -1, length.out = 101)
+  cdf <- list((x + 1) / 2 + theta$rho * dot * (x^2 - 1) / 4,
+              (x + 1) / 2 - theta$rho * (3 * dot^2 - 1) / 2 * (x - x^3) / 4)
+  for (k in 1:2) {
+    profile <- make_cardioid_spec(k, "chordal")$profile(theta)
+    expect_equal(profile(gamma, sqrt(2 * (1 - x))), 1 - cdf[[k]],
+                 tolerance = 1e-13)
+  }
 })
 
 test_that("cardioid rho domain depends on the parity of k", {
@@ -26,7 +28,7 @@ test_that("cardioid rho domain depends on the parity of k", {
 test_that("weighted C2 MLE can select the negative rho branch", {
   set.seed(923)
   x <- sample_cardioid(n = 500L, mu = c(0, 0, 1), rho = -0.6, k = 2)
-  fit <- cardioid_mle_weighted(x, k = 2)
+  fit <- fit_cardioid_theta(x, null = list(type = "composite"), k = 2)
 
   expect_lt(fit$rho, 0)
 })
@@ -132,10 +134,11 @@ test_that("cardioid density and fitting accommodate rounded unit products", {
   x <- rbind(u, .8 * u + .6 * a, .8 * u - .6 * a, .8 * u + .6 * b,
              .8 * u - .6 * b, .5 * u + sqrt(.75) * a, .5 * u - sqrt(.75) * a)
   # L-BFGS-B can stop at rho = 1 with a nonzero code on this symmetric sample.
-  fit <- suppressWarnings(fit_cardioid_theta(x, 2L, null = list(type = "composite")))
+  fit <- suppressWarnings(fit_cardioid_theta(x, null = list(type = "composite"),
+                                             k = 2L))
   expect_true(is.finite(fit$convergence))
   x[7L, ] <- .59 * u - sqrt(1 - .59^2) * a
-  expect_no_warning(fit <- fit_cardioid_theta(x, 2L,
-                                              null = list(type = "composite")))
+  expect_no_warning(fit <- fit_cardioid_theta(x, null = list(type = "composite"),
+                                              k = 2L))
   expect_true(is.finite(fit$convergence))
 })

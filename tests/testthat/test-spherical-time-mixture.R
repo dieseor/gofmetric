@@ -18,16 +18,15 @@ joint_test_gamma <- function() {
 # Analytic scores of the two-beta time law against central differences of its
 # log density at the times s
 expect_temporal_scores <- function(s, eta) {
-  par <- spherical_time_temporal_pack_beta(eta)
-  analytic <- spherical_time_temporal_score_matrix(s, par)
+  analytic <- spherical_time_temporal_score_matrix(s, eta)
   step <- 1e-6
-  numeric <- vapply(seq_along(par), function(index) {
-    plus <- par
-    minus <- par
+  numeric <- vapply(seq_along(eta), function(index) {
+    plus <- eta
+    minus <- eta
     plus[[index]] <- plus[[index]] + step
     minus[[index]] <- minus[[index]] - step
-    (spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_beta(plus)) -
-       spherical_time_temporal_log_density(s, spherical_time_temporal_unpack_beta(minus))) / (2 * step)
+    (spherical_time_temporal_log_density(s, plus) -
+       spherical_time_temporal_log_density(s, minus)) / (2 * step)
   }, numeric(length(s)))
   expect_equal(
     as.numeric(analytic),
@@ -77,38 +76,15 @@ test_that("multistart selection keeps the valid fit with the highest likelihood"
   expect_null(select_optim_candidate(fits[3:6]))
 })
 
-test_that("the compiled joint profile matches the R reference", {
-  eta <- joint_test_beta()
-  theta <- joint_test_gamma()
-  quadrature <- spherical_time_temporal_quadrature(eta, n_nodes = 18L)
-  coefficients <- spherical_time_conditional_legendre_coefs(
-    theta,
-    quadrature$nodes,
-    l_max = 40L,
-    quad_n = 180L
-  )
+test_that("the joint profile is the probability of each ball", {
+  theta <- list(beta = joint_test_beta(), gamma = joint_test_gamma())
+  omega <- c(0.6, 0, 0.8, 0.4)
+  radii <- c(0.05, 0.2, 0.4, 0.7)
   set.seed(331)
-  radii <- matrix(runif(35L), nrow = 5L)
-  rho <- runif(5L, -1, 1)
-  center_s <- runif(5L)
-  # The compiled kernel takes the radii of each row in increasing order
-  radii <- t(apply(radii, 1L, sort))
-  reference <- spherical_time_profile_block_r(
-    radii, rho, center_s, quadrature$nodes, quadrature$weights, coefficients
-  )
-  compiled <- cpp_spherical_time_profile_block_sorted(
-    radii,
-    rho,
-    center_s,
-    quadrature$nodes,
-    quadrature$weights,
-    coefficients
-  )
-  expect_equal(
-    compiled,
-    reference,
-    tolerance = 1e-12
-  )
+  sample <- sample_spherical_time_mixture(1e5, theta)
+  distances <- spherical_time_distance(cbind(sample$x, sample$s), omega)
+  expect_equal(spherical_time_profile(theta, list())(omega, radii),
+               ecdf(distances)(radii), tolerance = 0.01)
 })
 
 test_that("spherical time mixture KS and CvM agree for list and matrix inputs", {
